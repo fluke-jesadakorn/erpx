@@ -12,8 +12,6 @@ vi.mock("@erpx/platform-runtime-server/public/executive/metric-sources", () => (
 import { specs } from "@erpx/platform-runtime-server/public/executive/metric-projection-contract";
 import { readExecutiveMetricProjection } from "../../../modules/ecommerce/server/src/adapters/executive-metric-projections";
 
-const SQL =
-  "SELECT c.status label,count(*)::text value FROM ecommerce_carts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND c.status='open' GROUP BY 1 ORDER BY 1";
 const RAW = [{ label: "open", value: "3" }];
 const VALUES = ["co-1", null, null, null, null] as const;
 const ACTOR = {
@@ -28,7 +26,7 @@ const ID = "open-ecommerce-carts" as any;
 
 describe("Ecommerce executive metric consumer delegates to the native port", () => {
   test("forwards scope, metric and filters; issues no owner SQL before the source drill-down", async () => {
-    m.native.mockResolvedValue({ raw: RAW, sql: SQL, values: [...VALUES] });
+    m.native.mockResolvedValue({ raw: RAW, values: [...VALUES] });
     m.sources.mockResolvedValue({ row: {}, rows: [], page: 1, hasNext: false });
     const db = { prepare: vi.fn() } as any;
     const snapshot = await readExecutiveMetricProjection(db, ACTOR, ID, FILTERS, "status" as any);
@@ -53,14 +51,16 @@ describe("Ecommerce executive metric consumer delegates to the native port", () 
     const group = { label: "open", page: 1 } as any;
     await snapshot.source(group, "3");
     expect(m.sources).toHaveBeenCalledWith(
-      db,
+      ACTOR,
       ID,
-      SQL,
+      "ecommerce",
+      ID,
       [...VALUES],
       group,
       RAW,
       `${specs["open-ecommerce-carts"].dateBasis} · 2026-01-01 to 2026-01-31 · THB`,
       "3",
+      "status",
     );
   });
 });

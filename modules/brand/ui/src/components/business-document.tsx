@@ -3,7 +3,7 @@ import type { DocumentBrand } from "@erpx/brand-server/public/branding";
 import { PrintControls } from "@erpx/brand-ui/components/print-controls";
 import styles from "@erpx/brand-ui/components/business-document.module.css";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { businessDocumentBrand } from "@erpx/brand-server/public/business-document";
+import { nativeBrandRecordBranch, nativeResolveDocumentBrand } from "@erpx/brand-server/public/branding";
 
 function Mark({ brand }: { brand: DocumentBrand["holding"] }) {
   return <div className={styles.identity}>{brand.primaryUrl ? <img src={brand.primaryUrl} alt="" /> : <span aria-hidden="true">{brand.initials}</span>}<strong>{brand.label}</strong></div>;
@@ -43,6 +43,7 @@ export async function BusinessDocumentBranding({
   reference?: string;
   printing: boolean;
 }) {
-  const brand = await businessDocumentBrand(actor, { kind, recordId, branchId, requestedMode });
+  const resolvedBranchId = kind && recordId ? await nativeBrandRecordBranch(actor, kind, recordId) : branchId ?? null;
+  const brand = await nativeResolveDocumentBrand(actor, { branchId: resolvedBranchId, requestedMode });
   return <BusinessDocumentHeader brand={brand} title={title} reference={reference} printing={printing} />;
 }

@@ -31,28 +31,27 @@ async function tsFiles(directory: URL): Promise<string[]> {
 
 describe('talent read-tail r31 owner-local point read native port', () => {
   it('retired the TS point read and routes the caller through the native kind', async () => {
-    const text = await readFile(new URL('../../../modules/talent/server/src/adapters/record-purchases.ts', import.meta.url), 'utf8');
+    const text = await readFile(new URL('../../../modules/records/server/src/adapters/records.ts', import.meta.url), 'utf8');
     expect(text).not.toContain('SELECT capability,company_id FROM (${sources})');
-    expect(text).toContain("nativeTalentReadFirst<{capability:string;company_id:string}>('talent_rd_workspace_record_source',[id],database)");
-    // The r32 helper is retired; the sources rows inline the r37 head and
-    // locks/cross-owner predicates stay untouched.
+    expect(text).toContain('nativeRecordsReadFirst<{ capability: string; company_id: string }>(RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE, [id], actor.companyId, database)');
+    // The r32/r37 TS scope is retired; the native workspace-record kinds
+    // own the head and locks/cross-owner predicates stay untouched.
     expect(text).not.toContain('talentSourceRows');
-    expect(text).toContain("import {selectProjection} from './talent-read-tail-r37-sources';");
-    expect(text).toContain('${selectProjection(');
-    expect(text.split('${selectProjection(').length - 1).toBe(5);
-    expect(text).toContain('const sources=');
-    expect(text).toContain("'talent_rd_workspace_record_read'");
-    expect(text).toContain("'talent_rd_workspace_record_read_unpermitted'");
-    expect(text).toContain('[id,...sourceArgs(actor)]');
+    expect(text).not.toContain('selectProjection');
+    expect(text.split('${selectProjection(').length - 1).toBe(0);
+    expect(text).not.toContain('const sources=');
+    expect(text).toContain('async function requireTalentWorkspaceRecordRead(database: SqlDatabase, actor: WorkContext, moduleId: string, id: string)');
+    expect(text).toContain('permitted ? RECORDS_RD_TALENT_WORKSPACE_RECORD_READ : RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED');
+    expect(text).toContain('[id, actor.companyId, actor.branchId, actor.departmentId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, actor.userId, actor.role]');
     expect(text).not.toContain('talentExistsSelect');
-    expect(text).toContain('assignmentReadSql("talent_viewer","records.read")');
+    expect(text).not.toContain('assignmentReadSql');
   });
 
-  it('re-pins the talent owner SELECT KPI strictly below BEFORE=48 to 9', async () => {
+  it('re-pins the talent owner SELECT KPI strictly below BEFORE=48 to 0', async () => {
     let count = 0;
     const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(3);
+    expect(count).toBe(0);
     expect(count).toBeLessThan(40);
   });
 

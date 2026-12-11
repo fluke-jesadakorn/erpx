@@ -23,4 +23,4 @@ pub use domain::{
     valid_body, valid_key, valid_predicate, valid_slug,
 };
 pub use http::{PortalTarget, router};
-pub use postgres::{PgPortalSource, SHARES_SQL};
+pub use postgres::{PgPortalPreferences, PgPortalSource, PortalPreferenceStore, SHARES_SQL};

@@ -1,14 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { resourceCalendarByKey } from '../../../modules/planning/server/src/adapters/planning-calendar-source-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
-/** Pre-r28 byte oracle for the retired builder; no longer a live query source. */
-const planningSelectColumnsFrom = (columns: string, rest: string) =>
-  `SELECT ${columns} FROM ${rest}`;
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-r23 renderings from HEAD for the two production_resource_calendar
 // point lookups keyed by resource_id/work_date. Byte-identity oracles only,
@@ -16,11 +14,10 @@ const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 // folding into the generalized single-line projection/FROM builder.
 const CAPACITY_CALENDAR = 'SELECT available_minutes,version FROM production_resource_calendar WHERE resource_id=? AND work_date=?';
 const VERSION_GUARD = 'COALESCE((SELECT version FROM production_resource_calendar WHERE resource_id=? AND work_date=?),0)=?';
-const CALENDAR_TAIL = 'production_resource_calendar WHERE resource_id=? AND work_date=?';
 
 const generated = [
-  resourceCalendarByKey('available_minutes,version'),
-  `COALESCE((${resourceCalendarByKey('version')}),0)=?`,
+  registrySql('SQL_CAPACITY_CALENDAR'),
+  registrySql('SQL_GUARD_CALENDAR_VERSION'),
 ];
 
 const readOnly = (sql: string) => {
@@ -28,19 +25,13 @@ const readOnly = (sql: string) => {
 };
 
 describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
-  test('thin wrapper reproduces both pre-r23 statements byte-identically', () => {
+  test('registered statements reproduce both pre-r23 statements byte-identically', () => {
     expect(generated).toEqual([CAPACITY_CALENDAR, VERSION_GUARD]);
-    expect(generated[0]).toBe(planningSelectColumnsFrom('available_minutes,version', CALENDAR_TAIL));
-    expect(generated[1]).toBe(`COALESCE((${planningSelectColumnsFrom('version', CALENDAR_TAIL)}),0)=?`);
     generated.forEach(readOnly);
   });
 
-  test('wrapper delegates and the generalized builder owns the single read literal', () => {
-    const wrapper = src('planning-calendar-source-sql.ts');
-    expect(selectCount(wrapper)).toBe(0);
-    expect(wrapper).toContain("planningPackageFactRows(columns, 'production_resource_calendar', 'resource_id=? AND work_date=?')");
-    expect(wrapper).not.toContain('SELECT ');
-    expect(wrapper.match(/export const resourceCalendarByKey =/g) ?? []).toHaveLength(1);
+  test('wrapper module is deleted; select-columns head stays deleted', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
   });
 
@@ -62,13 +53,13 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
   test('r1-r22 helpers, the single lock statement and native readers stay untouched', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
-    expect(src('planning-package-fact-sql.ts')).toContain('export const planningPackageFactRows =');
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('export const planningCommandExistsGuard =');
-    expect(src('planning-attachment-target-sql.ts')).toContain('export const planningAttachmentTargetRow =');
-    expect(src('planning-attachment-target-sql.ts')).toContain('export const planningAttachmentTargetVersionExists =');
-    expect(src('planning-scoped-list-sql.ts')).toContain('export const planningScopedBranchList =');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(src('planning-image-source-sql.ts')).toContain('export const planningSourceRows =');
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
@@ -109,7 +100,7 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     walk(srcRoot);
     // r24 folded the scoped single-row family into the single-line projection/FROM builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(16);
   });
 });

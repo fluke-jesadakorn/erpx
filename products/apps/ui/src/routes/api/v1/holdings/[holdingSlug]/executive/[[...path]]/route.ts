@@ -1,5 +1,5 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
-import {appExecutiveCacheRevisions} from "@erpx/work-projection-server/public/app-executive-cache-source";
+import {nativeWorkAll,WP_RD_WORK_CACHE_REVISIONS} from "@erpx/work-projection-server/adapters/native-work-plan";
 import { after } from "next/server";
 import { z } from "zod";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -10,7 +10,7 @@ import { filtersSchema, generateSchema, metricIds, shareSchema, sharePreviewSche
 import { createReport, reportLibrary, reportView, reportData, reportAccess, saveReport, saveSchema, saveShare, revokeShare, recipients, restoreReport, recipientPreviewContexts, previewShare, ownershipCandidates, transferReportOwnership } from "@erpx/platform-runtime-server/public/executive/reports";
 import { queueGeneration, generationHistory, cancelGeneration, drainExecutiveGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
 import { executiveAiContext } from "@erpx/platform-runtime-server/public/executive/context";
-import { canViewEzzeDemo, generateEzzeNarrative, readEzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
+import { generateEzzeNarrative, readEzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
 import { requireAuthor } from "@erpx/platform-runtime-server/public/executive/access";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -50,7 +50,7 @@ export async function GET(request:Request,context:Context) {
           const access=await reportAccess(write,a,id);
           if(access.share?.mode==="distribution")await requireAuthor(write,JSON.parse(access.share.publisher_json) as WorkContext,"executive.data.distribute");
           // Transactional table watermarks cover commands, jobs and direct SQL. Reconnect always reconciles the full snapshot.
-          const revisions=await appExecutiveCacheRevisions(write);
+          const revisions=(await nativeWorkAll(WP_RD_WORK_CACHE_REVISIONS,[],write)).results;
           const revision=await sha256(JSON.stringify([revisions,access.r.version,access.share?.version]));
           if(!closed){controller.enqueue(encoder.encode(revision!==last?`id: ${revision}\nevent: revision\ndata: {}\n\n`:`: heartbeat\n\n`));last=revision;}
           if(Date.now()-started>50000){stop();return;}
@@ -68,14 +68,10 @@ export async function POST(request:Request,context:Context) {
     if(request.headers.get("origin")!==requestPublicOrigin(request))throw new ApiError(403,"ORIGIN_FORBIDDEN","Use the application origin.");
     const { holdingSlug, path = [] } = await context.params;
     if (path.length === 1 && path[0] === "ezze-demo") {
-      const host = request.headers.get("host");
-      if (process.env.NODE_ENV !== "development" || holdingSlug !== "ezze" || host !== "ezze-dev.jesadakorn.com") {
-        throw new ApiError(404, "NOT_FOUND", "This Executive action does not exist.");
-      }
+      // Native Executive owns the demo gate; denied reads fail closed here.
       const actor = await requireWorkContext(holdingSlug);
-      if (!canViewEzzeDemo(actor, host)) throw new ApiError(403, "EZZE_DEMO_ACCESS_REQUIRED", "Select the Ezze Demo Owner work role.");
-      const metrics = await readEzzeMetrics(actor, host);
-      const narrative = await generateEzzeNarrative(actor, host, metrics);
+      const metrics = await readEzzeMetrics(actor, request.headers.get("host"));
+      const narrative = await generateEzzeNarrative(actor, request.headers.get("host"), metrics);
       return Response.json({ data: { metrics, narrative } }, { headers });
     }
     const key=request.headers.get("Idempotency-Key");if(!key||!/^[a-zA-Z0-9_-]{8,100}$/.test(key))throw new ApiError(422,"COMMAND_KEY_REQUIRED","Use a valid Idempotency-Key.");

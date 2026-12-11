@@ -31,6 +31,7 @@ import { nativeCommerceOrderPage, nativeSalesEditorOptions, type NativeCommerceO
 import { nativeSalesDocuments } from "@erpx/sales-ui/public/native-sales-documents-page";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { workProjectionPresentationQueries } from "@erpx/work-projection-server/public/presentation-queries";
+import { nativeResolveWorkspaceBrand } from "@erpx/brand-server/public/branding";
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {salesEditorOptions,type SalesEditorOptions} from "@erpx/commerce-server/public/sales-editor";
 
@@ -70,7 +71,7 @@ async function OasisSalesDocument({
   const [salesDocuments, company, workspaceBrand, purchase, options] = await Promise.all([
     nativeSalesDocuments(actor, order.kind, { q: order.number }),
     presentation.activeCompanyIdentity(actor.companyId),
-    presentation.resolveWorkspaceBrand(actor),
+    nativeResolveWorkspaceBrand(actor),
     printing ? undefined : commercePurchaseControls(actor, { type: "order", id: order.id }),
     !printing && permissions.sales && order.state === "draft" ? nativeSalesEditorOptions(actor) : undefined,
   ]);

@@ -42,7 +42,7 @@ describe('Learning read-tail r12 invariants', () => {
     }
     expect(Object.keys(plan).filter(kind => kind.startsWith('learning_lock_'))).toHaveLength(7);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
+    expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(0);
     let locks = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -67,6 +67,6 @@ describe('Learning read-tail r12 invariants', () => {
     walk(srcRoot);
     expect(total).toBeLessThan(65);
     // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(15);
+    expect(total).toBe(14);
   });
 });

@@ -26,6 +26,7 @@ vi.mock("@erpx/work-projection-server/public/home-cache",()=>({homeContextKey:()
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
 vi.mock("@erpx/platform-runtime-server/public/runtime/read-metrics",()=>({measureReadPhase:async<Result>(_name:string,read:()=>Promise<Result>)=>read()}));
 vi.mock("@erpx/identity-access-server/public/account-preference-snapshot",()=>({preferredAccountLanguage:async()=>state.language,preferredAccountAppearance:async()=> 'system'}));
+vi.mock("@erpx/brand-server/public/branding",async(importOriginal)=>({...(await importOriginal<Record<string,unknown>>()),nativeResolveWorkspaceBrand:reads.brand}));
 vi.mock("@erpx/platform-runtime-ui/lib/product-hosts",()=>({productHostForHost:(host:string)=>host.startsWith('finance-')?'finance':host.startsWith('apps-')?'apps':host.startsWith('sales-')?'sales':host.startsWith('admin-')?'admin':null,requestProductOrigin:(key:string)=>`https://${key}-dev-erpx.jesadakorn.com`,configuredProductOrigin:(key:string)=>`https://${key}-dev-erpx.jesadakorn.com`,configuredProductHandoff:(key:string)=>`https://${key}-dev-erpx.jesadakorn.com/`,configuredDevelopmentProductOrigin:(key:string)=>`https://${key}-dev-erpx.jesadakorn.com`}));
 
 import WorkplaceLayout from '@erpx/platform-workplace/routes/holdings/[holdingSlug]/layout';
@@ -52,7 +53,7 @@ beforeEach(()=>{
  reads.access.mockImplementation(async()=>({sourceRecord:true,target:state.path,chooseRole:'/choose-work-role'}));
  for(const read of discoveries)read.mockImplementation(forbidDiscovery);
  reads.identity.mockResolvedValue({slug:'actual-company',display_name:'Actual Company'});reads.brand.mockResolvedValue({label:'Actual Company',initials:'AC',primaryUrl:null});
- reads.presentation.mockResolvedValue({activeCompanyIdentity:reads.identity,resolveWorkspaceBrand:reads.brand,executiveVisible:reads.executive});
+ reads.presentation.mockResolvedValue({activeCompanyIdentity:reads.identity,executiveVisible:reads.executive});
  reads.money.mockResolvedValue({companyId:'company',defaultCurrency:'THB',displayCurrency:'THB',scales:{THB:2},rates:[],currencies:[{code:'THB',name:'Thai Baht',scale:2}],canConfirmRate:false});
  vi.stubGlobal('fetch',vi.fn(()=>{throw Error('UNEXPECTED_SSR_FETCH');}));
 });
@@ -106,7 +107,7 @@ it.each([
  const recoveryLabel=entry.language==='th'?'เลือกแอปและพื้นที่ทำงาน':'Choose apps and workspace',recovery=find<ComponentProps<typeof WorkspaceLink>>(page,WorkspaceLink,props=>props['aria-label']===recoveryLabel);
  expect(recovery).toBeDefined();expect(recovery!.props.href).toBe('https://apps-dev-erpx.jesadakorn.com/');expect(markup).toContain(`aria-label="${recoveryLabel}"`);
  expect(markup).toContain('Owner record initial content');expect(markup).toContain('Original record drawer content');expect(markup).toContain(entry.label);expect(markup).toContain('Actual Company');expect(markup).toContain('https://apps-dev-erpx.jesadakorn.com/');
- for(const read of discoveries)expect(read).not.toHaveBeenCalled();expect(reads.restricted).toHaveBeenCalledExactlyOnceWith('acme');expect(reads.identity).toHaveBeenCalledExactlyOnceWith('company');expect(reads.brand).toHaveBeenCalledTimes(1);expect(reads.money).toHaveBeenCalledTimes(1);expect(fetch).not.toHaveBeenCalled();
+ for(const read of discoveries)expect(read).not.toHaveBeenCalled();expect(reads.restricted).toHaveBeenCalledExactlyOnceWith('acme');expect(reads.identity).toHaveBeenCalledExactlyOnceWith('company');expect(reads.brand).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({holdingSlug:'acme',companyId:'company'}));expect(reads.money).toHaveBeenCalledTimes(1);expect(fetch).not.toHaveBeenCalled();
 });
 
 it('keeps the actual included journal posting control inside the restricted owner layout without exposing generic Finance navigation',async()=>{

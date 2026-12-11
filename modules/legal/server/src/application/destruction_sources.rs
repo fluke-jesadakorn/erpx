@@ -325,6 +325,77 @@ pub async fn validate_legal_destruction_sources<P: LegalDestructionSourceFacts>(
     Ok(())
 }
 
+/// Files-side retirement writes used to seal a destroyed manifest. Mirrors the
+/// TypeScript repository ports `retireSource`/`retireLedger`/`recordRetirement`
+/// (`application/destruction-sources.ts:16-18`): `event_id` is TS `fact0` and
+/// `details` is TS `fact4`. Implementations use the caller's locked transaction.
+pub trait LegalDestructionSealFacts {
+    type Error: From<BusinessError> + Send;
+    fn retire_source(
+        &mut self,
+        company_id: &str,
+        source_id: &str,
+        now: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn retire_ledger(
+        &mut self,
+        company_id: &str,
+        source_id: &str,
+        now: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn record_retirement(
+        &mut self,
+        company_id: &str,
+        source_id: &str,
+        action: &str,
+        event_id: &str,
+        details: &str,
+        now: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+fn seal_details(destruction_id: &str, checksum: &str) -> String {
+    // Exact TS `JSON.stringify({destructionId, checksum})` shape and key order:
+    // `{"destructionId":"...","checksum":"..."}` with JSON string escaping.
+    let quoted = |value: &str| serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned());
+    format!(
+        "{{\"destructionId\":{},\"checksum\":{}}}",
+        quoted(destruction_id),
+        quoted(checksum)
+    )
+}
+
+/// Retain immutable source/ledger history while retiring availability and quota.
+/// Port of TS `sealLegalDestructionSources` (`application/destruction-sources.ts:72-81`):
+/// a single `now` for every write; per canonical source in manifest order, retire
+/// the source, retire its ledger, then record `source.destroyed` and
+/// `source.bytes_deleted` events (`legal-destruction-{destruction}-{source}-{action}`).
+pub async fn seal_legal_destruction_sources<P: LegalDestructionSealFacts>(
+    facts: &mut P,
+    company_id: &str,
+    destruction_id: &str,
+    manifest: &LegalDestructionManifest,
+    now: i64,
+) -> Result<(), P::Error> {
+    for source in &manifest.canonical_sources {
+        facts.retire_source(company_id, &source.id, now).await?;
+        facts.retire_ledger(company_id, &source.id, now).await?;
+        for action in ["source.destroyed", "source.bytes_deleted"] {
+            facts
+                .record_retirement(
+                    company_id,
+                    &source.id,
+                    action,
+                    &format!("legal-destruction-{destruction_id}-{}-{action}", source.id),
+                    &seal_details(destruction_id, &source.checksum),
+                    now,
+                )
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,6 +407,7 @@ mod tests {
         shared_object: bool,
         documents: Vec<DestructionDocument>,
         uploads: Vec<DestructionUpload>,
+        sealed: Vec<String>,
     }
     impl LegalDestructionSourceFacts for Facts {
         type Error = BusinessError;
@@ -410,6 +482,43 @@ mod tests {
             Ok(self.ledger.clone())
         }
     }
+    impl LegalDestructionSealFacts for Facts {
+        type Error = BusinessError;
+        async fn retire_source(
+            &mut self,
+            company: &str,
+            source: &str,
+            now: i64,
+        ) -> Result<(), Self::Error> {
+            self.sealed
+                .push(format!("retire_source:{company}:{source}:{now}"));
+            Ok(())
+        }
+        async fn retire_ledger(
+            &mut self,
+            company: &str,
+            source: &str,
+            now: i64,
+        ) -> Result<(), Self::Error> {
+            self.sealed
+                .push(format!("retire_ledger:{company}:{source}:{now}"));
+            Ok(())
+        }
+        async fn record_retirement(
+            &mut self,
+            company: &str,
+            source: &str,
+            action: &str,
+            event_id: &str,
+            details: &str,
+            now: i64,
+        ) -> Result<(), Self::Error> {
+            self.sealed.push(format!(
+                "record:{company}:{source}:{action}:{event_id}:{details}:{now}"
+            ));
+            Ok(())
+        }
+    }
     fn fixture() -> (Facts, LegalDestructionManifest) {
         let ledger = vec![DestructionLedgerEntry {
             id: "l1".into(),
@@ -443,6 +552,7 @@ mod tests {
                 shared_object: false,
                 documents: vec![],
                 uploads: vec![],
+                sealed: vec![],
             },
             manifest,
         )
@@ -546,6 +656,35 @@ mod tests {
                 .unwrap_err()
                 .code,
             "LEGAL_DESTRUCTION_SCOPE"
+        );
+    }
+    #[tokio::test]
+    async fn seal_retires_source_and_ledger_then_records_both_actions() {
+        let (mut facts, manifest) = fixture();
+        seal_legal_destruction_sources(&mut facts, "company", "destruction-1", &manifest, 99)
+            .await
+            .unwrap();
+        assert_eq!(
+            facts.sealed,
+            vec![
+                "retire_source:company:source:99",
+                "retire_ledger:company:source:99",
+                "record:company:source:source.destroyed:legal-destruction-destruction-1-source-source.destroyed:{\"destructionId\":\"destruction-1\",\"checksum\":\"sha\"}:99",
+                "record:company:source:source.bytes_deleted:legal-destruction-destruction-1-source-source.bytes_deleted:{\"destructionId\":\"destruction-1\",\"checksum\":\"sha\"}:99",
+            ]
+        );
+        let mut empty = manifest.clone();
+        empty.canonical_sources.clear();
+        seal_legal_destruction_sources(&mut facts, "company", "destruction-1", &empty, 100)
+            .await
+            .unwrap();
+        assert_eq!(facts.sealed.len(), 4);
+    }
+    #[test]
+    fn seal_details_match_ts_json_stringify_shape() {
+        assert_eq!(
+            seal_details("d\"1", "s\\ha"),
+            "{\"destructionId\":\"d\\\"1\",\"checksum\":\"s\\\\ha\"}"
         );
     }
 }

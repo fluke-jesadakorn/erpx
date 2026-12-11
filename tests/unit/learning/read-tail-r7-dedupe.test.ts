@@ -189,8 +189,8 @@ describe('Learning assignments-image family folded into the native byte oracle',
     walk(srcRoot);
     expect(total).toBeLessThan(30);
     // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(15);
+    expect(total).toBe(14);
     expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
-    expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
+    expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
   });
 });

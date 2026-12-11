@@ -107,7 +107,7 @@ fn access_required() -> Error {
 }
 
 /// Synthetic Ezze demo aggregates; amounts are USD minor units.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EzzeMetrics {
     pub sales_count: i64,
@@ -855,6 +855,81 @@ fn json_column(row: &sqlx::postgres::PgRow, name: &str) -> Option<Value> {
     serde_json::from_str(&text).ok()
 }
 
+/// Injected `(owner, kind, breakdown)` -> SQL+values resolver port,
+/// mirroring [`EzzeNarrativeTransport`]: composition implements it from
+/// per-owner public facades (none is reachable from this crate, which
+/// depends on no owner crate); `breakdown` is for facades whose builder
+/// needs it (ecommerce `build_query`). `None` from a resolver means no
+/// facade covers the pair.
+pub trait MetricSourceResolver: Send + Sync {
+    fn resolve(&self, owner: &str, kind: &str, breakdown: Option<&str>) -> Option<(String, Vec<Value>)>;
+}
+
+/// Metric-source dispatch request. Required `owner`+`kind` resolve
+/// through [`MetricSourceResolver`].
+#[derive(Clone, Debug, Deserialize)]
+pub struct MetricSourcesDispatchRequest {
+    pub metric: String,
+    pub owner: String,
+    pub kind: String,
+    #[serde(default)]
+    pub breakdown: Option<String>,
+    #[serde(default)]
+    pub values: Vec<Value>,
+    pub selection: MetricSourceGroup,
+    #[serde(default)]
+    pub raw: Vec<RawMetricRow>,
+    pub description: String,
+    #[serde(default)]
+    pub reported: Option<String>,
+}
+
+fn resolved_source(
+    request: &MetricSourcesDispatchRequest,
+    resolver: Option<&dyn MetricSourceResolver>,
+) -> Result<(String, Vec<Value>), Error> {
+    let owner = (!request.owner.is_empty()).then_some(request.owner.as_str());
+    let kind = (!request.kind.is_empty()).then_some(request.kind.as_str());
+    let breakdown = request.breakdown.as_deref().filter(|v| !v.is_empty());
+    match (owner, kind) {
+        (Some(owner), Some(kind)) => resolver
+            .and_then(|r| r.resolve(owner, kind, breakdown))
+            .ok_or_else(|| {
+                unavailable(
+                    "METRIC_SOURCE_RESOLVER_UNAVAILABLE",
+                    "Metric source resolver facade is unavailable for this owner and kind.",
+                )
+            }),
+        _ => Err(BusinessError::new(
+            FailureKind::InvalidInput,
+            "METRIC_SOURCE_OWNER_KIND_INCOMPLETE",
+            "Owner and kind must both be supplied.",
+        )),
+    }
+}
+
+/// Dispatch on required `owner`/`kind` (resolver gap:
+/// `METRIC_SOURCE_RESOLVER_UNAVAILABLE`); resolved SQL+values go to
+/// unchanged [`read_metric_sources`].
+pub async fn dispatch_metric_sources(
+    pool: &PgPool,
+    request: &MetricSourcesDispatchRequest,
+    resolver: Option<&dyn MetricSourceResolver>,
+) -> Result<MetricSourcePage, Error> {
+    let (sql, values) = resolved_source(request, resolver)?;
+    read_metric_sources(
+        pool,
+        &request.metric,
+        &sql,
+        &values,
+        &request.selection,
+        &request.raw,
+        &request.description,
+        request.reported.as_deref(),
+    )
+    .await
+}
+
 /// Read one drilldown page: resolve the selection, rewrite the trusted
 /// aggregate SQL, then page its sources (31 fetched, `has_next` past 30).
 #[allow(clippy::too_many_arguments)]
@@ -1018,6 +1093,49 @@ mod tests {
     #[test]
     fn renumber_skips_quoted_questions() {
         assert_eq!(renumber("SELECT '?' , a FROM t WHERE b=? AND c='x''?' AND d=?"), "SELECT '?' , a FROM t WHERE b=$1 AND c='x''?' AND d=$2");
+    }
+
+    fn dispatch_request(owner: &str, kind: &str) -> MetricSourcesDispatchRequest {
+        MetricSourcesDispatchRequest {
+            metric: "receivables".into(),
+            owner: owner.into(),
+            kind: kind.into(),
+            breakdown: None,
+            values: vec![Value::String("h004".into())],
+            selection: MetricSourceGroup { label: "open".into(), unit: None, page: 1, record_id: None },
+            raw: Vec::new(),
+            description: "d".into(),
+            reported: None,
+        }
+    }
+
+    struct FakeResolver;
+    impl MetricSourceResolver for FakeResolver {
+        fn resolve(&self, owner: &str, kind: &str, breakdown: Option<&str>) -> Option<(String, Vec<Value>)> {
+            (owner == "finance" && kind == "receivables")
+                .then(|| (format!("SELECT {}", breakdown.unwrap_or("resolved")), vec![Value::String("h004".into())]))
+        }
+    }
+
+    #[test]
+    fn dispatch_resolves_owner_kind() {
+        let mut req = dispatch_request("finance", "receivables");
+        let (sql, values) = resolved_source(&req, Some(&FakeResolver)).unwrap();
+        assert_eq!(sql, "SELECT resolved");
+        assert_eq!(values, vec![Value::String("h004".into())]);
+        req.breakdown = Some("month".into());
+        assert_eq!(resolved_source(&req, Some(&FakeResolver)).unwrap().0, "SELECT month");
+    }
+
+    #[test]
+    fn dispatch_reports_resolver_gap_and_incomplete_pair() {
+        let req = dispatch_request("maintenance", "open-work-orders");
+        assert_eq!(resolved_source(&req, Some(&FakeResolver)).unwrap_err().code, "METRIC_SOURCE_RESOLVER_UNAVAILABLE");
+        assert_eq!(resolved_source(&req, None).unwrap_err().code, "METRIC_SOURCE_RESOLVER_UNAVAILABLE");
+        let req = dispatch_request("finance", "");
+        assert_eq!(resolved_source(&req, Some(&FakeResolver)).unwrap_err().code, "METRIC_SOURCE_OWNER_KIND_INCOMPLETE");
+        let req = dispatch_request("", "");
+        assert_eq!(resolved_source(&req, None).unwrap_err().code, "METRIC_SOURCE_OWNER_KIND_INCOMPLETE");
     }
 
     #[test]

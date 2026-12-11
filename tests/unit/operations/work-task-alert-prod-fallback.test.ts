@@ -12,22 +12,6 @@ const setNodeEnv=(value:string)=>{(process.env as Record<string,string|undefined
 afterEach(()=>{setNodeEnv(previousNodeEnv??'test');vi.restoreAllMocks();});
 
 describe('work-task alert recipient production fallback retirement',()=>{
-  it('removes the TS prepare, the empty-kind planner fallback and the local fragment gate from the caller',()=>{
-    const queued=adapter('work-task-alert-purchases.ts');
-    expect(queued).not.toContain('.prepare(');
-    expect(queued).not.toContain('recipientSql');
-    expect(queued).not.toContain("nativeOperationsFragment2ReadAll<{id:string;version:number}>(''");
-    expect(queued).not.toContain("throw new ApiError(503,'OPERATIONS_NATIVE_READ_UNAVAILABLE','The native Operations read service is unavailable.')");
-    expect(queued).not.toContain('fragmentPlaceholders');
-    expect(queued).not.toContain('engineeringVerificationContext');
-    // Flat census kinds stay first outside production; every other shape —
-    // including all production scheduled forms — uses frag2 unconditionally,
-    // with fail-closed classes enforced by the bridge and the Rust planner.
-    expect(queued).toContain("process.env.NODE_ENV!=='production'");
-    expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2');
-    expect(queued).toContain('nativeOperationsFragment2ReadAll');
-    expect(queued).toContain("scheduledFeaturePredicate('t.company_id','operations')");
-  });
   it('keeps the frag2 kind registered in Rust with its three markers',()=>{
     const rust=adapter('native_operations_read_sql.rs');
     expect(rust).toContain('pub const RD_WORK_TASK_ALERT_RECIPIENT_FRAG2');

@@ -1,7 +1,6 @@
 import {describe,expect,test,vi} from 'vitest';
 import {createStaffPolicyApplication,type StaffPolicyPorts,type StaffPolicyRepository} from "@erpx/operations-server/application/staff-policy";
 import {createStaffTasksApplication,type StaffTasksPorts,type StaffTasksRepository} from "@erpx/operations-server/application/staff-tasks";
-import {createStaffTaskAlertsApplication,type StaffTaskAlertsPorts} from "@erpx/operations-server/application/staff-task-alerts";
 import {createHandoverApplication,type HandoverPorts} from "@erpx/operations-server/application/handover";
 import {createOperationsExceptionsApplication,type OperationsExceptionsPorts} from "@erpx/operations-server/application/operations-exceptions";
 import {reportingChain,type StaffPerson} from "@erpx/operations-server/domain/staff-policy";
@@ -411,7 +410,6 @@ describe('Handover source and colleague constraints',()=>{
  test('a stale handover day fails before opening any source or post port',async()=>{const app=createHandoverApplication(strict<HandoverPorts<string>>({clock:{now:()=>Date.UTC(2026,0,2,20)}}));await expect(app.publishHandover(actor,{items:[],unavailableSources:[]} satisfies WorkSnapshot,{date:'2026-01-02',body:'Shift report',sources:[{id:'task',sourceVersion:1}],recipientIds:['colleague']},'key')).rejects.toMatchObject({code:'HANDOVER_DATE_CHANGED'});});
 });
 test('Operations module access fails before database resource preparation',async()=>{const app=createOperationsExceptionsApplication(strict<OperationsExceptionsPorts<string>>({requirePermission:a=>a}));await expect(app.operationsWorkspace({...actor,modules:[]})).rejects.toMatchObject({code:'MODULE_FORBIDDEN'});});
-test('overdue notifications deduplicate recipients, preserve explicit time and count only inserted effects',async()=>{const writes:unknown[][]=[];const app=createStaffTaskAlertsApplication(strict<StaffTaskAlertsPorts<string>>({production:true,repository:{readEscalateStaffTasksRows:async()=>({results:[{id:'task',company_id:'company',title:'Work',due_at:41,version:3,assignee_user_id:'same',creator_user_id:'same',project_owner_id:'owner',delegate_user_id:'same'}]}),readEscalateStaffTasksApprovers:async()=>({results:[{approver_user_id:'owner'}]}),stageEscalateStaffTasksResult:async(...args)=>{writes.push(args);return {success:true,meta:{changes:args[2]==='same'?1:0}};}}}));expect(await app.escalateStaffTasks(42)).toEqual({dueSoon:0,overdue:1});expect(writes).toHaveLength(2);for(const args of writes){expect(args[7]).toBe(42);expect(args[8]).toEqual(['company']);}});
 
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -508,44 +506,37 @@ test('legacy policy partition excludes only Field-only policies and retains mixe
  for(const kinds of [[],['support_ticket'],['field_service_order','support_ticket'],['asset','field_service_order'],null,'field_service_order'])expect(fieldOnlyPolicy(kinds)).toBe(false);
 });
 
-import {OPERATIONS_STAFF_TASKS_SOURCE_SQL,identitySnapshotSources} from '../../../modules/operations/server/src/adapters/identity-snapshot-sources';
-import {collaborationNotificationSnapshotSources} from '../../../modules/operations/server/src/adapters/collaboration-notification-snapshot-sources';
-describe('Operations staff_tasks snapshot sources share one canonical projection',()=>{
- test('the canonical projection owns a single fixed read over staff_tasks',()=>{
-  expect(OPERATIONS_STAFF_TASKS_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
-  expect(OPERATIONS_STAFF_TASKS_SOURCE_SQL).toContain('FROM staff_tasks');
-  expect(OPERATIONS_STAFF_TASKS_SOURCE_SQL).toContain('"completion_approvers_json"');
+describe('Operations staff_tasks snapshot sources are native-owned',()=>{
+ test('the canonical projection is owned byte-identically by the native handover view',()=>{
+  const rust=readFileSync(new URL('../../../modules/collaboration/server/src/adapters/notification_statement.rs',import.meta.url),'utf8');
+  expect(rust).toContain('OPERATIONS_HANDOVER_VIEW_T_FROM');
+  expect(rust).toContain('FROM (SELECT \\"id\\", \\"company_id\\", \\"branch_id\\", \\"department_id\\", \\"title\\", \\"description\\", \\"creator_user_id\\", \\"assignee_user_id\\", \\"due_at\\", \\"project_id\\", \\"completion_note\\", \\"start_approvers_json\\", \\"completion_approvers_json\\", \\"state\\", \\"blocked_reason\\", \\"revision\\", \\"version\\", \\"template_id\\", \\"template_version\\", \\"schedule_id\\", \\"occurrence_at\\", \\"created_at\\", \\"updated_at\\" FROM staff_tasks) t');
  });
- test('both owner facts compose the byte-identical FROM clause',()=>{
-  const from=`FROM (${OPERATIONS_STAFF_TASKS_SOURCE_SQL}) t`;
-  expect(identitySnapshotSources().operations_staff_tasks_facts_staff_tasks_t_from).toBe(from);
-  expect(collaborationNotificationSnapshotSources().operations_handover_facts_staff_tasks_t_from).toBe(from);
+ test('both TS snapshot helpers are retired',()=>{
+  expect(() => readFileSync(new URL('../../../modules/operations/server/src/adapters/identity-snapshot-sources.ts',import.meta.url),'utf8')).toThrow();
+  expect(() => readFileSync(new URL('../../../modules/operations/server/src/adapters/collaboration-notification-snapshot-sources.ts',import.meta.url),'utf8')).toThrow();
  });
 });
 
 import {readFileSync,readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {OPERATIONS_TASK_DELEGATION_SOURCE_SQL,OPERATIONS_TASK_TEMPLATE_SOURCE_SQL,OPERATIONS_TASK_SCHEDULE_SOURCE_SQL,operationsActiveDelegationSql,operationsChildJsonSql,operationsChildAggJsonSql,operationsChildJsonByBoundId} from '../../../modules/operations/server/src/adapters/task-delegation-source';
-import {workforceActorScopeSql,OPERATIONS_VIEWER_CLOCK_SQL,operationsActorScopeInput,operationsActorScopeInputExists,operationsPurchasedActorScopeClockExists} from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
+import {operationsActiveDelegationSql} from '../../../modules/operations/server/src/adapters/task-delegation-source';
+import {operationsActorScopeInput,operationsActorScopeInputExists,operationsPurchasedActorScopeClockExists} from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
 import {operationsOwnerVersionExists} from '../../../modules/operations/server/src/adapters/identity-policy-version-guard';
 import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {scheduledFeaturePredicate} from '@erpx/pms-server/public/feature-availability';
-import {OPERATIONS_TASK_START_APPROVER_SQL,OPERATIONS_TASK_COMPLETION_APPROVER_SQL,approverJsonExistsSql} from '../../../modules/operations/server/src/adapters/task-approver-access-source';
+import {approverJsonExistsSql} from '../../../modules/operations/server/src/adapters/task-approver-access-source';
 import {handoverTaskAccessSql} from '../../../modules/operations/server/src/adapters/handover-policy';
-import {taskParticipantReadPolicy} from '../../../modules/operations/server/src/adapters/project-task-record-policy';
-import {projectSourceProbe} from '../../../modules/operations/server/src/adapters/record-purchases';
-import {operationsOverdueAlertSql} from '../../../modules/operations/server/src/adapters/executive-task-cohort';
-import {workCacheOperationsDeadlines} from '../../../modules/operations/server/src/adapters/work-cache-deadlines';
 import {operationsSocialTaskOriginExists} from '../../../modules/operations/server/src/adapters/social-task-origin-exists';
-import {operationsStaffTaskExists} from '../../../modules/operations/server/src/adapters/operations-staff-task-exists';
 import {operationsProjectSourceExists} from '../../../modules/operations/server/src/adapters/project-source-exists';
 import {operationsAliasSelectAll} from '../../../modules/operations/server/src/adapters/operations-alias-select-all';
 import {finalRootOwnerProjectionSources as collaborationProjectionSources} from '@erpx/collaboration-server/public/final-root-owner-projection-sources';
 describe('Operations task delegation source dedupe',()=>{
  const fragment='(SELECT jsonb_agg(to_jsonb(delegation) ORDER BY delegation.id) FROM staff_task_delegations delegation WHERE delegation.task_id=t.id AND delegation.company_id=t.company_id)';
- test('the canonical projection owns a single byte-identical delegation read',()=>{
-  expect(OPERATIONS_TASK_DELEGATION_SOURCE_SQL).toBe(fragment);
-  expect(OPERATIONS_TASK_DELEGATION_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
+ test('the TS delegation projection is retired and the native plan owns the read',()=>{
+  const delegation=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-delegation-source.ts',import.meta.url),'utf8');
+  expect(delegation).not.toContain('OPERATIONS_TASK_DELEGATION_SOURCE_SQL');
+  expect(delegation).not.toContain(fragment);
  });
  test('the native image plan freezes the canonical interpolation',()=>{
   const reader=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-read.ts',import.meta.url),'utf8');
@@ -564,11 +555,12 @@ describe('Operations task delegation source dedupe',()=>{
 describe('Operations task image template/schedule source dedupe',()=>{
  const templateFragment='(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=t.template_id AND template.company_id=t.company_id)';
  const scheduleFragment='(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=t.schedule_id AND schedule.company_id=t.company_id)';
- test('the canonical projections own one byte-identical template and schedule read each',()=>{
-  expect(OPERATIONS_TASK_TEMPLATE_SOURCE_SQL).toBe(templateFragment);
-  expect(OPERATIONS_TASK_SCHEDULE_SOURCE_SQL).toBe(scheduleFragment);
-  expect(OPERATIONS_TASK_TEMPLATE_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
-  expect(OPERATIONS_TASK_SCHEDULE_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
+ test('the TS template and schedule projections are retired and the native plan owns both reads',()=>{
+  const delegation=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-delegation-source.ts',import.meta.url),'utf8');
+  expect(delegation).not.toContain('OPERATIONS_TASK_TEMPLATE_SOURCE_SQL');
+  expect(delegation).not.toContain('OPERATIONS_TASK_SCHEDULE_SOURCE_SQL');
+  expect(delegation).not.toContain(templateFragment);
+  expect(delegation).not.toContain(scheduleFragment);
  });
  test('the native image plan freezes the canonical interpolations',()=>{
   const reader=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-read.ts',import.meta.url),'utf8');
@@ -590,8 +582,16 @@ describe('Operations task image template/schedule source dedupe',()=>{
 describe('Operations workforce actor scope dedupe',()=>{
  const fragment='SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE ';
  test('the canonical clause owns one byte-identical current-workforce scope read',()=>{
-  expect(workforceActorScopeSql('${current.where}')).toBe(fragment+'${current.where}');
-  expect(workforceActorScopeSql('x').match(/SELECT /g)).toHaveLength(2);
+  expect(operationsActorScopeInputExists('${current.where}','','')).toBe(fragment+'${current.where}');
+  expect(operationsActorScopeInputExists('x','','').match(/SELECT /g)).toHaveLength(2);
+ });
+ test('the TS workforce wrapper is retired and the native plan owns the read',()=>{
+  const scope=readFileSync(new URL('../../../modules/operations/server/src/adapters/workforce-actor-scope-source.ts',import.meta.url),'utf8');
+  expect(scope).not.toContain('export const workforceActorScopeSql');
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain('SQL_WORKFORCE_ACTOR_SCOPE_BASE');
+  expect(native).toContain('operations_rd_workforce_actor_scope_base');
+  expect(native).toContain(fragment+'EXISTS(SELECT 1 FROM assignments g');
  });
  test('the source readers use the closed native scope witness and keep no local literal',()=>{
   for(const name of ['record-purchases.ts','task-attachment-read.ts','work-task-purchases.ts']){
@@ -605,17 +605,16 @@ describe('Operations workforce actor scope dedupe',()=>{
 describe('Operations task approver access dedupe',()=>{
  const startFragment='EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)';
  const completionFragment='EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)';
- test('the canonical clauses own one byte-identical approver read each',()=>{
-  expect(OPERATIONS_TASK_START_APPROVER_SQL).toBe(startFragment);
-  expect(OPERATIONS_TASK_COMPLETION_APPROVER_SQL).toBe(completionFragment);
-  expect(OPERATIONS_TASK_START_APPROVER_SQL.match(/SELECT /g)).toHaveLength(1);
-  expect(OPERATIONS_TASK_COMPLETION_APPROVER_SQL.match(/SELECT /g)).toHaveLength(1);
+ test('the canonical clauses are fenced byte-identically in the Rust successor',()=>{
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain(startFragment);
+  expect(native).toContain(completionFragment);
  });
- test('both owner readers compose the canonical clauses and keep no local literal',()=>{
-  for(const name of ['staff-task-read.ts','executive-task-cohort.ts']){
+ test('the staff reader keeps no local approver literal',()=>{
+  for(const name of ['staff-task-read.ts']){
    const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-   expect(source).toContain('${OPERATIONS_TASK_START_APPROVER_SQL}');
-   expect(source).toContain('${OPERATIONS_TASK_COMPLETION_APPROVER_SQL}');
+   expect(source).not.toContain('OPERATIONS_TASK_START_APPROVER_SQL');
+   expect(source).not.toContain('OPERATIONS_TASK_COMPLETION_APPROVER_SQL');
    expect(source).not.toContain(startFragment);
    expect(source).not.toContain(completionFragment);
   }
@@ -627,16 +626,22 @@ describe('Operations approver JSON exists alias/column family dedupe',()=>{
  test('one alias/column-parameterized helper renders every prior site byte-identically',()=>{
   const sites:[string,'start'|'completion',string][]=[['t','start','?'],['t','completion','?'],['ht','start','?'],['t','completion','v.user_id'],['project_task_record','start','v.user_id'],['project_task_record','completion','v.user_id']];
   for(const [alias,column,value] of sites)expect(approverJsonExistsSql(alias,column,value)).toBe(canonical(alias,column,value));
-  expect(approverJsonExistsSql('t','start','?')).toBe(OPERATIONS_TASK_START_APPROVER_SQL);
-  expect(approverJsonExistsSql('t','completion','?')).toBe(OPERATIONS_TASK_COMPLETION_APPROVER_SQL);
+  // Cohort `t` approver bytes are fenced in the Rust successor.
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain(canonical('t','start','?'));
+  expect(native).toContain(canonical('t','completion','?'));
  });
  test('handover and project task policies compose the helper without local literals',()=>{
-  const handover=handoverTaskAccessSql('ht','?'),project=taskParticipantReadPolicy('?','?','v');
+  const handover=handoverTaskAccessSql('ht','?');
   expect(handover).toContain(canonical('ht','start','?'));
   expect(handover).toContain(canonical('ht','completion','?'));
-  expect(project).toContain(canonical('project_task_record','start','v.user_id'));
-  expect(project).toContain(canonical('project_task_record','completion','v.user_id'));
-  for(const name of ['handover-policy.ts','project-task-record-policy.ts']){
+  // Project task policy is Rust-owned: the kind fragment carries the same
+  // approver EXISTS bytes for work_projection_viewer, fetched by record-purchases.
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain(canonical('project_task_record','start','work_projection_viewer.user_id'));
+  expect(native).toContain(canonical('project_task_record','completion','work_projection_viewer.user_id'));
+  expect(readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8')).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+  for(const name of ['handover-policy.ts']){
    const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
    expect(source).toContain('approverJsonExistsSql(');
    expect(source).not.toContain('erpx_json_each(');
@@ -650,8 +655,8 @@ describe('Operations approval-instance image retirement',()=>{
   expect(delegation).not.toContain('operationsApprovalImageSql');
   expect(delegation).not.toContain("(SELECT jsonb_agg(jsonb_build_object('instance'");
   const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain("'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(instance)");
   for(const [name,literal] of [
-   ['work-task-alert-purchases.ts',"'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(instance)"],
    ['work-task-purchases.ts',"'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(a)"],
   ] as const){
    const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
@@ -663,38 +668,39 @@ describe('Operations approval-instance image retirement',()=>{
 
 describe('Operations active-delegation clock window dedupe',()=>{
  const window=(select:string,alias:string,task:string,company:string,clock:string,tail='',sep=' ')=>operationsActiveDelegationSql(select,alias,task,company,clock,tail,sep);
- const execWindow="SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id\n      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?\n      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1";
  const projectWindow="SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=project_task_record.id AND sd.company_id=project_task_record.company_id AND sd.status='active' AND sd.starts_at<=${viewer}.now_ms AND sd.expires_at>${viewer}.now_ms ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1";
  const attachmentWindow="SELECT 1 FROM staff_task_delegations delegation WHERE delegation.task_id=work_task_file_source.id AND delegation.company_id=work_task_file_source.company_id AND delegation.status='active' AND delegation.starts_at<=${viewer}.now_ms AND delegation.expires_at>${viewer}.now_ms AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)";
  const clock="floor(extract(epoch FROM clock_timestamp())*1000)::bigint";
  const staffTaskWindow="SELECT sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id AND sd.status='active' AND sd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND sd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1";
  test('the canonical window renders all four callers byte-identically',()=>{
-  expect(window('sd.delegate_user_id','sd','t.id','t.company_id','?','\n      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1','\n      ')).toBe(execWindow);
+  // Cohort `sd` delegation bytes are fenced in the Rust successor.
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain('SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id');
+  expect(native).toContain('ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1');
   expect(window('sd.delegate_user_id','sd','project_task_record.id','project_task_record.company_id','${viewer}.now_ms',' ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1')).toBe(projectWindow);
   expect(window('1','delegation','work_task_file_source.id','work_task_file_source.company_id','${viewer}.now_ms',' AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)')).toBe(attachmentWindow);
   expect(window('sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version','sd','t.id','t.company_id',clock,' ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1')).toBe(staffTaskWindow);
   expect(window('1','delegation','x','y','z').match(/SELECT /g)).toHaveLength(1);
  });
- test('all four readers compose the canonical window and keep no local literal',()=>{
-  for(const name of ['executive-task-cohort.ts','project-task-record-policy.ts','staff-task-read.ts']){
-   const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-   expect(source).toContain('operationsActiveDelegationSql(');
-   expect(source).not.toContain('FROM staff_task_delegations sd WHERE sd.task_id=');
-   expect(source).not.toContain('FROM staff_task_delegations delegation WHERE delegation.task_id=');
-  }
+ test('the project record reader fetches the Rust policy kind and keeps no local literal',()=>{
+  const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
+  expect(source).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+  expect(source).not.toContain("projectTaskRecordPolicy('");
+  expect(source).not.toContain('FROM staff_task_delegations sd WHERE sd.task_id=');
+  expect(source).not.toContain('FROM staff_task_delegations delegation WHERE delegation.task_id=');
+  expect(()=>readFileSync(new URL('../../../modules/operations/server/src/adapters/project-task-record-policy.ts',import.meta.url),'utf8')).toThrow();
  });
 });
 
 describe('Operations project-source history probe dedupe',()=>{
- const workWhere='(t.project_id IS NULL)',routineWhere='t.published=1 AND t.creator_user_id=?';
- const workProbe=`SELECT 1 FROM staff_tasks t WHERE t.company_id=? AND t.project_id IS NOT NULL AND ${workWhere} LIMIT 1`;
- const routineProbe=`SELECT 1 FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NOT NULL AND ${routineWhere} LIMIT 1`;
- test('the canonical probe renders both tables byte-identically',()=>{
-  expect(projectSourceProbe('staff_tasks',workWhere)).toBe(workProbe);
-  expect(projectSourceProbe('routine_templates',routineWhere)).toBe(routineProbe);
-  expect(projectSourceProbe('staff_tasks',workWhere).match(/SELECT /g)).toHaveLength(1);
+ test('the TS probe is retired and both metric gates dispatch native RD probes',()=>{
+  const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
+  expect(source).not.toContain('projectSourceProbe');
+  expect(source).not.toContain('OPERATIONS_SELECT_1_FROM');
+  expect(source).toContain('OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
+  expect(source).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
  });
- test('both metric gates compose the canonical probe and keep no local literal',()=>{
+ test('both metric gates keep no local literal',()=>{
   const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
   expect(source).not.toContain("projectSourceProbe('staff_tasks',source.where)");
   expect(source).not.toContain("projectSourceProbe('routine_templates',routineScope.where)");
@@ -708,14 +714,16 @@ describe('Operations task-image child JSON projection dedupe',()=>{
  const tpl=(outer:string)=>`(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=${outer}.template_id AND template.company_id=${outer}.company_id)`;
  const sch=(outer:string)=>`(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=${outer}.schedule_id AND schedule.company_id=${outer}.company_id)`;
  const del=(alias:string,outer:string)=>`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM staff_task_delegations ${alias} WHERE ${alias}.task_id=${outer}.id AND ${alias}.company_id=${outer}.company_id)`;
- test('the canonical child projections render every site byte-identically',()=>{
-  expect(operationsChildJsonSql('routine_templates','template','template_id','t')).toBe(OPERATIONS_TASK_TEMPLATE_SOURCE_SQL);
-  expect(operationsChildJsonSql('routine_schedules','schedule','schedule_id','t')).toBe(OPERATIONS_TASK_SCHEDULE_SOURCE_SQL);
-  expect(operationsChildAggJsonSql('staff_task_delegations','delegation','t')).toBe(OPERATIONS_TASK_DELEGATION_SOURCE_SQL);
-  expect(operationsChildJsonSql('routine_templates','template','template_id','evaluation_task')).toBe(tpl('evaluation_task'));
-  expect(operationsChildJsonSql('routine_schedules','schedule','schedule_id','evaluation_task')).toBe(sch('evaluation_task'));
-  expect(operationsChildAggJsonSql('staff_task_delegations','d','evaluation_task')).toBe(del('d','evaluation_task'));
-  for(const sql of [operationsChildJsonSql('t','a','b','c'),operationsChildAggJsonSql('t','a','c')])expect(sql.match(/SELECT /g)).toHaveLength(1);
+ test('the TS child projections are retired and the native plans own every site byte-identically',()=>{
+  const srcSrc=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-delegation-source.ts',import.meta.url),'utf8');
+  expect(srcSrc).not.toContain('operationsChildJsonSql');
+  expect(srcSrc).not.toContain('operationsChildAggJsonSql');
+  expect(srcSrc).not.toContain('(SELECT to_jsonb(');
+  expect(srcSrc).not.toContain('(SELECT jsonb_agg(to_jsonb(');
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain(tpl('t'));
+  expect(native).toContain(sch('t'));
+  expect(native).toContain(del('delegation','t'));
  });
  test('the image readers compose the canonical projections and keep no local literal',()=>{
   const evalSrc=readFileSync(new URL('../../../modules/operations/server/src/adapters/people-evaluation-work-facts.ts',import.meta.url),'utf8');
@@ -725,17 +733,20 @@ describe('Operations task-image child JSON projection dedupe',()=>{
   expect(evalSrc).not.toContain('(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=evaluation_task');
   expect(evalSrc).not.toContain('(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM staff_task_delegations d WHERE d.task_id=evaluation_task');
   const srcSrc=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-delegation-source.ts',import.meta.url),'utf8');
-  expect(srcSrc).toContain("operationsChildJsonSql('routine_templates','template','template_id','t')");
-  expect(srcSrc).toContain("operationsChildAggJsonSql('staff_task_delegations','delegation','t')");
+  expect(srcSrc).not.toContain("operationsChildJsonSql('routine_templates','template','template_id','t')");
+  expect(srcSrc).not.toContain("operationsChildAggJsonSql('staff_task_delegations','delegation','t')");
  });
 });
 
 describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
  const child=(table:string,alias:string)=>`(SELECT to_jsonb(${alias}) FROM ${table} ${alias} WHERE ${alias}.id=? AND ${alias}.company_id=?)`;
- test('the canonical bound child projection renders both reference sites byte-identically',()=>{
-  expect(operationsChildJsonByBoundId('routine_templates','t')).toBe(child('routine_templates','t'));
-  expect(operationsChildJsonByBoundId('routine_schedules','s')).toBe(child('routine_schedules','s'));
-  expect(operationsChildJsonByBoundId('t','a').match(/SELECT /g)).toHaveLength(1);
+ test('the TS bound child projection is retired and the native reference image owns both sites byte-identically',()=>{
+  const delegation=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-delegation-source.ts',import.meta.url),'utf8');
+  expect(delegation).not.toContain('operationsChildJsonByBoundId');
+  expect(delegation).not.toContain('childJsonSql');
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain(child('routine_templates','t'));
+  expect(native).toContain(child('routine_schedules','s'));
  });
  test('the routine reference image is owner-planned and keeps no local literal',()=>{
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/work-task-purchases.ts',import.meta.url),'utf8');
@@ -748,10 +759,12 @@ describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
   expect(native).toContain("(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=? AND s.company_id=?)");
  });
  test('the projection and attachment guards compose the canonical viewer clock and keep no local literal',()=>{
-  expect(OPERATIONS_VIEWER_CLOCK_SQL).toBe('(SELECT ?::text user_id,?::text assignment_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)');
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain('SQL_WORK_PROJECTION_VIEWER_CLOCK_HEAD: &str = r#"EXISTS(WITH work_projection_viewer AS MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM "#;');
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
   const attachment=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
-  expect(src).toContain("operationsViewerClockHead(viewer,' ')");
+  expect(src).toContain('OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
+  expect(src).toContain('${head}${viewer} CROSS JOIN LATERAL');
   expect(attachment).not.toContain('operationsViewerClockHead(viewer)');
   expect(attachment).toContain('OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE');
   expect(src).not.toContain('MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(');
@@ -832,7 +845,7 @@ describe('Operations read-tail r39 retirement',()=>{
   });
   test('the two record-workspace guards compose the canonical probe and keep no local literal',()=>{
     const records=source('record-purchases.ts');
-    expect(records).toContain('operationsPurchasedActorScopeClockExists(`${company} company_id`,');
+    expect(records).toContain("operationsPurchasedActorScopeClockExists('workspace_records.company_id company_id',");
     expect(records).toContain("operationsPurchasedActorScopeClockExists('?::text company_id'");
     expect(records).not.toContain('EXISTS(SELECT 1 FROM${operationsActorScopeInput(');
     expect(records).not.toContain('${packageClockSql} now_ms');
@@ -842,10 +855,6 @@ describe('Operations read-tail r39 retirement',()=>{
     expect(completed).toContain('OPERATIONS_RD_WORK_TASK_IMAGE');
     expect(completed).not.toContain('taskImageSql');
     expect(completed).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
-    const queued=source('work-task-alert-purchases.ts');
-    expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
-    expect(queued).not.toContain('imageSql');
-    expect(queued).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
   });
   test('retirement:ts-statements stays strictly below the r39 BEFORE=117 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -867,20 +876,18 @@ describe('Operations read-tail r39 retirement',()=>{
 
 describe('Operations read-tail r40 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-  const sn=collaborationProjectionSources.staff_notifications;
-  test('overdue-alert family renders both readers byte-identically',()=>{
-    expect(`(${operationsOverdueAlertSql('min(n.created_at)','t')})`).toBe(`(SELECT min(n.created_at) FROM (${sn}) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%')`);
-    expect(`EXISTS(${operationsOverdueAlertSql('1','t','\n        ','\n          ')})`).toBe(`EXISTS(SELECT 1 FROM (${sn}) n\n        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'\n          AND n.record_id=t.id AND n.record_version=t.version\n          AND n.id LIKE 'staff-task-alert-overdue-%')`);
-    // one literal SELECT in the helper plus one inside the embedded projection source
-    expect(operationsOverdueAlertSql('1','t').match(/SELECT /g)).toHaveLength(2);
+  test('overdue-alert bytes are fenced in the native Rust successor',()=>{
+    const rust=source('native_operations_read_sql.rs');
+    expect(rust).toContain('pub const RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_BSCOPE');
+    expect(rust).toContain('operations_rd_exec_metric_operations_escalations_status_bscope');
+    expect(rust).toContain('FROM staff_notifications) n');
+    expect(rust).toContain("n.record_type='staff_task_alert'");
+    expect(rust).toContain("n.id LIKE 'staff-task-alert-overdue-%'");
   });
-  test('both readers compose the canonical alert and keep no local literal',()=>{
+  test('the evidence reader keeps no local overdue literal',()=>{
     const evidence=source('executive-main-evidence-sources.ts');
     expect(evidence).not.toContain('operationsOverdueAlertSql');
     expect(evidence).not.toContain('(SELECT min(n.created_at) FROM (');
-    const cohort=source('executive-task-cohort.ts');
-    expect(cohort).toContain("operationsOverdueAlertSql('1', alias, '\\n        ', '\\n          ')");
-    expect(cohort).not.toContain('EXISTS(SELECT 1 FROM (${collaborationProjectionSources.staff_notifications}) n');
   });
   test('the three count projections compose one canonical builder',()=>{
     const metric=source('executive-metric-projections.ts');
@@ -910,22 +917,17 @@ describe('Operations read-tail r40 retirement',()=>{
 describe('Operations read-tail r41 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
   const branch=(column:string)=>`SELECT ${column} FROM staff_task_delegations WHERE status='active'`;
-  test('the two cache-fence deadline branches render byte-identically',()=>{
-    expect(workCacheOperationsDeadlines()).toBe(`${branch('starts_at')} UNION ALL ${branch('expires_at')}`);
-    expect(workCacheOperationsDeadlines()).toBe("SELECT starts_at FROM staff_task_delegations WHERE status='active' UNION ALL SELECT expires_at FROM staff_task_delegations WHERE status='active'");
+  test('the two cache-fence deadline branches are owned byte-identically by the native fence',()=>{
+    const fence=readFileSync(new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs',import.meta.url),'utf8');
+    expect(fence).toContain(`${branch('starts_at')} UNION ALL ${branch('expires_at')}`);
+    expect(fence).toContain("SELECT starts_at FROM staff_task_delegations WHERE status='active' UNION ALL SELECT expires_at FROM staff_task_delegations WHERE status='active'");
   });
-  test('the deadline family keeps one canonical literal and no local SELECT',()=>{
-    const src=source('work-cache-deadlines.ts');
-    expect(src).toContain("activeDelegationDeadline('starts_at')");
-    expect(src).toContain("activeDelegationDeadline('expires_at')");
-    expect(src).not.toContain('SELECT starts_at FROM staff_task_delegations');
-    expect(src.match(/SELECT /g)).toHaveLength(1);
+  test('the TS deadline helper is retired',()=>{
+    expect(() => source('work-cache-deadlines.ts')).toThrow();
   });
   test('LOCK TABLE and the r29-r40 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
-    expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
   });
   test('retirement:ts-statements stays strictly below the r41 BEFORE=111 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -940,7 +942,7 @@ describe('Operations read-tail r41 retirement',()=>{
     walk(root);
     // r42 deduped the social task-origin EXISTS family and r43 deduped the
     // command-receipt version guard; the r41 BEFORE=110 baseline is unchanged.
-    expect(space).toBe(28);
+    expect(space).toBe(14);
     expect(space).toBeLessThan(110);
   });
 });
@@ -948,16 +950,17 @@ describe('Operations read-tail r41 retirement',()=>{
 describe('Operations read-tail r42 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
   const probe=(alias:string,task:string)=>`EXISTS(SELECT 1 FROM (${collaborationProjectionSources.social_task_origins}) ${alias} WHERE ${alias}.task_id=${task})`;
-  test('the two social task-origin probes render byte-identically',()=>{
-    expect(operationsSocialTaskOriginExists('ox','t.id')).toBe(probe('ox','t.id'));
+  test('the handover social task-origin probe renders byte-identically',()=>{
     expect(operationsSocialTaskOriginExists('ho','ht.id')).toBe(probe('ho','ht.id'));
-    expect(operationsSocialTaskOriginExists('ox','t.id')).toBe("EXISTS(SELECT 1 FROM (" + collaborationProjectionSources.social_task_origins + ") ox WHERE ox.task_id=t.id)");
+    // Cohort `ox` origin bytes are fenced in the Rust successor.
+    const rust=source('native_operations_read_sql.rs');
+    expect(rust).toContain('FROM social_task_origins) ox WHERE ox.task_id=t.id');
   });
   test('the family keeps one canonical literal and no local SELECT at its call sites',()=>{
-    const cohort=source('executive-task-cohort.ts'), handover=source('handover-policy.ts');
-    expect(cohort).toContain("operationsSocialTaskOriginExists('ox','t.id')");
+    const handover=source('handover-policy.ts');
+    const rust=source('native_operations_read_sql.rs');
+    expect(rust).toContain('FROM social_task_origins) ox WHERE ox.task_id=t.id');
     expect(handover).toContain("operationsSocialTaskOriginExists('ho','ht.id')");
-    expect(cohort).not.toContain('social_task_origins}) ox WHERE');
     expect(handover).not.toContain('social_task_origins}) ho WHERE');
     expect(source('social-task-origin-exists.ts').match(/SELECT /g) ?? []).toHaveLength(0);
     expect(source('social-task-origin-exists.ts')).toContain('operationsProjectSourceExists(');
@@ -965,9 +968,7 @@ describe('Operations read-tail r42 retirement',()=>{
   test('LOCK TABLE and the r29-r41 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
-    expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
-    expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
+    expect(() => source('work-cache-deadlines.ts')).toThrow();
   });
   test('retirement:ts-statements stays strictly below the r42 BEFORE=110 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -980,7 +981,7 @@ describe('Operations read-tail r42 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(28);
+    expect(space).toBe(14);
     expect(space).toBeLessThan(110);
   });
 });
@@ -1001,9 +1002,7 @@ describe('Operations read-tail r43 retirement',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
-    expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
-    expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
   });
   test('retirement:ts-statements stays strictly below the r43 BEFORE=109 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -1016,7 +1015,7 @@ describe('Operations read-tail r43 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(28);
+    expect(space).toBe(14);
     expect(space).toBeLessThan(109);
   });
 });
@@ -1024,30 +1023,28 @@ describe('Operations read-tail r43 retirement',()=>{
 describe('Operations read-tail r44 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
   const exists=(alias:string,id:string,tail:string)=>`EXISTS(SELECT 1 FROM staff_tasks ${alias} WHERE ${alias}.id=${id} AND ${tail})`;
-  test('the project and non-project workspace guards render byte-identically',()=>{
-    expect(operationsStaffTaskExists('work_record_project','workspace_records.id','work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL')).toBe(exists('work_record_project','workspace_records.id','work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL'));
-    expect(operationsStaffTaskExists('work_record_task','e.source_id','work_record_task.project_id IS NULL')).toBe("EXISTS(SELECT 1 FROM staff_tasks work_record_task WHERE work_record_task.id=e.source_id AND work_record_task.project_id IS NULL)");
-    expect(operationsStaffTaskExists('work_record_project','workspace_records.id','work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL')).toBe("EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE work_record_project.id=workspace_records.id AND work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL)");
-    expect(operationsStaffTaskExists('a','b','c').match(/SELECT /g)).toHaveLength(1);
+  test('the project workspace guard is byte-identical in the Rust kind',()=>{
+    const rust=source('native_operations_read_sql.rs');
+    expect(rust).toContain(exists('work_record_project','workspace_records.id','work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL'));
+    expect(rust).toContain("EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE work_record_project.id=workspace_records.id AND work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL)");
+    expect(rust).toContain('operations_rd_work_record_project_exists_records');
   });
-  test('the family keeps one canonical literal and no local SELECT at its call sites',()=>{
+  test('the family fetches the Rust kind and keeps no local SELECT at its call sites',()=>{
     const records=source('record-purchases.ts');
-    expect(records).toContain("operationsStaffTaskExists('work_record_project',id,");
-    expect(records).toContain("operationsStaffTaskExists('work_record_task',id,'work_record_task.project_id IS NULL')");
-    expect(records.match(/operationsStaffTaskExists\(/g)).toHaveLength(2);
+    expect(records).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
+    expect(records.match(/operationsStaffTaskExists\(/g) ?? []).toHaveLength(0);
     expect(records).not.toContain('EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE');
     expect(records).not.toContain('EXISTS(SELECT 1 FROM staff_tasks work_record_task WHERE');
-    expect(source('operations-staff-task-exists.ts').match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(source('read-tail-r53-sources.ts')).toContain('OPERATIONS_SELECT_1_FROM(`staff_tasks ${alias} `)');
+    expect(records).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
+    expect(()=>source('operations-staff-task-exists.ts')).toThrow();
+    expect(()=>source('read-tail-r53-sources.ts')).toThrow();
   });
   test('LOCK TABLE and the r29-r43 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
-    expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
-    expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
-    expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
+    expect(() => source('work-cache-deadlines.ts')).toThrow();
   });
   test('retirement:ts-statements stays strictly below the r44 BEFORE=108 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -1060,7 +1057,7 @@ describe('Operations read-tail r44 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(28);
+    expect(space).toBe(14);
     expect(space).toBeLessThan(108);
   });
 });
@@ -1078,12 +1075,10 @@ describe('Operations read-tail r45 retirement',()=>{
     expect(operationsProjectSourceExists('s','a','p').match(/SELECT /g)).toHaveLength(1);
   });
   test('the family keeps one canonical literal and no local SELECT at its call sites',()=>{
-    const cohort=source('executive-task-cohort.ts');
-    expect(cohort).toContain("operationsProjectSourceExists(projectsProjectionSources.staff_projects,'sp',");
-    expect(cohort).toContain("operationsProjectSourceExists(projectsProjectionSources.staff_project_members,'pm',");
-    expect(cohort.match(/operationsProjectSourceExists\(/g)).toHaveLength(2);
-    expect(cohort).not.toContain('EXISTS(SELECT 1 FROM (${projectsProjectionSources.staff_projects}) sp WHERE');
-    expect(cohort).not.toContain('EXISTS(SELECT 1 FROM (${projectsProjectionSources.staff_project_members}) pm WHERE');
+    // Cohort project-source bytes are fenced in the Rust successor.
+    const rust=source('native_operations_read_sql.rs');
+    expect(rust).toContain('FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id');
+    expect(rust).toContain('FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?');
     expect(source('project-source-exists.ts').match(/SELECT /g) ?? []).toHaveLength(0);
     expect(source('read-tail-r55-sources.ts').match(/SELECT 1 FROM /g)).toHaveLength(1);
   });
@@ -1091,11 +1086,10 @@ describe('Operations read-tail r45 retirement',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
-    expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
-    expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
-    expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
-    expect(source('operations-staff-task-exists.ts')).toContain('operationsStaffTaskExists');
+    expect(() => source('work-cache-deadlines.ts')).toThrow();
+    expect(()=>source('operations-staff-task-exists.ts')).toThrow();
+    expect(()=>source('read-tail-r53-sources.ts')).toThrow();
   });
   test('retirement:ts-statements stays strictly below the r45 BEFORE=107 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -1108,7 +1102,7 @@ describe('Operations read-tail r45 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(28);
+    expect(space).toBe(14);
     expect(space).toBeLessThan(107);
   });
 });
@@ -1138,10 +1132,10 @@ describe('Operations read-tail r46 retirement',()=>{
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
-    expect(source('operations-staff-task-exists.ts')).toContain('operationsStaffTaskExists');
+    expect(()=>source('operations-staff-task-exists.ts')).toThrow();
+    expect(()=>source('read-tail-r53-sources.ts')).toThrow();
     expect(source('project-source-exists.ts')).toContain('operationsProjectSourceExists');
-    expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
-    expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
+    expect(() => source('work-cache-deadlines.ts')).toThrow();
   });
   test('retirement:ts-statements stays strictly below the r46 BEFORE=106 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -1154,7 +1148,7 @@ describe('Operations read-tail r46 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(28);
+    expect(space).toBe(14);
     expect(space).toBeLessThan(106);
   });
 });

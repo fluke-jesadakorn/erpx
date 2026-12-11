@@ -3,14 +3,24 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { planningSourceRows, planningImageSourceRows } from '../../../modules/planning/server/src/adapters/planning-image-source-sql';
-import { planningPurchaseScenarioRows, planningPurchaseRecommendationRows, planningPurchaseResourceRows, planningPurchaseSourceReadLocks } from '../../../modules/planning/server/src/adapters/purchase-sources';
-import { planningAttachmentScenarioSourceRows, planningAttachmentRecommendationSourceRows } from '../../../modules/planning/server/src/adapters/attachment-read-sources';
+import { planningPurchaseSourceReadLocks } from '../../../modules/planning/server/src/adapters/purchase-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const contract = JSON.parse(src('planning-read-tail-sources.json')) as Record<string, string>;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+const rust = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const rustConst = (name: string): string => {
+  const decl = `const ${name}: &str =`;
+  const at = rust.indexOf(decl);
+  expect(at).toBeGreaterThan(-1);
+  const body = rust.slice(at + decl.length).trimStart();
+  if (!body.startsWith('concat!(')) return JSON.parse(`"${body.match(/^"((?:[^"\\]|\\.)*)";/)![1]}"`) as string;
+  const start = rust.indexOf(`${decl} concat!(`);
+  const end = rust.indexOf('\n);', start);
+  return [...rust.slice(start, end).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => JSON.parse(`"${m[1]}"`) as string).join('');
+};
 
 // Verbatim pre-dedupe SQL from the r15 BEFORE=25 source (byte-identity
 // oracles only, never live query sources). All three purchase witness rows and
@@ -57,12 +67,19 @@ describe('Planning read-tail r16 generalized source-row head', () => {
     expect(generatedResource).toBe(ORIG_RESOURCE);
   });
 
-  test('live purchase and r15 exports are byte-identical to their pre-dedupe literals', () => {
-    expect(planningPurchaseScenarioRows).toBe(ORIG_SCENARIO);
-    expect(planningPurchaseRecommendationRows).toBe(ORIG_RECOMMENDATION);
-    expect(planningPurchaseResourceRows).toBe(ORIG_RESOURCE);
-    expect(planningAttachmentScenarioSourceRows).toBe(ORIG_ATTACHMENT_SCENARIO);
-    expect(planningAttachmentRecommendationSourceRows).toBe(ORIG_ATTACHMENT_RECOMMENDATION);
+  test('live purchase and attachment sources are native bindless kinds over their byte-identical registry SQL', () => {
+    expect(rustConst('SQL_PURCHASE_SCENARIO_SOURCE')).toBe(ORIG_SCENARIO);
+    expect(rustConst('SQL_PURCHASE_RECOMMENDATION_SOURCE')).toBe(ORIG_RECOMMENDATION);
+    expect(rustConst('SQL_PURCHASE_RESOURCE_SOURCE')).toBe(ORIG_RESOURCE);
+    expect(rustConst('SQL_ATTACHMENT_SCENARIO_SOURCE')).toBe(ORIG_ATTACHMENT_SCENARIO);
+    expect(rustConst('SQL_ATTACHMENT_RECOMMENDATION_SOURCE')).toBe(ORIG_ATTACHMENT_RECOMMENDATION);
+    const bridge = src('native-planning-read.ts');
+    expect(bridge).toContain("export const PLANNING_RD_PURCHASE_SCENARIO_SOURCE = 'purchases.planning-scenario-rows';");
+    expect(bridge).toContain("export const PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE = 'purchases.planning-recommendation-rows';");
+    expect(bridge).toContain("export const PLANNING_RD_PURCHASE_RESOURCE_SOURCE = 'purchases.planning-resource-rows';");
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE = 'attachments.planning-recommendation-source-rows';");
+    expect(bridge).toContain('export async function nativePlanningSourceSql');
   });
 
   test('r15 image head is still emitted verbatim through the generalized head', () => {
@@ -70,14 +87,17 @@ describe('Planning read-tail r16 generalized source-row head', () => {
     expect(generatedAttachmentScenario).toBe('SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,\n placeholder-image image\n FROM planning_scenarios scenario');
   });
 
-  test('both families compose the head; binds and LOCK TABLE stay untouched', () => {
+  test('purchase locks stay untouched; source fragments are native kinds behind the barrel', () => {
     const purchase = src('purchase-sources.ts');
     expect(selectCount(purchase)).toBe(0);
-    expect(purchase.match(/planningSourceRows\(/g) ?? []).toHaveLength(3);
-    expect(purchase).toContain('export const planningPurchaseScenarioRows=planningSourceRows(');
-    expect(purchase).toContain('export const planningPurchaseRecommendationRows=planningSourceRows(');
-    expect(purchase).toContain('export const planningPurchaseResourceRows=planningSourceRows(');
+    expect(purchase).toContain('export function planningPurchaseSourceReadLocks');
     expect(purchase).toContain("planningReadTailSources.tableLockShare");
+    expect(src('attachment-read-sources.ts').trim()).toBe("import 'server-only';");
+    const barrel = readFileSync(resolve(srcRoot, 'public/purchase-sources.ts'), 'utf8');
+    expect(barrel).toContain('nativePlanningSourceSql');
+    expect(barrel).toContain('PLANNING_RD_PURCHASE_SCENARIO_SOURCE');
+    expect(barrel).toContain('PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE');
+    expect(barrel).toContain('PLANNING_RD_PURCHASE_RESOURCE_SOURCE');
     expect(purchase).not.toContain('.bind(');
     expect(src('package-obligations.ts')).toContain('nativePlanningReadAll<Record<string,unknown>>(PLANNING_RD_PACKAGE_OBLIGATIONS');
     expect(src('package-obligations.ts')).toContain('[input.companyId,input.packageId==="manufacturing"]');
@@ -109,18 +129,18 @@ describe('Planning read-tail r16 generalized source-row head', () => {
   });
 
   test('r1-r15 helpers, native reads and all lock statements stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
-    expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
     expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
     expect(src('planning-jsonb-agg-sql.ts')).toContain('planningJsonbAggOrdered');
-    expect(src('planning-package-fact-sql.ts')).toContain('planningPackageFactRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
@@ -157,7 +177,7 @@ describe('Planning read-tail r16 generalized source-row head', () => {
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(25);
   });
 });

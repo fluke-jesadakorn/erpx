@@ -25,4 +25,5 @@ pub mod report_projection;
 pub(crate) mod reservation;
 pub(crate) mod room_command;
 pub mod social_sources;
+pub mod stripe_refund;
 pub(crate) mod stay_room;

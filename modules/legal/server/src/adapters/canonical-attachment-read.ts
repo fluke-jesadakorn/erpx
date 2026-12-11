@@ -9,6 +9,7 @@ import {attachmentPrivateReadSourceLocks,attachmentReadSource,assertAttachmentRe
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck} from '@erpx/legal-server/public/attachment-read-parent';
+import {denied} from '@erpx/legal-server/adapters/attachment-read-state';
 import {inLegalCanonicalDocumentReadUnit,legalSourceWitness} from '@erpx/legal-server/adapters/purchases';
 import {nativeLegalLock,LEGAL_LOCK_CANONICAL_ATTACHMENT} from './native-legal-lock';
 import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE,LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE,LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH,LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR,LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH} from './native-legal-read';
@@ -45,13 +46,13 @@ export async function withLegalCanonicalAttachmentContentRead<Result extends {ob
   const invalidAuthority=standalone&&!initiallyCurrent?await privateFileDenialAuthorityWitness(database,actor):null;
   const checkpoint=standalone?new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id)):null;let result:Result;
   try{result=await read(database);}catch(error){
-   if(!checkpoint||!(error instanceof ApiError)||!([403,404].includes(error.status)||error.status===423&&error.code==='ATTACHMENT_NOT_AVAILABLE'||error.status===503&&error.code==='FILE_UNAVAILABLE'))throw error;
-   const denied=(await attachmentDeniedReadAudits(database,actor,linkId)).filter(event=>!checkpoint.has(event.id));if(denied.length!==1||denied[0].reason!==error.code)throw error;
+   if(!checkpoint||!(error instanceof ApiError)||!([403,404].includes(error.status)||error.status===423&&error.code==='ATTACHMENT_NOT_AVAILABLE'||denied(error)))throw error;
+   const added=(await attachmentDeniedReadAudits(database,actor,linkId)).filter(event=>!checkpoint.has(event.id));if(added.length!==1||added[0].reason!==error.code)throw error;
    deniedReadParents.set(database,initiallyCurrent);
    deferLegalAttachmentReadCheck(database,actor.companyId,async()=>{
     if(parents.get(database)!==identity(actor))throw attachmentReadChanged();if(initiallyCurrent)await requirePrivateAttachmentReaderCurrent(database,actor);else if(await privateFileDenialAuthorityWitness(database,actor)!==invalidAuthority)throw attachmentReadChanged();
     const after=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(before,after);if(after?.witness!==before.witness||await image(database,actor,before.targetId)!==original)throw attachmentReadChanged();
-    const retained=(await attachmentDeniedReadAudits(database,actor,linkId)).find(event=>event.id===denied[0].id);if(retained?.witness!==denied[0].witness)throw attachmentReadChanged();
+    const retained=(await attachmentDeniedReadAudits(database,actor,linkId)).find(event=>event.id===added[0].id);if(retained?.witness!==added[0].witness)throw attachmentReadChanged();
    });return {kind:'denied',error};
   }
   const bytes=await result.object.arrayBuffer();

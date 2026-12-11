@@ -5,6 +5,7 @@ import {describe, expect, test} from 'vitest';
 
 const adapters = resolve(__dirname, '../../../modules/talent/server/src/adapters');
 const src = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
+const srcRecords = (name: string) => readFileSync(resolve(__dirname, '../../../modules/records/server/src/adapters', name), 'utf8');
 const registry = src('native_talent_read_sql.rs');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -84,12 +85,12 @@ describe('Talent read-tail follow-up native guard variants', () => {
   });
 
   test('routes the workspace-record guard and the current actor scope through native kinds', () => {
-    const records = src('record-purchases.ts');
+    const records = srcRecords('records.ts');
     expect(records).not.toMatch(/database\.prepare/);
     expect(records).not.toContain('talentExistsSelect');
-    expect(records).toContain("permitted?'talent_rd_workspace_record_read':'talent_rd_workspace_record_read_unpermitted'");
-    expect(records).toContain('[id,...sourceArgs(actor)]');
-    expect(records).toContain('const sourceArgs=(actor:WorkContext)=>[actor.companyId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]');
+    expect(records).toContain('permitted ? RECORDS_RD_TALENT_WORKSPACE_RECORD_READ : RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED');
+    expect(records).toContain('RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE');
+    expect(records).toContain('[id, actor.companyId, actor.branchId, actor.departmentId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, actor.userId, actor.role]');
 
     const attachment = src('attachment-read.ts');
     expect(attachment).not.toMatch(/database\.prepare/);

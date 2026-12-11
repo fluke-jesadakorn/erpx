@@ -101,11 +101,11 @@ describe('crm read-tail r29 byte-identical read families', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts'), analytics = src('analytics.ts');
     const policy = src('attachments-policy-facts.ts'), service = src('attachments-service-facts.ts');
     const read = src('attachment-read.ts'), obligations = src('sales-package-obligations.ts');
-    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
-      expect(leads).toContain(token);
-    }
+    expect(src('identities.ts')).toContain('CRM_RD_ACTIVE_CUSTOMER_PARTIES');
+    expect(leads).not.toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
+    expect(leads).not.toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     expect(leads).not.toContain('leadOwnerNameSql');
-    expect(leads).toContain('nativeCrmCaseEventHistory(a,id)');
+    expect(leads).not.toContain('nativeCrmCaseEventHistory(a,id)');
     expect(src('read-tail-r28-sql.ts')).toContain('export const crmCaseEventReadSql');
     expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
     expect(leads).not.toContain('crmOpportunityProbeSql(');

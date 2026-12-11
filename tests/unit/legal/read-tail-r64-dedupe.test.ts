@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -68,9 +69,9 @@ describe('legal read-tail r64 version-exists head reuse', () => {
   });
 
   it('keeps the three callers and their bind order unchanged, locks/native untouched', async () => {
-    const [governance, trust, retention, access, worker] = await Promise.all([
+    const [governance, trust, retention, access] = await Promise.all([
       src('legal/governance.ts'), src('legal/trust.ts'), src('legal/retention.ts'),
-      src('legal/access.ts'), src('legal/destruction-worker.ts'),
+      src('legal/access.ts'),
     ]);
     expect(governance).toContain('LEGAL_GUARD_AUTHORITY_VERSION');
     expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
@@ -83,7 +84,9 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     expect(governance).toContain('companyLock:()=>stage(lock(db,a.companyId))');
     expect(retention).toContain('companyLock:()=>stage(lock(db,a.companyId))');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('retirement:ts-statements is BEFORE=135 -> AFTER=134', async () => {

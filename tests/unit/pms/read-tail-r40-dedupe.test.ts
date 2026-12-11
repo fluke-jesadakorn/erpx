@@ -119,8 +119,8 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
     expect(pp.split(HEAD.changes).length - 1).toBe(0);
 
     const em = await src('adapters/executive-metric-projections.ts');
-    expect(em.split("pmsBranchLabelSql('n')").length - 1).toBe(1);
-    expect(em.split("pmsBranchLabelSql('n2')").length - 1).toBe(1);
+    expect(em.split("pmsBranchLabelSql('n')").length - 1).toBe(0);
+    expect(em.split("pmsBranchLabelSql('n2')").length - 1).toBe(0);
     expect(em.split('COALESCE((SELECT').length - 1).toBe(0);
     expect(em.split(HEAD.branchN).length - 1).toBe(0);
     expect(em.split(HEAD.branchN2).length - 1).toBe(0);
@@ -128,7 +128,6 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
     const rf = await src('adapters/pms-booking-refunds.ts');
     expect(rf.split('${PMS_REFUND_NON_LOCK_HEAD_SQL}').length - 1).toBe(0);
     expect(rf).toContain('PMS_RD_REFUND_BY_ID');
-    expect(rf).toContain('PMS_RD_REFUND_PENDING');
     // The two row-lock reads keep their own literal; no non-lock inline head remains.
     expect(rf.split("SELECT * FROM pms_booking_refund_requests WHERE id=?'").length - 1).toBe(0);
     expect(rf.split(HEAD.refundByState).length - 1).toBe(0);
@@ -141,7 +140,7 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
+    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(1);
     expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
     expect(refunds).not.toContain('FOR UPDATE');
     const registry = await src('adapters/native_read_sql.rs');
@@ -185,8 +184,8 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(313);
   });
 });

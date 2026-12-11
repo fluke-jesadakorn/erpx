@@ -7,7 +7,6 @@ const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const shared = src('read-tail-sql.ts');
-const queued = src('work-task-queued-read-sources.ts');
 const policy = src('work-task-read-policy.ts');
 const purchase = src('work-task-purchase-source.ts');
 
@@ -31,14 +30,8 @@ describe('Collaboration read-tail r34 parameterized families', () => {
   });
 
   test('all five call sites use the shared head and dropped their inline heads', () => {
-    expect(queued).toContain("socialTaskOriginGuard('NOT EXISTS(','queued_origin',");
-    expect(queued).toContain("socialTaskOriginGuard('EXISTS(','origin',");
-    expect(queued).toContain("socialTaskOriginGuard('EXISTS(','source_origin',");
     expect(policy).toContain("socialTaskOriginGuard('NOT EXISTS(','task_read_origin',");
     expect(purchase).toContain("socialTaskOriginGuard('EXISTS(','origin',");
-    expect(queued).not.toContain('NOT EXISTS(SELECT 1 FROM social_task_origins queued_origin');
-    expect(queued).not.toContain('EXISTS(SELECT 1 FROM social_task_origins origin JOIN');
-    expect(queued).not.toContain('EXISTS(SELECT 1 FROM social_task_origins source_origin');
     expect(policy).not.toContain('NOT EXISTS(SELECT 1 FROM social_task_origins task_read_origin');
     expect(purchase).not.toContain('EXISTS(SELECT 1 FROM social_task_origins origin JOIN');
   });
@@ -61,7 +54,6 @@ describe('Collaboration read-tail r34 lock/notification isolation', () => {
     expect(purchase).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(purchase).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE)");
     expect(policy).toContain('args:taskId===undefined?args:[actor.companyId,taskId,...args]');
-    expect(queued).toContain('args:SqlValue[]=target?[target.id,target.companyId]:[input.deadline]');
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');
   });
 });
@@ -91,7 +83,7 @@ describe('Collaboration read-tail r34 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(99);
+    expect(total).toBe(86);
     expect(total).toBeLessThan(375);
   });
 });

@@ -15,12 +15,19 @@ describe('work_projection read-tail r12 dedupe', () => {
     expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const invitedAttendeeSql =');
     expect(shared).not.toContain('export const appointmentProbe =');
-    for (const name of ['calendar/purchases.ts', 'collaboration-inbox-sources.ts']) {
+    for (const name of ['calendar/purchases.ts']) {
       const source = await readFile(src(name), 'utf8');
       expect(source).not.toContain(attendeeSql);
       expect(source).not.toContain(appointmentPrefix);
       expect(source).toMatch(/WP_RD_(?:CALENDAR_INVITED_ATTENDEE|CALENDAR_APPOINTMENT|COLLABORATION_CALENDAR_)/);
     }
+    const inbox = await readFile(
+      new URL('../../../modules/collaboration/server/src/adapters/inbox.ts', import.meta.url),
+      'utf8',
+    );
+    expect(inbox).not.toContain(attendeeSql);
+    expect(inbox).not.toContain(appointmentPrefix);
+    expect(inbox).toMatch(/WP_RD_COLLABORATION_CALENDAR_/);
   });
 
   it('keeps the original probe SQL in the native read registry', async () => {

@@ -219,7 +219,8 @@ for (const kind of ["unit", "integration", "provider"] as const) {
     const nativeAccountProxy = kind === "integration" && selected.some(suite => suite.id.startsWith("legal.")
       || suite.id === "identity_access.product-sso.integration"
       || suite.id === "identity_access.throttle.integration"
-      || suite.id === "customer_authority.customer-access.integration");
+      || suite.id === "customer_authority.customer-access.integration"
+      || suite.id === "shared.workplace-journeys.engineering-workplace-platform-attachments.integration");
     const integrationEnvironment = kind === "integration" ? { ...env, ...attachmentToolEnvironment(root), ...(nativeAccountProxy ? { ERPX_NATIVE_ACCOUNT_TEST_PROXY: "1" } : {}), ...(composition ? composition.env : {}) } : env;
     const childEnv = vitestChildEnvironment({ ...integrationEnvironment, ERPX_SELECTED_TEST_FILES: JSON.stringify(selectedFiles), ERPX_SELECTED_PROVIDER: kind === "provider" ? "1" : "0", ERPX_TEST_NAME_PATTERN: namePattern }, postgres);
     const exactPatternArgs = registeredCase?.runner === "vitest" ? ["--testNamePattern", exactNativeCasePattern(registeredCase.title)] : [];

@@ -1,5 +1,4 @@
 import type {ExecutedCopyRepository} from "@erpx/legal-server/application/executed-copies";
-import type {LegalDestructionRepository} from "@erpx/legal-server/application/destruction-sources";
 import type {LegalDocumentRepository,DocumentStorage,DocumentIntake,DocumentProvider} from "@erpx/legal-server/application/documents";
 import {readFile,readdir} from "node:fs/promises";
 import {resolve} from "node:path";
@@ -159,9 +158,9 @@ it("references conceal inaccessible target existence and labels while keeping ac
 // tests/integration/legal/rust-processing-postgres.test.rs
 // (`denial_committed_while_owner_lock_waits_is_seen_before_the_first_snapshot`).
 it("destruction refuses a shared canonical source before any ledger retirement",async()=>{
- const {createLegalDestructionApplication}=await import("@erpx/legal-server/application/destruction-sources");
- const application=createLegalDestructionApplication({clock:{now:()=>0},repository:repository<LegalDestructionRepository>({lockedSource:async()=>({object_key:"original",checksum_sha256:"digest",source_state:"available",legal_hold:0}),linkCurrent:async()=>({}),sourceShared:async()=>({}),})});
- await expect(application.validateLegalDestructionSources("item","company",{documents:[],uploads:[],keys:["original"],canonicalSources:[{id:"source",objectKey:"original",checksum:"digest",linkIds:["link"],ledger:[]}]})).rejects.toThrow("LEGAL_DESTRUCTION_SOURCE_SHARED");
+ const {createRuntimePreservationAuthority}=await import("@erpx/legal-server/application/runtime-preservation-authority");
+ const seen:string[]=[];const application=createRuntimePreservationAuthority(repository<import("@erpx/legal-server/application/runtime-preservation-authority").RuntimePreservationUnit>({destruction:async()=>({item_id:"item",company_id:"company",manifest:{documents:[],uploads:[],keys:["original"],canonicalSources:[{id:"source",objectKey:"original",checksum:"digest",linkIds:["link"],ledger:[]}]}}),validate:async(companyId:string,destructionId:string,keys:string[])=>{seen.push(companyId,destructionId,...keys);throw new Error("LEGAL_DESTRUCTION_SOURCE_SHARED");}}));
+ await expect(application.assertDestruction(["original"],"destruction")).rejects.toThrow("LEGAL_DESTRUCTION_SOURCE_SHARED");expect(seen).toEqual(["company","destruction","original"]);
 });
 it("privacy validation compares the known time against its injected clock",async()=>{
  const {validatePrivacyCase}=await import("@erpx/legal-ui/lib/legal/features-domain");

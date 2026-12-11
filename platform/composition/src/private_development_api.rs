@@ -273,8 +273,8 @@ struct DirectoryConfiguration {
     provenance_keys: Vec<(String, [u8; 32])>,
 }
 /// Default-off native POS Stripe runtime. Each exact realm and its test
-/// credentials are supplied only by the process environment; absence of the
-/// enable flag keeps the previous surface unchanged. The unprefixed
+/// or live credentials are supplied only by the process environment; absence
+/// of the enable flag keeps the previous surface unchanged. The unprefixed
 /// `ERPX_POS_STRIPE_*` set remains the H004/Ezze realm; the
 /// `ERPX_POS_STRIPE_H001_*` set mounts H001/Acme beside it.
 struct PosStripeRuntimeConfig {
@@ -283,11 +283,15 @@ struct PosStripeRuntimeConfig {
     realm: erpx_pos_server::public::stripe::StripeRealm,
     secret_key: String,
     webhook_secret: String,
+    live_secret_key: Option<String>,
+    live_webhook_secret: Option<String>,
 }
 struct PosStripeRealmSpec {
     prefix: &'static str,
     secret_key: &'static str,
     webhook_secret: &'static str,
+    live_secret_key: &'static str,
+    live_webhook_secret: &'static str,
     holding_id: &'static str,
     company_id: &'static str,
     holding_slug: &'static str,
@@ -306,6 +310,8 @@ fn pos_stripe_runtime_configs() -> Result<Vec<PosStripeRuntimeConfig>, &'static 
             prefix: "ERPX_POS_STRIPE_",
             secret_key: "POS_STRIPE_TEST_SECRET_KEY",
             webhook_secret: "POS_STRIPE_TEST_WEBHOOK_SECRET",
+            live_secret_key: "POS_STRIPE_LIVE_SECRET_KEY",
+            live_webhook_secret: "POS_STRIPE_LIVE_WEBHOOK_SECRET",
             holding_id: "h004",
             company_id: "ezze-co",
             holding_slug: "ezze",
@@ -318,6 +324,8 @@ fn pos_stripe_runtime_configs() -> Result<Vec<PosStripeRuntimeConfig>, &'static 
             prefix: "ERPX_POS_STRIPE_H001_",
             secret_key: "POS_STRIPE_H001_TEST_SECRET_KEY",
             webhook_secret: "POS_STRIPE_H001_TEST_WEBHOOK_SECRET",
+            live_secret_key: "POS_STRIPE_H001_LIVE_SECRET_KEY",
+            live_webhook_secret: "POS_STRIPE_H001_LIVE_WEBHOOK_SECRET",
             holding_id: "h001",
             company_id: "acme-co",
             holding_slug: "acme",
@@ -366,26 +374,389 @@ fn pos_stripe_runtime_configs() -> Result<Vec<PosStripeRuntimeConfig>, &'static 
             return Err(INVALID);
         }
         realm.validate().map_err(|_| INVALID)?;
-        let secret_key = std::env::var(spec.secret_key)
-            .ok()
-            .filter(|value| !value.is_empty())
-            .ok_or(INVALID)?;
-        let webhook_secret = std::env::var(spec.webhook_secret)
-            .ok()
-            .filter(|value| !value.is_empty())
-            .ok_or(INVALID)?;
+        let read_optional = |name: &str| {
+            std::env::var(name).ok().filter(|value| !value.is_empty())
+        };
+        let test_secret_key = read_optional(spec.secret_key);
+        let test_webhook_secret = read_optional(spec.webhook_secret);
+        let live_secret_key = read_optional(spec.live_secret_key);
+        let live_webhook_secret = read_optional(spec.live_webhook_secret);
+        let (secret_key, webhook_secret) = match (test_secret_key, test_webhook_secret) {
+            (Some(secret), Some(webhook)) => (secret, webhook),
+            (None, None) => match (&live_secret_key, &live_webhook_secret) {
+                (Some(secret), Some(webhook)) => (secret.clone(), webhook.clone()),
+                _ => return Err(INVALID),
+            },
+            _ => return Err(INVALID),
+        };
         configs.push(PosStripeRuntimeConfig {
             holding,
             company,
             realm,
             secret_key,
             webhook_secret,
+            live_secret_key,
+            live_webhook_secret,
         });
     }
     if configs.is_empty() {
         return Err(INVALID);
     }
     Ok(configs)
+}
+/// Opt-in native Talent requisition transport (`ERPX_NATIVE_TALENT_CONFIG`),
+/// mirroring the Executive reads configuration: absence keeps the requisition
+/// routes unmounted (the retained TypeScript reader stays in use); a present
+/// value must be exact or assembly fails closed.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeTalentHoldingDocument {
+    origin: String,
+    holding_slug: String,
+    holding_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeTalentConfigurationDocument {
+    private_base_url: String,
+    timeout_ms: u64,
+    holdings: Vec<NativeTalentHoldingDocument>,
+}
+struct NativeTalentHolding {
+    host: String,
+    holding_slug: String,
+    holding: HoldingId,
+}
+fn native_talent_holdings() -> Result<Vec<NativeTalentHolding>, &'static str> {
+    const INVALID: &str = "PRIVATE_API_TALENT_CONFIGURATION_INVALID";
+    let raw = match std::env::var("ERPX_NATIVE_TALENT_CONFIG") {
+        Ok(raw) => raw,
+        Err(std::env::VarError::NotPresent) => return Ok(Vec::new()),
+        Err(_) => return Err(INVALID),
+    };
+    let doc: NativeTalentConfigurationDocument =
+        serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    if !(250..=30_000).contains(&doc.timeout_ms)
+        || doc.holdings.is_empty()
+        || doc.holdings.len() > 64
+    {
+        return Err(INVALID);
+    }
+    let base = url::Url::parse(&doc.private_base_url).map_err(|_| INVALID)?;
+    let port = base.port().ok_or(INVALID)?;
+    if base.scheme() != "http"
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || matches!(port, 3000 | 3001 | 3100 | 3101 | 3103 | 5432 | 5433 | 5435 | 8080)
+        || (3200..=3299).contains(&port)
+    {
+        return Err(INVALID);
+    }
+    let base_origin = match base.host_str() {
+        Some("127.0.0.1") => format!("http://127.0.0.1:{port}"),
+        Some("::1") => format!("http://[::1]:{port}"),
+        _ => return Err(INVALID),
+    };
+    if base_origin != doc.private_base_url {
+        return Err(INVALID);
+    }
+    let mut hosts = BTreeSet::new();
+    let mut slugs = BTreeSet::new();
+    let mut ids = BTreeSet::new();
+    let mut holdings = Vec::new();
+    for holding in doc.holdings {
+        let origin = url::Url::parse(&holding.origin).map_err(|_| INVALID)?;
+        let host = origin.host_str().ok_or(INVALID)?;
+        if origin.scheme() != "https"
+            || origin.port().is_some()
+            || !origin.username().is_empty()
+            || origin.password().is_some()
+            || format!("https://{host}") != holding.origin
+            || holding.holding_slug.is_empty()
+            || holding.holding_slug.len() > 128
+            || !holding.holding_slug.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+            })
+            || !hosts.insert(host.to_owned())
+            || !slugs.insert(holding.holding_slug.clone())
+        {
+            return Err(INVALID);
+        }
+        let holding_id = HoldingId::new(&holding.holding_id).map_err(|_| INVALID)?;
+        if !ids.insert(holding_id.clone()) {
+            return Err(INVALID);
+        }
+        holdings.push(NativeTalentHolding {
+            host: host.to_owned(),
+            holding_slug: holding.holding_slug,
+            holding: holding_id,
+        });
+    }
+    Ok(holdings)
+}
+/// Opt-in native PMS refund-context transport
+/// (`ERPX_NATIVE_PMS_REFUND_CONTEXT_CONFIG`), mirroring the Talent
+/// configuration above: absence keeps the refund-context routes unmounted
+/// (the retained TypeScript reader stays in use); a present value must be
+/// exact or assembly fails closed.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativePmsRefundContextHoldingDocument {
+    origin: String,
+    holding_slug: String,
+    holding_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativePmsRefundContextConfigurationDocument {
+    private_base_url: String,
+    timeout_ms: u64,
+    holdings: Vec<NativePmsRefundContextHoldingDocument>,
+}
+struct NativePmsRefundContextHolding {
+    host: String,
+    holding_slug: String,
+    holding: HoldingId,
+}
+fn native_pms_refund_context_holdings() -> Result<Vec<NativePmsRefundContextHolding>, &'static str> {
+    const INVALID: &str = "PRIVATE_API_PMS_REFUND_CONTEXT_CONFIGURATION_INVALID";
+    let raw = match std::env::var("ERPX_NATIVE_PMS_REFUND_CONTEXT_CONFIG") {
+        Ok(raw) => raw,
+        Err(std::env::VarError::NotPresent) => return Ok(Vec::new()),
+        Err(_) => return Err(INVALID),
+    };
+    let doc: NativePmsRefundContextConfigurationDocument =
+        serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    if !(250..=30_000).contains(&doc.timeout_ms)
+        || doc.holdings.is_empty()
+        || doc.holdings.len() > 64
+    {
+        return Err(INVALID);
+    }
+    let base = url::Url::parse(&doc.private_base_url).map_err(|_| INVALID)?;
+    let port = base.port().ok_or(INVALID)?;
+    if base.scheme() != "http"
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || matches!(port, 3000 | 3001 | 3100 | 3101 | 3103 | 5432 | 5433 | 5435 | 8080)
+        || (3200..=3299).contains(&port)
+    {
+        return Err(INVALID);
+    }
+    let base_origin = match base.host_str() {
+        Some("127.0.0.1") => format!("http://127.0.0.1:{port}"),
+        Some("::1") => format!("http://[::1]:{port}"),
+        _ => return Err(INVALID),
+    };
+    if base_origin != doc.private_base_url {
+        return Err(INVALID);
+    }
+    let mut hosts = BTreeSet::new();
+    let mut slugs = BTreeSet::new();
+    let mut ids = BTreeSet::new();
+    let mut holdings = Vec::new();
+    for holding in doc.holdings {
+        let origin = url::Url::parse(&holding.origin).map_err(|_| INVALID)?;
+        let host = origin.host_str().ok_or(INVALID)?;
+        if origin.scheme() != "https"
+            || origin.port().is_some()
+            || !origin.username().is_empty()
+            || origin.password().is_some()
+            || format!("https://{host}") != holding.origin
+            || holding.holding_slug.is_empty()
+            || holding.holding_slug.len() > 128
+            || !holding.holding_slug.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+            })
+            || !hosts.insert(host.to_owned())
+            || !slugs.insert(holding.holding_slug.clone())
+        {
+            return Err(INVALID);
+        }
+        let holding_id = HoldingId::new(&holding.holding_id).map_err(|_| INVALID)?;
+        if !ids.insert(holding_id.clone()) {
+            return Err(INVALID);
+        }
+        holdings.push(NativePmsRefundContextHolding {
+            host: host.to_owned(),
+            holding_slug: holding.holding_slug,
+            holding: holding_id,
+        });
+    }
+    Ok(holdings)
+}
+/// Opt-in native Account profile transport (`ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG`),
+/// mirroring the Talent configuration above: absence keeps the profile routes
+/// for this Holding unmounted (the retained TypeScript reader stays in use);
+/// a present value must be exact or assembly fails closed. The published
+/// document is the single-Holding shape the TypeScript adapters validate
+/// (`privateBaseUrl`, `host`, `holdingSlug`, `timeoutMs`), so the Talent
+/// holdings-vector validation is adapted to that one Holding.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeAccountProfileConfigurationDocument {
+    private_base_url: String,
+    host: String,
+    holding_slug: String,
+    timeout_ms: u64,
+}
+#[allow(
+    dead_code,
+    reason = "Parsed fail-closed at assembly; host/slug gate wiring is lead-pending"
+)]
+struct NativeAccountProfileConfiguration {
+    host: String,
+    holding_slug: String,
+}
+fn native_account_profile_configuration(
+) -> Result<Option<NativeAccountProfileConfiguration>, &'static str> {
+    const INVALID: &str = "PRIVATE_API_ACCOUNT_PROFILE_CONFIGURATION_INVALID";
+    let raw = match std::env::var("ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG") {
+        Ok(raw) => raw,
+        Err(std::env::VarError::NotPresent) => return Ok(None),
+        Err(_) => return Err(INVALID),
+    };
+    let doc: NativeAccountProfileConfigurationDocument =
+        serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    if !(250..=30_000).contains(&doc.timeout_ms) {
+        return Err(INVALID);
+    }
+    let base = url::Url::parse(&doc.private_base_url).map_err(|_| INVALID)?;
+    let port = base.port().ok_or(INVALID)?;
+    if base.scheme() != "http"
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || matches!(port, 3000 | 3001 | 3100 | 3101 | 3103 | 5432 | 5433 | 5435 | 8080)
+        || (3200..=3299).contains(&port)
+    {
+        return Err(INVALID);
+    }
+    let base_origin = match base.host_str() {
+        Some("127.0.0.1") => format!("http://127.0.0.1:{port}"),
+        Some("::1") => format!("http://[::1]:{port}"),
+        _ => return Err(INVALID),
+    };
+    if base_origin != doc.private_base_url {
+        return Err(INVALID);
+    }
+    let origin = url::Url::parse(&format!("https://{}", doc.host)).map_err(|_| INVALID)?;
+    if origin.host_str() != Some(doc.host.as_str())
+        || origin.port().is_some()
+        || !origin.username().is_empty()
+        || origin.password().is_some()
+        || origin.path() != "/"
+        || doc.holding_slug.is_empty()
+        || doc.holding_slug.len() > 128
+        || !doc.holding_slug.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+        })
+    {
+        return Err(INVALID);
+    }
+    Ok(Some(NativeAccountProfileConfiguration {
+        host: doc.host,
+        holding_slug: doc.holding_slug,
+    }))
+}
+/// Opt-in native Marketing public-submission transport
+/// (`ERPX_NATIVE_MARKETING_PUBLIC_CONFIG`), mirroring the Talent
+/// configuration above: absence keeps the public-submission routes
+/// unmounted (the retained TypeScript reader stays in use); a present
+/// value must be exact or assembly fails closed. The document shape is
+/// the one the TypeScript adapter validates (`privateBaseUrl`,
+/// `timeoutMs`, `holdings` with `origin`/`holdingSlug`/`holdingId`/
+/// `companyId`), so the Talent holdings-vector validation is adapted
+/// with the additional exact `companyId` per Holding.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeMarketingPublicHoldingDocument {
+    origin: String,
+    holding_slug: String,
+    holding_id: String,
+    company_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeMarketingPublicConfigurationDocument {
+    private_base_url: String,
+    timeout_ms: u64,
+    holdings: Vec<NativeMarketingPublicHoldingDocument>,
+}
+struct NativeMarketingPublicHolding {
+    host: String,
+    holding_slug: String,
+    holding: HoldingId,
+    company: CompanyId,
+}
+fn native_marketing_public_holdings() -> Result<Vec<NativeMarketingPublicHolding>, &'static str> {
+    const INVALID: &str = "PRIVATE_API_MARKETING_PUBLIC_CONFIGURATION_INVALID";
+    let raw = match std::env::var("ERPX_NATIVE_MARKETING_PUBLIC_CONFIG") {
+        Ok(raw) => raw,
+        Err(std::env::VarError::NotPresent) => return Ok(Vec::new()),
+        Err(_) => return Err(INVALID),
+    };
+    let doc: NativeMarketingPublicConfigurationDocument =
+        serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    if !(250..=30_000).contains(&doc.timeout_ms)
+        || doc.holdings.is_empty()
+        || doc.holdings.len() > 64
+    {
+        return Err(INVALID);
+    }
+    let base = url::Url::parse(&doc.private_base_url).map_err(|_| INVALID)?;
+    let port = base.port().ok_or(INVALID)?;
+    if base.scheme() != "http"
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || matches!(port, 3000 | 3001 | 3100 | 3101 | 3103 | 5432 | 5433 | 5435 | 8080)
+        || (3200..=3299).contains(&port)
+    {
+        return Err(INVALID);
+    }
+    let base_origin = match base.host_str() {
+        Some("127.0.0.1") => format!("http://127.0.0.1:{port}"),
+        Some("::1") => format!("http://[::1]:{port}"),
+        _ => return Err(INVALID),
+    };
+    if base_origin != doc.private_base_url {
+        return Err(INVALID);
+    }
+    let mut hosts = BTreeSet::new();
+    let mut slugs = BTreeSet::new();
+    let mut ids = BTreeSet::new();
+    let mut companies = BTreeSet::new();
+    let mut holdings = Vec::new();
+    for holding in doc.holdings {
+        let origin = url::Url::parse(&holding.origin).map_err(|_| INVALID)?;
+        let host = origin.host_str().ok_or(INVALID)?;
+        if origin.scheme() != "https"
+            || origin.port().is_some()
+            || !origin.username().is_empty()
+            || origin.password().is_some()
+            || format!("https://{host}") != holding.origin
+            || holding.holding_slug.is_empty()
+            || holding.holding_slug.len() > 128
+            || !holding.holding_slug.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+            })
+            || !hosts.insert(host.to_owned())
+            || !slugs.insert(holding.holding_slug.clone())
+        {
+            return Err(INVALID);
+        }
+        let holding_id = HoldingId::new(&holding.holding_id).map_err(|_| INVALID)?;
+        let company = CompanyId::new(&holding.company_id).map_err(|_| INVALID)?;
+        if !ids.insert(holding_id.clone()) || !companies.insert(company.clone()) {
+            return Err(INVALID);
+        }
+        holdings.push(NativeMarketingPublicHolding {
+            host: host.to_owned(),
+            holding_slug: holding.holding_slug,
+            holding: holding_id,
+            company,
+        });
+    }
+    Ok(holdings)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4256,6 +4627,7 @@ async fn assemble_checked(
         let mut handbook_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut learning_targets = Vec::new();
+        let mut executive_reads_targets = Vec::new();
         let mut quality_targets = Vec::new();
         let mut quality_work_context_targets = Vec::new();
         let mut hold_statement_targets = Vec::new();
@@ -4369,6 +4741,11 @@ async fn assemble_checked(
             erpx_platform_runtime_server::public::postgres::DatabasePool,
         > = std::collections::BTreeMap::new();
         let pos_stripes = pos_stripe_runtime_configs()?;
+        let native_talent_holdings = native_talent_holdings()?;
+        let native_marketing_public_holdings = native_marketing_public_holdings()?;
+        let native_pms_refund_context_holdings = native_pms_refund_context_holdings()?;
+        let native_account_profile_configuration = native_account_profile_configuration()?;
+        let mut pms_refund_context_targets = Vec::new();
         let mut pos_targets = Vec::new();
         let mut pos_command_targets = Vec::new();
         let mut pos_workspace_targets = Vec::new();
@@ -4410,6 +4787,8 @@ async fn assemble_checked(
         let mut crm_sales_report_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_history_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut crm_workspace_detail_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_guest_history_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -4504,6 +4883,8 @@ async fn assemble_checked(
         let mut legal_retention_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut legal_trust_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut legal_portal_targets = Vec::new();
         let mut benefits_targets = Vec::new();
         let mut benefits_command_targets: Vec<
             erpx_benefits_server::public::command_http::BenefitsCommandHttpTarget,
@@ -4552,6 +4933,8 @@ async fn assemble_checked(
         let mut marketing_lead_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut marketing_lead_command_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut marketing_public_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut talent_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -4844,6 +5227,14 @@ async fn assemble_checked(
                 }
                 crm_history_targets.push(
                     erpx_crm_server::public::crm_case_event_history::CrmCaseEventHistoryHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: crm_backend.clone(),
+                    },
+                );
+                crm_workspace_detail_targets.push(
+                    erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
@@ -5418,17 +5809,23 @@ async fn assemble_checked(
                     holding.registration.slug.clone(),
                     format!("https://{}", holding.host),
                 ));
+                let mut pms_service = crate::pms::PmsService::new(
+                    authorizer.clone(),
+                    crate::pms::PmsConfiguration::new(
+                        holding.registration.holding_id.clone(),
+                        company.clone(),
+                    ),
+                    Arc::new(SharedClock(clock.clone())),
+                );
+                if let Some(booking_mail) = crate::pms::PmsService::booking_mail_config(
+                    format!("https://{}", holding.host),
+                ) {
+                    pms_service = pms_service.with_booking_mail_config(booking_mail);
+                }
                 let pms_backend = Arc::new(crate::pms::PmsBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
-                    Arc::new(crate::pms::PmsService::new(
-                        authorizer.clone(),
-                        crate::pms::PmsConfiguration::new(
-                            holding.registration.holding_id.clone(),
-                            company.clone(),
-                        ),
-                        Arc::new(SharedClock(clock.clone())),
-                    )),
+                    Arc::new(pms_service),
                 ));
                 pms_targets.push(erpx_pms_server::public::pms_http::PmsHttpTarget {
                     host: holding.host.clone(),
@@ -5492,6 +5889,20 @@ async fn assemble_checked(
                         backend: pms_backend.clone(),
                     },
                 );
+                if native_pms_refund_context_holdings.iter().any(|configured| {
+                    configured.host == holding.host
+                        && configured.holding_slug == holding.registration.slug
+                        && configured.holding == holding.registration.holding_id
+                }) {
+                    pms_refund_context_targets.push(
+                        erpx_pms_server::public::pms_http::PmsHttpTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            backend: pms_backend.clone(),
+                        },
+                    );
+                }
                 pms_guest_account_targets.push(
                     erpx_pms_server::public::guest_account::PmsGuestAccountHttpTarget {
                         host: holding.host.clone(),
@@ -5568,6 +5979,14 @@ async fn assemble_checked(
                             )),
                         )),
                     });
+                    legal_portal_targets.push(
+                        erpx_legal_server::public::native_r3_legal_portal::PortalTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            context_key: holding.registration.holding_id.as_str().to_owned(),
+                        },
+                    );
                 }
                 #[cfg(feature = "existing-business")]
                 {
@@ -6322,25 +6741,50 @@ async fn assemble_checked(
                         )),
                     },
                 );
-                talent_targets.push(
-                    erpx_talent_server::public::requisition_http::TalentRequisitionHttpTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                        origin: format!("https://{}", holding.host),
-                        backend: Arc::new(crate::talent::TalentBackend::new(
-                            config.policy.clone(),
-                            Arc::new(FinanceJournalReadScopeHeaders),
-                            Arc::new(crate::talent::TalentService::new(
-                                authorizer.clone(),
-                                crate::talent::TalentConfiguration::new(
-                                    holding.registration.holding_id.clone(),
-                                    company.clone(),
-                                ),
-                                Arc::new(SharedClock(clock.clone())),
+                if native_talent_holdings.iter().any(|configured| {
+                    configured.host == holding.host
+                        && configured.holding_slug == holding.registration.slug
+                        && configured.holding == holding.registration.holding_id
+                }) {
+                    talent_targets.push(
+                        erpx_talent_server::public::requisition_http::TalentRequisitionHttpTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            backend: Arc::new(crate::talent::TalentBackend::new(
+                                config.policy.clone(),
+                                Arc::new(FinanceJournalReadScopeHeaders),
+                                Arc::new(crate::talent::TalentService::new(
+                                    authorizer.clone(),
+                                    crate::talent::TalentConfiguration::new(
+                                        holding.registration.holding_id.clone(),
+                                        company.clone(),
+                                    ),
+                                    Arc::new(SharedClock(clock.clone())),
+                                )),
                             )),
-                        )),
-                    },
-                );
+                        },
+                    );
+                }
+                if native_marketing_public_holdings.iter().any(|configured| {
+                    configured.host == holding.host
+                        && configured.holding_slug == holding.registration.slug
+                        && configured.holding == holding.registration.holding_id
+                        && configured.company == *company
+                }) {
+                    marketing_public_targets.push(
+                        erpx_marketing_server::public::public_submission::Target {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            backend: Arc::new(
+                                erpx_marketing_server::public::public_submission::PgBackend::new(
+                                    pools[i + 1].clone(),
+                                ),
+                            ),
+                        },
+                    );
+                }
                 #[cfg(feature = "existing-business")]
                 {
                     let benefits_backend = Arc::new(crate::benefits::BenefitsBackend::new(
@@ -6401,6 +6845,16 @@ async fn assemble_checked(
                         )),
                     },
                 );
+                executive_reads_targets.push(crate::executive_reads::ExecutiveReadsTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    holding: holding.registration.holding_id.clone(),
+                    company: company.clone(),
+                    policy: config.policy.clone(),
+                    scopes: Arc::new(FinanceJournalReadScopeHeaders),
+                    authorizer: authorizer.clone(),
+                    pool: pools[i + 1].clone(),
+                });
                 let customer_360_backend: Arc<
                     crate::customer_360::Customer360Backend<SharedClock>,
                 > = Arc::new(crate::customer_360::Customer360Backend::new(
@@ -6949,14 +7403,19 @@ async fn assemble_checked(
                         ),
                     },
                 );
-                account_profile_command_targets.push(AccountProfileCommandTarget {
-                    host: holding.host.clone(),
-                    holding_slug: holding.registration.slug.clone(),
-                    command: Arc::new(AccountProfileCommandBackend::new(
-                        pools[0].clone(),
-                        clock.clone(),
-                    )),
-                });
+                if native_account_profile_configuration.iter().any(|configured| {
+                    configured.host == holding.host
+                        && configured.holding_slug == holding.registration.slug
+                }) {
+                    account_profile_command_targets.push(AccountProfileCommandTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        command: Arc::new(AccountProfileCommandBackend::new(
+                            pools[0].clone(),
+                            clock.clone(),
+                        )),
+                    });
+                }
                 session_preference_targets.push(SessionPreferenceTarget {
                     host: holding.host.clone(),
                     holding_slug: holding.registration.slug.clone(),
@@ -8047,6 +8506,12 @@ async fn assemble_checked(
                     .map_err(|_| "PRIVATE_API_LEARNING_CONFIGURATION_INVALID")?,
             );
         }
+        if !executive_reads_targets.is_empty() {
+            router = router.merge(
+                crate::executive_reads::executive_reads_router(executive_reads_targets)
+                    .map_err(|_| "PRIVATE_API_EXECUTIVE_READS_CONFIGURATION_INVALID")?,
+            );
+        }
         if !quality_targets.is_empty() {
             router = router.merge(
                 erpx_quality_server::public::quality_http::quality_router(quality_targets)
@@ -8687,6 +9152,15 @@ async fn assemble_checked(
                     crm_history_targets,
                 )
                 .map_err(|_| "PRIVATE_API_CRM_HISTORY_ROUTER_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !crm_workspace_detail_targets.is_empty() {
+            router = router.merge(
+                erpx_crm_server::public::workspace_detail::crm_workspace_detail_http_router(
+                    crm_workspace_detail_targets,
+                )
+                .map_err(|_| "PRIVATE_API_CRM_WORKSPACE_DETAIL_ROUTER_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -9520,6 +9994,46 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
             );
         }
+        #[cfg(feature = "existing-business")]
+        if !legal_portal_targets.is_empty() {
+            let predicate = crate::legal_portal_authority::purchase_predicate()
+                .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?;
+            router = router.merge(
+                erpx_legal_server::public::native_r3_legal_portal::router(
+                    legal_portal_targets,
+                    predicate,
+                    Arc::new(crate::legal_portal_authority::LegalPortalAuthority::new(
+                        pools[0].clone(),
+                        config.policy.clone(),
+                        config.holdings_registry.clone(),
+                        clock.clone(),
+                    )),
+                    Arc::new(
+                        erpx_legal_server::public::native_r3_legal_portal::PgPortalSource::for_holdings(
+                            config
+                                .holdings
+                                .iter()
+                                .enumerate()
+                                .map(|(i, h)| {
+                                    (h.registration.holding_id.clone(), pools[i + 1].clone())
+                                })
+                                .collect(),
+                        )
+                        .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                    ),
+                    Arc::new(
+                        erpx_legal_server::public::native_r3_legal_portal::PgPortalPreferences::new(
+                            pools[0].clone(),
+                            clock.clone(),
+                            Arc::new(
+                                crate::legal_portal_preferences::LegalPortalPreferences,
+                            ),
+                        ),
+                    ),
+                )
+                .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+            );
+        }
         if !legal_targets.is_empty() {
             router = router.merge(
                 erpx_legal_server::public::legal_records::legal_router(legal_targets)
@@ -9729,6 +10243,13 @@ async fn assemble_checked(
             router = router.merge(
                 erpx_marketing_server::public::lead_candidate_command_http::marketing_lead_command_http_router(marketing_lead_command_targets)
                     .map_err(|_| "PRIVATE_API_MARKETING_COMMAND_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !marketing_public_targets.is_empty() {
+            router = router.merge(
+                erpx_marketing_server::public::public_submission::router(marketing_public_targets)
+                    .map_err(|_| "PRIVATE_API_MARKETING_PUBLIC_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -15563,8 +16084,17 @@ pub async fn run_pos_stripe_worker_file(
             ),
         );
         let provider = Arc::new(
-            erpx_pos_server::public::stripe_provider::StripeApiClient::test(stripe.secret_key)
-                .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?,
+            match stripe.live_secret_key {
+                Some(live_secret_key) => {
+                    erpx_pos_server::public::stripe_provider::StripeApiClient::live(
+                        live_secret_key,
+                    )
+                }
+                None => erpx_pos_server::public::stripe_provider::StripeApiClient::test(
+                    stripe.secret_key,
+                ),
+            }
+            .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?,
         );
         services.push(crate::pos_stripe::PosStripeService::new(
             stripe.holding,

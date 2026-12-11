@@ -1,6 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-const manufacturingPurchaseRecordBranchSelect=(kind:string,recordType:string,module:string,capability:string,witness:string,source:string,alias:string)=>`SELECT ${kind},${recordType},${module},${capability},id,company_id,branch_id,advanced,${witness} FROM (${source}) ${alias}`; // round 17: emitter relocated into purchases.ts; local oracle definition
 
 const src = (name: string) => readFile(new URL(`../../../modules/manufacturing/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
@@ -16,16 +15,16 @@ const BRANCHES: readonly {
     original: "SELECT 'specification'::text kind,'manufacturing_spec'::text record_type,'manufacturing'::text module_id,'manufacturing.bom'::text capability,id,company_id,branch_id,advanced,witness FROM (manufacturingPurchaseSpecificationRows) spec",
   },
   {
-    args: ["'order'", "'manufacturing_order'", "'manufacturing'", "'manufacturing.execution'", "witness", "manufacturingPurchaseOrderRows", "production"],
-    original: "SELECT 'order','manufacturing_order','manufacturing','manufacturing.execution',id,company_id,branch_id,advanced,witness FROM (manufacturingPurchaseOrderRows) production",
+    args: ["'order'", "'manufacturing_order'", "'manufacturing'", "'manufacturing.execution'", "witness", "await manufacturingPurchaseOrderRows()", "production"],
+    original: "SELECT 'order','manufacturing_order','manufacturing','manufacturing.execution',id,company_id,branch_id,advanced,witness FROM (await manufacturingPurchaseOrderRows()) production",
   },
   {
-    args: ["'scenario'", "'planning_scenario'", "'planning'", "'planning.basic'", "source_witness", "planningRows(planningPurchaseScenarioRows)", "scenario"],
-    original: "SELECT 'scenario','planning_scenario','planning','planning.basic',id,company_id,branch_id,advanced,source_witness FROM (planningRows(planningPurchaseScenarioRows)) scenario",
+    args: ["'scenario'", "'planning_scenario'", "'planning'", "'planning.basic'", "source_witness", "planningRows(await nativePlanningSourceSql(PLANNING_RD_PURCHASE_SCENARIO_SOURCE))", "scenario"],
+    original: "SELECT 'scenario','planning_scenario','planning','planning.basic',id,company_id,branch_id,advanced,source_witness FROM (planningRows(await nativePlanningSourceSql(PLANNING_RD_PURCHASE_SCENARIO_SOURCE))) scenario",
   },
   {
-    args: ["'recommendation'", "'planning_recommendation'", "'planning'", "'planning.basic'", "source_witness", "planningRows(planningPurchaseRecommendationRows)", "recommendation"],
-    original: "SELECT 'recommendation','planning_recommendation','planning','planning.basic',id,company_id,branch_id,advanced,source_witness FROM (planningRows(planningPurchaseRecommendationRows)) recommendation",
+    args: ["'recommendation'", "'planning_recommendation'", "'planning'", "'planning.basic'", "source_witness", "planningRows(await nativePlanningSourceSql(PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE))", "recommendation"],
+    original: "SELECT 'recommendation','planning_recommendation','planning','planning.basic',id,company_id,branch_id,advanced,source_witness FROM (planningRows(await nativePlanningSourceSql(PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE))) recommendation",
   },
 ];
 
@@ -39,16 +38,25 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('manufacturing read-tail r18 parameterized family dedupe', () => {
-  it('renders the shared purchase-record branch select byte-identically to all four originals', () => {
-    for (const { args, original } of BRANCHES) {
-      expect(manufacturingPurchaseRecordBranchSelect(...args)).toBe(original);
-    }
+  it('retires the TS purchase-record branch emitter to the native RD plans', async () => {
+    const target = await src('purchases.ts'); // cutover: emitter deleted, native RD plans carry the branch heads (cf. r24/r37)
+    expect(target).not.toContain('export const manufacturingPurchaseRecordBranchSelect');
+    expect(target).not.toContain('manufacturingPurchaseSpecificationRows');
+    expect(target).not.toContain('SELECT');
+    expect(target).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    for (const { original } of BRANCHES) expect(target).not.toContain(original);
   });
 
-  it('routes every family call site through the shared helper with no residual inline SQL', async () => {
+  it('routes every family call site through the native purchase kinds with no residual inline SQL', async () => {
     const target = await src('purchases.ts');
-    expect(target.split('from "./manufacturing-read-tail-r18-sql"').length - 1).toBe(0); // round 17: emitter relocated into purchases.ts
-    expect(target.split('manufacturingPurchaseRecordBranchSelect(').length - 1).toBe(4);
+    expect(target.split('from "./manufacturing-read-tail-r18-sql"').length - 1).toBe(0); // round 17: emitter retired
+    expect(target).not.toContain('manufacturingPurchaseRecordBranchSelect');
+    expect(target).not.toContain('planningRows(');
+    expect(target).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    expect(target).toContain('MANUFACTURING_RD_PURCHASE_SOURCE_SCENARIO');
+    expect(target).toContain('MANUFACTURING_RD_PURCHASE_SOURCE_RECOMMENDATION');
+    expect(target).toContain('nativeManufacturingReadAll');
+    expect(target).toContain('nativeManufacturingReadFirst');
     for (const { original } of BRANCHES) expect(target).not.toContain(original);
     expect(target).not.toContain("UNION ALL SELECT 'order'");
     expect(target).not.toContain("UNION ALL SELECT 'recommendation'");
@@ -59,7 +67,8 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
       expect(original).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     const helper = await src('purchases.ts');
-    expect(helper).toContain('export const manufacturingPurchaseRecordBranchSelect');
+    expect(helper).not.toContain('export const manufacturingPurchaseRecordBranchSelect');
+    expect(helper).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
     await expect(src('manufacturing-read-tail-r18-sql.ts')).rejects.toThrow(); // r18 emitter retired round 17
     expect(await src('attachment-read.ts')).not.toContain('manufacturingOrderLineageAgg'); // retired to the native RD_ATTACHMENT_*_IMAGE plans
     expect(await src('finance-record-sources.ts')).not.toContain('manufacturingJournalLineSum'); // round 21: wrapper inlined into debit/credit SumSelect sites

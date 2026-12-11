@@ -322,7 +322,7 @@ function unit(db: SqlDatabase): PosStripeUnit {
         reconcileCounter: paymentId => reconcilePmsStripePayment(db as PostgresDatabase, paymentId),
         reconcileBooking: async (paymentId) => reconcileBookingPayment(db as PostgresDatabase, paymentId, await bookingEnv()),
         refundCounter: paymentId => processPmsStripeRefund(db as PostgresDatabase, paymentId),
-        refundBooking: paymentId => processBookingRefund(db as PostgresDatabase, paymentId),
+        refundBooking: (holdingId, paymentId) => processBookingRefund(db as PostgresDatabase, new Headers(), holdingId, paymentId),
         readPmsStripePayments1: facts => posStripePmsFacts(db).readPmsStripePayments1(facts),
         writePmsStripePayments1: facts => posStripePmsFacts(db).writePmsStripePayments1(facts),
         readPmsBookingPayments1: facts => posStripePmsFacts(db).readPmsBookingPayments1(facts),

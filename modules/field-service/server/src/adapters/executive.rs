@@ -117,8 +117,25 @@ pub async fn read_field_executive_candidates(
 pub async fn read_field_evidence_candidates(
     c:&mut PgConnection,company:&CompanyId,branch:Option<&str>,department:Option<&str>,query:FieldExecutiveQuery,record_id:Option<&str>,
 )->Result<CurrentFieldExecutiveCandidates,Error>{
+    if record_id.is_some_and(|v| v.is_empty() || v.encode_utf16().count() > 200) {
+        return Err(BusinessError::invalid(
+            "INVALID_FIELD_REPORT_QUERY",
+            "Use a registered Field report and date interval.",
+        )
+        .into());
+    }
     let unit = unit(c).await?;
     let rows = rows(c, company, branch, department, &query, record_id).await?;
+    if query.evidence_limit.is_some() {
+        let mut seen = std::collections::BTreeSet::new();
+        if rows.iter().any(|r| !seen.insert(r.id.as_str()) || record_id.is_some_and(|id| r.id != id)) {
+            return Err(BusinessError::invalid(
+                "FIELD_REPORT_SOURCE_INVALID",
+                "The Field evidence source changed.",
+            )
+            .into());
+        }
+    }
     Ok(CurrentFieldExecutiveCandidates {
         unit,
         company: company.clone(),

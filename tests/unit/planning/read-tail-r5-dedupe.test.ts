@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { productionResourcesExists, planningAllocatedMinutes } from '../../../modules/planning/server/src/adapters/planning-guard-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-dedupe literals from HEAD. Byte-identity oracles only, never
 // live query sources. Each generated guard must equal its oracle exactly.
@@ -18,12 +19,12 @@ const oracle = [
   'COALESCE((SELECT sum(minutes) FROM planning_resource_allocations WHERE resource_id=? AND work_date=? AND released_at IS NULL),0)+?<=?',
 ];
 const generated = [
-  productionResourcesExists('branch_id=? AND version=?'),
-  productionResourcesExists("status='active' AND version=? AND (?::text IS NULL OR branch_id=?)"),
-  productionResourcesExists("version=? AND status='active'"),
-  productionResourcesExists("status='active' AND (?::text IS NULL OR branch_id=?)"),
-  `${planningAllocatedMinutes}<=?`,
-  `${planningAllocatedMinutes}+?<=?`,
+  registrySql('SQL_GUARD_RESOURCE_VERSION'),
+  registrySql('SQL_GUARD_ACTIVE_RESOURCE_VERSION'),
+  registrySql('SQL_GUARD_ALLOCATED_RESOURCE_VERSION'),
+  registrySql('SQL_GUARD_ROUTING_RESOURCE'),
+  registrySql('SQL_GUARD_RELEASED_CAPACITY'),
+  registrySql('SQL_GUARD_CAPACITY_RESERVATION'),
 ];
 
 describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
@@ -39,15 +40,16 @@ describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
       expect(text).toContain('PLANNING_GUARD_');
       expect(text).toContain('native-planning-read');
     }
-    const helper = src('planning-guard-sql.ts');
-    expect(helper.match(/export const productionResourcesExists =/g) ?? []).toHaveLength(1);
-    expect(helper.match(/export const planningAllocatedMinutes =/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(src('native-planning-read.ts')).toContain("export const PLANNING_GUARD_RESOURCE_VERSION = 'resources.guard-resource-version';");
+    expect(src('native-planning-read.ts')).toContain("export const PLANNING_GUARD_CAPACITY_RESERVATION = 'command-sources.guard-capacity-reservation';");
   });
 
-  test('one shared helper owns the remaining SELECT literal and no lock text entered it', () => {
-    const helper = src('planning-guard-sql.ts');
-    expect(selectCount(helper)).toBe(0); // r31: sum guard folded into the generalized fact builder
-    expect(helper).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
+  test('the TS guard helper is deleted and no lock text entered the native kinds', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(src('resources-read.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
+    expect(src('production-command-sources-read.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
   });
 
   test('all lock statements stay untouched with the read-only purchase source locks intact', () => {

@@ -41,7 +41,14 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
 import {
   nativeRecordsFragmentReadAll,
   nativeRecordsGuard,
+  nativeRecordsManufacturingSourceFragment,
   nativeRecordsReadPlan,
+  RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX,
+  RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED,
+  RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS,
+  RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED,
+  RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF,
+  RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED,
   RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION,
   RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION,
   RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD,
@@ -378,6 +385,31 @@ describe('Records native owner read expansion', () => {
       { kind: RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS, values: ['company'] },
       { kind: RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST, values: [7, 'company'] },
     ]);
+  });
+
+  it('plans manufacturing source fragments with 8 enforced binds or 0 unenforced', async () => {
+    const binds = ['dept-1', 'branch-1', 'branch-1', 'assignment-1', 'user-1', 'holding_owner', 'assignment-1', '["manufacturing"]'];
+    const enforced: [string, string][] = [
+      [RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS, '(NOT (EXISTS(SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL '],
+      [RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF, "(NOT (staff_notifications.record_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH "],
+      [RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX, "(NOT (e.source_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH "],
+    ];
+    for (const [kind, head] of enforced) {
+      native.sql = `${head}????????`;
+      expect(await nativeRecordsManufacturingSourceFragment(kind, binds, 'company')).toEqual({ where: native.sql, args: binds });
+    }
+    for (const kind of [
+      RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED,
+      RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED,
+      RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED,
+    ]) {
+      native.sql = 'TRUE';
+      expect(await nativeRecordsManufacturingSourceFragment(kind, [], 'company')).toEqual({ where: 'TRUE', args: [] });
+    }
+    expect(native.calls.map(call => call.kind)).toEqual([...enforced.map(([kind]) => kind), RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED, RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED, RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED]);
+    expect(native.calls.slice(0, 3).map(call => call.values)).toEqual([binds, binds, binds]);
+    await expect(nativeRecordsManufacturingSourceFragment(RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS, [...binds.slice(0, 2), 'branch-2', ...binds.slice(3)], 'company')).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
+    await expect(nativeRecordsManufacturingSourceFragment(RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED, binds, 'company')).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
   });
 
   it('plans the commerce entrypoint and workspace-record scope variants', async () => {

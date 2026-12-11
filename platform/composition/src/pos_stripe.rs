@@ -112,14 +112,20 @@ impl<C: Clock + Send + Sync + 'static> StripeWorkAuthority for CurrentStripeAuth
         Box::pin(async move {
             self.check(payload)?;
             let permission = match &payload.work {
-                StripeWork::Connect { .. } | StripeWork::Refresh { .. } => {
+                StripeWork::Connect { .. }
+                | StripeWork::Refresh { .. }
+                | StripeWork::Settlement { .. } => {
                     WorkPermissionRequirement::AnyOf(vec![
                         "pos.payments.configure".into(),
                         "finance.approve".into(),
                     ])
                 }
                 StripeWork::Refund { .. } => "pos.approve".into(),
-                _ => "pos.sell".into(),
+                StripeWork::Checkout { .. }
+                | StripeWork::PromptPay { .. }
+                | StripeWork::CheckPayment { .. }
+                | StripeWork::CancelPayment { .. }
+                | StripeWork::CheckRefund { .. } => "pos.sell".into(),
             };
             self.authorizer
                 .execute(
@@ -415,7 +421,10 @@ impl<P: StripeProviderPort + 'static, C: Clock + Send + Sync + 'static> PosStrip
                 Ok(false)
             }
             StripeWorkOutcome::Checkout(evidence @ StripePaymentEvidence::Open { .. })
-                if matches!(job.payload.work, StripeWork::Checkout { .. }) =>
+                if matches!(
+                    job.payload.work,
+                    StripeWork::Checkout { .. } | StripeWork::PromptPay { .. }
+                ) =>
             {
                 let j = job.clone();
                 let now = self.clock.now().get();
@@ -426,6 +435,40 @@ impl<P: StripeProviderPort + 'static, C: Clock + Send + Sync + 'static> PosStrip
                         Box::pin(async move {
                             let mut r = PgStripeWorkRepository::new(c);
                             r.record_open_checkout(&j, &evidence, now).await?;
+                            r.complete(&j, now).await
+                        })
+                    })
+                    .await?;
+                Ok(false)
+            }
+            StripeWorkOutcome::Checkout(evidence @ StripePaymentEvidence::PromptPayOpen { .. }) => {
+                let j = job.clone();
+                let now = self.clock.now().get();
+                PgUnitOfWork::new(self.pool.clone())
+                    .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                        let j = j.clone();
+                        let evidence = evidence.clone();
+                        Box::pin(async move {
+                            let mut r = PgStripeWorkRepository::new(c);
+                            r.record_promptpay_evidence(&j, &evidence, now).await?;
+                            r.complete(&j, now).await
+                        })
+                    })
+                    .await?;
+                Ok(false)
+            }
+            StripeWorkOutcome::Checkout(
+                evidence @ StripePaymentEvidence::PromptPayCancelled { .. },
+            ) => {
+                let j = job.clone();
+                let now = self.clock.now().get();
+                PgUnitOfWork::new(self.pool.clone())
+                    .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                        let j = j.clone();
+                        let evidence = evidence.clone();
+                        Box::pin(async move {
+                            let mut r = PgStripeWorkRepository::new(c);
+                            r.record_promptpay_evidence(&j, &evidence, now).await?;
                             r.complete(&j, now).await
                         })
                     })
@@ -449,7 +492,10 @@ impl<P: StripeProviderPort + 'static, C: Clock + Send + Sync + 'static> PosStrip
                 Ok(false)
             }
             StripeWorkOutcome::Checkout(StripePaymentEvidence::Pending { session_id })
-                if matches!(job.payload.work, StripeWork::Checkout { .. }) =>
+                if matches!(
+                    job.payload.work,
+                    StripeWork::Checkout { .. } | StripeWork::PromptPay { .. }
+                ) =>
             {
                 let j = job.clone();
                 let now = self.clock.now().get();
@@ -516,6 +562,111 @@ impl<P: StripeProviderPort + 'static, C: Clock + Send + Sync + 'static> PosStrip
                     })
                     .await?;
                 Ok(pending)
+            }
+            StripeWorkOutcome::Settlement {
+                account_id,
+                mode,
+                event_type,
+                object_id,
+                status,
+                amount_minor,
+                balance_transactions,
+                payout_items,
+                manual_balance_transaction,
+            } => {
+                // TS settlement()/balanceTransaction() persistence
+                // (owner_writes stripe_writepossettlements1-4_180/192/205/237):
+                // balance rows first (unmapped vs recorded by BT ownership),
+                // manual payouts unmapped, then the payout/dispute row.
+                // Finance journals are not posted here yet (journal_id NULL).
+                let j = job.clone();
+                let account_id = account_id.clone();
+                let event_type = event_type.clone();
+                let object_id = object_id.clone();
+                let status = status.clone();
+                let balance_transactions = balance_transactions.clone();
+                let payout_items = payout_items.clone();
+                let manual_balance_transaction = manual_balance_transaction.clone();
+                let now = self.clock.now().get();
+                PgUnitOfWork::new(self.pool.clone())
+                    .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                        let j = j.clone();
+                        let account_id = account_id.clone();
+                        let event_type = event_type.clone();
+                        let object_id = object_id.clone();
+                        let status = status.clone();
+                        let balance_transactions = balance_transactions.clone();
+                        let payout_items = payout_items.clone();
+                        let manual_balance_transaction = manual_balance_transaction.clone();
+                        Box::pin(async move {
+                            let company = j.payload.actor.company_id.clone();
+                            let evidence = serde_json::json!({
+                                "accountId": account_id.clone(),
+                                "eventType": event_type.clone(),
+                                "objectId": object_id.clone(),
+                                "status": status.clone(),
+                                "amountMinor": amount_minor,
+                                "balanceTransactions": balance_transactions.clone(),
+                                "payoutItems": payout_items.clone(),
+                                "manualBalanceTransaction": manual_balance_transaction.clone(),
+                            });
+                            {
+                                let mut r = PgStripeWorkRepository::new(c);
+                                r.store_result(&j, "settlement", &company, &account_id, &object_id, &evidence, now).await?;
+                            }
+                            for bt in &balance_transactions {
+                                let bt_id = bt.get("id").and_then(serde_json::Value::as_str).ok_or_else(source_changed)?;
+                                let existing: Option<String> = sqlx::query_scalar("SELECT state FROM pos_settlements WHERE company_id=$1 AND account_id=$2 AND livemode=$3 AND kind='balance' AND provider_id=$4").bind(&company).bind(&account_id).bind(mode.live()).bind(bt_id).fetch_optional(&mut *c).await.map_err(|_| source_changed())?;
+                                if existing.as_deref().is_some_and(|state| state != "unmapped") {
+                                    continue;
+                                }
+                                let amount = bt.get("amount").and_then(serde_json::Value::as_i64).ok_or_else(source_changed)?;
+                                let fee = bt.get("fee").and_then(serde_json::Value::as_i64).ok_or_else(source_changed)?;
+                                let source = bt.get("source").and_then(serde_json::Value::as_str).unwrap_or("");
+                                let mut owned = bt.get("type").and_then(serde_json::Value::as_str) == Some("stripe_fee") || source.starts_with("dp_");
+                                if !owned && (source.starts_with("re_") || source.starts_with("pyr_")) {
+                                    owned = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM pos_refund_payments rp JOIN pos_payments p ON p.id=rp.payment_id WHERE rp.provider_id=$1 AND p.company_id=$2 AND p.stripe_account=$3 AND p.livemode=$4").bind(source).bind(&company).bind(&account_id).bind(mode.live()).fetch_one(&mut *c).await.map_err(|_| source_changed())? > 0;
+                                }
+                                let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text").fetch_one(&mut *c).await.map_err(|_| source_changed())?;
+                                if owned {
+                                    let details = serde_json::json!({"source": bt.get("source").cloned().unwrap_or(serde_json::Value::Null), "net": bt.get("net").cloned().unwrap_or(serde_json::Value::Null), "type": bt.get("type").cloned().unwrap_or(serde_json::Value::Null), "created": bt.get("created").cloned().unwrap_or(serde_json::Value::Null)}).to_string();
+                                    sqlx::query("INSERT INTO pos_settlements(id,company_id,account_id,livemode,kind,provider_id,amount_minor,fee_minor,currency,state,details_json,journal_id,created_at) VALUES($1,$2,$3,$4,'balance',$5,$6,$7,'THB','recorded',$8,$9,$10) ON CONFLICT(account_id,livemode,kind,provider_id) DO UPDATE SET state='recorded',journal_id=excluded.journal_id,details_json=excluded.details_json WHERE pos_settlements.state='unmapped'").bind(id).bind(&company).bind(&account_id).bind(mode.live()).bind(bt_id).bind(amount).bind(fee).bind(details).bind(None::<String>).bind(now).execute(&mut *c).await.map_err(|_| source_changed())?;
+                                } else {
+                                    let details = serde_json::json!({"source": source, "net": bt.get("net").cloned().unwrap_or(serde_json::Value::Null), "type": bt.get("type").cloned().unwrap_or(serde_json::Value::Null)}).to_string();
+                                    sqlx::query("INSERT INTO pos_settlements(id,company_id,account_id,livemode,kind,provider_id,amount_minor,fee_minor,currency,state,details_json,created_at) VALUES($1,$2,$3,$4,'balance',$5,$6,$7,'THB','unmapped',$8,$9) ON CONFLICT(account_id,livemode,kind,provider_id) DO NOTHING").bind(id).bind(&company).bind(&account_id).bind(mode.live()).bind(bt_id).bind(amount).bind(fee).bind(details).bind(now).execute(&mut *c).await.map_err(|_| source_changed())?;
+                                }
+                            }
+                            if let Some(manual) = &manual_balance_transaction {
+                                let bt_id = manual.get("id").and_then(serde_json::Value::as_str).ok_or_else(source_changed)?;
+                                let amount = amount_minor.ok_or_else(source_changed)?;
+                                let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text").fetch_one(&mut *c).await.map_err(|_| source_changed())?;
+                                let details = serde_json::json!({"status": "paid", "manualPayout": true, "automatic": false, "net": -amount, "balanceTransaction": bt_id, "reconciliationMode": "balance", "items": null}).to_string();
+                                sqlx::query("INSERT INTO pos_settlements(id,company_id,account_id,livemode,kind,provider_id,amount_minor,fee_minor,currency,state,details_json,created_at) VALUES($1,$2,$3,$4,'payout',$5,$6,0,'THB','unmapped',$7,$8) ON CONFLICT(account_id,livemode,kind,provider_id) DO UPDATE SET state='unmapped',details_json=excluded.details_json WHERE pos_settlements.journal_id IS NULL").bind(id).bind(&company).bind(&account_id).bind(mode.live()).bind(&object_id).bind(amount).bind(details).bind(now).execute(&mut *c).await.map_err(|_| source_changed())?;
+                            } else if let (Some(status), Some(amount)) = (status.as_deref(), amount_minor) {
+                                if event_type.starts_with("payout.") && status == "paid" {
+                                    for item in &payout_items {
+                                        if let Some(item_id) = item.get("id").and_then(serde_json::Value::as_str) {
+                                            let state: Option<String> = sqlx::query_scalar("SELECT state FROM pos_settlements WHERE account_id=$1 AND livemode=$2 AND kind='balance' AND provider_id=$3").bind(&account_id).bind(mode.live()).bind(item_id).fetch_optional(&mut *c).await.map_err(|_| source_changed())?;
+                                            if state.as_deref() == Some("unmapped") {
+                                                return Err(BusinessError::invalid("POS_EXTERNAL_BALANCE_REVIEW", "A payout balance transaction is not mapped to an owned payment.").into());
+                                            }
+                                        }
+                                    }
+                                }
+                                let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text").fetch_one(&mut *c).await.map_err(|_| source_changed())?;
+                                let kind = if event_type.starts_with("payout.") { "payout" } else { "dispute" };
+                                let details = if payout_items.is_empty() { serde_json::json!({"status": status}).to_string() } else { serde_json::json!({"items": &payout_items, "status": status}).to_string() };
+                                sqlx::query("INSERT INTO pos_settlements(id,company_id,account_id,livemode,kind,provider_id,amount_minor,currency,state,details_json,journal_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,'THB',$8,$9,$10,$11) ON CONFLICT(account_id,livemode,kind,provider_id) DO UPDATE SET state=excluded.state,details_json=excluded.details_json,journal_id=COALESCE(excluded.journal_id,pos_settlements.journal_id)").bind(id).bind(&company).bind(&account_id).bind(mode.live()).bind(kind).bind(&object_id).bind(amount).bind(status).bind(details).bind(None::<String>).bind(now).execute(&mut *c).await.map_err(|_| source_changed())?;
+                            }
+                            {
+                                let mut r = PgStripeWorkRepository::new(c);
+                                r.complete(&j, now).await?;
+                            }
+                            Ok(())
+                        })
+                    })
+                    .await?;
+                Ok(false)
             }
         }
     }

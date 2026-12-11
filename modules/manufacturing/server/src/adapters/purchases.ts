@@ -8,26 +8,13 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 import {isNativeWorkflowWrite} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {manufacturingPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
-import {packageClockSql} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {isTransactionalSqlDatabase,type SqlDatabase,type SqlResult,type SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {planningPurchaseScenarioRows,planningPurchaseRecommendationRows,planningPurchaseSourceReadLocks} from "@erpx/planning-server/public/purchase-sources";
-import {manufacturingWarehouseSources,manufacturingProductSources,manufacturingCommerceSourceReadLocks} from "@erpx/commerce-server/public/manufacturing-purchase-sources";
+import {planningPurchaseSourceReadLocks} from "@erpx/planning-server/public/purchase-sources";
+import {manufacturingCommerceSourceReadLocks} from "@erpx/commerce-server/public/manufacturing-purchase-sources";
 import {manufacturingLockStatement,MANUFACTURING_LOCK_SOURCES,MANUFACTURING_LOCK_SOURCES_ROW_SHARE,MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE,nativeManufacturingReadFirst,nativeManufacturingReadAll,MANUFACTURING_RD_COMMAND_RECEIPT,MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT,MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ,MANUFACTURING_RD_PURCHASE_ASSIGNMENT_WRITE,MANUFACTURING_RD_PURCHASE_ASSIGNMENT_REVIEW,MANUFACTURING_RD_PURCHASE_SOURCE_SPECIFICATION,MANUFACTURING_RD_PURCHASE_SOURCE_SCENARIO,MANUFACTURING_RD_PURCHASE_SOURCE_RECOMMENDATION,MANUFACTURING_RD_PURCHASE_SOURCE_ORDER,MANUFACTURING_RD_PURCHASE_SOURCE_RESOURCE,MANUFACTURING_RD_PURCHASE_SOURCE_ACCOUNTING,MANUFACTURING_RD_PURCHASE_APPROVED_SCENARIO,MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION,MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS} from "./native-manufacturing-read";
-/** Text-only SQL emitters relocated from the retired fragments/r18/r37 files (round 17); every caller renders byte-identically. */
-export const manufacturingJsonbAggSql=(projection:string,order:string,from:string,where="")=>`(SELECT jsonb_agg(${projection} ORDER BY ${order}) FROM ${from}${where})`;
-export const manufacturingIdSelect=(table:string)=>`SELECT id FROM ${table}`;
-export const manufacturingProjectionFromSelect=(projection:string,source:string)=>`SELECT ${projection} FROM ${source}`;
-export const manufacturingPurchaseRecordBranchSelect=(kind:string,recordType:string,module:string,capability:string,witness:string,source:string,alias:string)=>`SELECT ${kind},${recordType},${module},${capability},id,company_id,branch_id,advanced,${witness} FROM (${source}) ${alias}`;
 export type ManufacturingPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
-/** Shared text-only clock CTE: one definition for every purchased manufacturing
- * read that pins its source/purchase predicates to a stable now_ms snapshot. */
-export const manufacturingClockCte=(name:string)=>`${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`;
-/** Shared text-only scoped source rows: one definition for the department-tagged
- * purchase-source wrapper used by workspace records, metrics and attachments.
- * The owner-local r37 emitter owns its projection-from-source head. */
-export const manufacturingPurchaseScopedRows=(alias:string)=>`(${manufacturingProjectionFromSelect("source.*,?::text department_id", `(${manufacturingPurchaseRecordRows}) source`)}) ${alias}`;
 /** Execute one owner-unit effect list in order on the caller transaction.
  * Native assertion markers resolve through the typed Rust plan on this same
  * connection (never HTTP as an atomic-guard substitute), runnable owner
@@ -48,15 +35,6 @@ async function runOwnerUnitEffects(database:SqlDatabase,companyId:string,key:str
  return observed;
 }
 export type ManufacturingPurchaseTarget={kind:"specification"|"scenario"|"recommendation"|"order"|"resource"|"accounting";id:string};
-const manufacturingPurchaseSpecificationRows=manufacturingProjectionFromSelect(`s.id,s.company_id,NULL::text branch_id,false advanced,
- jsonb_build_object('specification',to_jsonb(s)-'status'-'version'-'updated_at'-'reviewed_by','lines',COALESCE(${manufacturingJsonbAggSql("to_jsonb(line)","line.id","manufacturing_specification_lines line"," WHERE line.specification_id=s.id")},'[]'::jsonb),'products',COALESCE(${manufacturingJsonbAggSql("to_jsonb(product)","product.id",`(${manufacturingProductSources}) product`," WHERE product.company_id=s.company_id AND (product.id=s.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=s.id))")},'[]'::jsonb),'operations',COALESCE(${manufacturingJsonbAggSql("to_jsonb(operation)","operation.id","manufacturing_specification_operations operation"," WHERE operation.specification_id=s.id")},'[]'::jsonb)) witness
-`, "manufacturing_specifications s");
-const manufacturingPurchaseOrderRows=manufacturingProjectionFromSelect(`o.id,o.company_id,o.branch_id,o.warehouse_id,recommendation.advanced,
- jsonb_build_object('order',jsonb_build_array(o.id,o.company_id,o.branch_id,o.warehouse_id,o.recommendation_id,o.specification_id,o.specification_version,o.planned_quantity_milli,o.created_by,o.created_at),'recommendation',recommendation.witness,'specification',specification.witness,'warehouse',jsonb_build_array(warehouse.id,warehouse.company_id,warehouse.branch_id)) witness
-`, `manufacturing_orders o JOIN (${planningPurchaseRecommendationRows}) recommendation ON recommendation.id=o.recommendation_id AND recommendation.company_id=o.company_id AND recommendation.branch_id=o.branch_id AND recommendation.warehouse_id=o.warehouse_id AND recommendation.specification_id=o.specification_id AND recommendation.specification_version=o.specification_version
- JOIN (${manufacturingPurchaseSpecificationRows}) specification ON specification.id=o.specification_id AND specification.company_id=o.company_id
- JOIN (${manufacturingWarehouseSources}) warehouse ON warehouse.id=o.warehouse_id AND warehouse.company_id=o.company_id AND warehouse.branch_id=o.branch_id`);
-function planningRows(source:string){return manufacturingProjectionFromSelect("planning.*,jsonb_build_object('planning',planning.witness,'specification',specification.witness,'warehouse',jsonb_build_array(warehouse.id,warehouse.company_id,warehouse.branch_id)) source_witness", `(${source}) planning JOIN (${manufacturingPurchaseSpecificationRows}) specification ON specification.id=planning.specification_id AND specification.company_id=planning.company_id JOIN (${manufacturingWarehouseSources}) warehouse ON warehouse.id=planning.warehouse_id AND warehouse.company_id=planning.company_id AND warehouse.branch_id=planning.branch_id`);}
 /** Owner source snapshot for one Manufacturing purchase check. Writer commands
  * hold ROW SHARE (never SHARE/SHARE ROW EXCLUSIVE): the same unit flushes
  * native owner writes (planning recommendation review + manufacturing order
@@ -110,12 +88,6 @@ export async function withManufacturingPurchasedCommand<Result>(owner:SqlDatabas
  await current(database,actor,key,command.permission,command.module);const observed=await runOwnerUnitEffects(database,actor.companyId,key,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));boundaries[0]?.boundary.observe?.(observed);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
-
-/** Only actual native identities participate in shared source surfaces. */
-const manufacturingPurchaseRecordRows=`${manufacturingPurchaseRecordBranchSelect("'specification'::text kind","'manufacturing_spec'::text record_type","'manufacturing'::text module_id","'manufacturing.bom'::text capability","witness",manufacturingPurchaseSpecificationRows,"spec")}
- UNION ALL ${manufacturingPurchaseRecordBranchSelect("'order'","'manufacturing_order'","'manufacturing'","'manufacturing.execution'","witness",manufacturingPurchaseOrderRows,"production")}
- UNION ALL ${manufacturingPurchaseRecordBranchSelect("'scenario'","'planning_scenario'","'planning'","'planning.basic'","source_witness",planningRows(planningPurchaseScenarioRows),"scenario")}
- UNION ALL ${manufacturingPurchaseRecordBranchSelect("'recommendation'","'planning_recommendation'","'planning'","'planning.basic'","source_witness",planningRows(planningPurchaseRecommendationRows),"recommendation")}`;
 
 /** One current Company purchase snapshot and one native identity query serve an
  * entire owner landing/queue. The number of IAM/grant reads never grows with

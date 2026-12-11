@@ -1,6 +1,5 @@
 import "server-only";
 import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SHARE,FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE,FINANCE_LOCK_PACKAGE_OBLIGATIONS_SHARE} from './native-finance-lock';
-import {nativeFieldFinanceSourceReadLocks} from "@erpx/field-service-server/public/finance-record-sources";
 import {serviceNoChargeSchemaAvailable} from "@erpx/finance-server/adapters/service-no-charge-sources";
 import {nativeFinanceReadAll,FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITH_SERVICE_NO_CHARGE,FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITHOUT_SERVICE_NO_CHARGE,FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED} from './native-finance-read';
 import { createHash } from "node:crypto";
@@ -16,7 +15,6 @@ const sources = new WeakMap<SqlDatabase, string>();
 export async function lockFinancePackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
   await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SHARE, [], database));
-  await database.batch(nativeFieldFinanceSourceReadLocks(database));
   await database.batch(await nativeFinanceLock(FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE, [], database));
   await database.batch(await nativeFinanceLock(FINANCE_LOCK_PACKAGE_OBLIGATIONS_SHARE, [], database));
   

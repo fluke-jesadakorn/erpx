@@ -13,7 +13,8 @@ async function scopeFor(database:SqlDatabase,actor:StaffActor,taskId?:string){
  const scope=await workSocialReadScope(database,actor);
  if(!scope.prefix)return {where:'TRUE',args:[] as (string|number|null)[]};
  const args=scope.args.map(value=>{if(value===null||typeof value==='string'||typeof value==='number')return value;throw new Error('WORK_TASK_SOCIAL_READ_VALUE_UNSUPPORTED');});
- return {where:socialTaskOriginGuard('NOT EXISTS(','task_read_origin',`\n LEFT JOIN social_posts p ON p.id=task_read_origin.post_id AND p.company_id=${taskId===undefined?'t.company_id':'?'}\n WHERE task_read_origin.task_id=${taskId===undefined?'t.id':'?'} AND (p.id IS NULL OR p.state<>'published'\n OR NOT EXISTS(${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE ${scope.where}\n AND ${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})})))`),args:taskId===undefined?args:[actor.companyId,taskId,...args]};
+ const access=await sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'});
+ return {where:socialTaskOriginGuard('NOT EXISTS(','task_read_origin',`\n LEFT JOIN social_posts p ON p.id=task_read_origin.post_id AND p.company_id=${taskId===undefined?'t.company_id':'?'}\n WHERE task_read_origin.task_id=${taskId===undefined?'t.id':'?'} AND (p.id IS NULL OR p.state<>'published'\n OR NOT EXISTS(${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE ${scope.where}\n AND ${access})))`),args:taskId===undefined?args:[actor.companyId,taskId,...args]};
 }
 /** Fixed native Task alias t. Every persisted conversation origin must still
  * pass its own included-owner or purchased Social and original audience policy

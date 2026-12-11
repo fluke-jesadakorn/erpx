@@ -18,9 +18,11 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
     const text = src('production-command-sources-read.ts');
     for (const literal of [SCENARIO, SCOPED_RECOMMENDATION]) expect(text).not.toContain(literal);
     expect(text).not.toContain('planningScopedBranchRow(');
-    expect(text).toContain("from './native-lane-36/client'");
-    expect(text).toContain('nativeScenario({id},companyId,branchId)');
-    expect(text).toContain('nativeScopedRecommendation({id},companyId,branchId)');
+    expect(text).not.toContain("from './native-lane-36/client'"); // executive-recommendation single row is RD-transport native-owned; no lane-36 scoped import remains
+    expect(text).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)'); // scenario single row is RD-transport native-owned
+    expect(text).not.toContain('nativeScenario(');
+    expect(text).not.toContain('nativeScopedRecommendation(');
+    expect(text).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCOPED_RECOMMENDATION,[id,companyId,branchId,branchId],db)'); // scoped recommendation single row is RD-transport native-owned
     expect(text).toContain('PLANNING_RD_SCENARIOS'); // scenarios list is RD-transport native-owned
     expect(text).toContain('nativePlanningGuard('); // r3 family is owner-planned
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
@@ -34,14 +36,12 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
   });
 
   test('r4-r8 helpers, native read-source consumers and all lock statements stay untouched', () => {
-    const guard = src('planning-guard-sql.ts');
-    expect(guard).toContain('export const productionResourcesExists =');
-    expect(guard).toContain('export const planningAllocatedMinutes =');
-    expect(guard).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');

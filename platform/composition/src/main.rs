@@ -98,6 +98,67 @@ pub async fn run_cli(arguments: impl IntoIterator<Item = String>) -> Result<(), 
             println!("{outcome}");
             Ok(())
         }
+        #[cfg(feature = "legal-document-worker")]
+        [command, once, option, path, kind_flag, kind, company_flag, company, item_flag, item, destruction_flag, destruction, keys_flag, keys]
+            if command == "legal-destruction-dispatch"
+                && once == "--once"
+                && option == "--runtime-config"
+                && kind_flag == "--kind"
+                && company_flag == "--company"
+                && item_flag == "--item"
+                && destruction_flag == "--destruction"
+                && keys_flag == "--keys" =>
+        {
+            let keys: Vec<String> = if keys.is_empty() {
+                Vec::new()
+            } else {
+                keys.split(',').map(str::to_owned).collect()
+            };
+            let outcome = erpx_platform_composition::legal_destruction_worker::dispatch_once_file(
+                std::path::Path::new(path),
+                None,
+                kind,
+                company,
+                item,
+                destruction,
+                &keys,
+            )
+            .await
+            .map_err(str::to_owned)?;
+            println!("{outcome}");
+            Ok(())
+        }
+        #[cfg(feature = "legal-document-worker")]
+        [command, once, option, path, kind_flag, kind, company_flag, company, item_flag, item, destruction_flag, destruction, keys_flag, keys, holding_flag, holding]
+            if command == "legal-destruction-dispatch"
+                && once == "--once"
+                && option == "--runtime-config"
+                && kind_flag == "--kind"
+                && company_flag == "--company"
+                && item_flag == "--item"
+                && destruction_flag == "--destruction"
+                && keys_flag == "--keys"
+                && holding_flag == "--holding" =>
+        {
+            let keys: Vec<String> = if keys.is_empty() {
+                Vec::new()
+            } else {
+                keys.split(',').map(str::to_owned).collect()
+            };
+            let outcome = erpx_platform_composition::legal_destruction_worker::dispatch_once_file(
+                std::path::Path::new(path),
+                Some(holding),
+                kind,
+                company,
+                item,
+                destruction,
+                &keys,
+            )
+            .await
+            .map_err(str::to_owned)?;
+            println!("{outcome}");
+            Ok(())
+        }
         #[cfg(feature = "private-field-api")]
         [command, option, path] if command == "private-api" && option == "--test-config" => {
             erpx_platform_composition::private_development_api::run_test_api_file(
@@ -438,7 +499,7 @@ pub async fn run_cli(arguments: impl IntoIterator<Item = String>) -> Result<(), 
                 "Usage: erpx-server owners | erpx-server api --listen 127.0.0.1:<disposable-port>",
             );
             if cfg!(feature = "legal-document-worker") {
-                usage.push_str(" | erpx-server legal-worker --once --development-config /absolute/private.json | erpx-server legal-worker --once --runtime-config /absolute/private.json [--holding h001] | erpx-server legal-worker --loop --runtime-config /absolute/private.json | erpx-server legal-destruction-worker --once --runtime-config /absolute/private.json [--holding h001]");
+                usage.push_str(" | erpx-server legal-worker --once --development-config /absolute/private.json | erpx-server legal-worker --once --runtime-config /absolute/private.json [--holding h001] | erpx-server legal-worker --loop --runtime-config /absolute/private.json | erpx-server legal-destruction-worker --once --runtime-config /absolute/private.json [--holding h001] | erpx-server legal-destruction-dispatch --once --runtime-config /absolute/private.json --kind <kind> --company <company> --item <item> --destruction <destruction> --keys <k1,k2> [--holding h001]");
             }
             if cfg!(feature = "private-field-api") {
                 usage.push_str(

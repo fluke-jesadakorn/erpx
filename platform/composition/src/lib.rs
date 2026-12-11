@@ -164,6 +164,7 @@ pub mod ecommerce;
 #[cfg(feature = "existing-business")]
 pub mod ecommerce_listing;
 pub mod executive_connections;
+pub mod executive_reads;
 pub mod ezze_narrative;
 #[cfg(feature = "existing-business")]
 pub mod executive_generation;
@@ -194,6 +195,8 @@ pub mod learning;
 pub mod legal;
 #[cfg(feature = "existing-business")]
 pub mod legal_portal_preferences;
+#[cfg(feature = "existing-business")]
+pub mod legal_portal_authority;
 #[cfg(feature = "existing-business")]
 pub mod maintenance;
 #[cfg(feature = "existing-business")]

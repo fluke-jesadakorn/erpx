@@ -27,7 +27,8 @@ use sqlx::{Connection, PgConnection, Row};
 type Error = PgTransactionError<BusinessError>;
 
 /// Composition-owned purchase filter in disabled enforcement mode, matching
-/// `adapters/activity_workspace.rs::NATIVE_READ_FILTER`.
+/// the `crmNativeReadFilter` literal `true` inlined in
+/// `adapters/activity_workspace.rs` (`LEAD_SQL`/`ACTIVITIES_SQL`/`WORK_ROWS_SQL`).
 pub const NATIVE_READ_FILTER: &str = "true";
 
 /// Exact retired `crmContactAccountReadSql('c.id,c.name,c.account_id','acc',

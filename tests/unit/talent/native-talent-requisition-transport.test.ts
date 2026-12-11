@@ -14,10 +14,11 @@ import {
 } from '../../../modules/talent/ui/src/public/native-talent-requisition';
 import {
   nativeTalentFailure,
+  nativeTalentLifecycleCommand,
   nativeTalentRequisitionCommand,
   nativeTalentWorkspace,
 } from '../../../modules/talent/ui/src/public/native-talent-page';
-import {nativeCandidatePrivacyCommand,nativeTalentLifecycleCommand} from '../../../modules/talent/server/src/public/native-talent-lifecycle-page';
+import {nativeTalentDetailPage} from '../../../modules/talent/server/src/public/native-talent-detail-page';
 import {nativeTalentPlan,nativeTalentReadAll,nativeTalentReadFirst} from '../../../modules/talent/server/src/adapters/native-talent-read';
 import {talentOwnerSourceImage,talentOwnerSourceWitnessAssertion} from '../../../modules/talent/server/src/adapters/purchases';
 import {SensitiveAttachmentTalentFacts} from '../../../modules/talent/server/src/adapters/attachments-sensitive-facts';
@@ -249,78 +250,51 @@ describe('native Talent requisition transport',()=>{
    }
   });
 
-  it('dispatches offer create and change to the native lifecycle offers routes',async()=>{
-   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
-   process.env.ERPX_NATIVE_TALENT_CONFIG=config();
-   vi.mocked(talentPurchaseControls).mockResolvedValueOnce(undefined as never).mockResolvedValueOnce(undefined as never);
-   nativeRequest.mockReset();
-   nativeRequest
+  it('dispatches offer create and change to the generic-client offers routes',async()=>{
+   const transport=vi.fn()
      .mockResolvedValueOnce(ok({data:{id:'talent-offer-command-4',status:'draft',version:1},context}))
      .mockResolvedValueOnce(ok({data:{id:'talent-offer-1',status:'accepted',version:2},context}));
-   try{
-    const forged=incoming();
-    forged.set('x-erpx-context-company','wrong-company');
-    forged.set('x-erpx-context-revision','99');
-    const create={entity:'offer',applicationId:'application-1',applicationVersion:3,currency:'THB',baseAmount:'45000.50',startDate:'2026-11-01',expiresOn:'2026-11-15',terms:'Monthly compensation and onboarding conditions.'};
-    expect(await nativeTalentLifecycleCommand(
-     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:forged}),
-     actor as never,
-     'acme',
-     create,
-     'talent-offer-command-4',
-    )).toEqual({id:'talent-offer-command-4',status:'draft',version:1});
-    const [createUrl,createInit,createTimeout]=nativeRequest.mock.calls[0]!;
-    expect(createUrl.href).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/offers');
-    expect(createInit.method).toBe('POST');
-    expect(createTimeout).toBe(1000);
-    expect(createInit.headers).toMatchObject({
-     host:'acme.example.com',cookie:'__Host-erpx-product=session',
-     'content-type':'application/json','idempotency-key':'talent-offer-command-4',
-     'x-erpx-context-company':'company','x-erpx-context-assignment':'assignment',
-     'x-erpx-context-revision':'7','x-erpx-context-assignment-version':'3',
-     'x-erpx-workspace-branch':'north',
-    });
-    const {entity:_entity,...createBody}=create;void _entity;
-    expect(JSON.parse(createInit.body as string)).toEqual(createBody);
-    const change={entity:'offer',id:'talent-offer-1',action:'accept-offer',expectedVersion:1,reason:'Candidate accepted the offer',acceptanceEvidence:'Signed offer reference'};
-    expect(await nativeTalentLifecycleCommand(
-     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
-     actor as never,
-     'acme',
-     change,
-     'talent-offer-command-5',
-    )).toEqual({id:'talent-offer-1',status:'accepted',version:2});
-    const [changeUrl,changeInit]=nativeRequest.mock.calls[1]!;
-    expect(changeUrl.href).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/offers/talent-offer-1');
-    expect(changeInit.headers['idempotency-key']).toBe('talent-offer-command-5');
-    const {entity:_e,id:_i,...changeBody}=change;void _e;void _i;
-    expect(JSON.parse(changeInit.body as string)).toEqual(changeBody);
-   }finally{
-    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
-   }
+   const talent=createNativeTalentClient(nativeTalentConfiguration(config()),transport);
+   const forged=incoming();
+   forged.set('x-erpx-context-company','wrong-company');
+   forged.set('x-erpx-context-revision','99');
+   const create={applicationId:'application-1',applicationVersion:3,currency:'THB',baseAmount:'45000.50',startDate:'2026-11-01',expiresOn:'2026-11-15',terms:'Monthly compensation and onboarding conditions.'};
+   expect(await talent.command(forged,actor,'offer',null,JSON.stringify(create),'talent-offer-command-4',input))
+     .toEqual({id:'talent-offer-command-4',status:'draft',version:1});
+   const [createMethod,createUrl,createHeaders,createBody]=transport.mock.calls[0];
+   expect(createMethod).toBe('POST');
+   expect(createUrl.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/offers');
+   expect(createHeaders.get('host')).toBe('acme.example.com');
+   expect(createHeaders.get('cookie')).toBe('__Host-erpx-product=session');
+   expect(createHeaders.get('content-type')).toBe('application/json');
+   expect(createHeaders.get('idempotency-key')).toBe('talent-offer-command-4');
+   expect(createHeaders.get('x-erpx-context-company')).toBe('company');
+   expect(createHeaders.get('x-erpx-context-assignment')).toBe('assignment');
+   expect(createHeaders.get('x-erpx-context-revision')).toBe('7');
+   expect(createHeaders.get('x-erpx-context-assignment-version')).toBe('3');
+   expect(createHeaders.get('x-erpx-workspace-branch')).toBe('north');
+   expect(JSON.parse(createBody!)).toEqual(create);
+   const change={action:'accept-offer',expectedVersion:1,reason:'Candidate accepted the offer',acceptanceEvidence:'Signed offer reference'};
+   expect(await talent.command(incoming(),actor,'offer','talent-offer-1',JSON.stringify(change),'talent-offer-command-5',input))
+     .toEqual({id:'talent-offer-1',status:'accepted',version:2});
+   const [changeMethod,changeUrl,changeHeaders,changeBody]=transport.mock.calls[1];
+   expect(changeMethod).toBe('POST');
+   expect(changeUrl.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/offers/talent-offer-1');
+   expect(changeHeaders.get('idempotency-key')).toBe('talent-offer-command-5');
+   expect(JSON.parse(changeBody!)).toEqual(change);
   });
 
-  it('rejects an unbound or context-mismatched lifecycle reply',async()=>{
-   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
-   process.env.ERPX_NATIVE_TALENT_CONFIG=config();
-   vi.mocked(talentPurchaseControls).mockResolvedValue(undefined as never);
-   nativeRequest.mockReset();
-   nativeRequest
+  it('rejects an unbound or context-mismatched generic-client reply',async()=>{
+   const transport=vi.fn()
      .mockResolvedValueOnce(ok({data:{id:'talent-offer-command-6',status:'draft',version:1}}))
      .mockResolvedValueOnce(ok({data:{id:'talent-offer-command-6',status:'draft',version:1},context:{...context,companyId:'wrong-company'}}))
      .mockResolvedValueOnce(ok({data:{id:'',status:'draft',version:1},context}));
-   try{
-    const create={entity:'offer',applicationId:'application-1',applicationVersion:3,currency:'THB',baseAmount:'45000.50',startDate:'2026-11-01',expiresOn:'2026-11-15',terms:'Monthly compensation and onboarding conditions.'};
-    const request=()=>new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()});
-    await expect(nativeTalentLifecycleCommand(request(),actor as never,'acme',create,'talent-offer-command-6'))
-      .rejects.toMatchObject({status:503,code:'NATIVE_TALENT_FAILED'});
-    await expect(nativeTalentLifecycleCommand(request(),actor as never,'acme',create,'talent-offer-command-6'))
-      .rejects.toMatchObject({status:503,code:'NATIVE_TALENT_FAILED'});
-    await expect(nativeTalentLifecycleCommand(request(),actor as never,'acme',create,'talent-offer-command-6'))
-      .rejects.toMatchObject({status:503,code:'NATIVE_TALENT_FAILED'});
-   }finally{
-    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
-   }
+   const talent=createNativeTalentClient(nativeTalentConfiguration(config()),transport);
+   const create={applicationId:'application-1',applicationVersion:3,currency:'THB',baseAmount:'45000.50',startDate:'2026-11-01',expiresOn:'2026-11-15',terms:'Monthly compensation and onboarding conditions.'};
+   const command=()=>talent.command(incoming(),actor,'offer',null,JSON.stringify(create),'talent-offer-command-6',input);
+   await expect(command()).rejects.toMatchObject({code:'NATIVE_TALENT_RESPONSE_INVALID'});
+   await expect(command()).rejects.toMatchObject({code:'NATIVE_TALENT_CONTEXT_CHANGED'});
+   await expect(command()).rejects.toMatchObject({code:'NATIVE_TALENT_RESPONSE_INVALID'});
   });
 
  it('rejects a lifecycle slug that differs from the actor holding before dispatch',async()=>{
@@ -363,43 +337,39 @@ describe('native Talent requisition transport',()=>{
   });
 
  it('binds privacy changes to the selected Company and verifies the signed reply scope', async () => {
-  vi.stubEnv('ERPX_NATIVE_TALENT_CONFIG', config());
-  try {
-    nativeRequest.mockReset();
-    const legal = { ...actor, role: 'legal_manager', modules: ['legal'], branchId: null, scope: { kind: 'holding' } };
-    const headers = incoming();
-    headers.set('origin', 'https://acme.example.com');
-    headers.set('x-erpx-context-company', 'wrong-company');
-    headers.set('x-erpx-workspace-branch', 'wrong-branch');
-    const request = new Request('https://acme.example.com/api/v1/talent', { method: 'POST', headers });
-    const input = { action: 'hold', expectedVersion: 1, reason: 'Independent preservation evidence' } as const;
-    const data = { id: 'candidate-1', status: 'active', version: 2, privacyHold: true };
-    nativeRequest.mockResolvedValueOnce(Response.json({ data, context }));
-    nativeRequest.mockResolvedValueOnce(Response.json({ data, context: { ...context, companyId: 'wrong-company' } }));
-    expect(await nativeCandidatePrivacyCommand(request, legal as never, 'candidate-1', input, 'privacy-command')).toEqual(data);
-    const [url, options, timeout] = nativeRequest.mock.calls[0]!;
-    expect(url.href).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/candidates/candidate-1/privacy');
-    expect(options).toEqual({
-      method: 'POST', body: JSON.stringify(input), headers: {
-        host: 'acme.example.com', origin: 'https://acme.example.com', cookie: '__Host-erpx-product=session',
-        accept: 'application/json', 'content-type': 'application/json', 'idempotency-key': 'privacy-command',
-        'x-erpx-context-company': 'company', 'x-erpx-context-assignment': 'assignment',
-        'x-erpx-context-revision': '7', 'x-erpx-context-assignment-version': '3',
-      },
-    });
-    expect(timeout).toBe(1000);
-    await expect(nativeCandidatePrivacyCommand(request, legal as never, 'candidate-1', input, 'privacy-command'))
-      .rejects.toMatchObject({ status: 503, code: 'NATIVE_TALENT_FAILED' });
-    nativeRequest.mockResolvedValueOnce(Response.json({
-      error: { code: 'TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT' },
-    }, { status: 409 }));
-    await expect(nativeCandidatePrivacyCommand(request, legal as never, 'candidate-1', input, 'privacy-command'))
-      .rejects.toMatchObject({
-        status: 409, code: 'IDEMPOTENCY_CONFLICT', message: 'This command key belongs to a different request.',
-      });
-  } finally {
-    vi.unstubAllEnvs();
-  }
+   const legal = { ...actor, role: 'legal_manager', modules: ['legal'], branchId: null, scope: { kind: 'holding' } as const };
+   const legalInput = { holdingSlug: 'acme', expected: input.expected };
+   const replyContext = { ...context, role: 'legal_manager', modules: ['legal'], branchId: null, branchSlug: null };
+   const transport = vi.fn()
+     .mockResolvedValueOnce(Response.json({ data: { id: 'candidate-1', status: 'active', version: 2, privacyHold: true }, context: replyContext }))
+     .mockResolvedValueOnce(Response.json({ data: { id: 'candidate-1', status: 'active', version: 2, privacyHold: true }, context: { ...replyContext, companyId: 'wrong-company' } }))
+     .mockResolvedValueOnce(Response.json({ error: { code: 'TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT' } }, { status: 409 }));
+   const talent = createNativeTalentClient(nativeTalentConfiguration(config()), transport);
+   const headers = incoming();
+   headers.set('origin', 'https://acme.example.com');
+   headers.set('x-erpx-context-company', 'wrong-company');
+   headers.set('x-erpx-workspace-branch', 'wrong-branch');
+   const body = { action: 'hold', expectedVersion: 1, reason: 'Independent preservation evidence' } as const;
+   const command = () => talent.command(headers, legal, 'candidate-privacy', 'candidate-1', JSON.stringify(body), 'privacy-command', legalInput);
+   expect(await command()).toEqual({ id: 'candidate-1', status: 'active', version: 2, privacyHold: true });
+   const [method, url, sent, sentBody] = transport.mock.calls[0];
+   expect(method).toBe('POST');
+   expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/candidates/candidate-1/privacy');
+   expect(sentBody).toBe(JSON.stringify(body));
+   expect(sent.get('host')).toBe('acme.example.com');
+   expect(sent.get('origin')).toBeNull();
+   expect(sent.get('cookie')).toBe('__Host-erpx-product=session');
+   expect(sent.get('accept')).toBe('application/json');
+   expect(sent.get('cache-control')).toBe('no-cache');
+   expect(sent.get('content-type')).toBe('application/json');
+   expect(sent.get('idempotency-key')).toBe('privacy-command');
+   expect(sent.get('x-erpx-context-company')).toBe('company');
+   expect(sent.get('x-erpx-context-assignment')).toBe('assignment');
+   expect(sent.get('x-erpx-context-revision')).toBe('7');
+   expect(sent.get('x-erpx-context-assignment-version')).toBe('3');
+   expect(sent.get('x-erpx-workspace-branch')).toBeNull();
+   await expect(command()).rejects.toMatchObject({ code: 'NATIVE_TALENT_CONTEXT_CHANGED' });
+   await expect(command()).rejects.toMatchObject({ code: 'TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT', status: 409 });
  });
 
  it('dispatches Candidate Privacy before the generic Recruit writers', async () => {
@@ -429,6 +399,64 @@ describe('native Talent requisition transport',()=>{
     holdings:[{origin:'http://acme.example.com',holdingSlug:'acme',holdingId:'h001'}],
   })),vi.fn())).toThrow();
   expect(()=>nativeTalentConfiguration('{not-json')).toThrow();
+  const malformedOrigins=[
+    {origin:'https://acme.example.com/child',holdingSlug:'acme',holdingId:'h001'},
+    {origin:'https://user@acme.example.com',holdingSlug:'acme',holdingId:'h001'},
+    {origin:'https://acme.example.com',holdingSlug:'Acme!',holdingId:'h001'},
+    {origin:'https://acme.example.com',holdingSlug:'acme',holdingId:''},
+    {origin:'https://acme.example.com',holdingSlug:'acme',holdingId:42},
+    {origin:'https://acme.example.com',holdingSlug:'acme'},
+  ];
+  for(const holding of malformedOrigins)
+    expect(()=>createNativeTalentClient(nativeTalentConfiguration(config({holdings:[holding]})),vi.fn())).toThrow();
+  expect(()=>createNativeTalentClient(nativeTalentConfiguration(config({holdings:[
+    {origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'},
+    {origin:'https://acme.example.com',holdingSlug:'other',holdingId:'h002'},
+  ]})),vi.fn())).toThrow();
+  expect(()=>createNativeTalentClient(nativeTalentConfiguration(config({holdings:[]})),vi.fn())).toThrow();
+ });
+
+ it('rejects a Holding origin bound to a different holdingId before dispatch',async()=>{
+  const transport=vi.fn();
+  const talent=createNativeTalentClient(nativeTalentConfiguration(config({
+    holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h999'}],
+  })),transport);
+  await expect(talent.workspace(incoming(),actor,input))
+    .rejects.toMatchObject({code:'NATIVE_TALENT_AUTHORITY_INVALID'});
+  expect(transport).not.toHaveBeenCalled();
+ });
+
+ it('rejects malformed detail-page Holding origins and unbound holdings before dispatch',async()=>{
+  const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
+  const configuredCode='NATIVE_TALENT_CONFIGURATION_INVALID';
+  const unavailableCode='NATIVE_TALENT_DETAIL_UNAVAILABLE';
+  const cases:{name:string;value:string;code:string}[]=[
+    {name:'http origin',value:config({holdings:[{origin:'http://acme.example.com',holdingSlug:'acme',holdingId:'h001'}]}),code:configuredCode},
+    {name:'origin path',value:config({holdings:[{origin:'https://acme.example.com/child',holdingSlug:'acme',holdingId:'h001'}]}),code:configuredCode},
+    {name:'origin userinfo',value:config({holdings:[{origin:'https://user@acme.example.com',holdingSlug:'acme',holdingId:'h001'}]}),code:configuredCode},
+    {name:'duplicate host',value:config({holdings:[
+      {origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'},
+      {origin:'https://acme.example.com',holdingSlug:'other',holdingId:'h002'},
+    ]}),code:configuredCode},
+    {name:'bad slug',value:config({holdings:[{origin:'https://acme.example.com',holdingSlug:'Acme!',holdingId:'h001'}]}),code:configuredCode},
+    {name:'missing holdingId',value:config({holdings:[{origin:'https://acme.example.com',holdingSlug:'acme'}]}),code:configuredCode},
+    {name:'empty holdings',value:config({holdings:[]}),code:configuredCode},
+    {name:'reserved base port',value:config({privateBaseUrl:'http://127.0.0.1:3100'}),code:configuredCode},
+    {name:'timeout below bound',value:config({timeoutMs:100}),code:configuredCode},
+    {name:'holdingId mismatch',value:config({holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h999'}]}),code:unavailableCode},
+    {name:'slug mismatch',value:config({holdings:[{origin:'https://acme.example.com',holdingSlug:'other',holdingId:'h001'}]}),code:unavailableCode},
+  ];
+  nativeRequest.mockReset();
+  try{
+    for(const item of cases){
+      process.env.ERPX_NATIVE_TALENT_CONFIG=item.value;
+      await expect(nativeTalentDetailPage(actor as never,'app-1'),item.name)
+        .rejects.toMatchObject({status:503,code:item.code});
+    }
+    expect(nativeRequest).not.toHaveBeenCalled();
+  }finally{
+    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
+  }
  });
 
  it('maps transport failures to the retained page/route status policy',()=>{
@@ -838,7 +866,7 @@ describe('talent offer/candidate native read port cutover', () => {
     ]);
     expect(talent).not.toContain("nativeTalentReadFirst<Row>('talent_rd_offers',[id],await database())");
     expect(talent).not.toContain("nativeTalentReadFirst<Row>('talent_rd_hire_handoffs',[offerId],await database())");
-    expect(talent).toContain('NATIVE_TALENT_DETAIL_UNAVAILABLE');
+    expect(talent).not.toContain('NATIVE_TALENT_DETAIL_UNAVAILABLE');
     expect(sensitive).toContain("'talent_rd_sensitive_offer'");
     expect(sensitive).toContain('[facts.targetId,facts.companyId],db)');
     expect(bridge).not.toMatch(/SELECT\s/);
@@ -894,7 +922,7 @@ describe('talent offer/candidate native read port cutover', () => {
     let count = 0;
     const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
     for (const file of await tsFiles(srcDir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(3);
+    expect(count).toBe(1);
     expect(count).toBeLessThan(12);
   });
 
@@ -1133,17 +1161,14 @@ describe('native-only Talent application detail GET cutover', () => {
     expect(pg).not.toContain('fetch_all');
   });
 
-  it('fails closed on the compatibility detail reader with no TS SQL', async () => {
-    const ts = await import('typescript');
+  it('deletes the compatibility detail reader; page consumers use the mounted owner route', async () => {
     const source = await readFile(readerUrl, 'utf8');
-    expect(source).not.toContain('nativeTalentDetail');
-    expect(source).not.toContain('createTalentDetail');
-    const tree = ts.createSourceFile('actual-talent-adapter.ts', source, ts.ScriptTarget.Latest, true);
-    const fn = tree.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'talentDetail');
-    expect(fn).toBeDefined();
-    const compiled = ts.transpileModule(fn!.getText(tree).replace(/^export\s+/, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-    const { ApiError } = await import('@erpx/platform-runtime-server/public/http');
-    const read = new Function('ApiError', `${compiled}\nreturn talentDetail;`)(ApiError) as (actor: unknown, id: string) => Promise<unknown>;
-    for (const id of ['app-1', 'app-missing']) await expect(read({ companyId: 'company' }, id)).rejects.toMatchObject({ status: 503, code: 'NATIVE_TALENT_DETAIL_UNAVAILABLE' });
+    expect(source).not.toContain('talentDetail');
+    expect(source).not.toContain('NATIVE_TALENT_DETAIL_UNAVAILABLE');
+    const publicSource = await readFile(new URL('../../../modules/talent/server/src/public/talent.ts', import.meta.url), 'utf8');
+    expect(publicSource).not.toContain('talentDetail');
+    const pageSource = await readFile(new URL('../../../modules/talent/server/src/public/native-talent-detail-page.ts', import.meta.url), 'utf8');
+    expect(pageSource).toContain('/talent/applications/${encodeURIComponent(id)}/detail');
+    expect(pageSource).not.toContain('SELECT');
   });
 });

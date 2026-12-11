@@ -281,16 +281,38 @@ impl<B: PgLegalDestructionBridge> PgLegalDestructionBridge
         self.unit.require_deletion(c).await?;
         self.inner.destroy(c, company, destruction, manifest).await
     }
-    async fn seal(
+    // No `seal` override: the trait default drives the application seal
+    // over these delegated primitives, preserving exact TS sequencing.
+    async fn retire_source(
         &mut self,
         c: &mut PgConnection,
         company: &str,
-        destruction: &str,
-        manifest: &LegalDestructionManifest,
+        source: &str,
+        now: i64,
+    ) -> Result<(), Error> {
+        self.inner.retire_source(c, company, source, now).await
+    }
+    async fn retire_ledger(
+        &mut self,
+        c: &mut PgConnection,
+        company: &str,
+        source: &str,
+        now: i64,
+    ) -> Result<(), Error> {
+        self.inner.retire_ledger(c, company, source, now).await
+    }
+    async fn record_retirement(
+        &mut self,
+        c: &mut PgConnection,
+        company: &str,
+        source: &str,
+        action: &str,
+        event_id: &str,
+        details: &str,
         now: i64,
     ) -> Result<(), Error> {
         self.inner
-            .seal(c, company, destruction, manifest, now)
+            .record_retirement(c, company, source, action, event_id, details, now)
             .await
     }
 }

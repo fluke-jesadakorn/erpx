@@ -20,7 +20,7 @@ describe('manufacturing read-tail r29 scoped EXISTS probe family', () => {
 
   it('leaves locks and neighboring helpers untouched', () => {
     expect(src('purchases.ts')).not.toContain('manufacturingExistsSelect'); // retired: sole caller manufacturingSelectedAssignmentExists inlines the probe
-    expect(src('purchases.ts')).toContain('export const manufacturingJsonbAggSql');
+    expect(src('purchases.ts')).not.toContain('export const manufacturingJsonbAggSql'); // cutover: emitter deleted to native RD plans
     expect(src('package-obligations.ts')).not.toContain('manufacturingCostAllocationProbe'); // r28 retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
     expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
     expect(src('finance-record-sources.ts')).toContain('const manufacturingJournalSelect=');
@@ -38,7 +38,7 @@ describe('manufacturing read-tail r29 scoped EXISTS probe family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(57);
   });
 });

@@ -8,7 +8,7 @@ import { operationsOwnerVersionExists, operationsTableExists } from '../../../mo
 import { operationsProjectSourceExists } from '../../../modules/operations/server/src/adapters/project-source-exists';
 import { operationsJoinSourceExists } from '../../../modules/operations/server/src/adapters/join-source-exists';
 import {
-  OPERATIONS_VIEWER_CLOCK_SQL, operationsActorScopeInputExists, workforceActorScopeSql,
+  operationsActorScopeInputExists,
 } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
@@ -95,13 +95,13 @@ describe('operations read-tail r55 EXISTS-head consolidation', () => {
     expect(fromEmpty).toBe(retired.actorFromEmpty);
     expect(sha(fromEmpty)).toBe(oracle.actorFromEmpty);
 
-    const workforce = workforceActorScopeSql('SCOPE');
+    const workforce = operationsActorScopeInputExists('SCOPE', '', '');
     expect(workforce).toBe(retired.workforce);
     expect(sha(workforce)).toBe(oracle.workforce);
 
     // The tableSep=' ' variant is byte-identical to the pre-r55 default.
     expect(operationsActorScopeInputExists('SCOPE', '', ' ')).toBe(retired.actorFromEmpty);
-    expect(workforceActorScopeSql('x').match(/SELECT /g)).toHaveLength(2);
+    expect(operationsActorScopeInputExists('x', '', '').match(/SELECT /g)).toHaveLength(2);
     expect(operationsActorScopeInputExists('x').match(/SELECT /g)).toHaveLength(2);
     expect(binds(workforce)).toBe(3);
   });
@@ -130,29 +130,31 @@ describe('operations read-tail r55 EXISTS-head consolidation', () => {
   it('keeps one family-B definition', async () => {
     const scope = await src('workforce-actor-scope-source.ts');
     expect(scope.match(/export const operationsActorScopeInputExists/g)).toHaveLength(1);
-    expect(scope.match(/export const workforceActorScopeSql/g)).toHaveLength(1);
+    expect(scope).not.toContain('export const workforceActorScopeSql');
     expect(scope).toContain("tableSep = ' '");
-    const wf = scope.split('\n').find(l => l.includes('export const workforceActorScopeSql'))!;
-    expect(wf).toContain("operationsActorScopeInputExists(where, '', '')");
-    expect(wf).not.toContain('SELECT 1 FROM');
+    expect(operationsActorScopeInputExists('SCOPE', '', '')).toBe(retired.workforce);
+    const rust = await src('native_operations_read_sql.rs');
+    expect(rust).toContain('SQL_WORKFORCE_ACTOR_SCOPE_BASE');
+    expect(rust).toContain('operations_rd_workforce_actor_scope_base');
+    expect(rust).toContain('SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g');
   });
 
-  it('leaves viewer clock, native reads, locks and prior r53/r54 helpers untouched', async () => {
-    const [scope, purchases, native, alert, locks, r53] = await Promise.all([
+  it('retires prior r53 helper and leaves viewer clock, native reads, locks and r54 untouched', async () => {
+    const [scope, purchases, native, locks] = await Promise.all([
       src('workforce-actor-scope-source.ts'), src('record-purchases.ts'),
-      src('native-operations-read.ts'), src('work-task-alert-purchases.ts'),
-      src('project-source-locks.ts'), src('read-tail-r53-sources.ts'),
+      src('native-operations-read.ts'),
+      src('project-source-locks.ts'),
     ]);
-    expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
-    expect(scope).toContain("sep = '\\n '");
-    expect(scope).toContain('${sep}SELECT 1 FROM ');
-    expect(OPERATIONS_VIEWER_CLOCK_SQL).toContain('clock_timestamp()');
-    expect(purchases).toContain("operationsViewerClockHead(viewer,' ')");
+    // TS splicer file is deleted outright; Rust kinds own the fragments.
+    await expect(src('read-tail-r53-sources.ts')).rejects.toThrow();
+    expect(scope).toContain('operationsPurchasedActorScopeClockExists');
+    expect(scope).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
+    expect(purchases).not.toContain('operationsViewerClockHead(');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD)');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).not.toContain('OPERATIONS_STAFF_TASK_HEAD');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
-    expect(r53).toContain('OPERATIONS_STAFF_TASK_HEAD');
-    expect(r53).toContain('OPERATIONS_TASK_LIST_HEAD');
     for (const text of [OPERATIONS_EXISTS_HEAD(), scope]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE/i);
   });
 
@@ -166,7 +168,7 @@ describe('operations read-tail r55 EXISTS-head consolidation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(71);
   });
 });

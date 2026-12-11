@@ -2,9 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { resourceCalendarByKey } from '../../../modules/planning/server/src/adapters/planning-calendar-source-sql';
-import { planningScopedBranchList } from '../../../modules/planning/server/src/adapters/planning-scoped-list-sql';
-import { planningPackageFactRows } from '../../../modules/planning/server/src/adapters/planning-package-fact-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -12,43 +9,46 @@ const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const norm = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-// Verbatim pre-r28 renderings of the retired head, evaluated with fixed
-// server-owned arguments. They are byte-identity oracles, never live sources.
-const SPEC = '<SCENARIO_SPEC>';
+// Native precedent (r26 pin): the scoped oracle is the registered Rust
+// statement, not a TS builder. Byte-identity oracles only, never live sources.
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => {
+  const start = registry.indexOf(`const ${name}: &str`);
+  const body = registry.slice(start, registry.indexOf(';', start));
+  return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join('');
+};
+const SPEC = 'JOIN manufacturing_specifications s ON s.id=p.specification_id';
 const CALENDAR = 'SELECT version FROM production_resource_calendar WHERE resource_id=? AND work_date=?';
 const SCOPED = `SELECT p.*,s.name specification_name FROM planning_scenarios p ${SPEC} WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) ORDER BY p.updated_at DESC`;
 const OPERATIONS = norm('SELECT o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id FROM manufacturing_specification_operations o JOIN production_resources r ON r.id=o.resource_id\n        WHERE o.specification_id=? AND r.company_id=? ORDER BY o.ordinal');
 
 describe('Planning r28 calendar/guard SELECT head retirement', () => {
-  test('the surviving generalized builder reproduces every retired statement', () => {
-    const calendar = resourceCalendarByKey('version');
-    const scoped = planningScopedBranchList('p.*,s.name specification_name', `planning_scenarios p ${SPEC}`, 'p.company_id=?', 'p.branch_id=?', 'p.updated_at DESC');
-    const operations = planningPackageFactRows('o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id', 'manufacturing_specification_operations o JOIN production_resources r ON r.id=o.resource_id', 'o.specification_id=? AND r.company_id=? ORDER BY o.ordinal');
-    expect(calendar).toBe(CALENDAR);
+  test('registered native statements reproduce every retired statement', () => {
+    const calendarGuard = registrySql('SQL_GUARD_CALENDAR_VERSION');
+    const scoped = registrySql('SQL_SCENARIOS');
+    const operations = registrySql('SQL_CAPACITY_OPERATIONS');
+    expect(calendarGuard).toBe(`COALESCE((${CALENDAR}),0)=?`);
     expect(scoped).toBe(SCOPED);
     // The capacity read folds the former newline/indent before WHERE into the
     // generalized builder's single space; only whitespace changes.
     expect(norm(operations)).toBe(OPERATIONS);
-    expect([calendar, scoped, norm(operations)].map(sha)).toEqual([
+    expect([CALENDAR, scoped, norm(operations)].map(sha)).toEqual([
       'a4a18aec1fbf256f0c88041e6dfd187c1a2b4c0286dce04e45e875249fd11678',
-      'aadd818cfa34f8eddcf228188fafdefd22cf666294aceced7a240b37f4fb4350',
+      '4b3111b7460f0865154d54119e0634c4909299eafa8b15638f6cb56342eebd9e',
       '8174303913dc27c2c4a59a12a2b93d4406fd7a6171201cbbea7fc645a56f5e30',
     ]);
-    for (const sql of [calendar, scoped, operations]) {
+    for (const sql of [CALENDAR, scoped, operations]) {
       expect(selectCount(sql)).toBe(1);
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
-  test('the retired head and its import are deleted; thin wrappers stay SQL-free', () => {
+  test('the retired head, scoped-list helper and calendar wrapper are deleted', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-columns-sql.ts');
-    for (const name of ['planning-calendar-source-sql.ts', 'planning-scoped-list-sql.ts']) {
-      const wrapper = src(name);
-      expect(selectCount(wrapper)).toBe(0);
-      expect(wrapper).toContain('planningPackageFactRows');
-      expect(wrapper).not.toContain('planning-select-columns-sql');
-    }
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-calendar-source-sql.ts');
     expect(src('capacity.ts')).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
     expect(src('capacity.ts')).not.toContain('planningSelectColumnsFrom');
   });
@@ -57,8 +57,9 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
     const resources = src('resources-read.ts');
     expect(resources).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(resources).toContain('export function planningContextGuards(');
-    expect(src('planning-guard-sql.ts')).toContain('planningCommandExistsGuard(');
-    expect(src('planning-command-guard-sql.ts')).toContain("EXISTS(${planningPackageFactRows('1', table, predicate)})");
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(src('native-planning-read.ts')).toContain("export const PLANNING_GUARD_CALENDAR_VERSION = 'resources.guard-calendar-version';");
   });
 
   test('retirement:ts-statements drops 12 -> 11', () => {
@@ -71,7 +72,7 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(12);
   });
 });

@@ -55,7 +55,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
     const helper = src('read-tail-r26-sql.ts');
     expect(helper.match(/crmGuestLinkReservationSourceSql =/g)).toHaveLength(1);
     expect(helper.match(/crmCaseEventLeadReadSql =/g)).toHaveLength(1);
-    expect(src('leads.ts')).toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
+    expect(src('leads.ts')).not.toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
     expect(src('leads.ts')).not.toContain('crmGuestLinkReservationSourceSql(');
     // The identities reservation read moved to the native guest-history owner;
     // the Rust STAYS_SQL keeps the retired projection verbatim.
@@ -71,7 +71,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
   test('leaves r8-r25 helpers, locks and native kinds untouched', () => {
     const leads = src('leads.ts'), identities = src('identities.ts'), analytics = src('analytics.ts');
     expect(identities).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
-    expect(leads).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
+    expect(leads).not.toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     expect(leads).not.toContain('leadOwnerNameSql');
     expect(src('purchases.ts')).toContain('crmCreatorLeadScopeSql');
     for (const token of ['crmLeadProjectionScope']) {

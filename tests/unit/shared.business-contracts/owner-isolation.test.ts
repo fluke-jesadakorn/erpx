@@ -1,36 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createChannelApplication, type ChannelRepository } from "@erpx/ecommerce-server/application/channel";
 import { createEcommerceApplication, type EcommerceRepository } from "@erpx/ecommerce-server/application/commerce";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { createCustomerTimeline, type CustomerTimelineRepository } from "@erpx/customer-360-server/application/timeline";
-type LotViolation = { status: number; code: string; message: string };
-type MaterialLotAllocation = { productId: string; lotId: string; quantity: string; balanceVersion: number };
-type OutputLotAllocation = { quantity: string; lotCode?: string; serialNumber?: string; expiryDate?: string };
-function materialAllocationViolation(trackingMode: string, requiredMilli: number, allocations: MaterialLotAllocation[], quantityMilli: (quantity: string) => number): LotViolation | null {
-  if (trackingMode === "none") return allocations.length ? { status: 422, code: "LOT_ALLOCATION_UNEXPECTED", message: "This manufacturing material does not use lot tracking." } : null;
-  if (!allocations.length || allocations.reduce((sum, allocation) => sum + quantityMilli(allocation.quantity), 0) !== requiredMilli)
-    return { status: 422, code: "MANUFACTURING_LOT_ALLOCATION_REQUIRED", message: "Allocate the entire issued material quantity to its available lots or serial numbers." };
-  if (new Set(allocations.map(allocation => allocation.lotId)).size !== allocations.length)
-    return { status: 422, code: "LOT_ALLOCATION_DUPLICATE", message: "Use each material lot or serial once in this run." };
-  return null;
-}
-function materialLotViolation(lot: Record<string, unknown> | null, facts: { balanceVersion: number; quantity: number; trackingMode: string; entryDate: string }): LotViolation | null {
-  if (!lot || lot.status !== "active" || lot.held || Number(lot.balance_version) !== facts.balanceVersion || Number(lot.quantity_milli) < facts.quantity || (lot.expiry_date && String(lot.expiry_date) < facts.entryDate))
-    return { status: 409, code: "MANUFACTURING_LOT_UNAVAILABLE", message: "A selected material lot is changed, expired, quarantined or unavailable." };
-  if (facts.trackingMode === "serial" && facts.quantity !== 1000)
-    return { status: 422, code: "SERIAL_QUANTITY_INVALID", message: "Issue each material serial as exactly one unit." };
-  return null;
-}
-function outputAllocationViolation(trackingMode: string, outputMilli: number, allocations: OutputLotAllocation[], quantityMilli: (quantity: string) => number): LotViolation | null {
-  if (trackingMode === "none") return allocations.length ? { status: 422, code: "LOT_ALLOCATION_UNEXPECTED", message: "This finished product does not use lot or serial tracking." } : null;
-  if (!allocations.length || allocations.reduce((sum, allocation) => sum + quantityMilli(allocation.quantity), 0) !== outputMilli)
-    return { status: 422, code: "MANUFACTURING_OUTPUT_LOTS_REQUIRED", message: "Allocate the accepted output quantity to new production lots or serial numbers." };
-  const identities = allocations.map(allocation => trackingMode === "serial" ? allocation.serialNumber : allocation.lotCode);
-  if (identities.some(identity => !identity) || new Set(identities).size !== identities.length)
-    return { status: 422, code: "MANUFACTURING_OUTPUT_IDENTITY", message: "Use a unique lot code or serial number for each output allocation." };
-  return null;
-}
-
 const error = (_status: number, code: string) => new Error(code);
 const ecommerceActor = { userId: "author", companyId: "company", branchId: null, departmentId: null } as WorkContext;
 function ecommerceRepository(overrides: Partial<EcommerceRepository>): EcommerceRepository {
@@ -101,14 +74,17 @@ it("E-commerce channel replay retains the command identity without another clock
   const input = { name: " Shop ", channelType: "web", configuration: {} }, first = await create(input, "key");
   expect(await create(input, "key")).toEqual(first); expect([writes, ticks]).toEqual([1, 1]);
 });
-it("manufacturing allocations reject duplicates, quarantined/stale lots, and partial serials", () => {
-  const milli = (value: string) => Number(value) * 1000, allocation = { productId: "material", lotId: "lot", quantity: "1", balanceVersion: 1 };
-  expect(materialAllocationViolation("lot", 2000, [allocation, allocation], milli)?.code).toBe("LOT_ALLOCATION_DUPLICATE");
-  const lot = { status: "active", held: false, balance_version: 1, quantity_milli: 2000, expiry_date: "2026-10-01" }, facts = { balanceVersion: 1, quantity: 500, trackingMode: "serial", entryDate: "2026-09-30" };
-  expect(materialLotViolation({ ...lot, held: true }, facts)?.code).toBe("MANUFACTURING_LOT_UNAVAILABLE");
-  expect(materialLotViolation(lot, { ...facts, balanceVersion: 2 })?.code).toBe("MANUFACTURING_LOT_UNAVAILABLE");
-  expect(materialLotViolation(lot, { ...facts, entryDate: "2026-10-02" })?.code).toBe("MANUFACTURING_LOT_UNAVAILABLE");
-  expect(materialLotViolation(lot, facts)?.code).toBe("SERIAL_QUANTITY_INVALID");
-  expect(outputAllocationViolation("serial", 1000, [{ quantity: "1" }], milli)?.code).toBe("MANUFACTURING_OUTPUT_IDENTITY");
-  expect(materialAllocationViolation("none", 1000, [], () => { throw new Error("must not parse"); })).toBeNull();
+it("manufacturing lots live in the native successor, not the deleted TS lot-policy/adapter", () => {
+  for (const retired of [
+    "../../../modules/manufacturing/server/src/domain/lot-policy.ts",
+    "../../../modules/manufacturing/server/src/domain/lots.ts",
+    "../../../modules/manufacturing/server/src/application/lots.ts",
+    "../../../modules/manufacturing/server/src/adapters/lots.ts",
+    "../../../modules/inventory/server/src/adapters/manufacturing-lot-sources.ts",
+    "../../../modules/inventory/server/src/public/manufacturing-lot-sources.ts",
+  ]) expect(existsSync(new URL(retired, import.meta.url)), retired).toBe(false);
+  const codes = ["LOT_ALLOCATION_DUPLICATE", "MANUFACTURING_LOT_UNAVAILABLE", "SERIAL_QUANTITY_INVALID", "MANUFACTURING_OUTPUT_IDENTITY"];
+  const native = readFileSync(new URL("../../../modules/manufacturing/server/src/domain/lots.rs", import.meta.url), "utf8");
+  const parity = readFileSync(new URL("../manufacturing/rust-manufacturing-lots.test.rs", import.meta.url), "utf8");
+  for (const code of codes) { expect(native, code).toContain(code); expect(parity, code).toContain(code); }
 });

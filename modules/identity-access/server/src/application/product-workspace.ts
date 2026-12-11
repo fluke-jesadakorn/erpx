@@ -3,7 +3,6 @@ import {payrollPostingPrerequisitesEntry,payrollPostingPrerequisitesPresentation
 import {peopleFinancialEntry,peopleFinancialPresentationAllowed,type PeopleFinancialEntry} from '@erpx/people-payroll-server/public/rules/financial-product-entry';
 import {learningWorkerStartupLanding,learningWorkerStartupEntry,learningWorkerPresentationAllowed,type LearningWorkerStartupEntry} from "@erpx/people-payroll-server/public/rules/learning-worker-startup-entry";
 import {projectWorkerStartupLanding,projectWorkerStartupEntry,projectWorkerPresentationAllowed,type ProjectWorkerStartupEntry} from "@erpx/people-payroll-server/public/rules/project-worker-startup-entry";
-import {servicePartsSetupLanding,servicePartsSetupEntry,servicePartsPresentationAllowed} from "@erpx/field-service-server/public/rules/parts-entry";
 import {serviceInitialPhysicalStockCountEntry,type ServiceInitialPhysicalStockCountEntry} from "@erpx/inventory-server/public/rules/service-initial-physical-stock-count";
 import {posInitialPhysicalStockCountEntry,type PosInitialPhysicalStockCountEntry} from "@erpx/inventory-server/public/rules/pos-initial-physical-stock-count";
 import {assetsFinancialLanding,assetsFinancialEntry,assetsFinancialPresentationAllowed,type AssetsFinancialEntry} from "@erpx/finance-server/public/rules/assets-financial-entry";
@@ -44,7 +43,6 @@ export function createProductWorkspace(ports: {
   posInitialPhysicalStockCountEntry?(access:AccountAccessContext,assignment:WorkAssignment,target:PosInitialPhysicalStockCountEntry):Promise<{capability:string;purchasePurpose:"history"}|null>;
   learningWorkerStartupEntry?(access:AccountAccessContext,assignment:WorkAssignment,target:LearningWorkerStartupEntry):Promise<{revision:string;purchasePurpose:"history"}|null>;
   projectWorkerStartupEntry?(access:AccountAccessContext,assignment:WorkAssignment,target:ProjectWorkerStartupEntry):Promise<{revision:string;purchasePurpose:"history"}|null>;
-  servicePartsSetupEntry?(access:AccountAccessContext,assignment:WorkAssignment):Promise<{revision:string;purchasePurpose:"history"}|null>;
   serviceInitialPhysicalStockCountEntry?(access:AccountAccessContext,assignment:WorkAssignment,target:ServiceInitialPhysicalStockCountEntry):Promise<{capability:string;purchasePurpose:"history"}|null>;
   posStartupEntry?(access:AccountAccessContext,assignment:WorkAssignment):Promise<{revision:string;purchasePurpose:"history"}|null>;
   manufacturingPostingSetupEntry?(access:AccountAccessContext,assignment:WorkAssignment):Promise<{revision:string;purchasePurpose:"history"}|null>;
@@ -87,7 +85,6 @@ export function createProductWorkspace(ports: {
     const retainedFinancial=financialTarget&&((definition.id==="finance"&&financialTarget.kind==="expense")||(definition.id==="people"&&financialTarget.kind==="payroll"))&&purchasedCapabilityPurpose(facts,input.companyId,financialTarget.kind==="expense"?"people.expenses":"people.payroll",ports.now())?financialTarget:null;
     const retainedLearningWorker=definition.id==="learn"?learningWorkerStartupEntry(destination):null;
     const retainedProjectWorker=definition.id==="projects"?projectWorkerStartupEntry(destination):null;
-    const retainedServiceParts=definition.id==="service"&&servicePartsSetupEntry(destination);
     const retainedServiceStock=definition.id==="service"?serviceInitialPhysicalStockCountEntry(destination):null;
     const retainedAssetsFinancial=definition.id==="assets"?assetsFinancialEntry(destination):null;
     const retainedCustomerReceipt=definition.id==="finance"?salesCustomerReceiptEntry(destination):null;
@@ -108,7 +105,7 @@ export function createProductWorkspace(ports: {
     const retainedSalesPostingSetup=definition.id==="sales"&&destination==="customers-sales/sales/settings/posting";
     const retainedNotifications=definition.id==="apps"&&destination==="inbox/notifications"&&purchasedCapabilities(facts.grants,input.companyId,"history",ports.now(),facts.history).includes("foundation.notifications");
     const visibleProduct=commercialAdmissionDeferred||visiblePurchasedProducts(facts.grants, input.companyId, ports.now(), "history", facts.history).includes(definition.id);
-    if (!visibleProduct&&!retainedExpensePrerequisites&&!retainedPayrollPrerequisites&&!retainedFinancial&&!retainedLearningWorker&&!retainedProjectWorker&&!retainedServiceParts&&!retainedServiceStock&&!retainedPosInitialStock&&!retainedAssetsFinancial&&!retainedManufacturingInitialStock&&!retainedManufacturingPostingSetup&&!retainedInitialPhysicalStock&&!retainedCustomerReceipt&&!retainedDocument&&!retainedLegalSetup&&!retainedPostingSetup&&!retainedSalesPostingSetup&&!retainedNotifications&&!retainedQuality&&!retainedTask&&!retainedHire&&!retainedCandidatePrivacy&&!retainedPost&&!retainedSelf)
+    if (!visibleProduct&&!retainedExpensePrerequisites&&!retainedPayrollPrerequisites&&!retainedFinancial&&!retainedLearningWorker&&!retainedProjectWorker&&!retainedServiceStock&&!retainedPosInitialStock&&!retainedAssetsFinancial&&!retainedManufacturingInitialStock&&!retainedManufacturingPostingSetup&&!retainedInitialPhysicalStock&&!retainedCustomerReceipt&&!retainedDocument&&!retainedLegalSetup&&!retainedPostingSetup&&!retainedSalesPostingSetup&&!retainedNotifications&&!retainedQuality&&!retainedTask&&!retainedHire&&!retainedCandidatePrivacy&&!retainedPost&&!retainedSelf)
       throw ports.error(403, "PRODUCT_PACKAGE_REQUIRED", "This Company has no available purchase or retained history for this product.");
     const authority = await ports.modules(access), readiness = new Map<string, Promise<boolean>>();
     const ready = (id: string) => {
@@ -156,12 +153,6 @@ export function createProductWorkspace(ports: {
       if(retainedProjectWorker){
         if(!projectWorkerPresentationAllowed(context)||!await ready("projects")||!await ready("people_payroll"))continue;
         const source=await ports.projectWorkerStartupEntry?.(access,assignment,retainedProjectWorker);
-        if(source)options.push({assignmentId:assignment.id,assignmentVersion:assignment.version!,role:assignment.role,label:assignment.label??assignment.role.replaceAll("_"," "),target:input.target,purchasePurpose:source.purchasePurpose,sourceRecord:true});
-        continue;
-      }
-      if(retainedServiceParts){
-        if(!servicePartsPresentationAllowed(context)||!await ready("field_service")||!await ready("inventory")||!await ready("finance"))continue;
-        const source=await ports.servicePartsSetupEntry?.(access,assignment);
         if(source)options.push({assignmentId:assignment.id,assignmentVersion:assignment.version!,role:assignment.role,label:assignment.label??assignment.role.replaceAll("_"," "),target:input.target,purchasePurpose:source.purchasePurpose,sourceRecord:true});
         continue;
       }
@@ -296,12 +287,6 @@ export function createProductWorkspace(ports: {
         if(!projectWorkerPresentationAllowed(context)||!await ready("projects")||!await ready("people_payroll"))continue;
         const source=await ports.projectWorkerStartupEntry?.(access,assignment,{});
         if(source){const url=new URL(input.target,"https://entry.invalid");url.pathname=`${workspaceBase(input.scope)}/${projectWorkerStartupLanding}`;options.push({assignmentId:assignment.id,assignmentVersion:assignment.version!,role:assignment.role,label:assignment.label??assignment.role.replaceAll("_"," "),target:url.pathname+url.search+url.hash,purchasePurpose:source.purchasePurpose,sourceRecord:true});}
-        continue;
-      }
-      if(!landing&&definition.id==="service"&&destination===definition.landing){
-        if(!servicePartsPresentationAllowed(context)||!await ready("field_service")||!await ready("inventory")||!await ready("finance"))continue;
-        const source=await ports.servicePartsSetupEntry?.(access,assignment);
-        if(source){const url=new URL(input.target,"https://entry.invalid");url.pathname=`${workspaceBase(input.scope)}/${servicePartsSetupLanding}`;options.push({assignmentId:assignment.id,assignmentVersion:assignment.version!,role:assignment.role,label:assignment.label??assignment.role.replaceAll("_"," "),target:url.pathname+url.search+url.hash,purchasePurpose:source.purchasePurpose,sourceRecord:true});}
         continue;
       }
       if(!landing&&definition.id==="assets"&&destination===definition.landing){

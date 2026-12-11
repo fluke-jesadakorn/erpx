@@ -19,5 +19,6 @@ pub(crate) mod executive_evidence_http;
 pub(crate) mod executive_evidence_postgres;
 pub(crate) mod executive_generation_postgres;
 pub(crate) mod executive_reads;
+pub(crate) mod executive_reads_http;
 pub mod native_lane_33;
 pub mod native_r3_ready;

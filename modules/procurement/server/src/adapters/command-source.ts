@@ -1,5 +1,5 @@
 import "server-only";
-import {supplyCommerceSettlementSources as commerce} from "@erpx/commerce-server/public/supply-package-sources";
+import {supplyCommerceSettlementSourcesAsync} from "@erpx/commerce-server/adapters/supply-package-sources";
 import {jsonbAggBy} from './read-tail-r21';
 import {jsonbAggJoinBy} from './read-tail-r22';
 /** The full child image, including immutable evidence, must survive deferred
@@ -10,7 +10,7 @@ import {jsonbAggJoinBy} from './read-tail-r22';
 export const rfqLinesAgg = jsonbAggBy("procurement_rfq_lines","line","rfq_id","r.id","line.id");
 export const rfqOffersAgg = jsonbAggBy("procurement_rfq_offers","offer","rfq_id","r.id","offer.id");
 export const rfqOfferLinesAgg = jsonbAggJoinBy("procurement_rfq_offer_lines","line","procurement_rfq_offers","offer","offer.id=line.offer_id","rfq_id","r.id","line.id");
-export function procurementCommandSourceImage(kind:"rfq"|"purchase",alias:string){
+export async function procurementCommandSourceImage(kind:"rfq"|"purchase",alias:string){
  if(alias!=="r")throw Error("PROCUREMENT_SOURCE_ALIAS_REQUIRED");
  if(kind==="rfq")return `jsonb_build_object('record',to_jsonb(r),
  'lines',${rfqLinesAgg},
@@ -18,6 +18,7 @@ export function procurementCommandSourceImage(kind:"rfq"|"purchase",alias:string
  'offerLines',${rfqOfferLinesAgg},
  'events',${jsonbAggBy("procurement_rfq_events","event","rfq_id","r.id","event.id")},
  'handoffs',${jsonbAggBy("procurement_request_orders","binding","rfq_id","r.id","binding.request_id,binding.order_id")})`;
+ const commerce=await supplyCommerceSettlementSourcesAsync();
  return `jsonb_build_object('record',to_jsonb(r),
  'lines',${jsonbAggBy(`(${commerce.lines})`,"line","order_id","r.id","line.id")},
  'receipts',${jsonbAggBy(`(${commerce.receipts})`,"receipt","order_id","r.id","receipt.id")},

@@ -3,9 +3,6 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { OPERATIONS_STAFF_TASK_HEAD, OPERATIONS_TASK_LIST_HEAD } from '../../../modules/operations/server/src/adapters/read-tail-r53-sources';
-import { operationsStaffTaskExists } from '../../../modules/operations/server/src/adapters/operations-staff-task-exists';
-import { taskParticipantReadPolicy, projectTaskRecordPolicy } from '../../../modules/operations/server/src/adapters/project-task-record-policy';
 import { executiveMainEvidenceSources } from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
@@ -13,12 +10,11 @@ const src = (name: string) => readFile(new URL(`../../../modules/operations/serv
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
 const binds = (sql: string) => (sql.match(/\?/g) ?? []).length;
 
-/** Independent pre-r53 byte oracles captured from the removed inline holders. */
+/** Independent pre-r53 byte oracles captured from the removed inline holders.
+ *  The TS splicers are deleted; the Rust kinds below own the same bytes and
+ *  callers fetch them via nativeOperationsReadSql (w371 kind-fetch pattern). */
 const retired = {
   staffTaskExists: 'EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE work_record_project.id=workspace_records.id AND work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL)',
-  staffTaskExistsGap: 'EXISTS(\n        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=hp.company_id)',
-  participant: 'b5e1a485afeb5ed11563b7c71b6aedf499860524d1f51b2205ab4780999e55d6',
-  projectPolicy: '974369e016af3cda4a8bd616c6bd05e16c2475a756cb7e239607ff4fd4f0e896',
   evidenceSearch: 'daea4d237af9a6fa28dfbdcc5ce7ababf0ec8d4e8f21fa6aa6e57daa729666e7',
   evidenceRead: '9aa01d1cc7096e7add136b598cd1d4ca749c67689c7ffb483684759745f171b1',
   projectStructure: 'SELECT t.id,t.title,t.state,t.version,t.assignee_user_id,b.milestone_id,b.version binding_version\n  FROM staff_tasks t LEFT JOIN staff_project_task_packages b ON b.task_id=t.id WHERE t.project_id=? AND t.company_id=? ORDER BY t.id LIMIT 1001',
@@ -69,29 +65,24 @@ async function evidenceSql() {
 }
 
 describe('operations read-tail r53 task/routine head consolidation', () => {
-  it('renders the three byte-identical staff-task heads through one owner-local renderer', () => {
-    expect(OPERATIONS_STAFF_TASK_HEAD('ht')).toBe('SELECT 1 FROM staff_tasks ht ');
-    expect(OPERATIONS_STAFF_TASK_HEAD('project_task_record')).toBe('SELECT 1 FROM staff_tasks project_task_record ');
-    expect(OPERATIONS_STAFF_TASK_HEAD('work_record_project')).toBe('SELECT 1 FROM staff_tasks work_record_project ');
-    // Default and gap-carrying callers keep the exact retired literals.
-    expect(operationsStaffTaskExists('work_record_project', 'workspace_records.id', 'work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL'))
-      .toBe(retired.staffTaskExists);
-    expect(operationsStaffTaskExists('ht', 'hs.source_id', 'ht.company_id=hp.company_id', '\n        '))
-      .toBe(retired.staffTaskExistsGap);
-    expect(sha(operationsStaffTaskExists('work_record_project', 'workspace_records.id', 'x'))).toBe(sha('EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE work_record_project.id=workspace_records.id AND x)'));
-    // Private task policy readers keep full rendered bytes, binds and ordering.
-    const participant = taskParticipantReadPolicy('p', 'c', 'v');
-    const policy = projectTaskRecordPolicy('p', 'c', 'v');
-    expect(sha(participant)).toBe(retired.participant);
-    expect(sha(policy)).toBe(retired.projectPolicy);
-    expect(participant.startsWith('EXISTS(SELECT 1 FROM staff_tasks project_task_record LEFT JOIN staff_projects parent_project ON parent_project.id=project_task_record.project_id\n LEFT JOIN LATERAL (SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=project_task_record.id')).toBe(true);
+  it('owns the three byte-identical staff-task heads in Rust kinds fetched by callers', async () => {
+    const [native, purchases] = await Promise.all([src('native_operations_read_sql.rs'), src('record-purchases.ts')]);
+    const frag = (name: string) => native.match(new RegExp(`const SQL_${name}: &str = r#"([\\s\\S]*?)"#;`))?.[1] ?? '';
+    expect(frag('WORK_RECORD_PROJECT_EXISTS_RECORDS')).toBe(retired.staffTaskExists);
+    const policy = frag('WORK_PROJECTION_TASK_RECORD_POLICY');
+    expect(policy.startsWith('EXISTS(SELECT 1 FROM staff_tasks project_task_record LEFT JOIN staff_projects parent_project ON parent_project.id=project_task_record.project_id\n LEFT JOIN LATERAL (SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=project_task_record.id')).toBe(true);
     expect(policy).toContain(' AND NOT EXISTS(SELECT 1 FROM social_task_origins origin LEFT JOIN social_posts project_task_post');
-    expect(binds(participant)).toBe(0);
     expect(binds(policy)).toBe(0);
+    expect(binds(retired.staffTaskExists)).toBe(0);
+    // Kind-fetch successors: callers plan the fragment in Rust, no TS splicing.
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).not.toContain('OPERATIONS_STAFF_TASK_HEAD');
+    expect(purchases).not.toContain('operationsStaffTaskExists(');
+    expect(purchases).not.toContain('projectTaskRecordPolicy(');
   });
 
   it('renders the two byte-identical task-list projection heads through one renderer', async () => {
-    expect(OPERATIONS_TASK_LIST_HEAD).toBe('SELECT t.id,t.title,t.state,t.');
     const { search, read, structure } = await evidenceSql();
     expect(sha(search)).toBe(retired.evidenceSearch);
     expect(sha(read)).toBe(retired.evidenceRead);
@@ -110,39 +101,37 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
   });
 
   it('retires every inline head and keeps one definition per family', async () => {
-    const [helper, exists, handover, policy, evidence, structure] = await Promise.all([
-      src('read-tail-r53-sources.ts'), src('operations-staff-task-exists.ts'), src('handover.ts'),
-      src('project-task-record-policy.ts'), src('executive-main-evidence-sources.ts'), src('project-structure-sources.ts'),
+    const [handover, evidence, structure, purchases] = await Promise.all([
+      src('handover.ts'), src('executive-main-evidence-sources.ts'), src('project-structure-sources.ts'), src('record-purchases.ts'),
     ]);
-    expect(helper.match(/export const OPERATIONS_STAFF_TASK_HEAD/g)).toHaveLength(1);
-    expect(helper.match(/export const OPERATIONS_TASK_LIST_HEAD/g)).toHaveLength(1);
-    expect(exists.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
+    // TS splicer files are deleted outright; Rust kinds own the fragments.
+    await expect(src('read-tail-r53-sources.ts')).rejects.toThrow();
+    await expect(src('operations-staff-task-exists.ts')).rejects.toThrow();
+    await expect(src('project-task-record-policy.ts')).rejects.toThrow();
     expect(handover.match(/OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE/g)).toHaveLength(2);
-    expect(policy.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
     expect(evidence).not.toContain('OPERATIONS_TASK_LIST_HEAD');
     expect(structure).toContain('OPERATIONS_RD_PROJECT_STRUCTURE_TASKS');
     expect(structure).not.toContain('OPERATIONS_TASK_LIST_HEAD');
-    for (const text of [exists, policy]) expect(text).not.toContain('SELECT 1 FROM staff_tasks ');
     expect(evidence).not.toContain('SELECT t.id,t.title,t.state,t.');
-    expect(handover).not.toContain('${OPERATIONS_STAFF_TASK_HEAD(\'ht\')}CROSS JOIN');
     expect(handover).toContain('nativeOperationsReadFirst');
-    expect(exists).toContain('${OPERATIONS_STAFF_TASK_HEAD(alias)}WHERE ');
-    expect(policy).toContain('${OPERATIONS_STAFF_TASK_HEAD(\'project_task_record\')}LEFT JOIN staff_projects');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
   });
 
   it('adds no bind or lock text and leaves protected families untouched', async () => {
-    for (const head of [OPERATIONS_STAFF_TASK_HEAD('ht'), OPERATIONS_TASK_LIST_HEAD]) {
+    const nativeSql = await src('native_operations_read_sql.rs');
+    const existsFrag = nativeSql.match(/const SQL_WORK_RECORD_PROJECT_EXISTS_RECORDS: &str = r#"([^"]*)"#;/)?.[1] ?? '';
+    const policyFrag = nativeSql.match(new RegExp(`const SQL_WORK_PROJECTION_TASK_RECORD_POLICY: &str = r#"([\\s\\S]*?)"#;`))?.[1] ?? '';
+    for (const head of [existsFrag, policyFrag]) {
       expect(head).not.toContain('?');
       expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    const [alert, native, scope, locks] = await Promise.all([
-      src('work-task-alert-purchases.ts'), src('native-operations-read.ts'),
+    const [native, scope, locks] = await Promise.all([
+      src('native-operations-read.ts'),
       src('workforce-actor-scope-source.ts'), src('project-source-locks.ts'),
     ]);
-    expect(alert).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
-    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
+    expect(scope).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });
 
@@ -156,7 +145,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(75);
   });
 });

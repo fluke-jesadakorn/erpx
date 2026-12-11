@@ -1,5 +1,5 @@
 import 'server-only';
-import {nativeWorkforceActorScopeFeatureExists,nativeWorkforceActorScopeGuard,operationsClockProbe,operationsActorScopeInputExists} from './workforce-actor-scope-source';
+import {nativeWorkforceActorScopeFeatureExists,nativeWorkforceActorScopeGuard,operationsActorScopeInputExists} from './workforce-actor-scope-source';
 import {randomUUID} from 'node:crypto';
 import {nativeOperationsReadFirst,nativeOperationsFragmentReadSql,OPERATIONS_RD_WORK_TASK_SOURCE,OPERATIONS_RD_WORK_TASK_IMAGE,OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE,OPERATIONS_RD_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG} from './native-operations-read';
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
@@ -18,10 +18,9 @@ import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {workTaskApprovalSourceLocks} from '@erpx/workflow-server/public/work-package-obligation-sources';
 import {workTaskSocialReadPolicy,workTaskSocialReadScope} from '@erpx/collaboration-server/public/work-task-read-policy';
-import {workTaskSocialPurchasePredicate,workTaskSocialSourceLocks,workTaskSocialAudienceSourceLocks,workTaskSocialPurchaseSource} from '@erpx/collaboration-server/public/work-task-purchase-source';
+import {workTaskSocialSourceLocks,workTaskSocialAudienceSourceLocks,workTaskSocialPurchaseSource} from '@erpx/collaboration-server/public/work-task-purchase-source';
 import {withOperationsTaskPurchaseUnit,deferOperationsTaskPurchaseCheck,withProjectTaskPurchasedCommand} from '@erpx/projects-server/public/task-purchases';
 import {appsPackageEnforcementMode,projectsPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,companyPurchaseReadLocks,runPurchaseBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import type {TaskWorkState} from '@erpx/operations-server/domain/staff-tasks';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -76,6 +75,6 @@ export async function workTaskPurchaseAccess(database:SqlDatabase,actor:StaffAct
 export async function workTaskReadScope(database:SqlDatabase,actor:StaffActor){
  const mode=await appsPackageEnforcementMode();if(mode==='disabled'&&await projectsPackageEnforcementMode()!=='enforced')return {where:'TRUE',args:[] as (string|number|null)[]};
  const social=await workTaskSocialReadScope(database,actor);if(mode!=='disabled'){await current(database,actor,`work-task-list:${randomUUID()}`);await readPurchasedAccesses(database,mode,actor.companyId,['work.actions','work.advanced-routines','work.social']);}if(mode!=='enforced')return social;
- const live=authority(actor);return {args:[...live.args,...social.args],where:`EXISTS(${live.sql}) AND (${social.where}) AND (t.project_id IS NOT NULL OR EXISTS(${operationsClockProbe("work_task_clock")} WHERE ${purchasedCapabilityPredicate('t.company_id','work.actions','history','work_task_clock.now_ms')} AND (t.template_id IS NULL OR ${purchasedCapabilityPredicate('t.company_id','work.advanced-routines','history','work_task_clock.now_ms')}) AND (NOT ${workTaskSocialPurchasePredicate()} OR ${purchasedCapabilityPredicate('t.company_id','work.social','history','work_task_clock.now_ms')})))`};
-}
+ /** Enforced scope keeps authority+social only; the clock purchase segment is owned by the Rust RD probes. */
+ const live=authority(actor);return {args:[...live.args,...social.args],where:`EXISTS(${live.sql}) AND (${social.where})`};}
 export async function workTaskWorkState(database:SqlDatabase,actor:StaffActor,id:string,state:TaskWorkState){const access=await workTaskPurchaseAccess(database,actor,id);if(!access)return state;const permittedActions=state.permittedActions.filter(action=>['edit','revise','submit'].includes(action)?access.newWork:access.settleExisting);return {...state,permittedActions,blockedReason:state.blockedReason??(permittedActions.length===0&&state.permittedActions.length>0?'This retained Work task is available for history.':null)};}

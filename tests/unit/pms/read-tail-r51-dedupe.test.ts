@@ -6,7 +6,7 @@ vi.mock('../../../modules/pms/server/src/adapters/metric-purchases', () => ({
   requirePmsMetricPurchase: vi.fn(async () => {}),
   pmsMetricHistoryAccess: vi.fn(),
 }));
-import { executiveMetricSql } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
+import { executiveMetricValues } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
 import { pmsExecutiveMetricLabelHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r51-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
@@ -18,8 +18,8 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const HEAD = 'SELECT ${label} label,';
 const HEAD_SHA = '407b48e24b8744ce0bed0fce0d3daba08334ce5ffe7300600503074cf3a9ded0';
 
-// Three byte oracles: full rendered SQL for each folded site captured at HEAD
-// (KPI 254). SHA, length, SELECT count and bind order all survive the fold.
+// Bind oracles for each folded site captured at HEAD (KPI 254); the rendered
+// SQL now lives only in the native registry, so bind order is what survives.
 const ORACLES = {
   occupancy: {
     sha: '240c4de5d1ba09cdf34fe63f358aa9f08ff1a6a125146d3576dc3fb9b4acf01a',
@@ -57,10 +57,10 @@ async function tsFiles(directory: URL): Promise<string[]> {
 const calls = (text: string, name: string) => text.split(`${name}(`).length - 1;
 const names = (text: string, name: string) => text.split(name).length - 1;
 
-async function rendered(id: string, breakdown: string) {
+async function rendered(id: string) {
   const filters = { from: '2026-01-01', to: '2026-01-31', currency: 'THB' };
-  const { sql, values } = executiveMetricSql({ companyId: 'company-1', branchId: 'branch-1' } as never, id as never, filters as never, breakdown as never);
-  return { sql, binds: values };
+  const binds = executiveMetricValues({ companyId: 'company-1', branchId: 'branch-1' } as never, id as never, filters as never);
+  return { binds };
 }
 
 describe('pms read-tail r51 executive metric label head dedupe', () => {
@@ -86,33 +86,24 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
     }
   });
 
-  it('renders byte-identical projections for all three folded sites', async () => {
+  it('binds byte-identically for all three folded sites', async () => {
     for (const k of KINDS) {
-      const [id, breakdown] = CASES[k];
-      const { sql, binds } = await rendered(id, breakdown);
-      expect(sha256(sql), `${k}.sha`).toBe(ORACLES[k].sha);
-      expect(sql.length, `${k}.len`).toBe(ORACLES[k].len);
-      expect(sql.split('SELECT ').length - 1, `${k}.selects`).toBe(ORACLES[k].selects);
+      const [id] = CASES[k];
+      const { binds } = await rendered(id);
       expect(binds, `${k}.binds`).toEqual(ORACLES[k].binds);
     }
   });
 
-  it('routes all three heads through the helper and retires the inline heads', async () => {
+  it('retires the dead metric SQL from the site and keeps only the binds', async () => {
     const site = await src(SITE);
-    expect(calls(site, 'pmsExecutiveMetricLabelHeadSql')).toBe(3);
-    for (const n of [32, 80, 93]) expect(site).toContain('${pmsExecutiveMetricLabelHeadSql(label)}');
-    expect(site.split(HEAD).length - 1, 'only the distinct blockers head stays inline').toBe(1);
-    expect(site).toContain('sql = `SELECT ${label} label,count(*)::text value');
-    // Tails, label expressions and bind order stay byte-identical at every site.
-    expect(site).toContain('COALESCE(sum(CASE WHEN ${valid} THEN ${sold}::numeric ELSE 0::numeric END),0)::text numerator,');
-    expect(site).toContain('COALESCE(sum(l.debit_minor::numeric-l.credit_minor::numeric),0)::text value');
-    expect(site).toContain('COALESCE(sum(CASE WHEN n.valid_metrics THEN COALESCE(rr.revenue_minor,0::numeric) ELSE 0::numeric END),0)::text numerator,');
-    expect(site).toContain('const label = breakdown === "month" ? "substring(r.data_json::jsonb->>\'date\',1,7)"');
-    expect(site).toContain("breakdown === \"branch\" ? pmsBranchLabelSql('n2')");
-    expect(site).toContain("? EXEC_BRANCH_LABEL_SQL\n            : breakdown === \"property\" ? \"p.name\" : \"'Open guest account balances'\"");
-    expect(site).toContain('values = [a.companyId, a.branchId, a.branchId, f.from, f.to]');
-    expect(site).toContain('values = [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
-    expect(site).toContain('values = [a.companyId, a.branchId, a.branchId, f.currency]');
+    expect(calls(site, 'pmsExecutiveMetricLabelHeadSql')).toBe(0);
+    expect(site).not.toContain('executiveMetricSql');
+    expect(site.split(HEAD).length - 1, 'no metric label head remains inline').toBe(0);
+    expect(site).not.toContain('sql = `SELECT ${label} label,count(*)::text value');
+    // Bind order stays byte-identical at every site.
+    expect(site).toContain('return [a.companyId, a.branchId, a.branchId, f.from, f.to]');
+    expect(site).toContain('return [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
+    expect(site).toContain('return [a.companyId, a.branchId, a.branchId, f.currency]');
     expect(site).toContain('nativePmsReadAll<RawMetricRow>(kind, planValues, sourceDb)');
   });
 
@@ -154,8 +145,8 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -39,9 +40,9 @@ describe('legal read-tail r39 fragment families', () => {
   });
 
   it('keeps one definition and removes every inline family literal from the callers', async () => {
-    const [shared, destruction, queued, service] = await Promise.all([
+    const [shared, nativeReads, queued, service] = await Promise.all([
       src('legal-read-tail-r39-sources.ts'),
-      src('legal/destruction-sources.ts'),
+      src('native-legal-read.ts'),
       src('queued-purchases.ts'),
       src('legal/service.ts'),
     ]);
@@ -62,24 +63,23 @@ describe('legal read-tail r39 fragment families', () => {
     expect(rust).toContain('render_legal_disposed_guard');
     expect(rust).toContain('render_legal_hold_own_target');
     expect(rust).toContain('670af8e6257d3de6af0b7ade3fddd638f4d935ae545c3a5b781829ad8fb5b74a');
-    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).not.toContain('legalDisposedGuardSql');
+    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalDisposedGuardSql');
     expect(queued).toContain("legalDisposedGuardSql('x','d.id')");
     expect(service).toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
     expect(service).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
     expect(service).not.toContain('legalHoldOwnTargetSql');
-    expect(destruction).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals disposed');
+    expect(nativeReads).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals disposed');
     expect(queued).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals x');
     expect(service).not.toContain('own.hold_id=h.id AND own.item_id=?');
     expect(service).not.toContain('own.hold_id=hold.id AND own.item_id=?');
   });
 
   it('leaves the corpus/citation/lock-bearing reads intact', async () => {
-    const [corpus, citations, r9, r24, destructionWorker] = await Promise.all([
+    const [corpus, citations, r9, r24] = await Promise.all([
       src('legal/law-corpus.ts'),
       src('legal/citations.ts'),
       src('legal-read-tail-r9-sources.ts'),
       src('legal-read-tail-r24-sources.ts'),
-      src('legal/destruction-worker.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(corpus).not.toContain("legalDisposedGuardSql('x','c.document_id')");
@@ -87,7 +87,9 @@ describe('legal read-tail r39 fragment families', () => {
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r24).toContain('legalHoldTargetGuardPrefix');
-    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('leaves r9/r15/r16/r18-r38 helpers untouched', async () => {

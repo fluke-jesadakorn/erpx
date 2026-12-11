@@ -60,6 +60,14 @@ pub struct PortalActor {
 pub struct PortalVerified {
     pub actor: PortalActor,
     pub context_key: String,
+    /// Host-derived SSO audience (`holdingAudience(host) ?? productHostForHost(host)`
+    /// in the retired TS, `AccountPolicy::audience(host)` in Rust composition)
+    /// and the policy environment, carried unchanged into the save transaction
+    /// so its re-assertion judges the same session the authority verified.
+    /// `None` audience retains the no-binding session rule, exactly like the
+    /// retired omitted audience header.
+    pub audience: Option<String>,
+    pub environment: Option<String>,
 }
 
 pub struct PortalVerifyRequest<'a> {
@@ -77,9 +85,14 @@ pub trait PortalAuthority: Send + Sync {
 
 pub trait PortalSource: Send + Sync {
     /// The exact share-list SELECT, ordered as the retired owner ordered it.
+    /// `context_key` is the verified Holding binding id
+    /// (`PortalVerified.context_key`, the retired `holdingResources(binding.id)`
+    /// dispatch): the read must run on that Holding's own database, never on a
+    /// pool borrowed from another Holding.
     fn shares<'a>(
         &'a self,
         actor: &'a PortalActor,
+        context_key: &'a str,
         predicate: &'a str,
     ) -> PortalFuture<'a, Vec<PortalShareWire>>;
 }
@@ -87,6 +100,15 @@ pub trait PortalSource: Send + Sync {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortalSaveInput {
     pub user_id: String,
+    /// The verified session id and recipient email, carried so the save
+    /// owner can re-assert session authority inside its own transaction
+    /// (see `PortalPreferences`); neither authorizes a share by itself.
+    pub session_id: String,
+    pub email: String,
+    /// Verified host audience/environment (see `PortalVerified`), handed to
+    /// the save transaction's session re-assertion unchanged.
+    pub audience: Option<String>,
+    pub environment: Option<String>,
     pub surface: String,
     pub context_key: String,
     pub pinned_ids: Option<Vec<String>>,
@@ -97,6 +119,17 @@ pub struct PortalSaveInput {
 
 /// The existing quick-access preference owner (`quick_access_preferences.rs`).
 /// Composition supplies its reader/writer; no preference SQL is duplicated here.
+///
+/// The in-crate `PgPortalPreferences` (`postgres.rs`) owns the `save`
+/// transaction and enforces the deferred session-expiry semantics there,
+/// following the sibling session preference transaction: it locks the
+/// session tables, re-asserts the verified session/recipient authority
+/// (`session_id`/`email`/`audience`/`environment` above) before the writes
+/// and again after `SET CONSTRAINTS ALL IMMEDIATE`, so a session expiring
+/// or a verification withdrawal landing during the deferred flush rolls
+/// the preference and its receipt back with `SESSION_REVOKED` instead of
+/// committing. Composition only supplies the preference store executed
+/// inside that transaction and the verified audience/environment.
 pub trait PortalPreferences: Send + Sync {
     fn read<'a>(
         &'a self,
@@ -170,7 +203,7 @@ pub async fn portal_list<A: PortalAuthority + ?Sized, S: PortalSource + ?Sized>(
         return Err(unavailable());
     }
     let verified = verified(authority, &request).await?;
-    source.shares(&verified.actor, predicate).await
+    source.shares(&verified.actor, &verified.context_key, predicate).await
 }
 
 /// `GET /api/legal-portal/{holdingSlug}/quick-access`.
@@ -219,9 +252,13 @@ pub async fn portal_quick_access_post<
         },
     )
     .await?;
-    let shares = source.shares(&verified.actor, predicate).await?;
+    let shares = source.shares(&verified.actor, &verified.context_key, predicate).await?;
     let input = PortalSaveInput {
-        user_id: verified.actor.user_id,
+        user_id: verified.actor.user_id.clone(),
+        session_id: verified.actor.session_id.clone(),
+        email: verified.actor.email.clone(),
+        audience: verified.audience.clone(),
+        environment: verified.environment.clone(),
         surface: QUICK_ACCESS_SURFACE.to_owned(),
         context_key: verified.context_key,
         pinned_ids: body.pinned_ids,
@@ -258,6 +295,8 @@ mod tests {
                         session_id: "session-1".into(),
                     },
                     context_key: "holding-1".into(),
+                    audience: Some("holding:development:h001:legal.example.test".into()),
+                    environment: Some("development".into()),
                 })
             })
         }
@@ -272,12 +311,13 @@ mod tests {
         fn shares<'a>(
             &'a self,
             actor: &'a PortalActor,
+            context_key: &'a str,
             predicate: &'a str,
         ) -> PortalFuture<'a, Vec<PortalShareWire>> {
             self.seen
                 .lock()
                 .unwrap()
-                .push(format!("{}:{}", actor.email, predicate));
+                .push(format!("{}:{}:{}", actor.email, context_key, predicate));
             let shares = self.shares.clone();
             Box::pin(async move { Ok(shares) })
         }
@@ -357,7 +397,10 @@ mod tests {
             authority.seen.lock().unwrap().as_slice(),
             ["legal.example.test:acme"]
         );
-        assert_eq!(source.seen.lock().unwrap().as_slice(), ["reader@example.test:TRUE"]);
+        assert_eq!(
+            source.seen.lock().unwrap().as_slice(),
+            ["reader@example.test:holding-1:TRUE"]
+        );
     }
 
     #[tokio::test]
@@ -386,6 +429,13 @@ mod tests {
         let saved = preferences.saved.lock().unwrap();
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].surface, "legal_portal");
+        assert_eq!(saved[0].session_id, "session-1");
+        assert_eq!(saved[0].email, "reader@example.test");
+        assert_eq!(
+            saved[0].audience.as_deref(),
+            Some("holding:development:h001:legal.example.test")
+        );
+        assert_eq!(saved[0].environment.as_deref(), Some("development"));
         assert_eq!(saved[0].context_key, "holding-1");
         assert_eq!(saved[0].expected_version, 4);
         assert_eq!(saved[0].available_ids, ["share:s1", "share:s2"]);

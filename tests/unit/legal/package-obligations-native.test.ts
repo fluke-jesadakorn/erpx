@@ -2030,7 +2030,7 @@ describe('native Legal fixed read cutover', () => {
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/law-source-worker.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/runtime-preservation-authority.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/runtime-minio-preservation-authority.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../../../modules/legal/server/src/adapters/legal/destruction-worker.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/native-legal-read.ts', import.meta.url), 'utf8'),
     ]);
     for (const kind of [LEGAL_RD_RETENTION_POLICY, LEGAL_RD_RETENTION_POLICY_APPROVED, LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE, LEGAL_RD_RETENTION_DESTRUCTION, LEGAL_GUARD_RETENTION_POLICY_VERSION, LEGAL_GUARD_RETENTION_NO_HOLD])
       expect(retention).toContain(kind.toUpperCase());

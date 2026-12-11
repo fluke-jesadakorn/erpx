@@ -20,9 +20,7 @@ const REQUEST = {
   from: "2026-01-01",
   to: "2026-01-31",
 } as const;
-const SQL =
-  "SELECT c.status label,count(*)::text value FROM ecommerce_carts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND c.status='open' GROUP BY 1 ORDER BY 1";
-const PAYLOAD = { raw: [{ label: "open", value: "3" }], sql: SQL, values: ["co-1", null, null, null, null] };
+const PAYLOAD = { raw: [{ label: "open", value: "3" }], values: ["co-1", null, null, null, null] };
 
 const reply = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
@@ -32,7 +30,7 @@ const { createExecMetricEcomClient } = await import(
 );
 
 describe("native Ecommerce executive metric transport", () => {
-  test("sends only routing facts and decodes the trusted statement and scalar rows", async () => {
+  test("sends only routing facts and decodes the scalar rows and binds", async () => {
     let seen: { url: URL; init: RequestInit } | undefined;
     const transport = vi.fn(async (url: URL, init: RequestInit) => {
       seen = { url, init };
@@ -40,7 +38,7 @@ describe("native Ecommerce executive metric transport", () => {
     });
     const client = createExecMetricEcomClient(CONFIG, transport);
     const snapshot = await client.projection(REQUEST, ACTOR);
-    expect(snapshot).toEqual(PAYLOAD);
+    expect(snapshot).toEqual({ raw: PAYLOAD.raw, values: PAYLOAD.values });
     expect(seen!.url.pathname).toBe("/api/v1/holdings/acme/ecommerce/native-exec-metric/projection");
     expect(seen!.url.origin).toBe("http://127.0.0.1:44777");
     const headers = seen!.init.headers as Headers;
@@ -64,15 +62,12 @@ describe("native Ecommerce executive metric transport", () => {
     expect(headers.get("x-erpx-workspace-department")).toBe("d-1");
   });
 
-  test("rejects drifted SQL, malformed rows and bind-count mismatch", async () => {
-    for (const sql of [
-      `${SQL}; DROP TABLE ecommerce_carts`,
-      SQL.replace("FROM ecommerce_carts", "FROM ecommerce_secret"),
-      `${SQL} SELECT 1`,
-      SQL,
+  test("rejects a sql-carrying reply, malformed rows and bind overflow", async () => {
+    for (const drifted of [
+      { ...PAYLOAD, sql: "SELECT 1" },
+      { ...PAYLOAD, values: Array.from({ length: 17 }, () => null) },
     ]) {
-      const values = sql === SQL ? ["co-1", null] : PAYLOAD.values;
-      const client = createExecMetricEcomClient(CONFIG, async () => reply({ ...PAYLOAD, sql, values }));
+      const client = createExecMetricEcomClient(CONFIG, async () => reply(drifted));
       await expect(client.projection(REQUEST, ACTOR)).rejects.toThrow();
     }
     const extra = createExecMetricEcomClient(CONFIG, async () =>

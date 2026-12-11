@@ -153,10 +153,10 @@ export async function withWorkSocialAiPhase<Result>(owner:SqlDatabase,actor:Staf
 async function queuedQuestionSourcePredicate(){return nativeInboxSqlFragment('system','work_social_question_source_predicate');}
 async function queuedReplyRead(modes:Awaited<ReturnType<typeof socialOwnerModes>>){
  const questionSource=await queuedQuestionSourcePredicate();
- const project=modes.project==='enforced',pms=modes.pms==='enforced',work=modes.work==='enforced',purchase=work?purchasedReadWhere(project,false,operationalHandoverReceiptPredicate('p'),'settle-existing'):'TRUE';
- const runtime=`${scheduledFeaturePredicate('social_purchase_actor.company_id','agent')} AND (${purchase}) AND ${project?projectRead('settle-existing',true):'TRUE'} AND ${pms?pmsRead('settle-existing'):'TRUE'}`;
- const actor="pending.actor_json::jsonb",now=clock;
- const predicate=`EXISTS(SELECT 1 FROM social_posts p WHERE p.id=pending.post_id AND p.company_id=pending.company_id AND p.state='published' AND (${questionSource}) AND EXISTS(${socialPurchaseActorCte(`${actor}->>'userId' user_id,${actor}->>'assignmentId' assignment_id,${actor}->>'role' role,pending.company_id,${now} now_ms WHERE ${queuedSocialReplyAuthorityPredicate()}`)}SELECT 1 FROM social_purchase_actor WHERE ${runtime} AND ${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})}))`;
+ const project=modes.project==='enforced',pms=modes.pms==='enforced',work=modes.work==='enforced',purchase=work?await purchasedReadWhere(project,false,operationalHandoverReceiptPredicate('p'),'settle-existing'):'TRUE';
+ const runtime=`${scheduledFeaturePredicate('social_purchase_actor.company_id','agent')} AND (${purchase}) AND ${project?await projectRead('settle-existing',true):'TRUE'} AND ${pms?pmsRead('settle-existing'):'TRUE'}`;
+ const actor="pending.actor_json::jsonb",now=clock,access=await sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'});
+ const predicate=`EXISTS(SELECT 1 FROM social_posts p WHERE p.id=pending.post_id AND p.company_id=pending.company_id AND p.state='published' AND (${questionSource}) AND EXISTS(${socialPurchaseActorCte(`${actor}->>'userId' user_id,${actor}->>'assignmentId' assignment_id,${actor}->>'role' role,pending.company_id,${now} now_ms WHERE ${queuedSocialReplyAuthorityPredicate()}`)}SELECT 1 FROM social_purchase_actor WHERE ${runtime} AND ${access}))`;
  return {predicate,runtime};
 }
 /** Claim is its own short original Holding transaction. All source leases

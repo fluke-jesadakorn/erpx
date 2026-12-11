@@ -325,7 +325,7 @@ export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
         statement: Effect;
     }>;
     persistPmsEffects(arg0: WorkContext, arg1: Snapshot, arg2: Effects): Promise<void>;
-    processBookingRefund(arg0: string, arg1: number): Promise<void>;
+    processBookingRefund(incoming: Pick<Headers, 'get'>, holdingId: string, arg0: string, arg1: number): Promise<void>;
     settleBookingChange(s: Snapshot, payment: BookingPaymentRow, context: {
         paid: boolean;
         providerSucceededAt: number | null;
@@ -771,7 +771,7 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             }
         }, purchase);
     }
-    async function drainBookingPayments(db: PmsBookingRepository<Effect>, env: BookingEnv, now = ports.clock.now()) {
+    async function drainBookingPayments(db: PmsBookingRepository<Effect>, env: BookingEnv, incoming: Pick<Headers, 'get'>, holdingId: string, now = ports.clock.now()) {
         const due = await db.readPmsBookingPayments6({ fact0: now - 300000, fact1: now - 30 * 86400000 });
         for (const item of due) {
             try {
@@ -787,7 +787,7 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
         const refunds = await db.readPmsBookingPayments7({});
         for (const item of refunds) {
             try {
-                await db.processBookingRefund(item.id, now);
+                await db.processBookingRefund(incoming, holdingId, item.id, now);
                 await db.writePmsBookingPayments8({ now: now, id: item.id });
             }
             catch (error) {

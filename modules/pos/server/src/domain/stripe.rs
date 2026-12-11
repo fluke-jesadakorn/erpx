@@ -43,9 +43,10 @@ pub fn stripe_id(value: &str, prefix: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StripeMode {
+    #[default]
     Test,
     Live,
 }
@@ -172,6 +173,9 @@ impl StripeAccountProfile {
         }
     }
 }
+fn default_stripe_method() -> String {
+    "stripe_card".into()
+}
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StripePaymentSnapshot {
@@ -188,6 +192,10 @@ pub struct StripePaymentSnapshot {
     pub sale_number: String,
     pub created_at: i64,
     pub provider_id: Option<String>,
+    #[serde(default = "default_stripe_method")]
+    pub method: String,
+    #[serde(default)]
+    pub payer_email: Option<String>,
 }
 impl StripePaymentSnapshot {
     pub fn validate(&self) -> Result<(), BusinessError> {
@@ -219,6 +227,17 @@ impl StripePaymentSnapshot {
             || self.sale_number.len() > 200
         {
             return Err(provider_mismatch());
+        }
+        match self.method.as_str() {
+            "stripe_card" => {}
+            // TS PI creation requires a payer email (pos-stripe.ts:884-886).
+            "stripe_promptpay"
+                if self.currency == "THB"
+                    && self
+                        .payer_email
+                        .as_deref()
+                        .is_some_and(|e| !e.is_empty() && e.len() <= 254) => {}
+            _ => return Err(provider_mismatch()),
         }
         Ok(())
     }
@@ -271,6 +290,16 @@ pub enum StripePaymentEvidence {
     },
     Pending {
         session_id: String,
+    },
+    // TS pos-stripe.ts:884-893: a created PromptPay PaymentIntent in
+    // requires_action carries the QR payload; expiry is creation + 30m.
+    PromptPayOpen {
+        payment_intent_id: String,
+        qr_code: String,
+        expires_at: i64,
+    },
+    PromptPayCancelled {
+        payment_intent_id: String,
     },
 }
 /// A browser redirect carries no payment authority. Only a retrieved Checkout
@@ -422,6 +451,82 @@ pub fn verify_checkout_charge(
         .filter(|t| *t >= snapshot.created_at / 1000 * 1000)
         .ok_or_else(provider_mismatch)?;
     verify_checkout_at(snapshot, session, Some(paid_at))
+}
+/// TS pos-stripe.ts:407-437 (create), :524-546 (check/cancel) and
+/// :884-893 (requires_action + QR): only a retrieved PaymentIntent
+/// establishes PromptPay evidence; `paid_at` comes from its charge.
+pub fn verify_promptpay_intent(
+    snapshot: &StripePaymentSnapshot,
+    intent: &Value,
+    paid_at: Option<i64>,
+    now: i64,
+) -> Result<StripePaymentEvidence, BusinessError> {
+    snapshot.validate()?;
+    let id = text(intent, "id")?;
+    if snapshot.method != "stripe_promptpay"
+        || !stripe_id(id, "pi_")
+        || snapshot
+            .provider_id
+            .as_deref()
+            .is_some_and(|expected| expected != id)
+        || text(intent, "object")? != "payment_intent"
+        || boolean(intent, "livemode")? != snapshot.mode.live()
+        || text(intent, "currency")? != snapshot.currency.to_ascii_lowercase()
+        || integer(intent, "amount")? != snapshot.amount_minor
+    {
+        return Err(provider_mismatch());
+    }
+    let metadata = intent.get("metadata").ok_or_else(provider_mismatch)?;
+    if text(metadata, "pos_payment_id")? != snapshot.payment_id {
+        return Err(provider_mismatch());
+    }
+    match text(intent, "status")? {
+        "succeeded" => {
+            if integer(intent, "amount_received")? != snapshot.amount_minor {
+                return Err(provider_mismatch());
+            }
+            let paid_at = paid_at
+                .filter(|t| *t >= snapshot.created_at / 1000 * 1000)
+                .ok_or_else(|| {
+                    stripe_invalid(
+                        "POS_STRIPE_PAYMENT_TIME_REQUIRED",
+                        "A verified provider payment time is required.",
+                    )
+                })?;
+            // Provider id for a PromptPay payment is the intent itself (TS
+            // pos_payments.provider_id = pi.id); Paid.session_id carries it.
+            Ok(StripePaymentEvidence::Paid {
+                session_id: id.into(),
+                payment_intent_id: id.into(),
+                paid_at,
+            })
+        }
+        "requires_action" => {
+            let qr = intent
+                .get("next_action")
+                .and_then(|action| action.get("promptpay_display_qr_code"))
+                .and_then(|qr| qr.get("data"))
+                .and_then(Value::as_str)
+                .filter(|qr| !qr.is_empty() && qr.len() <= 4096)
+                .ok_or_else(|| {
+                    stripe_invalid(
+                        "POS_PROMPTPAY_QR_UNAVAILABLE",
+                        "The PromptPay QR code is unavailable from the provider.",
+                    )
+                })?;
+            Ok(StripePaymentEvidence::PromptPayOpen {
+                payment_intent_id: id.into(),
+                qr_code: qr.to_owned(),
+                expires_at: now
+                    .checked_add(30 * 60 * 1000)
+                    .ok_or_else(provider_mismatch)?,
+            })
+        }
+        "canceled" => Ok(StripePaymentEvidence::PromptPayCancelled {
+            payment_intent_id: id.into(),
+        }),
+        _ => Err(provider_mismatch()),
+    }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StripeRefundEvidence {

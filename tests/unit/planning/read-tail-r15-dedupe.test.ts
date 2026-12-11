@@ -5,12 +5,22 @@ import { resolve } from 'node:path';
 import { planningImageSourceRows } from '../../../modules/planning/server/src/adapters/planning-image-source-sql';
 import { planningJsonbRowByKey } from '../../../modules/planning/server/src/adapters/planning-jsonb-row-sql';
 import { planningJsonbAggOrdered } from '../../../modules/planning/server/src/adapters/planning-jsonb-agg-sql';
-import { planningAttachmentScenarioSourceRows, planningAttachmentRecommendationSourceRows } from '../../../modules/planning/server/src/adapters/attachment-read-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+const rust = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const rustConst = (name: string): string => {
+  const decl = `const ${name}: &str =`;
+  const at = rust.indexOf(decl);
+  expect(at).toBeGreaterThan(-1);
+  const body = rust.slice(at + decl.length).trimStart();
+  if (!body.startsWith('concat!(')) return JSON.parse(`"${body.match(/^"((?:[^"\\]|\\.)*)";/)![1]}"`) as string;
+  const start = rust.indexOf(`${decl} concat!(`);
+  const end = rust.indexOf('\n);', start);
+  return [...rust.slice(start, end).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => JSON.parse(`"${m[1]}"`) as string).join('');
+};
 
 // Verbatim pre-dedupe image-source literals from HEAD (byte-identity oracles
 // only, never live query sources). Both sources have the same head --
@@ -47,22 +57,23 @@ describe('Planning read-tail r15 parameterized image-source row family', () => {
     expect(generatedRecommendation).toBe(ORIG_RECOMMENDATION);
   });
 
-  test('live exports are byte-identical to the pre-dedupe literals', () => {
-    expect(planningAttachmentScenarioSourceRows).toBe(ORIG_SCENARIO);
-    expect(planningAttachmentRecommendationSourceRows).toBe(ORIG_RECOMMENDATION);
+  test('live attachment sources are native bindless kinds over the byte-identical registry SQL', () => {
+    expect(rustConst('SQL_ATTACHMENT_SCENARIO_SOURCE')).toBe(ORIG_SCENARIO);
+    expect(rustConst('SQL_ATTACHMENT_RECOMMENDATION_SOURCE')).toBe(ORIG_RECOMMENDATION);
+    const bridge = src('native-planning-read.ts');
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE = 'attachments.planning-recommendation-source-rows';");
+    expect(bridge).toContain('export async function nativePlanningSourceSql');
   });
 
-  test('both former sites compose the head and keep their exports and nested fragments', () => {
+  test('both former sites are retired to the native kinds behind the public barrel', () => {
     const attachment = src('attachment-read-sources.ts');
+    expect(attachment.trim()).toBe("import 'server-only';");
     expect(selectCount(attachment)).toBe(0);
-    expect(attachment.match(/planningImageSourceRows\(/g) ?? []).toHaveLength(2);
-    expect(attachment).toContain('export const planningAttachmentScenarioSourceRows=');
-    expect(attachment).toContain('export const planningAttachmentRecommendationSourceRows=');
-    expect(attachment).toContain("planningJsonbRowByKey('planning_scenarios','comparison',");
-    expect(attachment).toContain("planningJsonbRowByKey('planning_recommendations','recommendation','recommendation.scenario_id=scenario.id')");
-    // r14's nested ordered jsonb_agg call is preserved verbatim inside the image fragment.
-    expect(attachment).toContain("planningJsonbAggOrdered(`jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\\n 'calendar',${planningJsonbAggOrdered('to_jsonb(calendar)','calendar.work_date',' FROM production_resource_calendar calendar','calendar.resource_id=resource.id')})`,'allocation.id','\\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id','allocation.scenario_id=scenario.id')})");
-    expect(attachment).toContain('planning-image-source-sql');
+    const barrel = readFileSync(resolve(srcRoot, 'public/attachment-read-sources.ts'), 'utf8');
+    expect(barrel).toContain('nativePlanningSourceSql');
+    expect(barrel).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE');
+    expect(barrel).toContain('PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE');
   });
 
   test('native include_str! contract owns all three attachment-lineage heads', () => {
@@ -105,18 +116,18 @@ describe('Planning read-tail r15 parameterized image-source row family', () => {
   });
 
   test('r1-r14 helpers, native reads and all lock statements stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
-    expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
     expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
     expect(src('planning-jsonb-agg-sql.ts')).toContain('planningJsonbAggOrdered');
-    expect(src('planning-package-fact-sql.ts')).toContain('planningPackageFactRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
@@ -151,7 +162,7 @@ describe('Planning read-tail r15 parameterized image-source row family', () => {
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(26);
   });
 });

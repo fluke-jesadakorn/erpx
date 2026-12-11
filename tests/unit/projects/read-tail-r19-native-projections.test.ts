@@ -69,7 +69,7 @@ describe('Projects read-tail r19 native read-projection contract', () => {
     expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
     expect(obl.match(/SELECT /g)).toHaveLength(3);
     expect(src('social-purchase-sources.ts').match(/SELECT /g)).toHaveLength(5);
-    expect(src('scheduled-tasks.ts').match(/SELECT /g)).toHaveLength(2);
+    expect(src('scheduled-tasks.ts').match(/SELECT /g)).toHaveLength(0);
   });
 
   test('retirement:ts-statements drops to 10 after the r19 canonical-head follow-up (BEFORE=30)', () => {
@@ -85,6 +85,6 @@ describe('Projects read-tail r19 native read-projection contract', () => {
     // Four non-lock fragments (r43 head + 3 projections) moved to the
     // Rust-owned JSON contract, then sixteen canonical/eval/record fragments
     // followed: 30-20 = 10. Only lock-bearing fragments remain.
-    expect(total).toBe(10);
+    expect(total).toBe(4);
   });
 });

@@ -1,5 +1,4 @@
 import {workMetricHistoryAccess} from "@erpx/operations-server/public/record-purchases";
-import {serviceMetricHistoryAccess} from "@erpx/field-service-server/public/record-purchases";
 import {benefitMetricHistoryAccess} from "@erpx/benefits-server/public/record-purchases";
 import {crmMetricHistoryAccess} from "@erpx/crm-server/public/metric-purchases";
 import {marketingMetricHistoryAccess} from "@erpx/marketing-server/public/metric-purchases";
@@ -47,13 +46,64 @@ import { readExecutiveMetricProjection as owner23 } from '@erpx/ecommerce-server
 import { readExecutiveMetricProjection as owner24 } from '@erpx/benefits-server/public/executive-metric-projections';
 import { readExecutiveMetricProjection as owner25, learningMetricHistoryAccess } from '@erpx/learning-server/public/executive-metric-projections';
 import { readExecutiveMetricProjection as owner26 } from '@erpx/talent-server/public/executive-metric-projections';
-import { readNativeFieldReport } from '@erpx/field-service-server/public/native-executive';
+import { headers } from 'next/headers';
+import { nativeFieldExecutiveRequest, type NativeFieldExecutiveQuery } from '@erpx/platform-native-sdk/field-service-parts';
+import { nativeHoldingConfiguration } from '@erpx/platform-native-sdk/holding-target';
+import type { RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
+import type { MetricSourceRow } from '@erpx/platform-runtime-server/public/executive/metric-sources';
 import { readExecutiveMetricProjection as owner28 } from '@erpx/agent-server/public/executive-metric-projections';
 import { readExecutiveMetricProjection as owner29 } from '@erpx/legal-server/public/executive-metric-projections';
 import { executiveBillingWatermarks } from '@erpx/billing-server/public/executive-metric-watermarks';
-import { executiveMetricWatermarks } from '@erpx/work-projection-server/public/executive-metric-watermarks';
+import { nativeWorkAll, WP_RD_WORK_CACHE_REVISIONS_FILTERED } from '@erpx/work-projection-server/adapters/native-work-plan';
 const readers = { 'billing': owner0, 'finance': owner1, 'commerce': owner2, 'procurement': owner3, 'people_payroll': owner4, 'operations': owner5, 'inventory': owner6, 'pos': owner7, 'pms': owner8, 'projects': owner9, 'collaboration': owner10, 'customer_authority': owner11, 'support': owner12, 'assets': owner13, 'maintenance': owner14, 'quality': owner15, 'crm': owner16, 'brand': owner17, 'identity_access': owner18, 'organization': owner19, 'marketing': owner20, 'manufacturing': owner21, 'planning': owner22, 'ecommerce': owner23, 'benefits': owner24, 'learning': owner25, 'talent': owner26, 'field_service': readFieldExecutiveMetric, 'agent': owner28, 'legal': owner29 };
 const metricOwner: Record<MetricId, keyof typeof readers> = { "legal-records": "legal", "legal-contract-value": "legal", "legal-exposure": "legal", "active-legal-obligations": "legal", "active-legal-holds": "legal", "active-subscriptions": "billing", "overdue-invoices": "billing", "receivables": "finance", "payables": "finance", "invoiced-sales": "finance", "cash-receipts": "finance", "close-blockers": "finance", "sales-orders": "commerce", "sales-fulfillment-rate": "commerce", "sales-cancellations": "commerce", "sales-cancellation-value": "commerce", "purchase-orders": "commerce", "open-po-receipts": "commerce", "invoice-match-exceptions": "procurement", "headcount": "people_payroll", "approved-leave-duration": "people_payroll", "authorized-overtime-duration": "people_payroll", "payroll-summary": "people_payroll", "my-tasks": "operations", "open-operations-exceptions": "operations", "exception-resolution-time": "operations", "operations-escalations": "operations", "collaboration-thread-activity": "collaboration", "inventory": "inventory", "available-stock": "inventory", "inventory-shortages": "inventory", "inventory-movements": "inventory", "pos-sales": "pos", "net-pos-sales": "pos", "pos-payment-mix": "pos", "hotel-rooms": "pms", "hotel-occupancy": "pms", "hotel-adr": "pms", "hotel-revpar": "pms", "hotel-guest-account-balance": "pms", "hotel-night-audit-blockers": "pms", "projects": "projects", "overdue-project-milestones": "projects", "project-dependency-blockers": "projects", "project-actual-hours": "projects", "project-posted-cost": "projects", "routines": "operations", "active-customers": "finance", "recent-customer-activity": "commerce", "duplicate-reviews-pending": "customer_authority", "identity-change-events": "customer_authority", "open-support-tickets": "support", "overdue-support-sla": "support", "active-support-incidents": "support", "active-assets": "assets", "asset-condition-location": "assets", "asset-retirements": "assets", "open-work-orders": "maintenance", "blocked-maintenance": "maintenance", "asset-downtime": "maintenance", "quality-holds": "quality", "quality-releases": "quality", "inspection-pass-rate": "quality", "opportunity-pipeline": "crm", "overdue-followups": "crm", "brand-profiles": "brand", "brand-profile-updates": "brand", "active-assignments": "identity_access", "pending-access-reviews": "identity_access", "active-organization-nodes": "organization", "pending-structure-changes": "organization", "marketing-lead-candidates": "marketing", "marketing-engagement-events": "marketing", "completed-manufacturing-orders": "manufacturing", "manufacturing-orders-with-scrap": "manufacturing", "production-cost": "manufacturing", "planning-shortage-scenarios": "planning", "proposed-planning-recommendations": "planning", "capacity-feasible-recommendations": "planning", "open-ecommerce-carts": "ecommerce", "completed-ecommerce-checkouts": "ecommerce", "ecommerce-return-links": "ecommerce", "ecommerce-fulfillment-links": "ecommerce", "active-benefit-elections": "benefits", "published-benefit-plans": "benefits", "learning-completions": "learning", "overdue-required-learning": "learning", "open-requisitions": "talent", "application-stage-counts": "talent", "open-service-orders": "field_service", "service-billing-releases": "field_service", "field-visit-completion": "field_service", "approved-agent-versions": "agent", "agent-invocation-outcomes": "agent" };
+/** Validated native Field report transport (runtime-local successor of the
+ * retired field-service `native-executive` port, mirroring the Talent
+ * evidence client): bounded config/context echo and DTO shape checks, fail
+ * closed. Evidence-limit queries are rejected here; evidence.ts stays the
+ * evidence path and metrics never sends them. */
+const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const text=(v:unknown):v is string=>typeof v==='string'&&v.length>0;
+const integer=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+const count=(v:unknown):v is string=>typeof v==='string'&&/^(0|[1-9][0-9]{0,15})$/.test(v)&&BigInt(v)<=BigInt(Number.MAX_SAFE_INTEGER);
+const setEqual=(a:readonly string[],b:unknown)=>Array.isArray(b)&&b.every(text)&&new Set(a).size===new Set(b).size&&a.every(v=>b.includes(v));
+function fail(code:string,status=503):never{throw new ApiError(status,code,'The native Field report is unavailable.');}
+type Source=MetricSourceRow&{label:string};
+type NativeFieldReport={available?:boolean;raw:RawMetricRow[];sources:Source[]};
+const originProfile=()=>process.env.NODE_ENV==='development'&&process.env.NEXT_PUBLIC_ERPX_DEV_ORIGIN_PROFILE==='container-localhost'?'contributor' as const:'public' as const;
+function createNativeFieldReportReader(raw:string,send:typeof nativeFieldExecutiveRequest=nativeFieldExecutiveRequest){
+ let config:ReturnType<typeof nativeHoldingConfiguration>;try{config=nativeHoldingConfiguration(raw,originProfile());}catch{return fail('NATIVE_FIELD_REPORT_CONFIGURATION_INVALID');}
+ return async(incoming:Pick<Headers,'get'>,actor:WorkContext,query:NativeFieldExecutiveQuery):Promise<NativeFieldReport>=>{
+  const target=config.holdings.find(h=>new URL(h.origin).host===incoming.get('host')&&h.holdingId===actor.holdingId&&h.holdingSlug===actor.holdingSlug);
+  if(!target||!actor.authority||!actor.iam)fail('WORK_CONTEXT_CHANGED',409);
+  const origin=incoming.get('origin');if(origin&&origin!==target.origin)fail('ORIGIN_FORBIDDEN',403);
+  const h=new Headers({host:new URL(target.origin).host,accept:'application/json','cache-control':'no-cache'}),cookie=incoming.get('cookie');
+  if(cookie){if(new TextEncoder().encode(cookie).length>8192)fail('NATIVE_FIELD_REPORT_COOKIE_LIMIT');h.set('cookie',cookie);}if(origin)h.set('origin',origin);
+  h.set('x-erpx-context-company',actor.companyId);h.set('x-erpx-context-assignment',actor.assignmentId);h.set('x-erpx-context-revision',String(actor.authority.revision));h.set('x-erpx-context-assignment-version',String(actor.authority.assignmentVersion));
+  if(actor.scope.kind!=='holding'&&actor.scope.branchSlug)h.set('x-erpx-workspace-branch',actor.scope.branchSlug);if(actor.scope.kind==='department')h.set('x-erpx-workspace-department',actor.scope.departmentSlug);
+  let reply:Awaited<ReturnType<typeof send>>;try{reply=await send({baseUrl:config.privateBaseUrl,slug:target.holdingSlug,headers:h,timeoutMs:config.timeoutMs,query});}catch{return fail('NATIVE_FIELD_REPORT_UNAVAILABLE');}
+  const b=reply.body;if(reply.status!==200){if(object(b)&&object(b.error)&&text(b.error.code))fail(b.error.code,[401,403,404,409,422].includes(reply.status)?reply.status:503);fail('NATIVE_FIELD_REPORT_UNAVAILABLE');}
+  if(!object(b)||!object(b.context)||!object(b.data))fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);
+  const c=b.context,expected={holdingId:actor.holdingId,userId:actor.userId,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,assignmentId:actor.assignmentId,assignmentVersion:actor.authority.assignmentVersion,revision:actor.authority.revision,role:actor.role};
+  if(Object.entries(expected).some(([k,v])=>c[k]!==v)||!setEqual(actor.modules,c.modules)||!setEqual(actor.iam.permissions,c.permissions)||!integer(c.expiresAt)||c.expiresAt<=Date.now())fail('WORK_CONTEXT_CHANGED',409);
+  const result:NativeFieldReport={raw:[],sources:[]},data=b.data;
+  if(query.accessOnly){
+   if(typeof data.available!=='boolean')fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);result.available=data.available;
+  }else if(query.evidenceLimit!==undefined){
+   fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);
+  }else{
+   if(!Array.isArray(data.raw)||data.raw.length>1000||!Array.isArray(data.sources)||data.sources.length>1000)fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);
+   const labels=new Set<string>();for(const r of data.raw){if(!object(r)||!text(r.label)||r.label.length>3000||labels.has(r.label))fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);labels.add(r.label);if(query.metric==='field-visit-completion'){if(!count(r.numerator)||!count(r.denominator)||BigInt(r.numerator)>BigInt(r.denominator))fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);result.raw.push({label:r.label,numerator:r.numerator,denominator:r.denominator});}else{if(!count(r.value))fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);result.raw.push({label:r.label,value:r.value});}}
+   const ids=new Set<string>();for(const r of data.sources){if(!object(r)||!text(r.id)||ids.has(r.id)||!text(r.label)||!labels.has(r.label)||!object(r.facts)||r.facts.id!==r.id||!text(r.facts.status)||!integer(r.facts.version)||r.facts.version<1||!integer(r.facts.created_at)||!integer(r.facts.updated_at)||r.owner_kind!=='field_service'||r.owner_id!==r.id||r.owner_args!==null)fail('NATIVE_FIELD_REPORT_RESPONSE_INVALID',502);ids.add(r.id);result.sources.push({id:r.id,label:r.label,facts:{id:r.id,status:r.facts.status,version:r.facts.version,created_at:r.facts.created_at,updated_at:r.facts.updated_at},owner_kind:'field_service',owner_id:r.id,owner_args:null});}
+  }
+  return result;
+ };
+}
+async function readNativeFieldReport(actor:WorkContext,query:NativeFieldExecutiveQuery){
+ const raw=process.env.ERPX_NATIVE_FIELD_SERVICE_EXECUTIVE_CONFIG??process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
+ if(!raw)fail('NATIVE_FIELD_REPORT_CONFIGURATION_REQUIRED');
+ return createNativeFieldReportReader(raw)(await headers(),actor,query);
+}
 /** Field reports are read from the mounted native owner. The generic engine only
  * maps the native DTO to its snapshot/source contract; no Field SQL, source
  * policy or access decision lives here. */
@@ -80,7 +130,16 @@ async function readFieldExecutiveMetric(_sourceDb: SqlDatabase, actor: WorkConte
         }
     };
 }
-async function read(db: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> { const spec = specs[id], sourceDb = spec.holdingOwnerOnly ? (await runtimeEnv()).CONTROL_DB : db, snapshot = await readers[metricOwner[id]](sourceDb, a, id, f, breakdown); return { ...snapshot, watermarks: () => spec.holdingOwnerOnly ? executiveBillingWatermarks(sourceDb, a) : executiveMetricWatermarks(sourceDb, spec.sourceTables) }; }
+/** Field metric history access via the mounted native report, mirroring
+ * `readFieldExecutiveMetric` above; replaces the record-purchases port. */
+async function fieldServiceMetricHistoryAccess(_db: SqlDatabase, actor: WorkContext) {
+    void _db;
+    let allowed: boolean;
+    try { allowed = (await readNativeFieldReport(actor, { accessOnly: true, metric: 'open-service-orders', breakdown: 'default', fromAt: 0, toAt: 0 })).available === true; }
+    catch (error) { if (error instanceof ApiError && error.status === 403 && ['PERMISSION_REQUIRED', 'MODULE_FORBIDDEN'].includes(error.code)) allowed = false; else throw error; }
+    return { "open-service-orders": allowed, "service-billing-releases": allowed, "field-visit-completion": allowed };
+}
+async function read(db: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> { const spec = specs[id], sourceDb = spec.holdingOwnerOnly ? (await runtimeEnv()).CONTROL_DB : db, snapshot = await readers[metricOwner[id]](sourceDb, a, id, f, breakdown); return { ...snapshot, watermarks: () => spec.holdingOwnerOnly ? executiveBillingWatermarks(sourceDb, a) : nativeWorkAll<{ table_name: string; revision: string }>(WP_RD_WORK_CACHE_REVISIONS_FILTERED, spec.sourceTables, sourceDb).then(({ results }) => results) }; }
 function application(database: SqlDatabase) { return createExecutiveMetricApplication({ clock: { now: Date.now }, digest: sha256, production: () => process.env.NODE_ENV === 'production', companyAuthority: actor => fromNative(() => companyAuthority(database, actor)), enabledModules: async (actor) => (await import('@erpx/pms-server/public/feature-availability')).enabledProductionModules(database, actor.companyId), assertModule: (actor, module) => fromNative(() => assertProductionModuleEnabled(database, actor.companyId, module)), read: (actor, id, filters, breakdown) => fromNative(() => read(database, actor, id, filters, breakdown)) }); }
 async function fromNative<T>(run: () => Promise<T> | T): Promise<T> { try {
     return await run();
@@ -104,7 +163,7 @@ export function metricCatalogFor(db: SqlDatabase, a: WorkContext) { return invok
     const metrics = await application(db).metricCatalogFor(a);
     const owners = ["support", "pos", "pms", "finance", "projects", "learning", "talent", "assets", "maintenance", "manufacturing", "planning", "legal", "crm", "marketing", "benefits", "field_service", "operations"] as const, access: Record<string, Record<string, boolean>> = {};
     for (const owner of owners) if (metrics.some(metric => metricOwner[metric.id] === owner && metric.available))
-      access[owner] = await (owner === "operations" ? workMetricHistoryAccess(db,a) : owner === "field_service" ? serviceMetricHistoryAccess(db,a) : owner === "benefits" ? benefitMetricHistoryAccess(db,a) : owner === "crm" ? crmMetricHistoryAccess(db,a) : owner === "marketing" ? marketingMetricHistoryAccess(db,a) : owner === "legal" ? legalMetricHistoryAccess(db,a) : (owner === "manufacturing"||owner === "planning") ? access.manufacturing??access.planning??manufacturingMetricHistoryAccess(db,a) : (owner === "assets"||owner === "maintenance") ? assetMetricHistoryAccess(db,a) : owner === "talent" ? talentMetricHistoryAccess(db,a) : owner === "learning" ? learningMetricHistoryAccess(db,a) : owner === "projects" ? projectMetricHistoryAccess(db,a) : owner === "finance" ? financeMetricHistoryAccess(db,a) : owner === "support" ? supportMetricHistoryAccess(db, a) : owner === "pos" ? posMetricHistoryAccess(db, a) : pmsMetricHistoryAccess(db, a));
+      access[owner] = await (owner === "operations" ? workMetricHistoryAccess(db,a) : owner === "field_service" ? fieldServiceMetricHistoryAccess(db,a) : owner === "benefits" ? benefitMetricHistoryAccess(db,a) : owner === "crm" ? crmMetricHistoryAccess(db,a) : owner === "marketing" ? marketingMetricHistoryAccess(db,a) : owner === "legal" ? legalMetricHistoryAccess(db,a) : (owner === "manufacturing"||owner === "planning") ? access.manufacturing??access.planning??manufacturingMetricHistoryAccess(db,a) : (owner === "assets"||owner === "maintenance") ? assetMetricHistoryAccess(db,a) : owner === "talent" ? talentMetricHistoryAccess(db,a) : owner === "learning" ? learningMetricHistoryAccess(db,a) : owner === "projects" ? projectMetricHistoryAccess(db,a) : owner === "finance" ? financeMetricHistoryAccess(db,a) : owner === "support" ? supportMetricHistoryAccess(db, a) : owner === "pos" ? posMetricHistoryAccess(db, a) : pmsMetricHistoryAccess(db, a));
     return metrics.map(metric => metric.available && access[metricOwner[metric.id]] && !access[metricOwner[metric.id]][metric.id]
         ? { ...metric, available: false, reason: "A started purchase and current source authority are required to read this metric." } : metric);
 }); }

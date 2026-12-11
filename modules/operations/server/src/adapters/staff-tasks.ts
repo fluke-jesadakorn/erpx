@@ -1,8 +1,9 @@
 import{taskWorkState,canAttachTask}from '@erpx/operations-server/public/staff-task-read';
 export{taskWorkState,canAttachTask};
-import{nativeTaskReadRepository,taskSelect,taskAccess}from '@erpx/operations-server/adapters/staff-task-read';
+import{nativeTaskReadRepository}from '@erpx/operations-server/adapters/staff-task-read';
 
-import { nativeOperationsReadAll, OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS } from './native-operations-read';
+import { nativeOperationsReadAll, nativeOperationsFragmentReadAll, OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS, OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG } from './native-operations-read';
+import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 
 import { getProject } from "@erpx/projects-server/public/staff-projects";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -38,13 +39,22 @@ export type { TaskWorkState } from '@erpx/operations-server/domain/staff-tasks';
 import {projectTaskPurchaseAccess,projectTaskReadScope,projectTaskWorkState} from '@erpx/projects-server/public/task-purchases';
 import {workTaskPurchaseAccess,workTaskReadScope,workTaskWorkState,withWorkTaskPurchasedCommand} from '@erpx/operations-server/adapters/work-task-purchases';
 const TASK_REVISION_STATES=['draft','start_approval','ready','in_progress','completion_approval','rework'] as const;
+function listTaskFragmentKind(fragment: string, args: readonly unknown[]) {
+    if (!fragment || fragment.includes(';')) return '';
+    if (fragment.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
+    if ((fragment.match(/\?/g) ?? []).length !== args.length) return '';
+    return OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG;
+}
+function listTaskFragmentUnavailable(): never {
+    throw new NativeApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
+}
 
 function application(provided?: SqlDatabase, projectReadWhere='TRUE',workReadArgs:(string|number|null)[]=[]) {
     let database = provided!;
-    const repository: StaffTasksRepository<SqlStatement> = { readListTasksRows(companyId: string, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string, userId7: string, userId8: string, value: string | null, value2: string | null) {
-            return database.prepare(`${taskSelect()} WHERE t.company_id=? AND ${taskAccess()} AND (${projectReadWhere}) AND (?::text IS NULL OR t.project_id=?) ORDER BY t.updated_at DESC,t.id LIMIT 250`)
-                .bind(companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8,...workReadArgs, value, value2)
-                .all<TaskRow>();
+    const repository: StaffTasksRepository<SqlStatement> = { async readListTasksRows(companyId: string, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string, userId7: string, userId8: string, value: string | null, value2: string | null) {
+            const kind = listTaskFragmentKind(projectReadWhere, workReadArgs);
+            if (!kind) return listTaskFragmentUnavailable();
+            return nativeOperationsFragmentReadAll<TaskRow>(kind, [companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8, ...workReadArgs, value, value2], projectReadWhere, database);
         },
         readGetTaskRow(...args){return nativeTaskReadRepository(database,projectReadWhere,workReadArgs).readGetTaskRow(...args);},
         guard3(...args){return nativeTaskReadRepository(database,projectReadWhere,workReadArgs).guard3(...args);},

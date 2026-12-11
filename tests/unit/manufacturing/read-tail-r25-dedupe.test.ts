@@ -1,10 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-vi.mock('server-only', () => ({}));
-import {
-  manufacturingJsonbAggSql,
-} from '../../../modules/manufacturing/server/src/adapters/purchases'; // round 17: JsonbAgg relocated into purchases.ts
+import { describe, expect, it } from 'vitest';
 
 const srcRoot = resolve(__dirname, '../../../modules/manufacturing/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -83,32 +79,28 @@ const FAMILY: readonly {
 ];
 
 describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
-  it('renders all six former definitions byte-identically through one helper', () => {
-    for (const { args, original } of FAMILY) {
-      expect(manufacturingJsonbAggSql(...args)).toBe(original);
+  it('retires the TS jsonb_agg emitter to the native RD plans', () => {
+    const fragments = src('purchases.ts'); // cutover: emitter deleted, native RD plans carry the agg heads (cf. r24/bom-transport); FAMILY originals remain not-contained oracles
+    expect(fragments).not.toContain('export const manufacturingJsonbAggSql');
+    expect(fragments).not.toContain('SELECT');
+    expect(fragments).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    for (const { original } of FAMILY) {
+      expect(fragments).not.toContain(original);
       expect(original).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    // Round 16: the operation/line/products agg wrappers are retired; the
-    // sole production caller (purchases.ts specification rows) passes the
-    // expanded projection/order/from/where directly to manufacturingJsonbAggSql,
-    // whose renders are already asserted byte-identically in the loop above.
-    expect(manufacturingJsonbAggSql('to_jsonb(operation)', 'operation.id', 'manufacturing_specification_operations operation', ' WHERE operation.specification_id=specification.id')).toBe(FAMILY[0].original);
-    expect(manufacturingJsonbAggSql('to_jsonb(operation)', 'operation.id', 'manufacturing_operation_events operation', ' WHERE operation.order_id=record.id')).toBe(FAMILY[1].original);
-    expect(manufacturingJsonbAggSql('to_jsonb(line)', 'line.id', 'manufacturing_specification_lines line', ' WHERE line.specification_id=specification.id')).toBe(FAMILY[3].original);
-    expect(manufacturingJsonbAggSql('to_jsonb(product)', 'product.id', `(${S}) product`, ` WHERE product.company_id=s.company_id AND (product.id=s.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=s.id))`)).toBe(FAMILY[6].original);
   });
 
   it('defines one text-only helper and routes all six definitions through it', () => {
     const fragments = src('purchases.ts');
-    expect(fragments.match(/export const manufacturingJsonbAggSql/g) ?? []).toHaveLength(1);
+    expect(fragments.match(/export const manufacturingJsonbAggSql/g) ?? []).toHaveLength(0); // cutover: emitter deleted to native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-sql-fragments.ts'))).toBe(false); // fragments retired round 17: definitions relocated into purchases.ts
-    expect(fragments.split('manufacturingJsonbAggSql(').length - 1).toBe(3); // sole caller is purchases.ts itself (round 16 wrappers retired)
-    expect(src('purchases.ts').split('manufacturingJsonbAggSql(').length - 1).toBe(3);
+    expect(fragments.split('manufacturingJsonbAggSql(').length - 1).toBe(0); // cutover: emitter deleted
+    expect(src('purchases.ts').split('manufacturingJsonbAggSql(').length - 1).toBe(0);
     for (const wrapper of ['manufacturingOperationAggSql', 'manufacturingSpecificationLineAggSql', 'manufacturingSpecificationProductsAggSql']) {
       expect(fragments).not.toContain(wrapper);
       expect(src('purchases.ts')).not.toContain(wrapper);
     }
-    expect(fragments).toContain('export const manufacturingIdSelect');
+    expect(fragments).not.toContain('export const manufacturingIdSelect'); // cutover: emitter deleted to native RD plans
     const attachment = src('attachment-read.ts');
     // Retired to the native RD_ATTACHMENT_*_IMAGE plans: no fragment SQL remains.
     expect(attachment).not.toContain('manufacturingJsonbAggSql');
@@ -124,10 +116,10 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
   it('leaves the r4/r11/r15-r24 helpers, locks and FOR UPDATE witness untouched', () => {
     const fragments = src('purchases.ts');
     expect(fragments).not.toContain('export const manufacturingRowsSelect');
-    expect(fragments).toContain('export const manufacturingIdSelect');
+    expect(fragments).not.toContain('export const manufacturingIdSelect'); // cutover: emitter deleted to native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r16-sql.ts'))).toBe(false); // r16 retired to its native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r17-sql.ts'))).toBe(false); // r17 retired to its native RD plans
-    expect(src('purchases.ts')).toContain('export const manufacturingPurchaseRecordBranchSelect');
+    expect(src('purchases.ts')).not.toContain('export const manufacturingPurchaseRecordBranchSelect'); // cutover: emitter deleted to native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r19-sql.ts'))).toBe(false); // r19 retired to its native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r20-sql.ts'))).toBe(false); // r20 retired to its native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r21-sql.ts'))).toBe(false); // r21 retired to its native RD plans
@@ -149,7 +141,7 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r24 left 70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r24 left 70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(60);
   });
 });

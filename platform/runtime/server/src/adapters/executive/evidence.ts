@@ -11,7 +11,7 @@ import { metricCatalogFor } from "@erpx/platform-runtime-server/public/executive
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import { getSupplierBill } from "@erpx/procurement-server/public/supplier-bill-matching";
 import { nativeQualityHoldDetail } from "../../../../../../modules/quality/ui/src/public/server";
-import {nativeFieldEvidence} from "@erpx/field-service-server/public/native-executive-evidence";
+import {nativeFieldEvidenceRequest} from "@erpx/platform-native-sdk/field-service-parts";
 import { productionDetail } from "@erpx/manufacturing-server/public/production";
 import { maintenanceDowntimeEvidenceRows } from "@erpx/maintenance-server/public/asset-maintenance";
 import {getSupportIncident} from '@erpx/support-server/public/support-incident-read';
@@ -100,6 +100,32 @@ async function searchNativeBenefitEvidence(actor:WorkContext,raw:unknown):Promis
 }
 async function readNativeBenefitEvidence(actor:WorkContext,metric:string,id:string,filters:Filters):Promise<NativeBenefitReadPayload>{
  return await nativeBenefitEvidence(actor,'open',{metric,filters,recordId:id}) as NativeBenefitReadPayload;
+}
+
+const nativeFieldMetric="field-visit-completion";
+type NativeFieldSearchPayload={provider:string;metric:string;fields:string[];items:{id:string;label:string;summary:string;status:string;version:number;href:string}[];hasMore:boolean;nextCursor:string|null;queryHash:string};
+type NativeFieldReadPayload={provider:string;metric:string;fields:string[];record:{id:string;scheduled_at:number|string;visit_completed_at:number|string|null;status:string;version:number;href:string};queryHash:string};
+function nativeFieldFailure(code='NATIVE_FIELD_EVIDENCE_UNAVAILABLE',status=503):never{throw new ApiError(status,code,'The native Field evidence is unavailable.');}
+// Rust Axum executive-evidence owns DTO/context validation (read_field_evidence_candidates);
+// TS keeps only holding-target selection + private transport via native-sdk.
+async function nativeFieldEvidence<A extends 'search'|'open'>(actor:WorkContext,action:A,input:unknown):Promise<A extends 'search'?NativeFieldSearchPayload:NativeFieldReadPayload>{
+ const raw=process.env.ERPX_NATIVE_FIELD_SERVICE_EXECUTIVE_CONFIG??process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
+ if(!raw)nativeFieldFailure('NATIVE_FIELD_EVIDENCE_CONFIGURATION_REQUIRED');
+ if(!object(input)||input.metric!==nativeFieldMetric||!object(input.filters))nativeFieldFailure('EVIDENCE_INPUT_INVALID',422);
+ const profile=process.env.NODE_ENV==='development'&&process.env.NEXT_PUBLIC_ERPX_DEV_ORIGIN_PROFILE==='container-localhost'?'contributor':'public';
+ let config:ReturnType<typeof nativeHoldingConfiguration>;try{config=nativeHoldingConfiguration(raw,profile);}catch{nativeFieldFailure('NATIVE_FIELD_EVIDENCE_CONFIGURATION_INVALID');}
+ const incoming=await headers();
+ const target=config.holdings.find(t=>new URL(t.origin).host===incoming.get('host')&&t.holdingId===actor.holdingId&&t.holdingSlug===actor.holdingSlug);
+ if(!target||!actor.authority||!actor.iam)nativeFieldFailure('WORK_CONTEXT_CHANGED',409);
+ const origin=incoming.get('origin');if(origin!==null&&origin!==target.origin)nativeFieldFailure('ORIGIN_FORBIDDEN',403);
+ const h=new Headers({host:new URL(target.origin).host,accept:'application/json','content-type':'application/json','cache-control':'no-cache','x-erpx-context-company':actor.companyId,'x-erpx-context-assignment':actor.assignmentId,'x-erpx-context-revision':String(actor.authority.revision),'x-erpx-context-assignment-version':String(actor.authority.assignmentVersion)});
+ const cookie=incoming.get('cookie');if(cookie)h.set('cookie',cookie);if(origin)h.set('origin',origin);
+ if(actor.scope.kind!=='holding'&&actor.scope.branchSlug)h.set('x-erpx-workspace-branch',actor.scope.branchSlug);
+ if(actor.scope.kind==='department')h.set('x-erpx-workspace-department',actor.scope.departmentSlug);
+ let reply:Awaited<ReturnType<typeof nativeFieldEvidenceRequest>>;try{reply=await nativeFieldEvidenceRequest({baseUrl:config.privateBaseUrl,slug:target.holdingSlug,headers:h,timeoutMs:config.timeoutMs,action,body:JSON.stringify(input),production:config.production});}catch{nativeFieldFailure();}
+ const b=reply.body;if(reply.status!==200){if(object(b)&&object(b.error)&&text(b.error.code))nativeFieldFailure(b.error.code,[401,403,404,409,422].includes(reply.status)?reply.status:503);nativeFieldFailure();}
+ if(!object(b)||!object(b.data))nativeFieldFailure('NATIVE_FIELD_EVIDENCE_RESPONSE_INVALID',502);
+ return b.data as (A extends 'search'?NativeFieldSearchPayload:NativeFieldReadPayload);
 }
 
 import { nativeQualityEvidenceRows } from "../../public/executive/quality-evidence-client";

@@ -1,6 +1,6 @@
 import "server-only";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import type { CustomerPortalSessionActor, CustomerPortalBindingScope, PortalBinding } from "@erpx/customer-360-server/public/portal-contract";
+import type { CustomerPortalSessionActor, CustomerPortalBindingScope, PortalBinding } from "@erpx/customer-360-server/domain/portal";
 import {customerPortalPurchaseAllowed,customerPortalPurchaseScope} from '@erpx/customer-authority-server/adapters/portal-read-purchases';
 import {customerAuthorityWave3Statement} from './native-customer-authority-wave3';
 import {CA_RD_PORTAL_BINDING_LOCK,CA_RD_PORTAL_BINDING_SCOPE,CA_RD_PORTAL_IDENTITY_EXISTS,nativePortalReadFirst} from './native-owner-read';

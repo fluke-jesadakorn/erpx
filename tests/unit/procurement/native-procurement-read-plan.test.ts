@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'acme.example.com', cookie: '__Host-erpx=session' }),
@@ -1169,21 +1170,29 @@ describe('native Procurement caller-unit read plan', () => {
   });
 
   it('plans the closed source/witness reads and the fixed lock plan', async () => {
-    const source=(kind:'rfq'|'purchase')=>`SELECT r.id,r.company_id,r.branch_id,r.department_id,(${procurementCommandSourceImage(kind,'r')})::text image FROM ${kind==='rfq'?'procurement_rfqs':'commerce_orders'} r WHERE r.id=?${kind==='purchase'?" AND r.kind='purchase'":''}`;
+    const source=async(kind:'rfq'|'purchase')=>`SELECT r.id,r.company_id,r.branch_id,r.department_id,(${await procurementCommandSourceImage(kind,'r')})::text image FROM ${kind==='rfq'?'procurement_rfqs':'commerce_orders'} r WHERE r.id=?${kind==='purchase'?" AND r.kind='purchase'":''}`;
     const rfqWitness=sourceImage("(to_jsonb(r)-'version'-'updated_at')::text image",'procurement_rfqs r','id=? AND company_id=?');
     const billWitness=sourceImage(`jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts',${receiptImage('r.id')})::text image`,'procurement_bill_matches r',`r.id=? AND r.company_id=? AND ${supplierBillOwnerPredicate('r')}`);
     const billImage=sourceImage(`jsonb_build_object('bill',to_jsonb(m),'receipts',${receiptImage('m.id')})::text image`,`procurement_bill_matches m JOIN commerce_fulfillments primary_receipt ON primary_receipt.id=m.fulfillment_id AND primary_receipt.order_id=m.order_id JOIN commerce_orders primary_order ON primary_order.id=m.order_id AND primary_order.company_id=m.company_id AND primary_order.kind='purchase'`,`m.id=? AND ${branchDepartmentScope('m')} AND ${billReceiptBinding(false,'br','m')} AND ${foreignBillReceiptWitness('m')}`);
+    const commerceLinesServer=createServer((_req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:{statements:[{sql:'SELECT line.* FROM commerce_order_lines line',values:[]}]}}));});
+    await new Promise<void>(resolve=>commerceLinesServer.listen(0,'127.0.0.1',resolve));
+    const commerceLinesAddress=commerceLinesServer.address();
+    if(!commerceLinesAddress||typeof commerceLinesAddress==='string')throw Error('no listener');
+    const priorCommerceConfig=process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG;
+    process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG=JSON.stringify({privateBaseUrl:`http://127.0.0.1:${commerceLinesAddress.port}`,host:'acme.example.com',holdingSlug:'acme',origin:'https://acme.example.com',timeoutMs:1000});
     const reads=[
-      [PROCUREMENT_RD_SOURCE_RFQ,source('rfq'),['rfq-1']],
-      [PROCUREMENT_RD_SOURCE_PURCHASE,source('purchase'),['order-1']],
+      [PROCUREMENT_RD_SOURCE_RFQ,await source('rfq'),['rfq-1']],
+      [PROCUREMENT_RD_SOURCE_PURCHASE,await source('purchase'),['order-1']],
       [PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS,rfqWitness,['rfq-1','company']],
       [PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,billWitness,['bill-1','company']],
       [PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE,billImage,['bill-1','company','branch','branch',null,null]],
-      [PROCUREMENT_RD_SOURCE_FENCE_RFQ,`EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND (${procurementCommandSourceImage('rfq','r')})=?::jsonb)`,['rfq-1','{"record":{}}']],
-      [PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,`EXISTS(SELECT 1 FROM commerce_orders r WHERE r.id=? AND (${procurementCommandSourceImage('purchase','r')})=?::jsonb AND r.kind='purchase')`,['order-1','{"record":{}}']],
+      [PROCUREMENT_RD_SOURCE_FENCE_RFQ,`EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND (${await procurementCommandSourceImage('rfq','r')})=?::jsonb)`,['rfq-1','{"record":{}}']],
+      [PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,`EXISTS(SELECT 1 FROM commerce_orders r WHERE r.id=? AND (${await procurementCommandSourceImage('purchase','r')})=?::jsonb AND r.kind='purchase')`,['order-1','{"record":{}}']],
       [PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,`(${rfqWitness})=?`,['rfq-1','company','witness']],
       [PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,`(${billWitness})=?`,['bill-1','company','witness']],
     ] as const;
+    commerceLinesServer.close();
+    if(priorCommerceConfig===undefined)delete process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG;else process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG=priorCommerceConfig;
     for (const [kind,sql,values] of reads) {
       const fetchMock=stubFetch({data:{statements:[{sql,values}]}});
       expect(await nativeProcurementReadPlan(kind,[...values])).toEqual({sql,values:[...values]});

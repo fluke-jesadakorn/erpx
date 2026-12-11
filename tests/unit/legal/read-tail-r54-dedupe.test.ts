@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -82,10 +83,10 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
   });
 
   it('removes every inline holder and keeps advisory, FOR UPDATE OF and LOCK TABLE text intact', async () => {
-    const [documents, portal, retention, service, corpus, operations, r9, worker] = await Promise.all([
+    const [documents, portal, retention, service, corpus, operations, r9] = await Promise.all([
       src('legal/documents.ts'), src('legal/portal.ts'),
       src('retention-execution.ts'), src('legal/service.ts'), src('legal/law-corpus.ts'),
-      src('legal/operations.ts'), src('legal-read-tail-r9-sources.ts'), src('legal/destruction-worker.ts'),
+      src('legal/operations.ts'), src('legal-read-tail-r9-sources.ts'),
     ]);
     for (const [file, oracle] of [
       [documents, nextDocumentVersionSql],
@@ -109,7 +110,9 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     // Protected text is never routed through a helper.
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(retention).toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
   });
 

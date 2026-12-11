@@ -54,14 +54,9 @@ async function invoke<Result>(run: () => Promise<Result>) {
 }
 export async function operationsWorkspace(a: WorkContext) { return invoke(() => application().operationsWorkspace(a)); }
 export async function operationsExceptionDetail(a: WorkContext, recordId: string) { return invoke(() => application().operationsExceptionDetail(a, recordId)); }
-export async function operationsExceptionWork(a:WorkContext,nativeField?:()=>Promise<WorkItem[]>):Promise<WorkItem[]>{
+export async function operationsExceptionWork(a:WorkContext):Promise<WorkItem[]>{
  if(!hasModuleAccess(a.modules,'operations'))return [];
- if(!hasModuleAccess(a.modules,'field_service'))return invoke(()=>application().operationsExceptionWork(a));
- if(!nativeField)throw new NativeApiError(503,'NATIVE_FIELD_OPERATIONS_WORK_REQUIRED','The native Field operations work source must be connected.');
- // Legacy queries exclude Field rows. A failed native source propagates; it
- // never falls back to a stale SQL or cached Field queue.
- const [legacy,native]=await Promise.all([invoke(()=>application().operationsExceptionWork(a)),nativeField()]);
- return [...legacy,...native];
+ return invoke(()=>application().operationsExceptionWork(a));
 }
 function fromNativeSync<Result>(run: () => Result): Result {
     try {

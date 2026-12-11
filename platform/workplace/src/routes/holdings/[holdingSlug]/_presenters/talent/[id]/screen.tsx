@@ -3,7 +3,7 @@ import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { requireWorkContext, publicScope } from "@erpx/identity-access-server/public/authorization";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
-import { talentDetail } from "@erpx/talent-server/public/talent";
+import { nativeTalentDetailPage } from "@erpx/talent-server/public/native-talent-detail-page";
 import { TalentConsole } from "@erpx/records-ui/components/loaders/modules--talent-console";
 import { RecordDocumentPanel } from "@erpx/records-ui/components/loaders/attachments--record-document-panel";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -19,7 +19,7 @@ export default async function Page({
   const { holdingSlug, id } = await params,
     a = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(a)),
-    data = await talentDetail(a, id).catch((e) => pageError(e, holdingSlug)),
+    data = await nativeTalentDetailPage(a, id).catch((e) => pageError(e, holdingSlug)),
     x = data.application,
     canReadDocuments = hasPermission(a, "talent.documents.read"),
     hire = data.handoff&&hasPermission(a,"people.manage")&&!a.branchId&&!a.departmentId?await hireHandoffWorkspace(a,String(data.handoff.id)).catch(e=>pageError(e,holdingSlug)):null;

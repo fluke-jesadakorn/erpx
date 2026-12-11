@@ -5,17 +5,31 @@
 //! cipher and the caller-owned PostgreSQL unit. This module mints no authority,
 //! no provider credential, no payment result and no finance posting.
 //!
-//! Still owned by missing native producers (not part of this slice): public
-//! quote pricing/offers, reservation creation for the website, Stripe payment
-//! settlement/allocation, refunds and change settlement.
+//! Website reservation creation ([`create_public_reservation`]), public
+//! quote issuance ([`public_quote`]), public offers
+//! ([`public_offers`]), Stripe payment settlement
+//! ([`reconcile_booking_payment`]) and its status read
+//! ([`booking_payment_status`]) are landed with their PostgreSQL adapter;
+//! composition still binds the purchase wrapper, the Stripe transports,
+//! the settle-existing guard and the Finance money capture/effects.
 pub use crate::adapters::booking_postgres::{
     PgPmsBookingMailRepository, drain_booking_mail_turn, queue_booking_mail_on_postgres,
 };
 pub use crate::application::booking::{
-    PmsBookingDeliveryReport, PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailProvider,
-    PmsBookingMailRepository, PmsBookingPurchaseGuard, authorize_booking_link, booking_mail_body,
-    booking_mail_idempotency_key, booking_management_summary, booking_rate_limit,
-    deliver_booking_emails, queue_booking_mail,
+    PUBLIC_BOOKING_ATTEMPT_TTL_MS, PUBLIC_BOOKING_QUOTE_TTL_MS, PmsBookingCatalog,
+    PmsBookingCatalogRow, PmsBookingDeliveryReport, PmsBookingMailCipher, PmsBookingMailConfig,
+    PmsBookingMailProvider, PmsBookingMailRepository, PmsBookingPurchaseGuard,
+    PmsBookingSettlementOutcome, PmsPosConnection, PmsPublicBookingAllocationInsert,
+    PmsPublicBookingChangeRow, PmsPublicBookingCheckoutFacts, PmsPublicBookingCheckoutRequest,
+    PmsPublicBookingCheckoutSession, PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentIntentFacts,
+    PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
+    PmsPublicBookingRepository,
+    PmsPublicBookingSnapshot, PmsPublicBookingStripe, PmsPublicBookingStripeReader,
+    PmsPublicOffersHotel, PublicBookingPaymentStatus, PublicBookingResponse, PublicQuoteResponse,
+    UnavailablePmsBookingStripeReader, authorize_booking_link, booking_mail_body,
+    booking_mail_idempotency_key, booking_management_summary, booking_payment_status,
+    booking_rate_limit, create_public_reservation, deliver_booking_emails, public_offers,
+    public_quote, queue_booking_mail, reconcile_booking_payment,
 };
 pub use crate::application::room_board::PmsBoardFuture;
 pub use crate::domain::booking::{

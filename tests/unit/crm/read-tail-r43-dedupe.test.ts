@@ -62,14 +62,12 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('every retired site uses the renderer and keeps its wrapper', () => {
     for (const file of [
-      'lead-owner-name.ts',
       'record-purchases.ts',
     ]) {
       const text = src(file);
       expect(text).toContain("read-tail-r43-sql");
       expect((text.match(/crmScalarSubquerySql\(/g) ?? []).length).toBe(1);
     }
-    expect(src('lead-owner-name.ts')).toContain('export const leadOwnerNameSql = crmScalarSubquerySql(');
     expect(src('executive-metric-projections.ts')).not.toContain('`COALESCE(${crmScalarSubquerySql(');
     expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH');
     expect(src('purchases.ts')).toContain('CRM_RD_PURCHASE_SOURCE_ACCOUNT');
@@ -77,9 +75,8 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
     expect(src('analytics.ts')).not.toContain('journal.id=${crmScalarSubquerySql(');
     expect(src('attachment-purchases.ts')).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
-    /** Only the six retired literals are gone; the excluded families remain. */
+    /** Only the five retired literals are gone; the excluded families remain. */
     const retiredSites: Array<[string, string[]]> = [
-      ['lead-owner-name.ts', ['`(SELECT legal_name FROM']],
       ['executive-metric-projections.ts', ['(SELECT n.display_name FROM']],
       ['purchases.ts', ['"(SELECT contact_id FROM']],
       ['record-purchases.ts', ['lead.id=(SELECT lead_id FROM']],
@@ -103,7 +100,6 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('keeps cross-owner source and authority interpolations intact', () => {
-    expect(src('lead-owner-name.ts')).toContain('(${people_payrollProjectionSources.hr_people})');
     expect(src('executive-metric-projections.ts')).not.toContain('(${organizationProjectionSources.organization_nodes}) n WHERE n.id=${alias}.${column}');
     expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH');
     expect(src('analytics.ts')).not.toContain('JOIN (${crmAnalyticsPostedJournals}) journal ON journal.id=');

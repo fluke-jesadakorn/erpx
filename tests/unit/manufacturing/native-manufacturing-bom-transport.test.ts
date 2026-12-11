@@ -273,64 +273,58 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
   const opEvents = '(SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_operation_events operation WHERE operation.order_id=record.id)';
   const opProd = '(SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_specification_operations operation WHERE operation.specification_id=s.id)';
   const asFile = 'EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array(production_file_scope.module_id)))';
-  const asSource = 'EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array(production_source.module_id)))';
   const lineSpec = '(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM manufacturing_specification_lines line WHERE line.specification_id=specification.id)';
   const lineS = '(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM manufacturing_specification_lines line WHERE line.specification_id=s.id)';
   const src = 'MANUFACTURING_PRODUCT_SOURCES';
   const prodSpec = `(SELECT jsonb_agg(to_jsonb(product) ORDER BY product.id) FROM (${src}) product WHERE product.company_id=specification.company_id AND (product.id=specification.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=specification.id)))`;
   const prodS = `(SELECT jsonb_agg(to_jsonb(product) ORDER BY product.id) FROM (${src}) product WHERE product.company_id=s.company_id AND (product.id=s.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=s.id)))`;
   const actorScope = '(SELECT ?::text company_id,?::text branch_id,?::text department_id)';
-  it('emits the former inline projection and guard text byte for byte', async () => {
-    const f = await import('../../../modules/manufacturing/server/src/adapters/purchases'); // round 17: fragments relocated into purchases.ts
-    // Round 16: operation/line/products agg wrappers retired; purchases.ts
-    // passes the expanded args below directly to manufacturingJsonbAggSql.
-    expect(f.manufacturingJsonbAggSql('to_jsonb(operation)', 'operation.id', 'manufacturing_specification_operations operation', ' WHERE operation.specification_id=specification.id')).toBe(opSpec);
-    expect(f.manufacturingJsonbAggSql('to_jsonb(operation)', 'operation.id', 'manufacturing_operation_events operation', ' WHERE operation.order_id=record.id')).toBe(opEvents);
-    expect(f.manufacturingJsonbAggSql('to_jsonb(operation)', 'operation.id', 'manufacturing_specification_operations operation', ' WHERE operation.specification_id=s.id')).toBe(opProd);
-    expect(f.manufacturingJsonbAggSql('to_jsonb(line)', 'line.id', 'manufacturing_specification_lines line', ' WHERE line.specification_id=specification.id')).toBe(lineSpec);
-    expect(f.manufacturingJsonbAggSql('to_jsonb(line)', 'line.id', 'manufacturing_specification_lines line', ' WHERE line.specification_id=s.id')).toBe(lineS);
-    expect(f.manufacturingJsonbAggSql('to_jsonb(product)', 'product.id', `(${src}) product`, ` WHERE product.company_id=specification.company_id AND (product.id=specification.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=specification.id))`)).toBe(prodSpec);
-    expect(f.manufacturingJsonbAggSql('to_jsonb(product)', 'product.id', `(${src}) product`, ` WHERE product.company_id=s.company_id AND (product.id=s.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=s.id))`)).toBe(prodS);
-    expect(f.manufacturingIdSelect('manufacturing_orders')).toBe('SELECT id FROM manufacturing_orders');
-    // Round 16: selected-assignment/native-production probe helpers retired;
-    // record-purchases.ts inlines both probes byte-identically (see routing
-    // assertions below); asFile remains the retired attachment-purchase oracle.
-    expect(adapter('record-purchases.ts')).toContain(asSource);
-    expect(adapter('record-purchases.ts')).toContain('EXISTS(SELECT 1 FROM (${nativeIds}) native_production WHERE native_production.id=${id})');
+  it('retires the TS purchased-source emitters to native RD plans', () => {
+    // Cutover: manufacturingJsonbAggSql/manufacturingIdSelect and the other
+    // purchases.ts emitters are deleted; the frozen Rust plans carry the
+    // agg/id-select heads (cf. r24/r37 suites). The op/line/prod constants
+    // above remain only as not-contained oracles for the caller table below.
+    const fragment = adapter('purchases.ts');
+    for (const emitter of ['manufacturingJsonbAggSql', 'manufacturingIdSelect', 'manufacturingProjectionFromSelect', 'manufacturingPurchaseScopedRows', 'manufacturingPurchaseRecordBranchSelect']) {
+      expect(fragment).not.toContain(`export const ${emitter}`);
+    }
+    expect(fragment).not.toContain('SELECT');
+    expect(fragment).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    // Selected-assignment/native-production probe helpers retired; their
+    // former sole caller record-purchases.ts is deleted (Records in-file
+    // require uses native plans); asFile remains the attachment oracle.
+    expect(nodeFs.existsSync(new URL('../../../modules/manufacturing/server/src/adapters/record-purchases.ts', import.meta.url))).toBe(false);
   });
   it('keeps one text-only definition and routes every caller through it', () => {
     const fragment = adapter('purchases.ts');
     expect(nodeFs.existsSync(new URL('../../../modules/manufacturing/server/src/adapters/manufacturing-read-sql-fragments.ts', import.meta.url))).toBe(false); // fragments retired round 17: definitions relocated into purchases.ts (SELECT KPI neutral owner-wide)
     expect(nodeFs.existsSync(new URL('../../../modules/manufacturing/server/src/adapters/attachment-read-sources.ts', import.meta.url))).toBe(false); // attachment-read-sources retired production-lots round 21: helpers inlined into sole caller attachment-read.ts
-    expect(fragment).toContain('export const manufacturingJsonbAggSql');
-    expect(fragment).toContain('export const manufacturingIdSelect');
+    expect(fragment).not.toContain('export const manufacturingJsonbAggSql'); // cutover: emitter deleted to native RD plans
+    expect(fragment).not.toContain('export const manufacturingIdSelect');
     expect(fragment).not.toMatch(/compositionRoot|registerRead|readPlanRegistry/);
     for (const [name, old, helper] of [
       ['attachment-read.ts', [opSpec, opEvents, lineSpec, prodSpec.replaceAll(src, '${manufacturingProductSources}')], 'MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE'],
-      ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'manufacturingJsonbAggSql'],
+      ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS'],
       ['attachment-purchases.ts', [asFile], 'MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE'],
       ['purchases.ts', [actorScope], 'MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ'],
       ['attachment-read.ts', [actorScope], 'MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE'],
       ['production-command-sources.ts', ['SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC', 'SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?'], 'MANUFACTURING_RD_SPECIFICATIONS'],
       ['package-obligations.ts', ['SELECT * FROM manufacturing_cost_movements'], 'MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS'],
-      ['metric-purchases.ts', ['SELECT id FROM manufacturing_orders'], 'manufacturingIdSelect'],
-      ['record-purchases.ts', ['SELECT id FROM manufacturing_specifications UNION ALL'], 'manufacturingIdSelect'],
+      ['metric-purchases.ts', ['SELECT id FROM manufacturing_orders'], 'requireManufacturingPurchasedRead'], // cutover: native gate shim, no IdSelect emitter
     ] as const) {
       const text = adapter(name);
       for (const literal of old) expect(text).not.toContain(literal);
       expect(text).toContain(helper);
     }
-    // Round 16: record-purchases inlines the selected-assignment EXISTS and
-    // native-production probe bytes at their sole call sites.
-    expect(adapter('record-purchases.ts')).toContain(asSource);
-    expect(adapter('record-purchases.ts')).not.toContain('manufacturingSelectedAssignmentExists');
-    expect(adapter('record-purchases.ts')).toContain('EXISTS(SELECT 1 FROM (${nativeIds}) native_production WHERE native_production.id=${id})');
-    expect(adapter('record-purchases.ts')).not.toContain('manufacturingNativeProductionProbe');
+    // Former sole caller deleted: neither probe helper nor its inline EXISTS
+    // bytes can reappear in the retired manufacturing record-purchases chain.
+    expect(nodeFs.existsSync(new URL('../../../modules/manufacturing/server/src/adapters/record-purchases.ts', import.meta.url))).toBe(false);
+    expect(nodeFs.existsSync(new URL('../../../modules/manufacturing/server/src/public/record-purchases.ts', import.meta.url))).toBe(false);
     for (const helper of ['manufacturingSpecificationLineAggSql', 'manufacturingSpecificationProductsAggSql', 'manufacturingOperationAggSql']) {
       expect(adapter('purchases.ts')).not.toContain(helper);
       expect(fragment).not.toContain(helper);
     }
-    expect(adapter('purchases.ts').split('manufacturingJsonbAggSql(').length - 1).toBe(3);
+    expect(adapter('purchases.ts').split('manufacturingJsonbAggSql(').length - 1).toBe(0); // cutover: emitter deleted
     const registry = nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs', import.meta.url), 'utf8');
     for (const sql of [
       "EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND company_id=? AND version=?)",

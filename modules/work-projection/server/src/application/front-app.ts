@@ -5,9 +5,9 @@ import {assignmentApplies} from "@erpx/identity-access-server/public/rules/works
 import {frontVisibleLocation} from "@erpx/work-projection-server/domain/front-path";
 import {frontRouteForLocation,localPathFromDestination,type FrontAppKind,type FrontCompanyApp,type FrontCompanyBrand,type FrontLocation} from "@erpx/work-projection-server/domain/front-app";
 import type {readWorkSelection,selectWorkRole} from "@erpx/work-projection-server/public/work-role-store";
-import type {BrandIdentity} from "@erpx/brand-server/public/brand-identity";
-export type ActiveBrandIdentity={identity:BrandIdentity};
+import type {NativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
 import type {StoredFile} from "@erpx/platform-runtime-server/public/runtime/types";
+type ActiveBrandIdentity = NonNullable<NativeBrandIdentityWorkspace["active"]>;
 export type FrontFacts={companyBrand(companySlug:string):Promise<{
     id: string;
     slug: string;

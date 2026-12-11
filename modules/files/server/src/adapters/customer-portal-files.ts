@@ -4,7 +4,7 @@ import { hospitalityOwnerProjectionSources as supportProjectionSources } from "@
 import "server-only";
 import {createHash} from 'node:crypto';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import type {CustomerPortalSessionActor} from "@erpx/customer-360-server/public/portal-contract";
+import type {CustomerPortalSessionActor} from "@erpx/customer-360-server/domain/portal";
 import {customerPortalPurchaseAllowed} from '@erpx/customer-authority-server/public/portal-read-purchases';
 import { recordCustomerPortalFileAccess as nativeRecordCustomerPortalFileAccess } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 import {scansAggSql} from './read-tail-dedupe-sql';

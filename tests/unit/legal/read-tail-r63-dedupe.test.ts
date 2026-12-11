@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -74,9 +75,9 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
   });
 
   it('keeps both call sites and their protected lock text unchanged', async () => {
-    const [documents, copies, worker, purchases] = await Promise.all([
+    const [documents, copies, purchases] = await Promise.all([
       src('legal/documents.ts'), src('legal/executed-copies.ts'),
-      src('legal/destruction-worker.ts'), src('portal-purchases.ts'),
+      src('portal-purchases.ts'),
     ]);
     // The executed-copies current guard now resolves through the native
     // guard contract; the r15 head remains the byte oracle above.
@@ -87,7 +88,9 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     expect(documents).not.toContain('legalLaterApprovalGuardSql');
     expect(documents).not.toContain(GUARD);
     expect(copies).toContain('"legal-executed-current"');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
   });
 

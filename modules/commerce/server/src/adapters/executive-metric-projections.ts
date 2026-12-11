@@ -64,5 +64,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     // production caller can reach an unplanned statement.
     if (!planned) throw new NativeCommerceReadError('COMMERCE_READ_UNAVAILABLE', 503, 'The native Commerce read service is unavailable.');
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "commerce", kind ?? (breakdown === "month" ? 'c360_rd_timeline_metric_month' : 'c360_rd_timeline_metric_source'), [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

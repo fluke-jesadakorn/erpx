@@ -9,9 +9,9 @@ use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Value, json};
 use std::{future::Future, pin::Pin};
 
-/// Maximum rows any single scoped list read may return. The calendar source
-/// was already bounded to 500 rows in TypeScript; the same ceiling is applied
-/// to the other two lists so an unbounded response cannot cross the port.
+/// Maximum rows any single scoped list read may return, matching the bound
+/// the retired TypeScript tails applied so an unbounded response cannot
+/// cross the port.
 pub const MAX_ROWS: usize = 500;
 
 pub type LaneReadFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -58,7 +58,7 @@ mod tests {
 
     impl LaneRead for Fake {
         fn read<'a>(&'a self, scope: &'a LaneScope) -> LaneReadFuture<'a, LaneData> {
-            let rows = if scope.kind == "resources" {
+            let rows = if scope.kind == "recommendations" {
                 self.rows.clone()
             } else {
                 Vec::new()
@@ -80,7 +80,8 @@ mod tests {
 
     #[tokio::test]
     async fn envelope_pins_kind_and_company_scope() {
-        let scope = LaneScope::new_list("resources", "company-1", Some("branch-1")).unwrap();
+        let scope =
+            LaneScope::new_list("recommendations", "company-1", Some("branch-1")).unwrap();
         let reader = Fake {
             rows: vec![json!({"id": "r1"})],
             fail: false,
@@ -90,7 +91,7 @@ mod tests {
             value,
             json!({
                 "data": [{"id": "r1"}],
-                "kind": "resources",
+                "kind": "recommendations",
                 "companyId": "company-1",
                 "branchId": "branch-1",
             })
@@ -99,7 +100,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_an_oversized_response() {
-        let scope = LaneScope::new_list("resources", "company-1", None).unwrap();
+        let scope = LaneScope::new_list("recommendations", "company-1", None).unwrap();
         let reader = Fake {
             rows: (0..=MAX_ROWS).map(|_| json!({})).collect(),
             fail: false,
@@ -110,7 +111,7 @@ mod tests {
 
     #[tokio::test]
     async fn maps_owner_failure_to_unavailable() {
-        let scope = LaneScope::new_list("resources", "company-1", None).unwrap();
+        let scope = LaneScope::new_list("recommendations", "company-1", None).unwrap();
         let reader = Fake {
             rows: Vec::new(),
             fail: true,

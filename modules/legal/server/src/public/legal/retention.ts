@@ -1,1 +1,1 @@
-export {retentionView,retentionCommand,drainLegalDestruction} from "@erpx/legal-server/adapters/legal/retention";
+export {retentionView,retentionCommand} from "@erpx/legal-server/adapters/legal/retention";

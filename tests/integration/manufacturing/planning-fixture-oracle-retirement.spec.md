@@ -21,10 +21,9 @@ Base: `9c0ddbdf2cf9e7a8e1794a937512457af982b8e9` on `codex/rust-backend-migratio
   The seed therefore runs the production pure planner
   (`createCapacityPlanner`) over local reads identical to Rust
   `PgPlanningCapacity` (operations/calendar/allocated-minutes).
-- `tests/support/planning/index.ts` rewritten as the native-seeded barrel.
-  `productionCommandSources` remains exported for
-  `tests/support/manufacturing/legacy-production/adapters-production.ts`
-  (outside this task's paths); removal condition is `retire.manufacturing`.
+- `tests/support/planning/index.ts` rewritten as the native-seeded barrel
+  (no `productionCommandSources` export; its former manufacturing consumer
+  bundle was deleted, −620 LOC, consumers zero).
 - `tests/unit/planning/production-services.test.ts` now imports the pure
   Planning application modules from `@erpx/planning-server/application/*`.
 - Consumers unchanged by path (barrel): `tests/integration/manufacturing/production.test.ts`,

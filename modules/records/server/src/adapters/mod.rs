@@ -29,3 +29,4 @@ pub mod native_lane_35;
 
 pub(crate) mod assistant_quota_sql;
 pub(crate) mod talent_record_scope;
+pub(crate) mod manufacturing_record_scope;

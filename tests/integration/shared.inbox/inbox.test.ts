@@ -82,14 +82,11 @@ it("merges the native Field read model in PostgreSQL tuple order with exact pagi
   const make=(id:string,at:number):import("@erpx/collaboration-server/domain/inbox").Candidate=>({id,event_id:"native-"+id,company_id:companyId,user_id:userId,delivered_at:at,read_at:null,archived_at:null,source_type:"field_service_order",source_id:"native-order",source_version:1,category:"work",preview:"Native "+id,native_field_item:{id,eventId:"native-"+id,category:"work",message:"Native "+id,href:"/field-service/native-order",createdAt:at,readAt:null,archivedAt:null,sourceType:"field_service_order",sourceId:"native-order"}});
   const rows=[make("z".repeat(201),stamp),make("a-native",stamp)];
   nativeInbox.read.mockImplementation(async(...args:unknown[])=>{const query=args[1] as {category?:string;before?:{at:number;id:string};limit:number};return rows.filter(row=>(!query.category||row.category===query.category)&&(!query.before||row.delivered_at<query.before.at||(row.delivered_at===query.before.at&&row.id<query.before.id))).slice(0,query.limit);});
-  // Generic Records must likewise never revive Field policy/reads, even when
-  // old package enforcement is disabled. Evaluate its real partition on PG.
-  const {serviceSourceReadScope,requireServiceWorkspaceRecordRead}=await import('@erpx/field-service-server/public/record-purchases');
-  const partition=await serviceSourceReadScope(db,f.claimant,'records'),genericId='historical-generic-'+key();
-  const generic=(await db.prepare(`WITH workspace_records AS(SELECT ?::text id,'field_service'::text module_id UNION ALL SELECT ?::text,'projects'::text) SELECT module_id FROM workspace_records WHERE ${partition.where}`).bind(genericId,genericId,...partition.args).all<{module_id:string}>()).results;
-  expect(generic).toEqual([{module_id:'projects'}]);
-  await expect(requireServiceWorkspaceRecordRead(db,f.claimant,'field_service',genericId)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});
-  await expect(requireServiceWorkspaceRecordRead(db,f.claimant,'projects',genericId)).resolves.toBeUndefined();
+  // Generic Records never revives Field policy/reads: the records-owned
+  // partition successor (fieldServiceSourceReadScope /
+  // requireFieldServiceWorkspaceRecordRead in records-server records.ts)
+  // replaces the deleted record-purchases port; pinned in
+  // retained-cross-owner-tail.test.ts.
   // A delivered physical Field row must never sneak back through the TS partition.
   await publishInboxEvent(db,{key:key(),companyId,sourceType:"field_service_order",sourceId:"unreadable-field",sourceVersion:1,category:"work",preview:"Do not expose legacy Field",recipientIds:[userId]});
   const first=await inboxPage(db,f.claimant,{view:"unread",limit:1});

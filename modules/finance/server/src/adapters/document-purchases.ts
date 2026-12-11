@@ -7,7 +7,6 @@ import {serviceInitialStockJournalCapabilities,serviceInitialStockJournalMarked,
 import {posInitialStockJournalCapabilities,posInitialStockJournalMarked,posInitialStockJournalMarkedPredicate,posInitialStockJournalPredicate,posInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import {manufacturingInitialStockJournalCapabilities,manufacturingInitialStockJournalMarked,manufacturingInitialStockJournalMarkedPredicate,manufacturingInitialStockJournalPredicate,manufacturingInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-sources';
 import {manufacturingFinanceRecordSources,manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
-import {nativeFieldFinanceLineage,nativeFieldFinanceSourceReadLocks} from "@erpx/field-service-server/public/finance-record-sources";
 import "server-only";
 import {nativeFinanceLockEffect} from './native-finance-read';
 import {nativeFinanceLock,FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE,FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE,FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE,FINANCE_LOCK_DOCUMENT_INVOICE_ROWS,FINANCE_LOCK_DOCUMENT_JOURNAL_ROWS,FINANCE_LOCK_DOCUMENT_PAYMENT_ROWS,FINANCE_LOCK_DOCUMENT_REFUND_ROWS,FINANCE_LOCK_DOCUMENT_SUPPLIER_BATCH_ROWS,FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS} from './native-finance-lock';
@@ -59,7 +58,7 @@ function commerceOwnerPredicate(kind:FinanceDocumentKind,capability:string,comme
   return `(${linked} OR ${standalone})`;
 }
 function ownerPredicate(kind:FinanceDocumentKind,capability:string,commerceProof?:CommerceProof){
-  if(capability==="finance.service-invoice"){const original=kind==="invoice"||kind==="journal"||kind==="payment"?`${rootOwnerExistsSql(roots(kind), nativeFieldFinanceLineage[kind], 'owner_source')}`:"FALSE";return kind==="journal"?`(${original} OR ${serviceInitialStockJournalPredicate("d")})`:original;}
+  if(capability==="finance.service-invoice")return kind==="journal"?serviceInitialStockJournalPredicate("d"):"FALSE";
   if(capability==="finance.sales-posting"||capability==="finance.inventory-valuation"){
     const commerce=commerceOwnerPredicate(kind,capability,commerceProof);
     const inventory=capability==="finance.inventory-valuation"?inventoryFinanceRecordSources.journal:inventoryFinanceRecordSources.salesCountJournal;
@@ -80,7 +79,6 @@ function ownerPredicate(kind:FinanceDocumentKind,capability:string,commerceProof
   if(kind==="journal"&&capability==="people.payroll")return `${rootOwnerExistsSql(roots(kind), payrollFinanceRecordSources.journal, 'owner_source')}`;
   return "FALSE";
 }
-function servicePartsPredicate(kind:FinanceDocumentKind){return kind==="journal"?`${rootOwnerExistsSql(roots(kind), nativeFieldFinanceLineage.partsJournal, 'owner_source')}`:"FALSE";}
 /** Known private initial sources never fall back to an unrelated purchase or
  * legacy disabled mode. The fixed owner proof is checked separately below. */
 export async function initialPhysicalStockJournalMarked(database:SqlDatabase,companyId:string,id:string){return !!(await nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_DOCUMENT_INITIAL_STOCK_MARKED,[id,companyId],database));}
@@ -159,12 +157,12 @@ const documentLocks={invoice:FINANCE_LOCK_DOCUMENT_INVOICE_ROWS,journal:FINANCE_
 export async function financeDocumentSourceGuards(database:SqlDatabase,actor:WorkContext,kind:FinanceDocumentKind,id:string,capability:string,key:string,commerceProof?:CommerceProof){
   if(capability===base(kind))return [];
   const plan=await nativeFinanceReadStatement(documentOwnerGuardKind(kind,capability,commerceProof),[id,actor.companyId]);
-  return [...(capability==="finance.service-invoice"?nativeFieldFinanceSourceReadLocks(database):[]),...(capability==="finance.production-costing"?manufacturingFinanceSourceReadLocks(database):[]),...(capability==="assets.parts-costs"?maintenanceFinanceSourceReadLocks(database):[]),...(commercePostCapability(capability)?commerceFinanceSourceReadLocks(database):[]),...(capability==="finance.inventory-valuation"||kind==="journal"&&["finance.sales-posting","finance.production-costing","finance.pos-posting","finance.service-invoice"].includes(capability)?inventoryFinanceSourceReadLocks(database):[]),...(await nativeFinanceLock(documentLocks[kind], [id,actor.companyId], database)),...(capability==="finance.sales-posting"&&kind==="invoice"?[...(await nativeFinanceLock(FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS, [id], database))]:[]),assertionPlan(database,key,"finance-document-owner",plan)];
+  return [...(capability==="finance.production-costing"?manufacturingFinanceSourceReadLocks(database):[]),...(capability==="assets.parts-costs"?maintenanceFinanceSourceReadLocks(database):[]),...(commercePostCapability(capability)?commerceFinanceSourceReadLocks(database):[]),...(capability==="finance.inventory-valuation"||kind==="journal"&&["finance.sales-posting","finance.production-costing","finance.pos-posting","finance.service-invoice"].includes(capability)?inventoryFinanceSourceReadLocks(database):[]),...(await nativeFinanceLock(documentLocks[kind], [id,actor.companyId], database)),...(capability==="finance.sales-posting"&&kind==="invoice"?[...(await nativeFinanceLock(FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS, [id], database))]:[]),assertionPlan(database,key,"finance-document-owner",plan)];
 }
 const commercePostCapability=(capability:string)=>["finance.sales-posting","finance.inventory-valuation"].includes(capability);
 export function financeSourceDocumentReadLeases(database:SqlDatabase,companyId:string,paymentWriter=false,source?:"supplier-correction",refundCashWriter=false){
  const companyLocks=companyPurchaseReadLocks(database,companyId);
- return [companyLocks[0],...nativeFieldFinanceSourceReadLocks(database),...commerceFinanceSourceReadLocks(database,paymentWriter,refundCashWriter),...inventoryFinanceSourceReadLocks(database),...maintenanceFinanceSourceReadLocks(database),...manufacturingFinanceSourceReadLocks(database),...(paymentWriter?[nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE,[],database)]:[]),...(source==="supplier-correction"?[nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE,[],database),nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE,[],database)]:[])];
+ return [companyLocks[0],...commerceFinanceSourceReadLocks(database,paymentWriter,refundCashWriter),...inventoryFinanceSourceReadLocks(database),...maintenanceFinanceSourceReadLocks(database),...manufacturingFinanceSourceReadLocks(database),...(paymentWriter?[nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE,[],database)]:[]),...(source==="supplier-correction"?[nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE,[],database),nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE,[],database)]:[])];
 }
 /** The complete source-first parent may acquire these query-free leases before
  * File/Tax/IAM leases. Original callers retain the identical full sequence. */
@@ -242,7 +240,7 @@ export async function financeNotificationReadScope(database:SqlDatabase,actor:Wo
   const mode=await financePackageEnforcementMode();
   const type=surface==="staff"?"record_type":"e.source_type",id=surface==="staff"?"record_id":"e.source_id",company=surface==="staff"?"staff_notifications.company_id":"e.company_id";
   const purchase=(capability:string)=>clockProbeSql(purchasedCapabilityPredicate("d.company_id",capability,"history","finance_notice_clock.now_ms"),'finance_notice_clock');
-  const document=(kind:"invoice"|"journal"|"refund"|"supplier-batch")=>`(${type}='${kind==="supplier-batch"?"supplier_batch":kind}' AND EXISTS(SELECT 1 FROM ${tables[kind]} d WHERE d.id=${id} AND d.company_id=${company} AND (${purchase(base(kind))} OR ${foundations.map(capability=>`(${purchase(capability)} AND ${ownerPredicate(kind,capability)}${capability==="finance.service-invoice"&&kind==="journal"?` AND (NOT ${servicePartsPredicate(kind)} OR ${purchase("service.parts-assets")})`:""})`).join(" OR ")})))`;
+  const document=(kind:"invoice"|"journal"|"refund"|"supplier-batch")=>`(${type}='${kind==="supplier-batch"?"supplier_batch":kind}' AND EXISTS(SELECT 1 FROM ${tables[kind]} d WHERE d.id=${id} AND d.company_id=${company} AND (${purchase(base(kind))} OR ${foundations.map(capability=>`(${purchase(capability)} AND ${ownerPredicate(kind,capability)})`).join(" OR ")})))`;
   const initialRow=`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND (${initialStockJournalPredicate} OR ${manufacturingInitialStockJournalPredicate('d')} OR ${posInitialStockJournalPredicate('d')} OR ${serviceInitialStockJournalPredicate('d')}))`;
   const knownInitial=`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND (${rootOwnerExistsSql(roots('journal'), inventoryFinanceRecordSources.initialPhysicalCountMarkedJournal, 'marker')} OR ${manufacturingInitialStockJournalMarkedPredicate('d')} OR ${posInitialStockJournalMarkedPredicate('d')} OR ${serviceInitialStockJournalMarkedPredicate('d')}))`;
   const initialAllowed=`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND ${clockProbeSql(initialPhysicalStockFinanceJournalFilter('d','finance_notice_clock.now_ms'),'finance_notice_clock')})`;
@@ -259,7 +257,7 @@ export async function financeNotificationReadScope(database:SqlDatabase,actor:Wo
     const exists=(condition:string)=>`(${type}='${kindName}' AND EXISTS(SELECT 1 FROM ${tables[kind]} d WHERE d.id=${id} AND d.company_id=${company} AND ${condition}))`;
     return [
       exists(purchase(base(kind))),
-      ...foundations.map(capability=>exists(`(${purchase(capability)} AND ${ownerPredicate(kind,capability)}${capability==="finance.service-invoice"&&kind==="journal"?` AND (NOT ${servicePartsPredicate(kind)} OR ${purchase("service.parts-assets")})`:""})`)),
+      ...foundations.map(capability=>exists(`(${purchase(capability)} AND ${ownerPredicate(kind,capability)})`)),
     ];
   };
   const markers=[rootOwnerExistsSql(roots('journal'), inventoryFinanceRecordSources.initialPhysicalCountMarkedJournal, 'marker'),manufacturingInitialStockJournalMarkedPredicate('d'),posInitialStockJournalMarkedPredicate('d'),serviceInitialStockJournalMarkedPredicate('d')];

@@ -97,18 +97,18 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         values = [a.companyId,...scope.args];
         kind = publishedPlansKind(scope.where, scope.args.length);
     }
-    let plannedSql = '', plannedValues = values, raw: RawMetricRow[];
+    let plannedKind = '', plannedValues = values, raw: RawMetricRow[];
     if (kind) {
         const planned = await nativeBenefitReadPlan(kind, values);
         raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-        plannedSql = planned.sql;
+        plannedKind = kind;
         plannedValues = [...planned.values];
     } else {
         const scheduled = scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'), engKind = execEngKind(scope.where, scope.args.length, id);
         if (!engKind || !validateEngScheduled(scheduled, 'workforce_actor_scope.company_id')) throw new ApiError(503,"BENEFIT_OWNER_READ_UNAVAILABLE","The native Benefits read service is unavailable.");
         const planned = await nativeBenefitReadPlan(engKind, [...values, scheduled]);
         raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-        plannedSql = planned.sql;
+        plannedKind = engKind;
         plannedValues = [...planned.values];
     }
     return { raw, referenceAtOverride, source: async (group, reported) => {
@@ -119,14 +119,14 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
             const sourceKind=activeSourceKind(scope.where, scope.args.length, plannedValues.length, privateScope.where, privateScope.args.length);
             if(sourceKind){
                 const sourcePlanned=await nativeBenefitReadPlan(sourceKind, [...plannedValues, ...privateScope.args]);
-                return readMetricSources(sourceDb, id, sourcePlanned.sql, [...sourcePlanned.values], group, raw, description, reported);
+                return readMetricSources(a, id, "benefits", sourceKind, [...sourcePlanned.values], group, raw, description, reported);
             }
             const engSourceKind=activeSourceEngKind(scope.where, scope.args.length, plannedValues.length, privateScope.where, privateScope.args.length);
             const schedMain=scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'),schedPriv=scheduledFeaturePredicate('benefit_source.company_id','benefits');
             if(!engSourceKind||!validateEngScheduled(schedMain,'workforce_actor_scope.company_id')||!validateEngScheduled(schedPriv,'benefit_source.company_id'))throw new ApiError(503,"BENEFIT_OWNER_READ_UNAVAILABLE","The native Benefits read service is unavailable.");
             const engPlanned=await nativeBenefitReadPlan(engSourceKind, [...plannedValues, ...privateScope.args, schedMain, schedPriv]);
-            return readMetricSources(sourceDb, id, engPlanned.sql, [...engPlanned.values], group, raw, description, reported);
+            return readMetricSources(a, id, "benefits", engSourceKind, [...engPlanned.values], group, raw, description, reported);
         }
-        return readMetricSources(sourceDb, id, plannedSql, plannedValues, group, raw, description, reported);
+        return readMetricSources(a, id, "benefits", plannedKind, plannedValues, group, raw, description, reported);
     }, watermarks: async () => [] };
 }

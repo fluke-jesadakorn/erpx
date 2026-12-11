@@ -186,7 +186,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         } | null): Promise<{
             rows: OperationsEvidenceRow[];
         }> {
-            const visibility = operationsTaskVisibility(actor, referenceAt),purchase=await workTaskProjectionReadScope(db,actor);
+            const visibility = await operationsTaskVisibility(actor, referenceAt),purchase=await workTaskProjectionReadScope(db,actor);
             const cohort = operationsTaskCohort(metric, "t", actor, input.filters, referenceAt);
             const sortColumn = metric === "exception-resolution-time" ? "updated_at" : "due_at";
             const conditions = [visibility.sql, cohort.sql,purchase.where];
@@ -212,7 +212,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }, taskId: string): Promise<{
             row: OperationsEvidenceRow | null;
         }> {
-            const visibility = operationsTaskVisibility(actor, referenceAt),purchase=await workTaskProjectionReadScope(db,actor);
+            const visibility = await operationsTaskVisibility(actor, referenceAt),purchase=await workTaskProjectionReadScope(db,actor);
             const cohort = operationsTaskCohort(metric, "t", actor, filters, referenceAt);
             const queryValues = metric === "operations-escalations" ? [actor.userId, ...visibility.values, ...cohort.values,...purchase.args, taskId] : [...visibility.values, ...cohort.values,...purchase.args, taskId];
             const kind = purchase.where === 'TRUE' && purchase.args.length === 0 ? openEvidenceKind(READ_KINDS, actor, metric, '', visibility.sql + cohort.sql + purchase.where) : '';

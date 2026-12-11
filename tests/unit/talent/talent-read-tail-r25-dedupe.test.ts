@@ -58,12 +58,12 @@ describe('talent owner-source image head retirement (r25/r37)', () => {
     expect(registry).toContain("'ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment");
   });
 
-  it('lowers the talent owner SELECT KPI from 11 to 9', async () => {
+  it('lowers the talent owner SELECT KPI from 11 to 0', async () => {
     let count = 0;
     for (const file of await tsFiles(new URL('../../../modules/talent/server/src/', import.meta.url))) {
       count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
     }
-    expect(count).toBe(3);
+    expect(count).toBe(0);
     expect(count).toBeLessThan(11);
   });
 });

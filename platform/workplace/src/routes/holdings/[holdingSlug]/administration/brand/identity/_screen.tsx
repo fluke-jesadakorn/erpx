@@ -2,7 +2,7 @@ import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-regist
 import { sectionWorkspaceTopics, workspaceTopicLinks } from "@erpx/work-projection-ui/lib/section-workspaces";
 import { SectionWorkspace } from "@erpx/platform-workplace/components/section-workspace";
 import { BrandIdentityConsole } from "@erpx/brand-ui/components/brand-identity-console";
-import { nativeBrandIdentityWorkspace, type NativeBrandIdentityWorkspace } from "@erpx/brand-ui/lib/native-brand-identity";
+import { authorizeWorkspaceBrand } from "@erpx/brand-ui/lib/native-brand-identity";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { type RouteSearch } from "@erpx/platform-shared-ui/lib/route-context";
 
@@ -56,7 +56,7 @@ export default async function Settings({ params, searchParams, }: {
     ;
     if (!topics.some(topic => topic.id === `brand:${brandTab}`))
         return accessPage('permission', actor.holdingSlug);
-    const brandData = await nativeBrandIdentityWorkspace(actor, actor.holdingSlug);
+    const brandData = await authorizeWorkspaceBrand(actor, actor.holdingSlug);
     if (!brandData) throw new ApiError(503, "NATIVE_BRAND_UNAVAILABLE", "The native Brand identity reader is unavailable.");
     return (<SectionWorkspace title="Administration settings" items={topics} selected={`brand:${brandTab}`} context={topics.find(topic => topic.id === `brand:${brandTab}`)?.title}>
 
@@ -71,7 +71,7 @@ export default async function Settings({ params, searchParams, }: {
             </UiActionLink>)}
         </nav>)}
       {false}
-      {(<BrandIdentityConsole base={base} data={brandData as NativeBrandIdentityWorkspace} section={'identity'} embedded/>)}
+      {(<BrandIdentityConsole base={base} data={brandData} section={'identity'} embedded/>)}
       <WidgetGrid>
         {false}
         {false}

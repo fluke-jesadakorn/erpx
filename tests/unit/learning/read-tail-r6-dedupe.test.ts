@@ -17,12 +17,10 @@ describe('Learning read-tail r6 parameterized org-node label family dedupe', () 
     const text = src('executive-metric-projections.ts');
     expect(text).not.toContain(preBranchLabel);
     expect(text).not.toContain(preDepartmentLabel);
-    expect(text).toContain('const orgNodeLabel = (field: string, fallback: string) =>');
-    expect(text).toContain('n.id=a.${field}_id');
-    expect(text).toContain(",'${fallback}')`;");
-    expect(text).toContain("const branchLabel = orgNodeLabel('branch', 'Branch');");
-    expect(text).toContain("const departmentLabel = orgNodeLabel('department', 'Unassigned');");
-    expect(text.match(/orgNodeLabel\('/g) ?? []).toHaveLength(2);
+    expect(text).not.toContain('const orgNodeLabel');
+    expect(text).not.toContain('const branchLabel');
+    expect(text).not.toContain('const departmentLabel');
+    expect(text.match(/orgNodeLabel\('/g) ?? []).toHaveLength(0);
   });
 
   test('the parameterized source renders both original literals byte-for-byte', () => {

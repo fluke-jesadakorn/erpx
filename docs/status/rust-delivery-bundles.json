@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 35046,
+    "revision": 35119,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261211-g5-lead-r16",
       "agentId": "g5-lead",
       "startedAt": "2026-12-10T20:38:46.596Z",
-      "heartbeatAt": "2026-12-11T04:35:32.172Z",
-      "expiresAt": "2026-12-11T05:05:32.172Z",
+      "heartbeatAt": "2026-12-11T06:49:54.094Z",
+      "expiresAt": "2026-12-11T07:19:54.094Z",
       "generation": 348,
       "tokenHash": "6e51633a8bfcc21ac4532c290a4dc62234cef4b52d80fee80c536cc9e3c328c3"
     },
@@ -11868,9 +11868,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-11T04:21:16.936Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "claimedAt": "2026-12-11T04:41:09.860Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -12242,14 +12242,14 @@
           }
         ],
         "blocker": null,
-        "nextAction": "RETIRE r16 w01 opencode-free: TS -4 (2878 to 2874 scope), SELECT delta 0; deleted RD_COMPANY_SCOPE_PORTAL_RELEASE + RD_TIMELINE_ORDER_EVENT exports/kinds in native-customer-360-read.ts, unexported nativeC360ReadConfiguration + NativeTransportFail. PASS vitest 115/115, tsc customer-360 server exit 0. Next lead: mount native portal/directory/timeline composition (impl lane P running), rewire products/portal + out-of-scope consumers, regen turbo/globals, delete portal.ts/timeline.ts/transports + exports.",
+        "nextAction": "RETIRE-IMPL r16 w20+w30 opencode-free: backend CustomerPortalBackend+owned Unit complete in composition customer_portal.rs (cargo check Passed own-file, customer_portal tests 10+9 PASS), 23505 whole-command retry + serializable unit wired; products/portal route+page rewired to native /api/v1/holdings/{slug}/customer-portal with ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG fail-closed. TS transports still present. Next lead: publish ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG in gateway/app env, runtime-verify DB-backed portal routes, delete portal.ts/timeline.ts/transports+exports same-commit (free lane w38 conditional), update customer-portal-page test.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-11T04:21:16.240Z",
+          "at": "2026-12-11T04:41:09.121Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "RETIRE r16 w01 opencode-free: TS -4 (2878 to 2874 scope), SELECT delta 0; deleted RD_COMPANY_SCOPE_PORTAL_RELEASE + RD_TIMELINE_ORDER_EVENT exports/kinds in native-customer-360-read.ts, unexported nativeC360ReadConfiguration + NativeTransportFail. PASS vitest 115/115, tsc customer-360 server exit 0. Next lead: mount native portal/directory/timeline composition (impl lane P running), rewire products/portal + out-of-scope consumers, regen turbo/globals, delete portal.ts/timeline.ts/transports + exports."
+          "nextAction": "RETIRE-IMPL r16 w20+w30 opencode-free: backend CustomerPortalBackend+owned Unit complete in composition customer_portal.rs (cargo check Passed own-file, customer_portal tests 10+9 PASS), 23505 whole-command retry + serializable unit wired; products/portal route+page rewired to native /api/v1/holdings/{slug}/customer-portal with ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG fail-closed. TS transports still present. Next lead: publish ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG in gateway/app env, runtime-verify DB-backed portal routes, delete portal.ts/timeline.ts/transports+exports same-commit (free lane w38 conditional), update customer-portal-page test."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-customer-360",
@@ -19029,8 +19029,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:06:22.185Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -19189,8 +19189,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:07:13.497Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -20683,8 +20683,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:07:06.257Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -44192,8 +44192,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:35:33.756Z",
-          "heartbeatAt": "2026-12-11T04:35:33.756Z",
-          "expiresAt": "2026-12-11T05:05:33.756Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -45635,8 +45635,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:21:21.424Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": "4b1723460963f08f7c236e7fb223b3c1d56d269f",
@@ -46237,8 +46237,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:33:55.201Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": "206e4d621ca92801d8955fb41eff2c5e566c2a41",
@@ -49415,9 +49415,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-11T04:21:24.400Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "claimedAt": "2026-12-11T04:41:05.272Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -49487,14 +49487,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "RETIRE r16 w08 opencode-go-free: TS -13 (6776 to 6763 server+ui), SELECT delta 0 (22); inlined currentPlanningSpecification + manufacturingAttachmentReadSourceLocks + wave3 client(), de-exported directHttp x2 + nativeManufacturingWave3Configuration. PASS tsc server+ui manufacturing 0 errors, vitest 134/134, cargo check erpx-manufacturing-server PASS, manufacturing_lots 13/13. E0308 DONE by lead lane A. Next lead: repoint tests/support oracle + native-account-sso WAVE3 config, delete oracle-only methods/emitters under retire.manufacturing.",
+        "nextAction": "RETIRE r16 w17 opencode-go-free: TS -34 (6763 to 6729 server+ui), SELECT delta 0 (77); deleted next-native-manufacturing-bom + next-native-planning-workspace wrappers (inlined into sole callers), de-exported 11 internal-only names. PASS tsc ui+server, vitest manufacturing 134/134, planning production-services 152/152. Next lead: delete native-accounting-profile.ts 172 LOC zero-prod after repointing tests/support native-account-sso ACCOUNTING to WAVE3 (free lane w36); regen apps/manufacturing turbo/globals @source.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-11T04:21:23.643Z",
+          "at": "2026-12-11T04:41:04.477Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "RETIRE r16 w08 opencode-go-free: TS -13 (6776 to 6763 server+ui), SELECT delta 0 (22); inlined currentPlanningSpecification + manufacturingAttachmentReadSourceLocks + wave3 client(), de-exported directHttp x2 + nativeManufacturingWave3Configuration. PASS tsc server+ui manufacturing 0 errors, vitest 134/134, cargo check erpx-manufacturing-server PASS, manufacturing_lots 13/13. E0308 DONE by lead lane A. Next lead: repoint tests/support oracle + native-account-sso WAVE3 config, delete oracle-only methods/emitters under retire.manufacturing."
+          "nextAction": "RETIRE r16 w17 opencode-go-free: TS -34 (6763 to 6729 server+ui), SELECT delta 0 (77); deleted next-native-manufacturing-bom + next-native-planning-workspace wrappers (inlined into sole callers), de-exported 11 internal-only names. PASS tsc ui+server, vitest manufacturing 134/134, planning production-services 152/152. Next lead: delete native-accounting-profile.ts 172 LOC zero-prod after repointing tests/support native-account-sso ACCOUNTING to WAVE3 (free lane w36); regen apps/manufacturing turbo/globals @source."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -119860,8 +119860,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:21:48.093Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -119928,8 +119928,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:12:57.469Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -121487,8 +121487,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:09:24.813Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -153761,9 +153761,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-11T04:21:22.931Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "claimedAt": "2026-12-11T04:41:08.360Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -153788,14 +153788,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "RETIRE r16 w12 opencode-go-free: TS -15 (1925 to 1910 brand server src), SELECT delta 0; deleted BrandRecordKind export, planBrandRead Flags param + actor-less branch. PASS vitest tests/unit/brand 57/57, tsc 0 brand-scope errors; integration branding 12 pass/1 fail pre-existing lane-40 env. Next lead: consumer cutover remaining public brand exports (resolveWorkspaceBrand, resolveDocumentBrand, requireBrandManagement, readBrandProfileEvidence, nativeListBrandProfiles, businessDocumentBrand, workspaceChoiceBrands), fix LANE39 env + brandIdentityWorkspace consumers, cargo check erpx-server-brand --tests.",
+        "nextAction": "RETIRE r16 w25 opencode-free: TS -2 (461 to 459 in 4 files), SELECT n/a type-only; 8x brandIdentityWorkspace -> NativeBrandIdentityWorkspace in brand-ui console + workplace brand history/identity/settings screens, zero deleted-brand specifiers in scope. PASS brand-ui typecheck; workplace typecheck FAIL pre-existing unrelated (0 in touched files). Next lead: update tests/ brandIdentityWorkspace consumers (free lane w39), consumer cutover remaining public brand exports, LANE39 env fix.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-11T04:21:22.177Z",
+          "at": "2026-12-11T04:41:07.577Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "RETIRE r16 w12 opencode-go-free: TS -15 (1925 to 1910 brand server src), SELECT delta 0; deleted BrandRecordKind export, planBrandRead Flags param + actor-less branch. PASS vitest tests/unit/brand 57/57, tsc 0 brand-scope errors; integration branding 12 pass/1 fail pre-existing lane-40 env. Next lead: consumer cutover remaining public brand exports (resolveWorkspaceBrand, resolveDocumentBrand, requireBrandManagement, readBrandProfileEvidence, nativeListBrandProfiles, businessDocumentBrand, workspaceChoiceBrands), fix LANE39 env + brandIdentityWorkspace consumers, cargo check erpx-server-brand --tests."
+          "nextAction": "RETIRE r16 w25 opencode-free: TS -2 (461 to 459 in 4 files), SELECT n/a type-only; 8x brandIdentityWorkspace -> NativeBrandIdentityWorkspace in brand-ui console + workplace brand history/identity/settings screens, zero deleted-brand specifiers in scope. PASS brand-ui typecheck; workplace typecheck FAIL pre-existing unrelated (0 in touched files). Next lead: update tests/ brandIdentityWorkspace consumers (free lane w39), consumer cutover remaining public brand exports, LANE39 env fix."
         },
         "scopeRefinementRequired": false
       },
@@ -155602,8 +155602,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:21:19.948Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -156594,9 +156594,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-11T04:21:25.904Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "claimedAt": "2026-12-11T04:41:06.812Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -156621,14 +156621,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "RETIRE r16 w14 opencode-go-free: TS -72 src (9265 to 9193), SELECT delta 0 (already 0); deleted workSnapshotAvailability/workHomeUnreadAvailability, nativeWorkGuard, saveNativeWorkCardPreferences, idList exports; selectNativeWorkRole export to internal. PASS vitest r9+r30+r35 17/17, tsc work-projection exit 0. Next lead: drop package.json exports L73/L131/L205 + ownership refs, delete 3 stubs, update read-tail/home-cursor/collaboration consumers (prep E: targets are existing stubs; L131 consumer inlined by lane B).",
+        "nextAction": "RETIRE r16 w18 opencode-free: TS -539 (9179 to 8640), SELECT delta 0; deleted adapters/native-work-snapshot.ts 516 LOC prod-dead (Rust work_snapshot owns it) + 8 dead exports across work-items/calendar/quick-access/work-card/page-layouts. PASS vitest r9+r30+r35 17/17, tsc work-projection exit 0. Known out-of-scope FAIL tests/unit/shared.work/native-work-snapshot.test.ts imports deleted module. Next lead: drop package.json native-work-snapshot export + ownership refs, delete/update tests_out snapshot tests (free lane w37), structure:check.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-11T04:21:25.155Z",
+          "at": "2026-12-11T04:41:06.021Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "RETIRE r16 w14 opencode-go-free: TS -72 src (9265 to 9193), SELECT delta 0 (already 0); deleted workSnapshotAvailability/workHomeUnreadAvailability, nativeWorkGuard, saveNativeWorkCardPreferences, idList exports; selectNativeWorkRole export to internal. PASS vitest r9+r30+r35 17/17, tsc work-projection exit 0. Next lead: drop package.json exports L73/L131/L205 + ownership refs, delete 3 stubs, update read-tail/home-cursor/collaboration consumers (prep E: targets are existing stubs; L131 consumer inlined by lane B)."
+          "nextAction": "RETIRE r16 w18 opencode-free: TS -539 (9179 to 8640), SELECT delta 0; deleted adapters/native-work-snapshot.ts 516 LOC prod-dead (Rust work_snapshot owns it) + 8 dead exports across work-items/calendar/quick-access/work-card/page-layouts. PASS vitest r9+r30+r35 17/17, tsc work-projection exit 0. Known out-of-scope FAIL tests/unit/shared.work/native-work-snapshot.test.ts imports deleted module. Next lead: drop package.json native-work-snapshot export + ownership refs, delete/update tests_out snapshot tests (free lane w37), structure:check."
         },
         "scopeRefinementRequired": false
       },
@@ -358024,8 +358024,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:12:11.396Z",
-          "heartbeatAt": "2026-12-11T04:35:32.172Z",
-          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "heartbeatAt": "2026-12-11T06:49:54.094Z",
+          "expiresAt": "2026-12-11T07:19:54.094Z",
           "generation": 348
         },
         "baseSha": null,
@@ -362208,7 +362208,7 @@
       }
     },
     "lastCoordinatorGeneration": 348,
-    "updatedAt": "2026-12-11T04:35:33.766Z",
+    "updatedAt": "2026-12-11T06:49:54.105Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",

@@ -56,3 +56,4 @@ pub mod record_social;
 
 pub mod assistant_quota_sql;
 pub mod talent_record_scope;
+pub mod manufacturing_record_scope;

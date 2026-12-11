@@ -85,7 +85,6 @@ describe('Projects read-tail r19 canonical-head native contract', () => {
       ['read-tail-r39.ts', 'contract.pointRead'],
       ['read-tail-r40.ts', 'contract.selectProjectionFrom'],
       ['read-tail-r45.ts', 'contract.selectBody'],
-      ['evaluation-source-policy.ts', 'heads.evaluationCurrent'],
       ['record-purchases.ts', 'heads.recordNativeIdentity'],
     ] as const) {
       const text = src(file);
@@ -93,9 +92,15 @@ describe('Projects read-tail r19 canonical-head native contract', () => {
       expect(text, file).toContain("from './canonical-read-heads.json'");
       expect(text, file).toContain(ref);
     }
-    expect(src('evaluation-source-policy.ts')).toContain('heads.evaluationVisibleHead');
+    expect(src('evaluation-source-policy.ts')).not.toContain('heads.evaluationVisibleHead');
+    expect(src('evaluation-source-policy.ts')).not.toContain('heads.evaluationCurrent');
+    expect(src('evaluation-source-policy.ts')).toContain('nativeOperationsReadSql');
+    expect(src('evaluation-source-policy.ts')).toContain('OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_RECORDS_FINANCE');
     expect(src('record-purchases.ts')).toContain('heads.recordRelevantExists');
     expect(src('record-purchases.ts')).toContain('const nativeSourceIdentity =');
+    expect(src('record-purchases.ts')).toContain('nativeOperationsReadSql');
+    expect(src('record-purchases.ts')).toContain('OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_RECORDS_FINANCE');
+    expect(src('record-purchases.ts')).not.toContain('visibleSource');
   });
 
   test('Rust owner binds the contract and exposes the public port', () => {
@@ -111,8 +116,8 @@ describe('Projects read-tail r19 canonical-head native contract', () => {
     const obl = src('package-obligations.ts');
     expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
     expect(obl.match(/SELECT /g)).toHaveLength(3);
-    expect(src('social-purchase-sources.ts').match(/SELECT /g)).toHaveLength(5);
-    expect(src('scheduled-tasks.ts').match(/SELECT /g)).toHaveLength(2);
+    expect(src('social-purchase-sources.ts').match(/SELECT /g)).toHaveLength(1);
+    expect(src('scheduled-tasks.ts').match(/SELECT /g) ?? []).toHaveLength(0);
   });
 
   // r19 follow-up: the 10-fragment remainder is purely lock semantics.
@@ -173,7 +178,7 @@ describe('Projects read-tail r19 canonical-head native contract', () => {
     walk(srcRoot);
     // Sixteen non-lock fragments moved to the Rust-owned contract: 26-16 = 10.
     // The remaining ten are lock-bearing (package-obligations 3,
-    // social-purchase-sources 5, scheduled-tasks 2) and stay at their owners.
-    expect(total).toBe(10);
+    // social-purchase-sources 1, scheduled-tasks 0) and stay at their owners.
+    expect(total).toBe(4);
   });
 });

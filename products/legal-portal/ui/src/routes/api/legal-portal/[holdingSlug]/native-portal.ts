@@ -1,0 +1,89 @@
+import 'server-only';
+import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {nativeRequest} from "@erpx/platform-runtime-server/public/native-http";
+// Strict fail-closed transport for the mounted native Legal portal list and
+// quick-access routes (native_r3_legal_portal router in private_development_api,
+// authority from legal_portal_authority). The owner executes the share SELECT
+// and the preference transaction; this bridge emits no SQL and has no
+// TypeScript fallback: missing/invalid config, an unmatched Holding, a
+// transport failure or a drifted reply all fail closed. Detail, download,
+// upload and command consumers remain TypeScript-retained in the route.
+type Holding={origin:string;holdingSlug:string;holdingId:string};
+type Settings={privateBaseUrl:string;timeoutMs:number;holdings:Holding[]};
+type Change={pinnedIds:string[]|null;expectedVersion:number;requestKey:string};
+const unavailable=()=>new ApiError(503,'NATIVE_LEGAL_PORTAL_UNAVAILABLE','The native Legal portal service is unavailable.');
+const invalidConfig=()=>new ApiError(503,'NATIVE_LEGAL_PORTAL_CONFIGURATION_INVALID','The native Legal portal transport is misconfigured.');
+const invalidReply=()=>new ApiError(503,'NATIVE_LEGAL_PORTAL_RESPONSE_INVALID','The native Legal portal reply was invalid.');
+const text=(v:unknown,max=1024):v is string=>typeof v==='string'&&v.length>0&&new TextEncoder().encode(v).length<=max;
+const safe=(v:unknown,min:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min;
+function settings():Settings{
+ const raw=process.env.ERPX_NATIVE_LEGAL_PORTAL_CONFIG;
+ if(raw===undefined)throw unavailable();
+ let value:Record<string,unknown>;
+ try{value=JSON.parse(raw) as Record<string,unknown>;}catch{throw invalidConfig();}
+ if(!value||typeof value!=='object'||Array.isArray(value))throw invalidConfig();
+ let base:URL;try{base=new URL(String(value.privateBaseUrl));}catch{throw invalidConfig();}
+ const timeoutMs=value.timeoutMs;
+ if(base.protocol!=='http:'||!['127.0.0.1','[::1]'].includes(base.hostname)||!base.port||base.username||base.password||base.origin!==String(value.privateBaseUrl)||!Number.isInteger(timeoutMs)||(timeoutMs as number)<250||(timeoutMs as number)>30_000||!Array.isArray(value.holdings)||value.holdings.length<1||value.holdings.length>64)throw invalidConfig();
+ const hosts=new Set<string>();
+ for(const h of value.holdings as Holding[]){
+  if(!h||typeof h!=='object')throw invalidConfig();
+  let u:URL;try{u=new URL(String(h.origin));}catch{throw invalidConfig();}
+  if(u.protocol!=='https:'||String(h.origin)!==u.origin||u.username||u.password||typeof h.holdingSlug!=='string'||!/^[a-z0-9_-]{1,128}$/.test(h.holdingSlug)||!text(h.holdingId,200)||hosts.has(u.host))throw invalidConfig();
+  hosts.add(u.host);
+ }
+ return{privateBaseUrl:base.origin,timeoutMs:timeoutMs as number,holdings:value.holdings as Holding[]};
+}
+async function call(request:Request,holdingSlug:string,suffix:string,method:'GET'|'POST',body?:string,key?:string):Promise<unknown>{
+ const config=settings();
+ const host=request.headers.get('host');
+ const target=config.holdings.find(h=>new URL(h.origin).host===host&&h.holdingSlug===holdingSlug);
+ if(!target)throw new ApiError(404,'NOT_FOUND','Not found.');
+ const out:Record<string,string>={host:new URL(target.origin).host,accept:'application/json','cache-control':'no-cache'};
+ const origin=request.headers.get('origin');if(origin)out.origin=origin;
+ const cookie=request.headers.get('cookie');if(cookie)out.cookie=cookie;
+ if(key)out['idempotency-key']=key;
+ if(body!==undefined)out['content-type']='application/json';
+ let response:Response;
+ try{response=await nativeRequest(new URL(`/api/legal-portal/${encodeURIComponent(holdingSlug)}${suffix}`,config.privateBaseUrl),{method,headers:out,body},config.timeoutMs);}
+ catch{throw unavailable();}
+ if(!response.ok){
+  const value=await response.json().catch(()=>null) as {error?:{code?:unknown;message?:unknown}}|null;
+  const code=typeof value?.error?.code==='string'&&value.error.code?value.error.code:'NATIVE_LEGAL_PORTAL_FAILED';
+  const message=typeof value?.error?.message==='string'&&value.error.message?value.error.message:'The native Legal portal service is unavailable.';
+  throw new ApiError(response.status,code,message);
+ }
+ let value:unknown;
+ try{value=await response.json();}catch{throw invalidReply();}
+ if(!value||typeof value!=='object'||Array.isArray(value)||!('data' in value))throw invalidReply();
+ return (value as {data:unknown}).data;
+}
+const SHARE_KEYS=['checksum','document_id','expires_at','id','name','user_id','version'];
+function shares(value:unknown):value is Record<string,unknown>[]{
+ return Array.isArray(value)&&value.length<=100&&value.every(row=>{
+  if(!row||typeof row!=='object'||Array.isArray(row))return false;
+  const r=row as Record<string,unknown>;
+  return Object.keys(r).sort().join(',')===SHARE_KEYS.join(',')&&text(r.id)&&text(r.document_id)&&text(r.name)&&text(r.checksum)&&safe(r.expires_at,1)&&safe(r.version,0)&&(r.user_id===null||text(r.user_id));
+ });
+}
+function preference(value:unknown):value is {pinnedIds:string[]|null;version:number}{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const p=value as {pinnedIds?:unknown;version?:unknown};
+ if(Object.keys(p).sort().join(',')!=='pinnedIds,version'||!safe(p.version,0))return false;
+ if(p.pinnedIds===null)return true;
+ return Array.isArray(p.pinnedIds)&&p.pinnedIds.length<=6&&p.pinnedIds.every(id=>typeof id==='string'&&id.length>=1&&id.length<=240)&&new Set(p.pinnedIds).size===p.pinnedIds.length;
+}
+/** Exact native share list for the verified Holding actor; never a TS substitute. */
+export async function nativeLegalPortalList(request:Request,holdingSlug:string){
+ const data=await call(request,holdingSlug,'','GET');
+ if(!shares(data))throw invalidReply();
+ return data;
+}
+/** Native Legal portal quick-access read (no change) or write (change). */
+export async function nativeLegalPortalQuickAccess(request:Request,holdingSlug:string,change?:Change){
+ const data=change===undefined
+  ? await call(request,holdingSlug,'/quick-access','GET')
+  : await call(request,holdingSlug,'/quick-access','POST',JSON.stringify({pinnedIds:change.pinnedIds,expectedVersion:change.expectedVersion}),change.requestKey);
+ if(!preference(data))throw invalidReply();
+ return data;
+}

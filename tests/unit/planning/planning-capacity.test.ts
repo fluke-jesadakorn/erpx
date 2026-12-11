@@ -33,15 +33,19 @@ it("rejects stale resource eligibility and unavailable capacity; an unconfigured
 
 describe("planning metric native registry cutover", () => {
   const source = (path: string) => resolve(process.cwd(), path);
-  it("dispatches the census kinds with the exact source-args gate and no TS SQL", async () => {
+  it("dispatches the census kinds with the exact enforced-mode gate and no TS SQL", async () => {
     const { readExecutiveMetricProjection } = await import("@erpx/planning-server/adapters/executive-metric-projections");
     expect(typeof readExecutiveMetricProjection).toBe("function");
     const text = readFileSync(source("modules/planning/server/src/adapters/executive-metric-projections.ts"), "utf8");
     expect(text.match(/\.prepare\(/g) ?? []).toHaveLength(0);
     expect(text).not.toContain("planningBranchDisplayLabelSql");
     expect(text).not.toContain("metricLabelCountProjection");
-    expect(text).toContain("execMetricKind(id, breakdown, source.args.length > 0)");
-    expect(text).toContain("[...source.args, a.companyId, a.branchId, a.branchId, f.from, f.to]");
+    expect(text).toContain("execMetricKind(id, breakdown, enforced)");
+    expect(text).toContain('await manufacturingPackageEnforcementMode() === "enforced"');
+    expect(text).toContain("[...(enforced ? [a.departmentId, a.assignmentId, a.userId, a.role] : []), a.companyId, a.branchId, a.branchId, f.from, f.to]");
+    expect(text.match(/await requireManufacturingPurchasedRead/g) ?? []).toHaveLength(2);
+    expect(text).not.toContain("manufacturingMetricSource");
+    expect(text.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(text).toContain("nativePlanningPlan(kind, values)");
     for (const kind of [
       "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH",
@@ -56,6 +60,6 @@ describe("planning metric native registry cutover", () => {
     const registry = readFileSync(source("modules/planning/server/src/public/read_source.rs"), "utf8");
     expect(registry.match(/executive-metrics\./g) ?? []).toHaveLength(18);
     expect(registry.match(/SELECT n\.display_name FROM/g) ?? []).toHaveLength(6);
-    expect(registry).toContain("assert_eq!(TAIL_PLANS.len(), 25);");
+    expect(registry).toContain("assert_eq!(TAIL_PLANS.len(), 30);");
   });
 });

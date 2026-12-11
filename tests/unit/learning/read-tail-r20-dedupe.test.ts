@@ -89,7 +89,7 @@ describe('Learning read-tail r20 invariants', () => {
     expect((native!.match(/SELECT /g) ?? []).length).toBe(7);
     expect((native!.match(/UNION ALL SELECT /g) ?? []).length).toBe(6);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
+    expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(0);
     let locks = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -114,10 +114,10 @@ describe('Learning read-tail r20 invariants', () => {
     walk(srcRoot);
     expect(total).toBeLessThan(33);
     // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(15);
+    expect(total).toBe(14);
     expect(selectCount(src('learning.ts'))).toBe(0);
     expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
-    expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
+    expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });
 });

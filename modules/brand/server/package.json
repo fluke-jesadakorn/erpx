@@ -8,13 +8,11 @@
     "./adapters/executive-metric-projections": "./src/adapters/executive-metric-projections.ts",
     "./adapters/workspace-choice-brand": "./src/adapters/workspace-choice-brand.ts",
     "./adapters/branding": "./src/adapters/branding.ts",
-    "./adapters/business-document": "./src/adapters/business-document.ts",
     "./public/executive-evidence-sources": "./src/public/executive-evidence-sources.ts",
     "./public/executive-metric-projections": "./src/public/executive-metric-projections.ts",
     "./public/workspace-choice-brand": "./src/public/workspace-choice-brand.ts",
     "./public/brand-identity": "./src/public/brand-identity.ts",
     "./public/branding": "./src/public/branding.ts",
-    "./public/business-document": "./src/public/business-document.ts",
     "./domain/branding": "./src/domain/branding.ts"
   },
   "scripts": {

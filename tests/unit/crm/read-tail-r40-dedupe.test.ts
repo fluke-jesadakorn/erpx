@@ -129,9 +129,9 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     const l = src('leads.ts');
     expect(l.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
     expect(l.match(/crmDistinctOwnerSql\(/g) ?? []).toHaveLength(0);
-    expect(l).toContain('CRM_RD_LEAD_RECIPIENT_OWNERS');
-    expect(l).toContain('CRM_RD_LEAD_GUEST_CANDIDATES');
-    expect(l).toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
+    expect(l).not.toContain('CRM_RD_LEAD_RECIPIENT_OWNERS');
+    expect(l).not.toContain('CRM_RD_LEAD_GUEST_CANDIDATES');
+    expect(l).not.toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
     expect(l).not.toContain('`SELECT DISTINCT c.owner_id');
     expect(l).not.toContain('`SELECT g.id,g.data_json');
 
@@ -159,9 +159,9 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     const i = src('identities.ts'), l = src('leads.ts'), a = src('analytics.ts');
     expect(i).toContain('filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
     expect(i).toContain('filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
-    expect(l).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
-    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_GUEST_CANDIDATES,[a.companyId,a.branchId,a.branchId],write)');
-    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
+    expect(l).not.toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
+    expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_GUEST_CANDIDATES,[a.companyId,a.branchId,a.branchId],write)');
+    expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
     expect(a).toContain('CRM_RD_ANALYTICS_OWNER_OPTIONS_SCOPED,[a.companyId,a.branchId,a.branchId,...crm.args],write)');
   });
 

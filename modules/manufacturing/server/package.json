@@ -13,7 +13,6 @@
     "./adapters/production-command-sources": "./src/adapters/production-command-sources.ts",
     "./adapters/finance-record-sources": "./src/adapters/finance-record-sources.ts",
     "./adapters/attachment-read": "./src/adapters/attachment-read.ts",
-    "./adapters/record-purchases": "./src/adapters/record-purchases.ts",
     "./adapters/purchases": "./src/adapters/purchases.ts",
     "./adapters/attachments-policy-facts": "./src/adapters/attachments-policy-facts.ts",
     "./adapters/initial-physical-stock-sources": "./src/adapters/initial-physical-stock-sources.ts",
@@ -37,7 +36,6 @@
     "./public/production-command-sources": "./src/public/production-command-sources.ts",
     "./public/finance-record-sources": "./src/public/finance-record-sources.ts",
     "./public/attachment-read": "./src/public/attachment-read.ts",
-    "./public/record-purchases": "./src/public/record-purchases.ts",
     "./public/purchases": "./src/public/purchases.ts",
     "./public/attachments-policy-facts": "./src/public/attachments-policy-facts.ts",
     "./public/initial-physical-stock-sources": "./src/public/initial-physical-stock-sources.ts",
@@ -53,8 +51,7 @@
     "./domain/production": "./src/domain/production.ts",
     "./domain/posting-profiles": "./src/domain/posting-profiles.ts",
     "./domain/posting-setup-entry": "./src/domain/posting-setup-entry.ts",
-    "./domain/accounting": "./src/domain/accounting.ts",
-    "./adapters/native-accounting-profile": "./src/adapters/native-accounting-profile.ts"
+    "./domain/accounting": "./src/domain/accounting.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

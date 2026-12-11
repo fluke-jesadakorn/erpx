@@ -110,8 +110,8 @@ describe('runtime r18 catalog-presence family cut over to the native port', () =
     expect(src('read-tail-sql.ts')).not.toMatch(/SELECT |INSERT |DELETE |UPDATE /);
   });
 
-  test('retirement:ts-statements records BEFORE=30 strictly lower to 8', () => {
-    expect(kpi()).toBe(8);
+  test('retirement:ts-statements records BEFORE=30 strictly lower to 0', () => {
+    expect(kpi()).toBe(0);
     expect(kpi()).toBeLessThan(30);
   });
 });
@@ -528,15 +528,16 @@ describe('runtime read-tail builders and report guards own a native include_str!
     ]) expect(port).toContain(symbol);
   });
 
-  test('the cross-owner dynamic metric-source builder is recorded as excluded', () => {
+  test('the cross-owner dynamic metric-source builder delegates to the native endpoint', () => {
     const metric = src('executive/metric-sources.ts');
-    expect(selectCount(metric)).toBe(4);
-    expect(metric).toContain('export function metricSourceQuery');
-    expect(metric).toContain('export async function readMetricSources');
+    expect(selectCount(metric)).toBe(0);
+    expect(metric).not.toContain('metricSourceQuery');
+    expect(metric).toContain('export async function readMetricSources(actor: WorkContext');
+    expect(metric).toContain('nativeMetricSources(actor');
   });
 
-  test('retirement:ts-statements records BEFORE=13 strictly lower to 8', () => {
-    expect(kpi()).toBe(8);
+  test('retirement:ts-statements records BEFORE=13 strictly lower to 0', () => {
+    expect(kpi()).toBe(0);
     expect(kpi()).toBeLessThan(13);
   });
 });

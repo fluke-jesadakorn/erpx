@@ -10,15 +10,14 @@ import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server
 import { nativeOwnerReadPlan, type NativeOwnerPlan } from './native-owner-read';
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id];
-    let kind = '', values: unknown[] = [], runtimePredicate: string | undefined;
+    let kind = '', values: unknown[] = [];
     const referenceAtOverride: number | null = null;
     if (id === "collaboration-thread-activity") {
-        const scope = socialPostScope(a);
+        const scope = await socialPostScope(a);
         kind = breakdown === "month" ? 'executive_metric_collaboration_thread_activity_month' : 'executive_metric_collaboration_thread_activity_default';
-        values = [...scope.bindings, Date.parse(f.from), Date.parse(f.to) + 86400000];
-        runtimePredicate = scope.sql;
+        values = [...scope.bindings, Date.parse(f.from), Date.parse(f.to) + 86400000, scope.sql];
     }
-    const planned: NativeOwnerPlan = kind ? await nativeOwnerReadPlan(a.companyId, kind, values, { runtimePredicate: runtimePredicate! }) : { sql: '', values: [] };
+    const planned: NativeOwnerPlan = kind ? await nativeOwnerReadPlan(a.companyId, kind, values.slice(0, -1), { runtimePredicate: String(values.at(-1)) }) : { sql: '', values: [] };
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "collaboration", kind, [...values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

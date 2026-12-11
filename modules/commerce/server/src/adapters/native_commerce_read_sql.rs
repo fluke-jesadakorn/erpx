@@ -2771,6 +2771,17 @@ const SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: &str = r#"SELECT COALESCE((SELECT
       GROUP BY 1 ORDER BY 1"#;
 const READ_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, sql: SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, bind_count: 7 };
 
+/// Borrowed Customer 360 dynamic timeline-metric kind (month grouping) passed
+/// as `("commerce", kind)` by the executive drilldown for
+/// `recent-customer-activity`. Deliberately not a `STATEMENTS` entry: its SQL
+/// and bind count vary with the five axis flags the Customer 360 planner
+/// consumes, which are absent from drilldown `values`, so it stays fail-closed
+/// here (`read_statement` returns `None`) until composition routes it with flags.
+pub const RD_C360_TIMELINE_METRIC_MONTH: &str = "c360_rd_timeline_metric_month";
+/// Borrowed Customer 360 dynamic timeline-metric kind (source grouping); same
+/// exclusion as `RD_C360_TIMELINE_METRIC_MONTH`.
+pub const RD_C360_TIMELINE_METRIC_SOURCE: &str = "c360_rd_timeline_metric_source";
+
 /// Native successor for `commerce_rd_posting_setup_product_entry_scheduled` (production scheduled form: no
 /// engineering attestation, unbuilt-artifact FALSE acceptance segments).
 /// The caller gates on the exact scheduled predicate forms; any built or

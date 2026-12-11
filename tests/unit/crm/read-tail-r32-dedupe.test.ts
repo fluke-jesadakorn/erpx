@@ -44,9 +44,9 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const leads = src('leads.ts');
-    expect(leads).toContain('CRM_RD_LEAD_QUOTES');
-    expect(leads).toContain('CRM_RD_LEAD_SALES');
-    expect(leads).toContain('CRM_RD_LEAD_SOURCE_ORDERS');
+    expect(leads).not.toContain('CRM_RD_LEAD_QUOTES');
+    expect(leads).not.toContain('CRM_RD_LEAD_SALES');
+    expect(leads).not.toContain('CRM_RD_LEAD_SOURCE_ORDERS');
     expect(leads).not.toContain('crmCommerceOrderReadSql(');
 
     expect(leads).not.toContain('SELECT o.id,o.number,o.version,o.state FROM (${commerceProjectionSources.commerce_orders})');

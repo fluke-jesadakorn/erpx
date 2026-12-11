@@ -39,7 +39,9 @@ describe('crm purchase opportunity witness read family', () => {
     expect(identities).not.toMatch(/SELECT id,name FROM/);
     expect(leads).not.toMatch(/SELECT id,name FROM/);
     expect(identities).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
-    expect(leads).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
+    // Lead surface retired its TS call (r39); the Rust workspace owner runs
+    // CRM_RD_ACTIVE_CUSTOMER_PARTIES, identities.ts keeps the TS read.
+    expect(leads).not.toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(identities + leads).not.toContain('activeCustomerPartiesSql');
   });
 
@@ -94,16 +96,32 @@ describe('crm purchase opportunity witness read family', () => {
     expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING');
   });
 
-  it('keeps one lead-version projection prefix shared by executive evidence and leads', async () => {
+  it('keeps one lead-version projection in purchases, retired from executive evidence', async () => {
     const purchases = await readFile(purchasesUrl, 'utf8');
     const executive = await readFile(adapter('executive-evidence-sources.ts'), 'utf8');
+    const nativeRead = await readFile(adapter('native-crm-read.ts'), 'utf8');
     const leads = await readFile(adapter('leads.ts'), 'utf8');
     const prefix = 'SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,';
     expect(purchases.split('export const crmLeadVersionProjection=`' + prefix + '`;').length - 1).toBe(1);
     expect(executive).not.toContain(prefix);
     expect(leads).not.toContain(prefix);
-    expect(executive.match(/\$\{crmLeadVersionProjection\}/g)).toHaveLength(1);
-    expect(executive).toContain('${crmLeadVersionProjection}\n');
+    // Executive evidence dispatches to the native owner reads; the purchases
+    // projection remains only as the byte-parity authority.
+    expect(executive.match(/\$\{crmLeadVersionProjection\}/g) ?? []).toHaveLength(0);
+    expect(executive).not.toContain('crmLeadVersionProjection');
+    for (const kind of [
+      'crm_rd_exec_evidence_opportunity_pipeline_open_default',
+      'crm_rd_exec_evidence_opportunity_pipeline_open_query',
+      'crm_rd_exec_evidence_opportunity_pipeline_open_cursor',
+      'crm_rd_exec_evidence_opportunity_pipeline_open_query_cursor',
+      'crm_rd_exec_evidence_opportunity_pipeline_enforced_default',
+      'crm_rd_exec_evidence_opportunity_pipeline_enforced_query',
+      'crm_rd_exec_evidence_opportunity_pipeline_enforced_cursor',
+      'crm_rd_exec_evidence_opportunity_pipeline_enforced_query_cursor',
+    ]) {
+      expect(executive).toContain(`'${kind}'`);
+      expect(nativeRead).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
+    }
     expect(leads).toContain('CRM_RD_LEAD_OPPORTUNITY_EVIDENCE');
   });
 
@@ -483,7 +501,7 @@ describe('crm read-tail r21 parameterized branch option family', () => {
     expect(leads.match(/SELECT id,display_name/g) ?? []).toHaveLength(0);
     expect(purchases).toContain('crmSingleKeySourceSql(');
     expect(analytics).toContain('CRM_RD_ANALYTICS_BRANCH_OPTIONS');
-    expect(leads).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
+    expect(leads).not.toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     // r8-r20 helpers and the owned CRM source lock stay in place.
     for (const token of ['scopeReadKind', 'crmAccountCreatedByScopeSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql'])
       expect(purchases).toContain(token);

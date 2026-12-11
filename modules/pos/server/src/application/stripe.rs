@@ -32,6 +32,7 @@ impl StripeProviderRequest {
         holding: &str,
         country: &str,
         settlement_currency: &str,
+        mode: StripeMode,
     ) -> Result<Self, BusinessError> {
         if [job_id, company, holding].iter().any(|v| {
             v.is_empty()
@@ -72,7 +73,7 @@ impl StripeProviderRequest {
             ));
         }
         Ok(Self {
-            mode: StripeMode::Test,
+            mode,
             method: StripeHttpMethod::Post,
             path: "accounts".into(),
             account_id: None,
@@ -84,6 +85,7 @@ impl StripeProviderRequest {
         account: &str,
         job_id: &str,
         return_url: &str,
+        mode: StripeMode,
     ) -> Result<Self, BusinessError> {
         if !stripe_id(account, "acct_")
             || job_id.is_empty()
@@ -100,7 +102,7 @@ impl StripeProviderRequest {
             return Err(provider_mismatch());
         }
         Ok(Self {
-            mode: StripeMode::Test,
+            mode,
             method: StripeHttpMethod::Post,
             path: "account_links".into(),
             account_id: None,
@@ -167,7 +169,15 @@ impl StripeProviderRequest {
         }
         let mut form = vec![
             ("mode".into(), "payment".into()),
-            ("payment_method_types[0]".into(), "card".into()),
+            (
+                "payment_method_types[0]".into(),
+                if snapshot.method == "stripe_promptpay" {
+                    "promptpay"
+                } else {
+                    "card"
+                }
+                .into(),
+            ),
             (
                 "line_items[0][price_data][currency]".into(),
                 snapshot.currency.to_ascii_lowercase(),
@@ -231,6 +241,84 @@ impl StripeProviderRequest {
         request.idempotency_key = Some(format!("pos-cancel-{}", snapshot.payment_id));
         Ok(request)
     }
+    /// TS pos-stripe.ts:407-410 promptPayIntent body (billing-email v2 key
+    /// recovery at :414-437 needs provider error types this port lacks).
+    pub fn promptpay_intent(
+        snapshot: &StripePaymentSnapshot,
+        now: i64,
+    ) -> Result<Self, BusinessError> {
+        snapshot.validate()?;
+        if snapshot.method != "stripe_promptpay"
+            || snapshot.provider_id.is_some()
+            || now < snapshot.created_at
+            || now - snapshot.created_at >= crate::domain::stripe::MAX_PROVIDER_AGE_MS
+        {
+            return Err(crate::domain::stripe::stripe_invalid(
+                "POS_PROVIDER_LOOKUP_REQUIRED",
+                "Review the existing provider attempt before creating another payment.",
+            ));
+        }
+        let email = snapshot.payer_email.as_deref().ok_or_else(|| {
+            crate::domain::stripe::stripe_invalid(
+                "POS_PROMPTPAY_EMAIL_REQUIRED",
+                "A payer email is required for PromptPay.",
+            )
+        })?;
+        Ok(Self {
+            mode: snapshot.mode,
+            method: StripeHttpMethod::Post,
+            path: "payment_intents".into(),
+            account_id: Some(snapshot.account_id.clone()),
+            idempotency_key: Some(format!("pos-promptpay-{}", snapshot.payment_id)),
+            form: vec![
+                ("amount".into(), snapshot.amount_minor.to_string()),
+                (
+                    "currency".into(),
+                    snapshot.currency.to_ascii_lowercase(),
+                ),
+                ("payment_method_types[0]".into(), "promptpay".into()),
+                ("payment_method_data[type]".into(), "promptpay".into()),
+                ("confirm".into(), "true".into()),
+                ("description".into(), snapshot.sale_number.clone()),
+                (
+                    "metadata[pos_payment_id]".into(),
+                    snapshot.payment_id.clone(),
+                ),
+                (
+                    "payment_method_data[billing_details][email]".into(),
+                    email.into(),
+                ),
+                ("receipt_email".into(), email.into()),
+            ],
+        })
+    }
+    pub fn lookup_payment_intent(
+        snapshot: &StripePaymentSnapshot,
+    ) -> Result<Self, BusinessError> {
+        snapshot.validate()?;
+        let id = snapshot
+            .provider_id
+            .as_deref()
+            .filter(|id| stripe_id(id, "pi_"))
+            .ok_or_else(provider_mismatch)?;
+        Ok(Self {
+            mode: snapshot.mode,
+            method: StripeHttpMethod::Get,
+            path: format!("payment_intents/{id}"),
+            account_id: Some(snapshot.account_id.clone()),
+            idempotency_key: None,
+            form: vec![],
+        })
+    }
+    pub fn cancel_payment_intent(
+        snapshot: &StripePaymentSnapshot,
+    ) -> Result<Self, BusinessError> {
+        let mut request = Self::lookup_payment_intent(snapshot)?;
+        request.method = StripeHttpMethod::Post;
+        request.path.push_str("/cancel");
+        request.idempotency_key = Some(format!("pos-cancel-{}", snapshot.payment_id));
+        Ok(request)
+    }
     pub fn refund(
         snapshot: &StripePaymentSnapshot,
         refund_payment_id: &str,
@@ -249,7 +337,7 @@ impl StripeProviderRequest {
         {
             return Err(provider_mismatch());
         }
-        let form = vec![
+        let mut form = vec![
             ("payment_intent".into(), payment_intent.into()),
             ("amount".into(), amount.to_string()),
             (
@@ -269,12 +357,95 @@ impl StripeProviderRequest {
                 snapshot.holding_id.clone(),
             ),
         ];
+        // TS refund parity (pos-stripe.ts:939): PromptPay refunds carry the
+        // payer's instructions email when one was recorded.
+        if snapshot.method == "stripe_promptpay" {
+            if let Some(email) = &snapshot.payer_email {
+                form.push(("instructions_email".into(), email.clone()));
+            }
+        }
         Ok(Self {
             mode: snapshot.mode,
             method: StripeHttpMethod::Post,
             path: "refunds".into(),
             account_id: Some(snapshot.account_id.clone()),
             idempotency_key: Some(format!("pos-refund-{refund_payment_id}")),
+            form,
+        })
+    }
+    /// TS pos-stripe.ts:727 settlement() re-reads payouts/<id> or
+    /// disputes/<id> under the connected account; :667 charge.succeeded
+    /// re-reads charges/<id> the same way. The signed event object is
+    /// never trusted for money fields.
+    pub fn settlement_resource(
+        mode: StripeMode,
+        account_id: &str,
+        resource: &str,
+        id: &str,
+    ) -> Result<Self, BusinessError> {
+        let prefix = match resource {
+            "payouts" => "po_",
+            "disputes" => "dp_",
+            "charges" => "ch_",
+            _ => return Err(provider_mismatch()),
+        };
+        if !stripe_id(account_id, "acct_") || !stripe_id(id, prefix) {
+            return Err(provider_mismatch());
+        }
+        Ok(Self {
+            mode,
+            method: StripeHttpMethod::Get,
+            path: format!("{resource}/{id}"),
+            account_id: Some(account_id.into()),
+            idempotency_key: None,
+            form: vec![],
+        })
+    }
+    /// TS balanceTransaction() (:681) re-reads balance_transactions/<id>.
+    pub fn balance_transaction(
+        mode: StripeMode,
+        account_id: &str,
+        id: &str,
+    ) -> Result<Self, BusinessError> {
+        if !stripe_id(account_id, "acct_") || !stripe_id(id, "txn_") {
+            return Err(provider_mismatch());
+        }
+        Ok(Self {
+            mode,
+            method: StripeHttpMethod::Get,
+            path: format!("balance_transactions/{id}"),
+            account_id: Some(account_id.into()),
+            idempotency_key: None,
+            form: vec![],
+        })
+    }
+    /// TS settlement() (:752) paginates balance_transactions?payout=<id>
+    /// at limit=100 with starting_after, at most 100 pages.
+    pub fn payout_balance_transactions(
+        mode: StripeMode,
+        account_id: &str,
+        payout_id: &str,
+        starting_after: Option<&str>,
+    ) -> Result<Self, BusinessError> {
+        if !stripe_id(account_id, "acct_") || !stripe_id(payout_id, "po_") {
+            return Err(provider_mismatch());
+        }
+        let mut form = vec![
+            ("payout".into(), payout_id.into()),
+            ("limit".into(), "100".into()),
+        ];
+        if let Some(after) = starting_after {
+            if !stripe_id(after, "txn_") {
+                return Err(provider_mismatch());
+            }
+            form.push(("starting_after".into(), after.into()));
+        }
+        Ok(Self {
+            mode,
+            method: StripeHttpMethod::Get,
+            path: "balance_transactions".into(),
+            account_id: Some(account_id.into()),
+            idempotency_key: None,
             form,
         })
     }
@@ -301,15 +472,22 @@ pub enum StripeWork {
         settlement_currency: String,
         holding_slug: String,
         return_url: String,
+        #[serde(default)]
+        mode: StripeMode,
     },
     Refresh {
         account_id: String,
         holding_slug: String,
         return_url: String,
+        #[serde(default)]
+        mode: StripeMode,
     },
     Checkout {
         payment: StripePaymentSnapshot,
         return_url: String,
+    },
+    PromptPay {
+        payment: StripePaymentSnapshot,
     },
     CheckPayment {
         payment: StripePaymentSnapshot,
@@ -330,6 +508,17 @@ pub enum StripeWork {
         amount_minor: i64,
         provider_id: String,
     },
+    /// TS pos-stripe.ts:659-673 settlement successor: payout.* and
+    /// charge.dispute.* events, plus charge.succeeded balance movement.
+    /// Carries only the verified event identity; money fields are
+    /// re-read from the provider by perform_stripe_work.
+    Settlement {
+        account_id: String,
+        #[serde(default)]
+        mode: StripeMode,
+        event_type: String,
+        object_id: String,
+    },
 }
 impl StripeWork {
     pub fn job_kind(&self) -> &'static str {
@@ -337,15 +526,26 @@ impl StripeWork {
             Self::Connect { .. } => "stripe_native_connect",
             Self::Refresh { .. } => "stripe_native_refresh",
             Self::Checkout { .. } => "stripe_native_checkout",
+            Self::PromptPay { .. } => "stripe_native_promptpay",
             Self::CheckPayment { .. } => "stripe_native_check_payment",
             Self::CancelPayment { .. } => "stripe_native_cancel",
             Self::Refund { .. } => "stripe_native_refund",
             Self::CheckRefund { .. } => "stripe_native_check_refund",
+            Self::Settlement { .. } => "stripe_native_settlement",
+        }
+    }
+    pub fn mode(&self) -> StripeMode {
+        match self {
+            Self::Connect { mode, .. }
+            | Self::Refresh { mode, .. }
+            | Self::Settlement { mode, .. } => *mode,
+            other => other.payment().map_or(StripeMode::Test, |p| p.mode),
         }
     }
     pub fn payment(&self) -> Option<&StripePaymentSnapshot> {
         match self {
             Self::Checkout { payment, .. }
+            | Self::PromptPay { payment }
             | Self::CheckPayment { payment }
             | Self::CancelPayment { payment }
             | Self::Refund { payment, .. }
@@ -405,6 +605,7 @@ impl StripeWorkPayload {
                 settlement_currency,
                 holding_slug,
                 return_url,
+                mode: _,
             } => {
                 if self.actor.branch_id.is_some()
                     || country.len() != 2
@@ -425,11 +626,31 @@ impl StripeWorkPayload {
                 account_id,
                 holding_slug,
                 return_url,
+                mode: _,
             } => {
                 if self.actor.branch_id.is_some()
                     || !stripe_id(account_id, "acct_")
                     || holding_slug.is_empty()
                     || !return_url.starts_with("https://")
+                {
+                    return Err(provider_mismatch());
+                }
+            }
+            StripeWork::Settlement {
+                account_id,
+                mode: _,
+                event_type,
+                object_id,
+            } => {
+                let shape_ok = (event_type.starts_with("payout.")
+                    && stripe_id(object_id, "po_"))
+                    || (event_type.starts_with("charge.dispute.")
+                        && stripe_id(object_id, "dp_"))
+                    || (event_type.as_str() == "charge.succeeded"
+                        && stripe_id(object_id, "ch_"));
+                if self.actor.branch_id.is_some()
+                    || !stripe_id(account_id, "acct_")
+                    || !shape_ok
                 {
                     return Err(provider_mismatch());
                 }
@@ -485,6 +706,21 @@ pub enum StripeWorkOutcome {
     Refund {
         provider_id: String,
         state: crate::domain::stripe::StripeRefundEvidence,
+    },
+    /// Verified provider evidence for TS settlement() (:726-799) and the
+    /// charge.succeeded balanceTransaction() call (:665-673). The caller
+    /// persists pos_settlements rows and Finance journals from these
+    /// re-read values; status/amount are set for payout/dispute only.
+    Settlement {
+        account_id: String,
+        mode: StripeMode,
+        event_type: String,
+        object_id: String,
+        status: Option<String>,
+        amount_minor: Option<i64>,
+        balance_transactions: Vec<Value>,
+        payout_items: Vec<Value>,
+        manual_balance_transaction: Option<Value>,
     },
 }
 async fn call<P: StripeProviderPort, A: StripeWorkAuthority>(
@@ -565,6 +801,71 @@ async fn checkout_evidence<P: StripeProviderPort, A: StripeWorkAuthority>(
         crate::domain::stripe::verify_checkout(payment, &session, None)
     }
 }
+fn promptpay_pi(payment: &StripePaymentSnapshot) -> bool {
+    payment.method == "stripe_promptpay"
+        && payment
+            .provider_id
+            .as_deref()
+            .is_some_and(|id| stripe_id(id, "pi_"))
+}
+/// TS pos-stripe.ts:524-546 check and :915-919 cancel: expired or
+/// requires_payment_method intents are cancelled, then rechecked; a
+/// succeeded intent's charge supplies the paid time (never a browser time).
+async fn promptpay_evidence<P: StripeProviderPort, A: StripeWorkAuthority>(
+    provider: &P,
+    authority: &A,
+    payload: &StripeWorkPayload,
+    payment: &StripePaymentSnapshot,
+    now: i64,
+) -> Result<crate::domain::stripe::StripePaymentEvidence, BusinessError> {
+    let mut intent = call(
+        provider,
+        authority,
+        payload,
+        StripeProviderRequest::lookup_payment_intent(payment)?,
+    )
+    .await?;
+    let status = provider_text(&intent, "status")?.to_owned();
+    let expired = now >= payment.created_at.saturating_add(30 * 60 * 1000);
+    if status == "requires_payment_method"
+        || (expired && !matches!(status.as_str(), "succeeded" | "canceled"))
+    {
+        call(
+            provider,
+            authority,
+            payload,
+            StripeProviderRequest::cancel_payment_intent(payment)?,
+        )
+        .await?;
+        intent = call(
+            provider,
+            authority,
+            payload,
+            StripeProviderRequest::lookup_payment_intent(payment)?,
+        )
+        .await?;
+    }
+    let paid_at = if provider_text(&intent, "status")? == "succeeded" {
+        let charge_id = provider_text(&intent, "latest_charge")?;
+        let charge = call(
+            provider,
+            authority,
+            payload,
+            connected_get(payment, "charges", charge_id)?,
+        )
+        .await?;
+        Some(
+            charge
+                .get("created")
+                .and_then(Value::as_i64)
+                .and_then(|t| t.checked_mul(1000))
+                .ok_or_else(provider_mismatch)?,
+        )
+    } else {
+        None
+    };
+    crate::domain::stripe::verify_promptpay_intent(payment, &intent, paid_at, now)
+}
 /// Perform only typed provider work. The caller persists the outcome and real
 /// Finance effects with the same POS lease in a fresh serializable unit.
 pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
@@ -575,7 +876,11 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
 ) -> Result<StripeWorkOutcome, BusinessError> {
     job.payload.validate()?;
     match &job.payload.work {
-        StripeWork::CheckPayment { .. } | StripeWork::CheckRefund { .. } => {
+        StripeWork::CheckPayment { .. }
+        | StripeWork::CheckRefund { .. }
+        | StripeWork::Settlement { .. } => {
+            // Read-only settlement recovery, bound to the job and lease
+            // (TS stripeEvent runs as the system event worker, :659-673).
             authority.require_owned(&job.payload).await?
         }
         _ => authority.require_current(&job.payload).await?,
@@ -588,13 +893,14 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
             country,
             settlement_currency,
             return_url,
+            mode,
             ..
         } => {
             let spec = call(
                 provider,
                 authority,
                 &job.payload,
-                StripeProviderRequest::country(country, StripeMode::Test)?,
+                StripeProviderRequest::country(country, *mode)?,
             )
             .await?;
             if provider_text(&spec, "id")? != country
@@ -621,6 +927,7 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
                     &job.payload.actor.holding_id,
                     country,
                     settlement_currency,
+                    *mode,
                 )?,
             )
             .await?;
@@ -634,7 +941,7 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
                 provider,
                 authority,
                 &job.payload,
-                StripeProviderRequest::onboarding_link(id, &job.id, return_url)?,
+                StripeProviderRequest::onboarding_link(id, &job.id, return_url, *mode)?,
             )
             .await?;
             let url = provider_text(&link, "url")?;
@@ -656,13 +963,14 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
         StripeWork::Refresh {
             account_id,
             return_url,
+            mode,
             ..
         } => {
             let account = call(
                 provider,
                 authority,
                 &job.payload,
-                StripeProviderRequest::account(account_id, StripeMode::Test)?,
+                StripeProviderRequest::account(account_id, *mode)?,
             )
             .await?;
             verify_account_metadata(&account, &job.payload)?;
@@ -672,7 +980,7 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
                 &job.payload,
                 StripeProviderRequest::country(
                     provider_text(&account, "country")?,
-                    StripeMode::Test,
+                    *mode,
                 )?,
             )
             .await?;
@@ -681,7 +989,7 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
                 provider,
                 authority,
                 &job.payload,
-                StripeProviderRequest::onboarding_link(account_id, &job.id, return_url)?,
+                StripeProviderRequest::onboarding_link(account_id, &job.id, return_url, *mode)?,
             )
             .await?;
             let url = provider_text(&link, "url")?;
@@ -727,7 +1035,39 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
                 checkout_evidence(provider, authority, &job.payload, &captured, session).await?,
             ))
         }
+        StripeWork::PromptPay { payment } => {
+            let created = call(
+                provider,
+                authority,
+                &job.payload,
+                StripeProviderRequest::promptpay_intent(payment, now)?,
+            )
+            .await?;
+            let id = provider_text(&created, "id")?.to_owned();
+            if !stripe_id(&id, "pi_") {
+                return Err(provider_mismatch());
+            }
+            let mut captured = payment.clone();
+            captured.provider_id = Some(id);
+            Ok(StripeWorkOutcome::Checkout(
+                promptpay_evidence(provider, authority, &job.payload, &captured, now).await?,
+            ))
+        }
         StripeWork::CheckPayment { payment } => {
+            // TS pos-stripe.ts:522-523: no provider attempt yet is retryable
+            // POS_CHECKOUT_NOT_CREATED, not evidence mismatch (TS :992);
+            // present-but-wrong-prefix ids still mismatch below.
+            if payment.provider_id.as_deref().is_none_or(|id| id.is_empty()) {
+                return Err(crate::domain::stripe::stripe_invalid(
+                    "POS_CHECKOUT_NOT_CREATED",
+                    "The provider checkout has not been created yet.",
+                ));
+            }
+            if promptpay_pi(payment) {
+                return Ok(StripeWorkOutcome::Checkout(
+                    promptpay_evidence(provider, authority, &job.payload, payment, now).await?,
+                ));
+            }
             let session = call(
                 provider,
                 authority,
@@ -740,6 +1080,32 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
             ))
         }
         StripeWork::CancelPayment { payment } => {
+            if promptpay_pi(payment) {
+                // TS :915-919: cancel unless already succeeded/canceled,
+                // then check the intent again for the recorded outcome.
+                let intent = call(
+                    provider,
+                    authority,
+                    &job.payload,
+                    StripeProviderRequest::lookup_payment_intent(payment)?,
+                )
+                .await?;
+                if !matches!(
+                    provider_text(&intent, "status")?,
+                    "succeeded" | "canceled"
+                ) {
+                    call(
+                        provider,
+                        authority,
+                        &job.payload,
+                        StripeProviderRequest::cancel_payment_intent(payment)?,
+                    )
+                    .await?;
+                }
+                return Ok(StripeWorkOutcome::Checkout(
+                    promptpay_evidence(provider, authority, &job.payload, payment, now).await?,
+                ));
+            }
             let session = call(
                 provider,
                 authority,
@@ -823,6 +1189,238 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
             Ok(StripeWorkOutcome::Refund {
                 provider_id: provider_id.clone(),
                 state,
+            })
+        }
+        StripeWork::Settlement {
+            account_id,
+            mode,
+            event_type,
+            object_id,
+        } => {
+            // TS settlement() (:727) and charge.succeeded (:667) re-read
+            // the resource under the connected account; the signed event
+            // object is never trusted for money fields.
+            let resource_name = if event_type.starts_with("payout.") {
+                "payouts"
+            } else if event_type.starts_with("charge.dispute.") {
+                "disputes"
+            } else {
+                "charges"
+            };
+            let resource = call(
+                provider,
+                authority,
+                &job.payload,
+                StripeProviderRequest::settlement_resource(
+                    *mode,
+                    account_id,
+                    resource_name,
+                    object_id,
+                )?,
+            )
+            .await?;
+            if provider_text(&resource, "id")? != object_id.as_str() {
+                return Err(provider_mismatch());
+            }
+            let signed = |v: &Value, key: &str| -> Result<i64, BusinessError> {
+                v.get(key)
+                    .and_then(Value::as_i64)
+                    .filter(|n| n.unsigned_abs() <= 9_007_199_254_740_991)
+                    .ok_or_else(provider_mismatch)
+            };
+            let fetch_bt = |bt_id: &str| {
+                StripeProviderRequest::balance_transaction(
+                    *mode,
+                    account_id,
+                    bt_id,
+                )
+            };
+            let mut balance_transactions = Vec::new();
+            if event_type.as_str() == "charge.succeeded" {
+                // TS :667-672: no balance_transaction yet, nothing to settle.
+                if let Some(bt_id) = resource
+                    .get("balance_transaction")
+                    .and_then(Value::as_str)
+                    .filter(|id| stripe_id(id, "txn_"))
+                {
+                    let bt = call(provider, authority, &job.payload, fetch_bt(bt_id)?).await?;
+                    if provider_text(&bt, "id")? != bt_id
+                        || provider_text(&bt, "currency")? != "thb"
+                    {
+                        return Err(crate::domain::stripe::stripe_invalid(
+                            "POS_SETTLEMENT_CURRENCY",
+                            "The provider settlement currency is not THB.",
+                        ));
+                    }
+                    signed(&bt, "amount")?;
+                    signed(&bt, "fee")?;
+                    balance_transactions.push(bt);
+                }
+                return Ok(StripeWorkOutcome::Settlement {
+                    account_id: account_id.clone(),
+                    mode: *mode,
+                    event_type: event_type.clone(),
+                    object_id: object_id.clone(),
+                    status: None,
+                    amount_minor: None,
+                    balance_transactions,
+                    payout_items: vec![],
+                    manual_balance_transaction: None,
+                });
+            }
+            if provider_text(&resource, "currency")? != "thb" {
+                return Err(crate::domain::stripe::stripe_invalid(
+                    "POS_SETTLEMENT_CURRENCY",
+                    "The provider settlement currency is not THB.",
+                ));
+            }
+            let amount = resource
+                .get("amount")
+                .and_then(Value::as_i64)
+                .filter(|n| *n > 0 && *n <= 9_007_199_254_740_991)
+                .ok_or_else(provider_mismatch)?;
+            let status = provider_text(&resource, "status")?.to_owned();
+            let payout = event_type.starts_with("payout.");
+            // TS :733-737: settle every pending balance transaction first.
+            let mut pending_ids = Vec::new();
+            if let Some(items) = resource
+                .get("balance_transactions")
+                .and_then(Value::as_array)
+            {
+                for item in items {
+                    let id = item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| stripe_id(id, "txn_"))
+                        .ok_or_else(provider_mismatch)?;
+                    pending_ids.push(id.to_owned());
+                }
+            }
+            for bt_id in &pending_ids {
+                let bt = call(provider, authority, &job.payload, fetch_bt(bt_id)?).await?;
+                if provider_text(&bt, "id")? != bt_id
+                    || provider_text(&bt, "currency")? != "thb"
+                {
+                    return Err(crate::domain::stripe::stripe_invalid(
+                        "POS_SETTLEMENT_CURRENCY",
+                        "The provider settlement currency is not THB.",
+                    ));
+                }
+                signed(&bt, "amount")?;
+                signed(&bt, "fee")?;
+                balance_transactions.push(bt);
+            }
+            if payout
+                && status == "paid"
+                && resource.get("automatic").and_then(Value::as_bool) == Some(false)
+            {
+                // TS :739-746 manual payout: verified balance movement
+                // only, retained for Finance to match; no journal here.
+                let bt_id = provider_text(&resource, "balance_transaction")?.to_owned();
+                let bt = call(provider, authority, &job.payload, fetch_bt(&bt_id)?).await?;
+                if provider_text(&bt, "type")? != "payout"
+                    || bt.get("source").and_then(Value::as_str) != Some(object_id.as_str())
+                    || provider_text(&bt, "currency")? != "thb"
+                    || signed(&bt, "amount")? != -amount
+                    || signed(&bt, "net")? != -amount
+                    || signed(&bt, "fee")? != 0
+                {
+                    return Err(crate::domain::stripe::stripe_invalid(
+                        "POS_MANUAL_PAYOUT_BALANCE_MISMATCH",
+                        "The manual payout balance movement does not match.",
+                    ));
+                }
+                return Ok(StripeWorkOutcome::Settlement {
+                    account_id: account_id.clone(),
+                    mode: *mode,
+                    event_type: event_type.clone(),
+                    object_id: object_id.clone(),
+                    status: Some(status),
+                    amount_minor: Some(amount),
+                    balance_transactions,
+                    payout_items: vec![],
+                    manual_balance_transaction: Some(bt),
+                });
+            }
+            let mut payout_items = Vec::new();
+            if payout && status == "paid" {
+                // TS :748-777: paginate the payout's balance transactions
+                // (100 pages), settle each, and require net sum == amount.
+                let mut after: Option<String> = None;
+                let mut net_total: i64 = 0;
+                for page in 0..100 {
+                    let list = call(
+                        provider,
+                        authority,
+                        &job.payload,
+                        StripeProviderRequest::payout_balance_transactions(
+                            *mode,
+                            account_id,
+                            object_id,
+                            after.as_deref(),
+                        )?,
+                    )
+                    .await?;
+                    let data = list
+                        .get("data")
+                        .and_then(Value::as_array)
+                        .ok_or_else(provider_mismatch)?;
+                    let has_more = list
+                        .get("has_more")
+                        .and_then(Value::as_bool)
+                        .ok_or_else(provider_mismatch)?;
+                    for item in data {
+                        let item_id = provider_text(item, "id")?.to_owned();
+                        if !stripe_id(&item_id, "txn_") {
+                            return Err(provider_mismatch());
+                        }
+                        let bt =
+                            call(provider, authority, &job.payload, fetch_bt(&item_id)?).await?;
+                        if provider_text(&bt, "id")? != item_id
+                            || provider_text(&bt, "currency")? != "thb"
+                        {
+                            return Err(crate::domain::stripe::stripe_invalid(
+                                "POS_SETTLEMENT_CURRENCY",
+                                "The provider settlement currency is not THB.",
+                            ));
+                        }
+                        signed(&bt, "amount")?;
+                        signed(&bt, "fee")?;
+                        let net = signed(item, "net")?;
+                        net_total = net_total.checked_add(net).ok_or_else(provider_mismatch)?;
+                        payout_items.push(bt);
+                    }
+                    if !has_more {
+                        break;
+                    }
+                    if data.is_empty() || page == 99 {
+                        return Err(crate::domain::stripe::stripe_invalid(
+                            "POS_PAYOUT_TOO_LARGE",
+                            "The payout balance transactions exceed the bounded page limit.",
+                        ));
+                    }
+                    after = data
+                        .last()
+                        .and_then(|item| item.get("id").and_then(Value::as_str))
+                        .map(Into::into);
+                }
+                if net_total != amount {
+                    return Err(crate::domain::stripe::stripe_invalid(
+                        "POS_PAYOUT_NET_MISMATCH",
+                        "The payout balance transaction net does not match the payout amount.",
+                    ));
+                }
+            }
+            Ok(StripeWorkOutcome::Settlement {
+                account_id: account_id.clone(),
+                mode: *mode,
+                event_type: event_type.clone(),
+                object_id: object_id.clone(),
+                status: Some(status),
+                amount_minor: Some(amount),
+                balance_transactions,
+                payout_items,
+                manual_balance_transaction: None,
             })
         }
     }

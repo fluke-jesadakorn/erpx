@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { readEzzeMetrics, readEzzeExampleDocuments } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
+import { readEzzeExampleDocuments, type EzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import sushi from "../../../../../../../../fixtures/pos/images/ezze-salmon-wasaccio.jpg";
 import { EzzeReport } from "./ezze-report";
@@ -23,8 +23,7 @@ export function EzzeFeedHeader() {
   </header>;
 }
 
-export async function EzzeFeedRail({ actor, host }: { actor: WorkContext; host: string | null }) {
-  const metrics = await readEzzeMetrics(actor, host);
+export function EzzeFeedRail({ metrics }: { metrics: EzzeMetrics }) {
   return <aside className={`${styles.rail} ${styles.card}`} aria-labelledby="ezze-operations-heading">
     <h2 id="ezze-operations-heading">Restaurant operations</h2>
     <a href="/main/apps?view=documents">
@@ -39,10 +38,7 @@ export async function EzzeFeedRail({ actor, host }: { actor: WorkContext; host: 
   </aside>;
 }
 
-export async function EzzeExecutivePage({ actor, host }: { actor: WorkContext; host: string | null }) {
-  const metrics = await readEzzeMetrics(actor, host);
-  return <EzzeReport initial={metrics} />;
-}
+export function EzzeExecutivePage({ metrics }: { metrics: EzzeMetrics }) { return <EzzeReport initial={metrics} />; }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 

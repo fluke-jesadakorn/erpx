@@ -5,7 +5,7 @@ import {nativeInboxSqlFragment} from './native-inbox-statements';
 export type { SocialActivityEvent } from '@erpx/collaboration-server/domain/social-activity';
 /** Exposes only authorized activity metadata; post and reply bodies never enter Executive data. */
 export async function socialActivityEvents(actor: WorkContext) {
-    const scope = socialPostScope(actor);
+    const scope = await socialPostScope(actor);
     const company = actor.companyId;
     const [visiblePosts, visibleComments, replyArm, mentionArm, finalSelect] = await Promise.all([
         nativeInboxSqlFragment(company, 'social_activity_visible_posts'),

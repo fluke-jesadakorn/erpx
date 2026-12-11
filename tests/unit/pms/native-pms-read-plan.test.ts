@@ -901,11 +901,11 @@ describe('native PMS pms-stripe byte-identical plain read retirement', () => {
     expect(adapter).toContain('nativePmsReadFirst');
     const routesTo = (method: string, kind: string) =>
       expect(adapter).toMatch(new RegExp(method + ':\\s*\\(facts:[\\s\\S]{0,200}?nativePmsReadFirst[^\\n]{0,80}?' + kind + ','));
-    for (const method of ['readPmsStripePayments2', 'readPmsStripePayments4', 'readPmsStripePayments5', 'readPmsStripePayments13'])
+    for (const method of ['readPmsStripePayments2'])
       routesTo(method, 'PMS_RD_STRIPE_PAYMENT_BY_ID');
-    for (const method of ['readPmsStripePayments3', 'readPmsStripePayments16'])
+    for (const method of ['readPmsStripePayments3'])
       routesTo(method, 'PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY');
-    for (const method of ['readPmsStripePayments9', 'readPmsStripePayments11'])
+    for (const method of ['readPmsStripePayments9'])
       routesTo(method, 'PMS_RD_STRIPE_PAYMENT_PROPERTY');
     // Lock clauses use the native lock registry; refund-state reads are native too.
     expect(adapter).toContain('nativePmsLockFirst');
@@ -1358,7 +1358,6 @@ describe('native PMS refund allocation companion read retirement', () => {
     expect(adapter).toContain('PMS_RD_BOOKING_ALLOCATIONS, [facts.paymentId], db');
     expect(adapter).toContain('PMS_RD_REFUND_REQUEST_ALLOCATIONS, [facts.paymentId], db');
     expect(adapter).not.toContain("p.status='refund_review' AND r.state='requested'");
-    expect(adapter).toContain('PMS_RD_REFUND_PAYMENT');
     expect(adapter).toContain('nativePmsLockFirst');
     expect(adapter).toContain('PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
     expect(adapter).toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
@@ -2287,7 +2286,7 @@ describe('native PMS next read family retirement', () => {
     expect(pms).toContain('PMS_RD_WRITE_CONTEXT');
 
     const refunds = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking-refunds.ts', import.meta.url), 'utf8');
-    for (const key of ['PMS_RD_REFUND_BY_ID', 'PMS_RD_REFUND_PROPERTY', 'PMS_RD_REFUND_RECEIPTS', 'PMS_RD_REFUND_PAYMENT', 'PMS_RD_REFUND_PENDING', 'PMS_RD_BOOKING_PAYMENT_BY_ID'])
+    for (const key of ['PMS_RD_REFUND_BY_ID', 'PMS_RD_REFUND_PROPERTY', 'PMS_RD_REFUND_RECEIPTS'])
       expect(refunds).toContain(key);
     expect(refunds).not.toContain('PMS_REFUND_NON_LOCK_HEAD_SQL');
     expect(refunds).toContain('nativePmsLockFirst');

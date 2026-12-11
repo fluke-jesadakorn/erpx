@@ -121,7 +121,7 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
     }
   });
 
-  test('lowers the talent owner SELECT KPI from BEFORE=10 to 9', () => {
+  test('lowers the talent owner SELECT KPI from BEFORE=10 to 0', () => {
     const files: string[] = [];
     const walk = (d: string) => {
       for (const e of readdirSync(d, { withFileTypes: true }) as Dirent[]) {
@@ -135,7 +135,7 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(3);
+      expect(count).toBe(0);
       expect(count).toBeLessThan(10);
     }
   });

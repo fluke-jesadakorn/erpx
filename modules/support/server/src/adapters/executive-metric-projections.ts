@@ -51,6 +51,6 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
             a.assignmentId, a.userId, a.role,
         ], sourceDb);
     }
-    const { sql, values, results: raw } = plan;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, sql, [...values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    const { values, results: raw } = plan;
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "support", ticket ? SUPPORT_RD_EXEC_TICKET_METRIC : SUPPORT_RD_EXEC_INCIDENT_METRIC, [...values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

@@ -2,12 +2,22 @@ import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { planningJsonbRowByKey } from '../../../modules/planning/server/src/adapters/planning-jsonb-row-sql';
-import { planningAttachmentScenarioSourceRows, planningAttachmentRecommendationSourceRows } from '../../../modules/planning/server/src/adapters/attachment-read-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const contract = JSON.parse(src('planning-read-tail-sources.json')) as Record<string, string>;
+const rust = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const rustConst = (name: string): string => {
+  const decl = `const ${name}: &str =`;
+  const at = rust.indexOf(decl);
+  expect(at).toBeGreaterThan(-1);
+  const body = rust.slice(at + decl.length).trimStart();
+  if (!body.startsWith('concat!(')) return JSON.parse(`"${body.match(/^"((?:[^"\\]|\\.)*)";/)![1]}"`) as string;
+  const start = rust.indexOf(`${decl} concat!(`);
+  const end = rust.indexOf('\n);', start);
+  return [...rust.slice(start, end).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => JSON.parse(`"${m[1]}"`) as string).join('');
+};
 
 // Verbatim pre-dedupe subqueries from HEAD for the two attachment-lineage
 // single-JSON-row lookups. Byte-identity oracles only, never live query sources.
@@ -33,22 +43,19 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
     expect(generated).toEqual([COMPARISON_ROW, RECOMMENDATION_ROW]);
   });
 
-  test('exported scenario source SQL is byte-identical to the pre-dedupe literal', () => {
-    expect(planningAttachmentScenarioSourceRows).toBe(EXPECTED_SCENARIO_SOURCE);
-    expect(planningAttachmentRecommendationSourceRows).toBe(`SELECT recommendation.id,recommendation.scenario_id,scenario.company_id,
+  test('attachment sources are native bindless kinds over the byte-identical registry SQL', () => {
+    expect(rustConst('SQL_ATTACHMENT_SCENARIO_SOURCE')).toBe(EXPECTED_SCENARIO_SOURCE);
+    expect(rustConst('SQL_ATTACHMENT_RECOMMENDATION_SOURCE')).toBe(`SELECT recommendation.id,recommendation.scenario_id,scenario.company_id,
  jsonb_build_object('recommendation',to_jsonb(recommendation),'scenario',scenario.image) image
  FROM planning_recommendations recommendation LEFT JOIN (${EXPECTED_SCENARIO_SOURCE}) scenario ON scenario.id=recommendation.scenario_id`);
-  });
-
-  test('both former sites compose the builder and keep their own exports', () => {
+    const bridge = src('native-planning-read.ts');
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE = 'attachments.planning-recommendation-source-rows';");
+    expect(bridge).toContain('export async function nativePlanningSourceSql');
     const attachment = src('attachment-read-sources.ts');
+    expect(attachment.trim()).toBe("import 'server-only';");
     expect(attachment).not.toContain(COMPARISON_ROW);
     expect(attachment).not.toContain(RECOMMENDATION_ROW);
-    expect(attachment).toContain("planningJsonbRowByKey('planning_scenarios','comparison',");
-    expect(attachment).toContain("planningJsonbRowByKey('planning_recommendations','recommendation','recommendation.scenario_id=scenario.id')");
-    expect(attachment).toContain('planning-jsonb-row-sql');
-    expect(attachment).toContain('export const planningAttachmentScenarioSourceRows=');
-    expect(attachment).toContain('export const planningAttachmentRecommendationSourceRows=');
   });
 
   test('native read-tail contract owns the retired literal and stays read-only', () => {
@@ -65,15 +72,15 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
   });
 
   test('r4-r11 helpers, native consumers and all lock statements stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
-    expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
@@ -81,8 +88,9 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
     expect(src('attachment-read-sources.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
 
     const publicBarrel = readFileSync(resolve(srcRoot, 'public/attachment-read-sources.ts'), 'utf8');
-    expect(publicBarrel).toContain('planningAttachmentScenarioSourceRows');
-    expect(publicBarrel).toContain('planningAttachmentRecommendationSourceRows');
+    expect(publicBarrel).toContain('nativePlanningSourceSql');
+    expect(publicBarrel).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE');
+    expect(publicBarrel).toContain('PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE');
 
     const nativeRead = readFileSync(resolve(srcRoot, 'adapters/planning_read.rs'), 'utf8');
     expect(nativeRead).toContain('pub async fn workspace');

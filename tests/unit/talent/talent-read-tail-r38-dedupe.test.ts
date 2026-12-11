@@ -55,10 +55,10 @@ describe('Talent read-tail r38 package-obligations projection-universal family',
     expect(native).toContain('"talent_rd_attachment_source_locks"');
   });
 
-  it('lowers the talent owner SELECT KPI from BEFORE=39 to 5', async () => {
+  it('lowers the talent owner SELECT KPI from BEFORE=39 to 0', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(3);
+    expect(count).toBe(0);
     expect(count).toBeLessThan(39);
   });
 });

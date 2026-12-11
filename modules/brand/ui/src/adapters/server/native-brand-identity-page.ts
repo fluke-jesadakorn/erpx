@@ -37,7 +37,7 @@ function client() {
 
 /** Explicit opt-in; an invalid configuration or failed native read never falls
  * back silently to the replaced TypeScript writer. */
-export async function nativeBrandIdentityWorkspace(
+export async function authorizeWorkspaceBrand(
   actor: NativeBrandIdentityPageContext,
   holdingSlug: string,
 ): Promise<NativeBrandIdentityWorkspace | undefined> {

@@ -3,16 +3,10 @@ import type{TaskWorkState}from '@erpx/operations-server/domain/staff-tasks';
 import{projectTaskWorkState}from '@erpx/projects-server/public/task-purchases';
 import{workTaskWorkState}from '@erpx/operations-server/adapters/work-task-purchases';
 import{canAttachTask as pureCanAttachTask}from '@erpx/operations-server/domain/staff-tasks';
-import { finalRootOwnerProjectionSources as collaborationProjectionSources } from "@erpx/collaboration-server/public/final-root-owner-projection-sources";
-
-import { finalRootOwnerProjectionSources as people_payrollProjectionSources } from "@erpx/people-payroll-server/public/final-root-owner-projection-sources";
-import { projectReadProjection } from "@erpx/projects-server/public/project-read-projections";
-
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {readablePost} from '@erpx/collaboration-server/public/social-source';
 
 
-import {participantSql} from '@erpx/workflow-server/public/approval-participant-projection';
 import { type StaffActor } from "@erpx/operations-server/public/staff-policy";
 
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
@@ -22,16 +16,12 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 
 import { projectTaskPurchaseAccess, projectTaskReadScope } from '@erpx/projects-server/public/task-purchases';
 import { workTaskPurchaseAccess, workTaskReadScope } from '@erpx/operations-server/adapters/work-task-purchases';
-import {OPERATIONS_TASK_START_APPROVER_SQL,OPERATIONS_TASK_COMPLETION_APPROVER_SQL} from './task-approver-access-source';
-import {operationsActiveDelegationSql} from './task-delegation-source';
 import{createStaffTaskRead,type StaffTaskReadPorts}from '@erpx/operations-server/application/staff-tasks';
 import {nativeOperationsGuard,nativeOperationsFragmentReadSql,OPERATIONS_RD_GUARD_TASK_SOURCE_READ,OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG} from './native-operations-read';
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
-export function taskSelect(){return `SELECT t.*,o.post_id source_post_id,p.title project_title,p.owner_user_id project_owner_id,COALESCE(a.legal_name,t.assignee_user_id) assignee_name,COALESCE(c.legal_name,t.creator_user_id) creator_name,d.id active_delegation_id,d.delegate_user_id active_delegate_user_id,COALESCE(da.legal_name,d.delegate_user_id) active_delegate_name,d.expires_at active_delegate_expires_at,d.reason active_delegate_reason,d.version active_delegate_version FROM staff_tasks t LEFT JOIN (${collaborationProjectionSources.social_task_origins}) o ON o.task_id=t.id ${projectReadProjection.taskProject} LEFT JOIN LATERAL (${operationsActiveDelegationSql('sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version','sd','t.id','t.company_id','floor(extract(epoch FROM clock_timestamp())*1000)::bigint',' ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1')}) d ON TRUE LEFT JOIN (${people_payrollProjectionSources.hr_people}) a ON a.user_id=t.assignee_user_id AND a.company_id=t.company_id AND a.merged_into_id IS NULL LEFT JOIN (${people_payrollProjectionSources.hr_people}) c ON c.user_id=t.creator_user_id AND c.company_id=t.company_id AND c.merged_into_id IS NULL LEFT JOIN (${people_payrollProjectionSources.hr_people}) da ON da.user_id=d.delegate_user_id AND da.company_id=t.company_id AND da.merged_into_id IS NULL`;}
-export function taskAccess(){return `(iam_same_person(t.creator_user_id,?,t.company_id) OR iam_same_person(t.assignee_user_id,?,t.company_id) OR iam_same_person(d.delegate_user_id,?,t.company_id) OR iam_same_person(p.owner_user_id,?,t.company_id) OR ${projectReadProjection.taskMember} OR ${OPERATIONS_TASK_START_APPROVER_SQL} OR ${OPERATIONS_TASK_COMPLETION_APPROVER_SQL} OR ${participantSql("task", "t")})`;}
 /** Fragment gate for the task row read: the Rust template owns the fixed
- *  taskSelect/access bytes and the composed `(project) AND (work)` scope
+ *  row/access bytes and the composed `(project) AND (work)` scope
  *  fragment is spliced verbatim (census-verified byte-identical across all
  *  scope-producer shapes; the project fragment carries no placeholders, so
  *  fragment `?` count == workReadArgs length is the exact invariant).

@@ -5,25 +5,13 @@ import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/re
 import type {StaffActor} from '@erpx/operations-server/domain/staff-policy';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {OPERATIONS_SELECT_1_FROM} from './read-tail-r56-sources';
 import {nativeOperationsGuard,nativeOperationsReadFirst,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_BASE,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_HR} from './native-operations-read';
-const operationsClockCte = (bound: boolean) => `(SELECT ${bound ? '?::text user_id,?::text assignment_id,' : ''}${packageClockSql} now_ms)`;
-/** Canonical clock CTE projection shared by Operations owner reads. */
-export const OPERATIONS_CLOCK_CTE_SQL = operationsClockCte(false);
-/** Canonical bound viewer/assignment clock CTE shared by Operations owner reads. */
-export const OPERATIONS_VIEWER_CLOCK_SQL = operationsClockCte(true);
-/** Canonical viewer-clock EXISTS head shared by Operations owner reads. The
- *  viewer alias and FROM separator are the only varying bytes; the clock CTE,
- *  table and predicates stay local to each caller. Binds unchanged. The default
- *  newline/space separator preserves the r49-r53 call-site rendering. */
-export const operationsViewerClockHead = (viewer: string, sep = '\n ') =>
-  `EXISTS(WITH ${viewer} AS MATERIALIZED${OPERATIONS_VIEWER_CLOCK_SQL}${sep}SELECT 1 FROM `;
+/** Viewer-clock CTE/head rendering is Rust-owned (kind
+ *  operations_rd_work_projection_viewer_clock_head); no TS twin remains. */
 /** Canonical task scope projection shared by Operations owner reads. */
 export const OPERATIONS_TASK_SCOPE_SQL = '(SELECT t.company_id,t.branch_id,t.department_id)';
 /** Canonical bound actor-scope input projection shared by Operations owner reads. */
 export const OPERATIONS_ACTOR_SCOPE_INPUT_SQL = '(SELECT ?::text company_id,?::text branch_id,?::text department_id)';
-/** Canonical current-workforce scope existence clause shared by Operations owner reads. */
-export const workforceActorScopeSql = (where: string) => operationsActorScopeInputExists(where, '', '');
 
 /** Closed current-workforce scope witness kinds keyed by the scope helper's
  *  bind count: base, authority, HR appointment, or both. */
@@ -73,8 +61,6 @@ export function nativeWorkforceActorScopeGuard(database:SqlDatabase,key:string,s
   if(!kind)throw new ApiError(503,'OPERATIONS_NATIVE_PLAN_UNAVAILABLE','The native Operations plan is unavailable.');
   return nativeOperationsGuard(database,key,step,kind,[actor.companyId,actor.branchId,actor.departmentId,...scope.args]);
 }
-/** Canonical materialized-clock existence probe shared by Operations owner predicate families. */
-export const operationsClockProbe = (name: string) => `WITH ${name} AS MATERIALIZED${OPERATIONS_CLOCK_CTE_SQL} ${OPERATIONS_SELECT_1_FROM(name)}`;
 /** Canonical actor-scope input projection with caller-supplied segments. Company,
  *  branch, department and clock segments are the only varying bytes; every
  *  rendering is byte-identical to the original inline literals. */

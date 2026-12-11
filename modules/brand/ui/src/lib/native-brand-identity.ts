@@ -1,7 +1,7 @@
 export {
+  authorizeWorkspaceBrand,
   nativeBrandIdentityCommand,
   nativeBrandIdentityFailure,
-  nativeBrandIdentityWorkspace,
 } from '../adapters/server/native-brand-identity-page';
 export type {
   NativeBrandIdentityPageContext,

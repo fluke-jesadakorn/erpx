@@ -105,7 +105,7 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
     expect(stripe).not.toContain('FOR UPDATE');
-    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
+    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(1);
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
@@ -136,8 +136,8 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(302);
   });
 });

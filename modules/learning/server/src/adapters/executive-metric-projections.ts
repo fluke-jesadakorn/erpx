@@ -1,14 +1,4 @@
 import {learningMetricSource} from "@erpx/learning-server/adapters/metric-purchases";
-import {metricLabelProjection} from "./learning-read-sql";
-import {learningTalentSnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/learning-talent-snapshot-sources';
-const organizationSources=organizationSnapshotSources();
-/* r6 read-tail family: the branch and department org-node labels share byte-identical
- * framing and differ only by the scope field and fallback text. One parameterized
- * source replaces the two inlined statements; r3/r4/r5 helpers, every lock
- * statement and all other read families stay untouched. */
-const orgNodeLabel = (field: string, fallback: string) => `COALESCE((SELECT n.display_name ${organizationSources.learning_adapters_executive_metric_projections_organization_nodes_n_from} WHERE n.id=a.${field}_id AND n.company_id=a.company_id),'${fallback}')`;
-const branchLabel = orgNodeLabel('branch', 'Branch');
-const departmentLabel = orgNodeLabel('department', 'Unassigned');
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
@@ -66,5 +56,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         : [...(source.args as LearningPlanValue[]), ...scopeArgs, ...(scheduled ? [scheduled] : [])];
     const planned = nativeLearningPlan(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, raw, `${spec.dateBasis} \u00b7 ${f.from} to ${f.to} \u00b7 ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return readMetricSources(a, id, "learning", kind, [...planned.values, ...(scheduled ? [scheduled] : [])], group, raw, `${spec.dateBasis} \u00b7 ${f.from} to ${f.to} \u00b7 ${f.currency}`, reported);}, watermarks: async () => [] };
 }

@@ -140,10 +140,13 @@ describe("Brand management guard native cutover (lane 40)", () => {
     const branding = read("branding.ts");
     expect(branding).not.toMatch(/\bSELECT\s/);
     expect(branding).not.toContain("db.prepare");
-    expect(branding).toContain("nativeResolveWorkspaceBrand(a)");
-    expect(branding).toContain("nativeResolveDocumentBrand(a,scope)");
+    expect(branding).not.toContain("function resolveWorkspaceBrand");
+    expect(branding).not.toContain("function resolveDocumentBrand");
     expect(branding).toContain("nativeBrandProfileEvidence(a,branchId)");
-    expect(read("business-document.ts")).toContain("nativeBrandRecordBranch");
+    expect(existsSync(resolve(adapters, "business-document.ts"))).toBe(false);
+    const documentUi = readFileSync(resolve(root, "modules/brand/ui/src/components/business-document.tsx"), "utf8");
+    expect(documentUi).toContain("const resolvedBranchId = kind && recordId ? await nativeBrandRecordBranch(actor, kind, recordId) : branchId ?? null;");
+    expect(documentUi).toContain("await nativeResolveDocumentBrand(actor, { branchId: resolvedBranchId, requestedMode })");
     expect(existsSync(resolve(adapters, "identity.ts"))).toBe(false);
     const router = readFileSync(resolve(srcRoot, "adapters/branding_http.rs"), "utf8");
     for (const kind of ["workspace", "document", "profiles", "storefront", "evidence", "record-branch"])

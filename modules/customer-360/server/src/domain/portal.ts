@@ -11,6 +11,7 @@ export type PortalBinding = { binding_id: string; company_id: string; order_id: 
 export type CustomerPortalItem = Record<string, unknown> & { binding_id: string; binding_version: number; order_id: string; number: string; kind: string; state: string; due_date: string; currency: string; updated_at: number; fulfillments: Record<string, unknown>[]; actions: Record<string, unknown>[]; sharedFiles: CustomerSharedFile[];purchase?:PortalPurchaseControls;supportThreads?:import("@erpx/customer-authority-server/public/portal-support").PortalSupportThread[] };
 export const portalCommandSchema = z.object({ bindingId: z.string().trim().min(1).max(200), expectedBindingVersion: z.coerce.number().int().positive(), action: z.enum(["acknowledge_delivery", "request_support"]), note: z.string().trim().max(500).default(""), attachmentSetIds: z.array(z.string().min(1).max(180)).max(20).default([]) });
 export type PortalCommandInput = z.infer<typeof portalCommandSchema>;
+export type PortalCommand = { input: PortalCommandInput; key: string; id: string; now: number; requestHash: string; actor: CustomerPortalSessionActor; binding: PortalBinding };
 export const portalActionResult = (row: PortalActionRow) => ({ id: row.id, bindingId: row.binding_id, orderId: row.order_id, action: row.action, status: row.status, createdAt: Number(row.created_at) });
 
 export function customerPortalWorkContext(session: Required<CustomerPortalSessionActor>, binding: CustomerPortalBindingScope): WorkContext {

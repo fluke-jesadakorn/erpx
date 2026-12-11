@@ -1,3 +1,0 @@
-import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeWorkFirst,WP_RD_COLLABORATION_CALENDAR_APPOINTMENT,WP_RD_COLLABORATION_CALENDAR_RECIPIENT} from './native-work-plan';
-export function collaborationInboxSources(db:SqlDatabase){return {async calendarAppointment(source_id:string,companyId:string){return nativeWorkFirst<{id:string;version:number}>(WP_RD_COLLABORATION_CALENDAR_APPOINTMENT,[source_id,companyId],db);},async calendarRecipient(source_id:string,companyId:string,userId:string,source_id2:string,companyId2:string,userId2:string){return nativeWorkFirst(WP_RD_COLLABORATION_CALENDAR_RECIPIENT,[source_id,companyId,userId,source_id2,companyId2,userId2],db);}};}

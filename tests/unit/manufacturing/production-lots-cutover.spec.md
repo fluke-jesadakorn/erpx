@@ -31,8 +31,8 @@ writers could be deleted. That consumer exists and is `migrated` at
 4. **Retirement** — `modules/inventory/server/src/{adapters,public}/manufacturing-lot-sources.ts`
    and `modules/manufacturing/server/src/adapters/lots.ts` are deleted at
    `3627d7986a`. No import of either module remains in `packages`, `apps` or
-   `tests` (the only `manufacturing-lot-sources.ts` left is the test oracle
-   under `tests/support/manufacturing/legacy-production/`).
+   `tests` (the former test-oracle bundle that held a copy was deleted,
+   −620 LOC, consumers zero).
 
 ## KPI evidence
 
@@ -57,9 +57,9 @@ counts remain 0.
   of the TS oracles. Remaining importers are test-only and outside this task's
   allowedPaths, hence lead-owned: `tests/unit/planning/production-services.test.ts`
   (`application/lots`), `tests/unit/shared.business-contracts/owner-isolation.test.ts`
-  (`domain/lot-policy`), `tests/support/manufacturing/legacy-production/lots-application.ts`
-  (`domain/lot-policy`); lead to drop/repoint those assertions to the native
-  parity suite (bound to `retire.manufacturing`).
+  (`domain/lot-policy`); the former test-oracle bundle importer was deleted
+  (−620 LOC, consumers zero). Lead to drop/repoint the remaining assertions to
+  the native parity suite (bound to `retire.manufacturing`).
 - `modules/manufacturing/server/src/adapters/manufacturing-read-tail-r31-sql.ts`
   (12 LOC, `manufacturingAllowedSelect`) — **deleted** in retire-first round 12
   at base `c9f2af6d983428e4236281ece77b75f9c4bfc07f` (TS LOC delta −12; no package
@@ -71,8 +71,8 @@ counts remain 0.
   r31/r32 dedupe tests now assert the file's absence (r22 precedent) and the
   manufacturing SELECT count drops 34 → 33. Only remaining textual reference
   is a historical note in the lead-owned ledger.
-- `tests/support/manufacturing/legacy-production/manufacturing-lot-sources.ts` —
-  test oracle only; removal task `retire.manufacturing`.
+- Former test-oracle bundle (8 files incl. `manufacturing-lot-sources.ts`) —
+  **deleted** (−620 LOC, consumers zero); removal task `retire.manufacturing`.
 - `manufacturingScopedCte`/`manufacturingActorScopeRows`/`manufacturingRowsSelect`
   in `adapters/manufacturing-read-sql-fragments.ts` (9 LOC) — **deleted** in
   retire-first round 13 at base `c9f2af6d983428e4236281ece77b75f9c4bfc07f` (TS LOC
@@ -361,7 +361,7 @@ allowedPaths, hence lead-owned: `tests/support/inventory/reservation-alert-notic
 above. Retained emitters proved non-deletable in this slice:
 `manufacturing-read-tail-r18/r24/r32/r35/r37-sql.ts` and the
 `manufacturing-read-sql-fragments.ts` helpers still have live TS callers
-(`adapters/purchases.ts`, `record-purchases.ts`, `metric-purchases.ts`,
+(`adapters/purchases.ts`, `metric-purchases.ts`,
 `finance-record-sources.ts`, `executive-metric-projections.ts`) whose returned
 SQL text/predicate is consumed by external callers; they need native
 scoped-source/metric-source/finance-journal RD plans before retirement.
@@ -393,9 +393,10 @@ SQL text; each needs a native RD plan before retirement, lead-owned):
 `manufacturing-read-tail-r18/r24/r32/r35/r37-sql.ts`,
 `manufacturingJsonbAggSql`/`manufacturingIdSelect`/
 `manufacturingNativeProductionProbe`/`manufacturingSelectedAssignmentExists`
-in the fragments file, via `purchases.ts`/`record-purchases.ts`/
-`metric-purchases.ts`/`finance-record-sources.ts`/
-`executive-metric-projections.ts` consumed by collaboration/records/
+in the fragments file, via `purchases.ts`/`native-manufacturing-read.ts`
+(native probe/purchase-record plans)/`metric-purchases.ts`/
+`finance-record-sources.ts`/`executive-metric-projections.ts` consumed by
+collaboration/records/
 planning/finance adapters. Native consumer verified unchanged:
 `platform/composition/src/manufacturing_order_commands.rs` still consumes
 `public::lots::{post_material_lots,post_output_lots}`; lead-owned E0308 at
@@ -406,28 +407,34 @@ Retire-first round 16 at base `c9f2af6d983428e4236281ece77b75f9c4bfc07f`
 (dirty tree, unrelated concurrent WIP preserved): deleted
 `adapters/manufacturing-read-tail-r24-sql.ts` (−12) after inlining its exact
 `manufacturingProjectionFromSelect(projection, \`${manufacturingPurchaseScopedRows(alias)} ${tail}\`)`
-composition at both sole callers (`metric-purchases.ts`, `record-purchases.ts`);
+composition at its sole remaining caller (`metric-purchases.ts`; the former
+point-read caller is deleted, its successor being the in-file Records require
+via `MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD` in `native-manufacturing-read.ts`);
 inlined+deleted `manufacturingOperationAggSql` /
 `manufacturingSpecificationLineAggSql` / `manufacturingSpecificationProductsAggSql`
 from `adapters/manufacturing-read-sql-fragments.ts` (sole caller
 `purchases.ts` specification-rows now calls `manufacturingJsonbAggSql`
 directly with the expanded projection/order/from/where args, byte-identical)
 and `manufacturingSelectedAssignmentExists` / `manufacturingNativeProductionProbe`
-(sole caller `record-purchases.ts` now inlines both probes byte-identically);
+(their former sole caller is deleted; the probes now resolve through the
+`MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE` native plan in
+`native-manufacturing-read.ts`, consumed by the in-file Records require);
 fragments 33→18 (−15). Deleted dead `manufacturingPurchaseControls` from
 `adapters/purchases.ts` (−1; zero prod/test callers — the
 `ManufacturingPurchaseControls` type is retained) and its public barrel
 export. Total prod TS delta −28; owner SELECT KPI neutral at 22 (fragments
-SELECTs 5→2 offset by the inline literals in purchases/record).
+SELECTs 5→2 offset by the inline literals in purchases; the former point-read
+caller now resolves via the native plans above).
 Updated `read-tail-r20/r24/r25/r37-dedupe.test.ts` and
 `native-manufacturing-bom-transport.test.ts` to assert absence plus
 inline/`manufacturingJsonbAggSql` presence, preserving every byte oracle
 through the expanded JsonbAgg args / local scoped render. Retained emitters
 still need native RD plans before retirement: `manufacturing-read-tail-r18/r32/r35/r37-sql.ts`
 and fragments `manufacturingJsonbAggSql`/`manufacturingIdSelect`, via
-`purchases.ts`/`record-purchases.ts`/`metric-purchases.ts`/
-`finance-record-sources.ts`/`executive-metric-projections.ts` consumed by
-collaboration/records/planning/finance adapters. Native consumer verified
+`purchases.ts`/`metric-purchases.ts`/`finance-record-sources.ts`/
+`executive-metric-projections.ts` consumed by collaboration/records/
+planning/finance adapters (the former point-read surface now resolves via
+the in-file Records require over `MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD`). Native consumer verified
 unchanged: `platform/composition/src/manufacturing_order_commands.rs` still
 consumes `public::lots::{post_material_lots,post_output_lots}`.
 Checks: `./node_modules/.bin/vitest run <5 touched files>` passed 38/38;
@@ -450,7 +457,7 @@ retained emitter files — `manufacturing-read-sql-fragments.ts` (18),
 byte-identically into its dominant caller: `manufacturingJsonbAggSql` /
 `manufacturingIdSelect` / `manufacturingProjectionFromSelect` /
 `manufacturingPurchaseRecordBranchSelect` (exported) into `purchases.ts`
-(record/metric now import the latter two from purchases),
+(metric now imports the latter two from purchases),
 `manufacturingSumSelect` local in `finance-record-sources.ts`,
 `manufacturingMetricBreakdownSelect` local in
 `executive-metric-projections.ts`. Net prod TS delta −70 (2894→2824 in
@@ -458,9 +465,11 @@ byte-identically into its dominant caller: `manufacturingJsonbAggSql` /
 definitions replace the deleted files' SELECTs). No production reference to
 any deleted emitter file remains; the SQL text itself is unchanged at every
 call site, so external consumers (collaboration/records/planning/finance
-embedding `manufacturingSourceReadScope`/`manufacturingMetricSource`/
-`manufacturingFinanceRecordSources` text) still need native RD plans before
-that text can be retired — lead-owned `retire.manufacturing`. Updated the
+embedding `manufacturingMetricSource`/`manufacturingFinanceRecordSources`
+text) still need native RD plans before that text can be retired — the
+former source-read-scope surface is already native via
+`nativeRecordsManufacturingSourceFragment` (`RECORDS_FRAG_MANUFACTURING_*`
+kinds) in Records — lead-owned `retire.manufacturing`. Updated the
 r17–r37 dedupe tests and `native-manufacturing-bom-transport.test.ts` in
 `tests/unit/manufacturing/` to assert absence plus relocated-definition/call
 presence, preserving every byte oracle (r35/r37 finance-file SHA pin
@@ -519,14 +528,14 @@ declaration; the issue/pass-qc/scrap/cancel branches fail closed with
 `NATIVE_MANUFACTURING_REQUIRED` before any of them is reached), no in-scope
 test references them, and the implementations live in the commerce/inventory
 owners' `productionCommandSources` (out of scope; now excess spread members
-of the live repository, retained for their own owners). The legacy test
-oracle under `tests/support/manufacturing/legacy-production/` keeps its own
-application/interface copy and is unaffected; the six manufacturing-owner
-methods it still shares via `productionCommandSources` (`materialReservation`,
+of the live repository, retained for their own owners). The former legacy
+test oracle kept its own application/interface copy and is now deleted
+(−620 LOC, consumers zero); the six manufacturing-owner methods it shared via
+`productionCommandSources` (`materialReservation`,
 `guardCurrentMaterialReservation`, `lastReportActor`, `guardIndependentPass`,
 `lastOutputReportActor`, `prepareReservationRelease`) and the live interface
-entries for them are retained until that oracle is repointed (lead-owned,
-bound to `retire.manufacturing`), as are the inert
+entries for them were retained until that oracle was deleted (round 20
+below; bound to `retire.manufacturing`), as are the inert
 `activeChart`/`guardInventoryMapping`/`guardAccountCategory` accounting
 interface entries asserted only by the out-of-scope planning mock. Retained
 SQL-text emitters still need native RD plans before retirement. Native lots
@@ -586,10 +595,10 @@ interface members and nothing else (`r.<member>` set == interface set in both
 files after deletion); the issue/pass-qc/scrap/cancel branches still fail
 closed with `NATIVE_MANUFACTURING_REQUIRED` before any removed member could
 be reached. Implementations are deliberately retained: the six production
-methods stay in `adapters/production-command-sources.ts` for the legacy
-oracle, which declares its own interface copy under
-`tests/support/manufacturing/legacy-production/` (unaffected; bom-transport
-report-actor assertions read that impl file and still pass), and the three
+methods stay in `adapters/production-command-sources.ts`; the legacy oracle
+declared its own interface copy in the former test bundle, now deleted
+(−620 LOC, consumers zero; bom-transport report-actor assertions read the
+impl file directly), and the three
 accounting methods stay in the commerce/finance `manufacturingAccountingSources`
 spreads (now excess spread members of the live repository, harmless at
 runtime). The only new test-project tsc errors are two TS2353 excess-property

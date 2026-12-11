@@ -56,7 +56,8 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
     expect(existsSync(resolve(adapters, 'talent-read-tail-r27-sources.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'talent-read-tail-r36-sources.ts'))).toBe(false);
-    expect(src('talent-read-tail-r37-sources.ts')).toContain('SELECT ${projection}');
+    expect(existsSync(resolve(adapters, 'talent-read-tail-r37-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(adapters, 'talent-scope-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'talent-read-tail-r41-sources.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'talent-read-tail-r42-sources.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'talent-read-tail-r43-sources.ts'))).toBe(false);
@@ -64,7 +65,7 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
     expect(src('product-entry.ts')).toContain('talent_rd_assignment_version');
   });
 
-  test('keeps the talent owner SELECT KPI at 3 (r41 head inlined; r36/r43/r27 TS heads deleted)', () => {
+  test('keeps the talent owner SELECT KPI at 0 (r37 head deleted; r41 inlined; r36/r43/r27 TS heads deleted)', () => {
     const files: string[] = [];
     const walk = (d: string) => {
       for (const e of readdirSync(d, { withFileTypes: true }) as Dirent[]) {
@@ -78,7 +79,7 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(3);
+      expect(count).toBe(0);
       expect(count).toBeLessThan(12);
     }
   });

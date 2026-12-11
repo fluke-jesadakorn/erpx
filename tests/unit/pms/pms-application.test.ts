@@ -74,7 +74,6 @@ it("PMS import apply performs one native applied call and no TypeScript persist 
  expect(execute.mock.calls[0]?.[7]).toEqual([]);
 });
 it("PMS refund approval checks operational permission before querying the payment",async()=>{const permissions:string[]=[];const ports=repository<PmsBookingRefundPorts>({clock,require:(_actor,permission)=>{permissions.push(permission);throw error(403,"REVOKED");},error});const app=createPmsBookingRefund(ports);await expect(app.approveBookingRefund(repository<PmsBookingRefundRepository>({}),{...actor,branchId:"branch"},"payment")).rejects.toThrow("REVOKED");expect(permissions).toEqual(["pms.approve"]);});
-it("Finance receipt recovery requires an owner reason before consulting Stripe",async()=>{const app=createPmsBookingRefund(repository<PmsBookingRefundPorts>({clock,require:()=>{},error}));await expect(app.recoverBookingReceipt(repository<PmsBookingRefundRepository>({}),actor,"refund","no")).rejects.toThrow("PMS_RECEIPT_RECOVERY_INPUT");});
 const main=(overrides:Partial<Parameters<typeof createPmsApplication<never>>[0]>={})=>createPmsApplication<never>(repository<Parameters<typeof createPmsApplication<never>>[0]>({clock,uuid:()=>"00000000-0000-4000-8000-000000000001",hash:()=>"digest",require:()=>{},error,isBusinessError:(value):value is Error&{code:string}=>{void value;return false;},environment:()=>"development",...overrides}));
 it("a PMS command cannot consume a partial list snapshot as authoritative state",async()=>{await expect(main().loadPms(repository<PmsUnit<never>>({}),actor,"hotel",true,{view:"dashboard"})).rejects.toThrow("PMS_COMMAND_REQUIRES_COMPLETE_STATE");});
 it("PMS rejects restaurant imports outside the POS owner transaction before permission or repository access",async()=>{await expect(main({require:()=>{throw new Error("unexpected authorization");}}).pmsCommand(repository<PmsUnit<never>>({}),actor,{operation:"charge.import_pos",input:{}},"key")).rejects.toThrow("PMS_INTERNAL_COMMAND");});
@@ -375,7 +374,7 @@ it("the actual PMS worker uses Booking for newly reconciled guest mail while pre
   if(name.endsWith('/pms'))return {drainPms:drain};
   throw Error('Unexpected worker module: '+name);
  };
- const run=new Function('activeSlots','registeredResources','applicationOrigin','holdingRoutingEnabled','holdingHosts','modules','withHolding',code+';return pmsWork;')(async()=>[{id:'H001',beta:false}],()=>({write:db}),applicationOrigin,holdingRoutingEnabled,holdingHosts,modules,<T>(_holdingId:string,work:()=>T):T=>work()) as (env:Record<string,unknown>)=>Promise<void>;
+ const run=new Function('activeSlots','registeredResources','applicationOrigin','holdingRoutingEnabled','activeHoldingHosts','modules','withHolding','isolate',code+';return pmsWork;')(async()=>[{id:'H001',beta:false}],()=>({write:db}),applicationOrigin,holdingRoutingEnabled,()=>holdingHosts,modules,<T>(_holdingId:string,work:()=>T):T=>work(),async(_event:string,_holdingId:string|undefined,task:()=>Promise<unknown>)=>{await task();}) as (env:Record<string,unknown>)=>Promise<void>;
  const legacy='https://console-dev-erpx.jesadakorn.com';
  try{
   vi.stubEnv('ERPX_PUBLIC_ORIGIN',legacy);vi.stubEnv('ERPX_ENVIRONMENT','local');vi.stubEnv('ERPX_PRODUCT_ENVIRONMENT','development');vi.stubEnv('ERPX_PRODUCT_ROUTING','enabled');vi.stubEnv('ERPX_PRODUCT_SSO','enabled');
@@ -384,7 +383,7 @@ it("the actual PMS worker uses Booking for newly reconciled guest mail while pre
    vi.stubEnv('ERPX_PRODUCT_ROUTING',enabled?'enabled':'disabled');payment.mockClear();mail.mockClear();
    await run({...base,ERPX_PUBLIC_ORIGIN:origin});
    const forwarded={secret:base.BETTER_AUTH_SECRET,origin:expected,apiKey:base.RESEND_API_KEY,from:base.RESEND_FROM};
-   expect(payment).toHaveBeenCalledExactlyOnceWith(db,forwarded);expect(mail).toHaveBeenCalledExactlyOnceWith(db,forwarded,send);
+   expect(payment).toHaveBeenCalledExactlyOnceWith(db,forwarded,expect.any(Headers),'H001');expect(mail).toHaveBeenCalledExactlyOnceWith(db,forwarded,send);
   }
   expect(drain).toHaveBeenCalledTimes(4);expect(stripe).toHaveBeenCalledTimes(4);expect(send).not.toHaveBeenCalled();
  }finally{vi.unstubAllEnvs();}

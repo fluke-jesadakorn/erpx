@@ -139,15 +139,23 @@ pub mod work_purchases;
 pub use crate::application::destruction_sources::{
     CurrentDestructionSource, DestructionCanonicalSource, DestructionDocument,
     DestructionLedgerEntry, DestructionUpload, LegalDestructionManifest,
-    LegalDestructionManifestFacts, LegalDestructionSourceFacts, LockedDestructionSource,
-    legal_destruction_manifest, validate_legal_destruction_sources,
+    LegalDestructionManifestFacts, LegalDestructionSealFacts, LegalDestructionSourceFacts,
+    LockedDestructionSource, legal_destruction_manifest, seal_legal_destruction_sources,
+    validate_legal_destruction_sources,
+};
+
+pub use crate::application::runtime_preservation_authority::{
+    RuntimePreservationDestruction, RuntimePreservationValidateFacts, assert_destruction,
 };
 
 pub use crate::adapters::postgres_destruction::{
-    LegalDestructionJournal, PgLegalDestructionBridge, PgLegalDestructionManifestBridge,
-    PreparedLegalDestructionManifest, execute_legal_destruction, journal_legal_destruction,
-    legal_destruction_candidate, legal_destruction_require_review,
-    prepare_legal_destruction_manifest, snapshot_legal_destruction_manifest,
+    LEGAL_RD_DESTRUCTION_MANIFEST, LegalDestructionJournal, PgLegalDestructionBridge,
+    PgLegalDestructionManifestBridge, PgLegalDestructionValidate,
+    PreparedLegalDestructionManifest,
+    execute_legal_destruction, journal_legal_destruction, legal_destruction_candidate,
+    legal_destruction_require_review, prepare_legal_destruction_manifest,
+    read_legal_destruction_manifest, seal_legal_destruction_manifest,
+    snapshot_legal_destruction_manifest, validate_legal_destruction_manifest,
 };
 
 pub use crate::adapters::destruction_queued_authority::{

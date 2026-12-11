@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -64,10 +65,9 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
   });
 
   it('keeps both callers and their locks/native text unchanged', async () => {
-    const [purchases, access, r9, r24, worker] = await Promise.all([
+    const [purchases, access, r9, r24] = await Promise.all([
       src('purchases.ts'), src('legal/access.ts'),
       src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r24-sources.ts'),
-      src('legal/destruction-worker.ts'),
     ]);
     expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
     expect(purchases).not.toContain("legalReleasedItemGuardSql('company_id')");
@@ -78,7 +78,9 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r9).toContain('pg_advisory_xact_lock');
     expect(r24).toContain('legalHoldTargetGuardPrefix');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('retirement:ts-statements is BEFORE=132 -> AFTER=131', async () => {

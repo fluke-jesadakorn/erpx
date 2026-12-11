@@ -14,6 +14,7 @@ import {collaborationPresentationQueries} from "@erpx/collaboration-server/publi
 import { homeContextKey } from "@erpx/work-projection-server/public/home-cache";
 import { workspaceNavigation, restrictedWorkspaceNavigation } from "@erpx/work-projection-server/public/navigation-snapshot";
 import { workProjectionPresentationQueries } from "@erpx/work-projection-server/public/presentation-queries";
+import { nativeResolveWorkspaceBrand } from "@erpx/brand-server/public/branding";
 
 import { RecordWorkspaceProvider } from "@erpx/records-ui/components/record-workspace";
 import { RecordScopeProvider } from "@erpx/records-ui/public/client";
@@ -204,7 +205,7 @@ export default async function WorkplaceLayout({
     });
     return Promise.all([
       companyPending,
-      presentation.resolveWorkspaceBrand(context),
+      nativeResolveWorkspaceBrand(context),
       companyFactsPending,
       sourceRecord ? Promise.resolve({sections:[],manageOrganization:false}) : administrationAccess(context),
       sourceRecord ? Promise.resolve(false) : presentation.executiveVisible(context),

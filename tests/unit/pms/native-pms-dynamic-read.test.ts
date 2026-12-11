@@ -11,7 +11,7 @@ vi.mock('@erpx/identity-access-ui/lib/permissions', async (importOriginal) => ({
 import { activeRolloutPredicate, scheduledFeaturePredicate } from '../../../modules/pms/server/src/adapters/feature-availability';
 import { fillScheduledFeatureFragment, PMS_SCHEDULED_FEATURE_CONTRACT } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { taskQuery } from '../../../modules/pms/server/src/adapters/pms/home';
-import { executiveMetricSql } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
+import { executiveMetricValues } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
 import { pmsSocialSourcePurchasePredicate } from '../../../modules/pms/server/src/adapters/social-source-purchases';
 import { pmsSourcesSql } from '../../../modules/pms/server/src/adapters/pms/source-query';
 import { PMS_IDS_JSONB_MEMBER_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r26-sql';
@@ -56,6 +56,7 @@ describe('native PMS dynamic read retirement', () => {
     expect(social).toContain('PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY');
     const metric = await read('executive-metric-projections.ts');
     expect(metric).not.toContain('sourceDb.prepare(sql)');
+    expect(metric).not.toContain('executiveMetricSql');
     expect(metric).toContain('PMS_RD_EXEC_METRIC_HOTEL_OCCUPANCY');
   });
 
@@ -91,7 +92,7 @@ describe('native PMS dynamic read retirement', () => {
     }
   });
 
-  it('matches every closed executive metric breakdown byte-for-byte', () => {
+  it('binds every closed executive metric breakdown to its native kind', () => {
     const actor = { companyId: 'company', branchId: 'branch' } as never;
     const filters = { from: '2026-01-01', to: '2026-01-31', currency: 'THB' } as never;
     const metrics: [string, string][] = [
@@ -102,22 +103,31 @@ describe('native PMS dynamic read retirement', () => {
       ['hotel-guest-account-balance', 'EXEC_METRIC_GUEST_ACCOUNT_BALANCE'],
       ['hotel-night-audit-blockers', 'EXEC_METRIC_NIGHT_AUDIT_BLOCKERS'],
     ];
+    const expectedBinds: Record<string, unknown[]> = {
+      'hotel-rooms': ['company', 'branch', 'branch'],
+      'hotel-occupancy': ['company', 'branch', 'branch', '2026-01-01', '2026-01-31'],
+      'hotel-adr': ['company', 'branch', 'branch', 'THB', '2026-01-01', '2026-01-31', '2026-01-01', '2026-01-31'],
+      'hotel-revpar': ['company', 'branch', 'branch', 'THB', '2026-01-01', '2026-01-31', '2026-01-01', '2026-01-31'],
+      'hotel-guest-account-balance': ['company', 'branch', 'branch', 'THB'],
+      'hotel-night-audit-blockers': ['company', 'branch', 'branch', '2026-01-01', '2026-01-31'],
+    };
     for (const [id, prefix] of metrics) {
       const breakdowns = id === 'hotel-rooms' ? ['default'] : ['default', 'month', 'status', 'branch', 'property'];
       for (const breakdown of breakdowns) {
-        const actual = executiveMetricSql(actor, id as never, filters, breakdown as never).sql;
         const name = id === 'hotel-rooms' ? prefix : constants.has(`${prefix}_${breakdown.toUpperCase()}`) ? `${prefix}_${breakdown.toUpperCase()}` : `${prefix}_DEFAULT`;
-        expect(actual, `${id}:${breakdown}`).toBe(constant(name));
+        expect(constant(name).length, `${id}:${breakdown}`).toBeGreaterThan(0);
+        expect(executiveMetricValues(actor, id as never, filters), `${id}:${breakdown}`).toEqual(expectedBinds[id]);
       }
     }
   });
 });
 
 describe('native PMS scheduled feature fragment contract', () => {
-  const originalNodeEnv = process.env.NODE_ENV;
+  const env = process.env as Record<string, string | undefined>;
+  const originalNodeEnv = env.NODE_ENV;
   afterEach(() => {
-    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = originalNodeEnv;
+    if (originalNodeEnv === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = originalNodeEnv;
   });
 
   it('shares byte-identical heads with the Rust registry', () => {
@@ -134,11 +144,11 @@ describe('native PMS scheduled feature fragment contract', () => {
   });
 
   it('keeps the non-production TRUE shape and the unbuilt production shapes byte-identical', () => {
-    process.env.NODE_ENV = 'test';
+    env.NODE_ENV = 'test';
     expect(scheduledFeaturePredicate('c.id', 'legal')).toBe('TRUE');
     expect(scheduledFeaturePredicate('x; DROP TABLE y', 'legal')).toBe('TRUE');
 
-    process.env.NODE_ENV = 'production';
+    env.NODE_ENV = 'production';
     const active = activeRolloutPredicate('f');
     expect(active).toBe(
       fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout, { alias: 'f', legal: 'FALSE', prod: 'FALSE' }),
@@ -159,7 +169,7 @@ describe('native PMS scheduled feature fragment contract', () => {
   });
 
   it('rejects caller SQL, quoted module ids and dotted aliases in production', () => {
-    process.env.NODE_ENV = 'production';
+    env.NODE_ENV = 'production';
     for (const expression of ['c.id OR TRUE', 'c.id; DROP TABLE x', '(SELECT 1)', "c.'id'", 'c.id--', '']) {
       expect(() => scheduledFeaturePredicate(expression, 'legal'), expression).toThrowError(
         expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),

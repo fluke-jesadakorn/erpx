@@ -356,7 +356,7 @@ export type PosStripeUnit = {
     reconcileCounter(paymentId: string): Promise<unknown>;
     reconcileBooking(paymentId: string): Promise<unknown>;
     refundCounter(paymentId: string): Promise<unknown>;
-    refundBooking(paymentId: string): Promise<unknown>;
+    refundBooking(holdingId: string, paymentId: string): Promise<unknown>;
 };
 export type PosStripeRepository = PosStripeUnit & {
     transaction<Result>(work: (unit: PosStripeRepository) => Promise<Result>, purchase?: PosProviderPurchase): Promise<Result>;
@@ -587,25 +587,17 @@ export function createPosStripe(ports: {
             return false;
         const obj = json<Record<string, unknown>>(event.payload_json), type = str(event, 'event_type');
         if (type === 'account.updated') {
-            // Native holdings are produced and refreshed by the Rust owner
-            // (accept_webhook derives stripe_native_refresh); this retained
-            // TS bind serves TH holdings only until the reviewed H001
-            // StripeRealm lands in composition.
-            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
+            if (holdingId === 'h004' || holdingId === 'h001') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const current = await db.readPosConnections1({ company_id: job.company_id });
             if (current?.account_id === event.account_id && current.livemode === event.livemode)
                 await bindAccount(db, holdingId, str(job, 'company_id'), str(event, 'account_id'), Boolean(event.livemode));
         }
         else if (type === 'account.application.deauthorized') {
-            // Native accept_webhook applies the disconnect at accept time;
-            // this retained TS branch serves TH holdings only.
-            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
+            if (holdingId === 'h004' || holdingId === 'h001') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             await db.writePosConnections2({ company_id: job.company_id, account_id: event.account_id, livemode: event.livemode });
         }
         else if (type.startsWith('account.external_account.')) {
-            // Native accept_webhook derives a stripe_native_refresh job;
-            // this retained TS branch serves TH holdings only.
-            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
+            if (holdingId === 'h004' || holdingId === 'h001') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             await bindAccount(db, holdingId, str(job, 'company_id'), str(event, 'account_id'), Boolean(event.livemode));
         }
         else if (type.startsWith('checkout.session.') || type.startsWith('payment_intent.')) {
@@ -628,9 +620,7 @@ export function createPosStripe(ports: {
                 await db.reconcileBooking(bookingId);
             }
             const pid = (obj.metadata as Record<string, string> | undefined)?.pos_payment_id;
-            // Native accept_webhook derives a stripe_native_check_payment job;
-            // this retained TS branch serves TH holdings only.
-            if (pid && holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
+            if (pid && (holdingId === 'h004' || holdingId === 'h001')) fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const p = pid ? await db.readPosPayments5({ pid: pid, company_id: job.company_id, account_id: event.account_id, livemode: event.livemode }) : null;
             if (p?.provider_id)
                 await checkPayment(db, p, json<{
@@ -652,14 +642,12 @@ export function createPosStripe(ports: {
                 const payment = await db.readPmsBookingPayments1({ bookingId: bookingId, company_id: job.company_id, account_id: event.account_id, livemode: event.livemode });
                 if (!payment)
                     throw new Error('PMS_PROVIDER_REFUND_MISMATCH');
-                await db.refundBooking(bookingId);
+                await db.refundBooking(holdingId, bookingId);
                 await db.writePosStripeEvents3({ fact0: ports.clock.now(), id: event.id });
                 return false;
             }
             const rpid = (obj.metadata as Record<string, string> | undefined)?.pos_refund_payment_id;
-            // Native accept_webhook derives a stripe_native_check_refund job;
-            // this retained TS branch serves TH holdings only.
-            if (rpid && holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
+            if (rpid && (holdingId === 'h004' || holdingId === 'h001')) fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const rp = rpid ? await db.readPosRefundPayments1({ rpid: rpid, company_id: job.company_id, account_id: event.account_id, livemode: event.livemode }) : null;
             if (!rp)
                 throw new Error('POS_EXTERNAL_REFUND_REQUIRES_REVIEW');
@@ -669,146 +657,15 @@ export function createPosStripe(ports: {
                 }>(job.payload_json).accountingDate);
         }
         else if (type.startsWith('payout.') || type.startsWith('charge.dispute.')) {
-            // The native owner owns h004 provider events; this retained TS
-            // settlement branch serves TH holdings only.
-            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
-            await settlement(db, job, event, obj);
+            // The native owner owns h004/h001 provider events; the TS
+            // settlement branch is deleted and serves no holding.
+            if (holdingId === 'h004' || holdingId === 'h001') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
         }
         else if (type === 'charge.succeeded') {
-            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
-            const charge = await stripeCall(Boolean(event.livemode), `charges/${String(obj.id)}`, { account: str(event, 'account_id') });
-            if (!charge.balance_transaction)
-                return true;
-            await balanceTransaction(db, event, String(charge.balance_transaction), json<{
-                accountingDate?: string;
-            }>(job.payload_json).accountingDate);
+            if (holdingId === 'h004' || holdingId === 'h001') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
         }
         await db.writePosStripeEvents3({ fact0: ports.clock.now(), id: event.id });
         return false;
-    }
-    async function balanceTransaction(db: PosStripeRepository, event: PosRow, btId: string, date?: string) {
-        const existing = await db.readPosSettlements1({ company_id: event.company_id, account_id: event.account_id, livemode: event.livemode, btId: btId });
-        if (existing && existing.state !== 'unmapped')
-            return;
-        const bt = await stripeCall(Boolean(event.livemode), `balance_transactions/${btId}`, { account: str(event, 'account_id') });
-        if (bt.currency !== 'thb')
-            throw new Error('POS_SETTLEMENT_CURRENCY');
-        const amount = z.number().int().parse(bt.amount), fee = z.number().int().parse(bt.fee);
-        const source = typeof bt.source === 'string' ? bt.source : '';
-        let owned = bt.type === 'stripe_fee';
-        if (source.startsWith('ch_') || source.startsWith('py_')) {
-            const charge = await stripeCall(Boolean(event.livemode), `charges/${source}`, { account: str(event, 'account_id') });
-            const paymentId = (charge.metadata as Record<string, string> | undefined)?.pos_payment_id;
-            const bookingId = (charge.metadata as Record<string, string> | undefined)?.pms_booking_payment_id;
-            const counterId = (charge.metadata as Record<string, string> | undefined)?.pms_counter_payment_id;
-            owned = Boolean(paymentId && await db.readPosPayments7({ paymentId: paymentId, company_id: event.company_id, account_id: event.account_id, livemode: event.livemode })) || Boolean(bookingId && await db.readPmsBookingPayments3({ bookingId: bookingId, company_id: event.company_id, account_id: event.account_id, livemode: event.livemode })) || Boolean(counterId && await db.readPmsStripePayments3({ counterId: counterId, company_id: event.company_id, account_id: event.account_id, livemode: event.livemode }));
-        }
-        else if (source.startsWith('re_') || source.startsWith('pyr_'))
-            owned = Boolean(await db.readPosRefundPayments2({ source: source, company_id: event.company_id, account_id: event.account_id, livemode: event.livemode })) || Boolean(await db.readPmsBookingRefundRequests1({ source: source, company_id: event.company_id, account_id: event.account_id, livemode: event.livemode })) || Boolean(await db.readPmsStripePayments4({ source: source, company_id: event.company_id, account_id: event.account_id, livemode: event.livemode }));
-        else if (source.startsWith('dp_'))
-            owned = true;
-        if (!owned) {
-            await db.writePosSettlements1({ fact0: ports.uuid(), company_id: event.company_id, account_id: event.account_id, livemode: event.livemode, btId: btId, amount: amount, fee: fee, fact7: JSON.stringify({ source, net: bt.net, type: bt.type }), fact8: ports.clock.now() });
-            return;
-        }
-        await db.transaction(async (tx) => {
-            const settings = await settlementSettings(tx, str(event, 'company_id')), a = json<PosAccounts>(settings.accounts_json);
-            const journal = await tx.posting(str(event, 'company_id'), null, a, date ?? businessDate(), str(settings, 'currency'), `stripe-fee:${event.livemode}:${event.account_id}:${btId}`, btId, 'system:stripe', pair(fee >= 0 ? a.fees : a.stripe, fee >= 0 ? a.stripe : a.fees, Math.abs(fee)));
-            await tx.writePosSettlements2({ fact0: ports.uuid(), company_id: event.company_id, account_id: event.account_id, livemode: event.livemode, btId: btId, amount: amount, fee: fee, fact7: JSON.stringify({ source: bt.source, net: bt.net, type: bt.type, created: bt.created }), journal: journal, fact9: ports.clock.now() });
-        });
-    }
-    async function settlementSettings(db: PosStripeUnit, companyId: string) {
-        const pos = await db.readPosSettings1({ companyId: companyId });
-        if (pos)
-            return pos;
-        const hotel = await db.readPmsProperties1({ companyId: companyId }) ?? await db.readPmsProperties2({ companyId: companyId });
-        if (!hotel)
-            throw new Error('STRIPE_COMPANY_ACCOUNTS_REQUIRED');
-        const c = json<{
-            currency: string;
-            chartId: string;
-            accounts: {
-                edc: string;
-                bank: string;
-                commission: string;
-            };
-        }>(hotel.config_json);
-        return { currency: c.currency, accounts_json: JSON.stringify({ chartId: c.chartId, stripe: c.accounts.edc, bank: c.accounts.bank, fees: c.accounts.commission, disputes: c.accounts.commission }) };
-    }
-    async function settlement(db: PosStripeRepository, job: PosRow, event: PosRow, obj: Record<string, unknown>) {
-        const payout = str(event, 'event_type').startsWith('payout.'), resource = await stripeCall(Boolean(event.livemode), `${payout ? 'payouts' : 'disputes'}/${String(obj.id)}`, { account: str(event, 'account_id') });
-        if (resource.currency !== 'thb')
-            throw new Error('POS_SETTLEMENT_CURRENCY');
-        const amount = z.number().int().positive().parse(resource.amount), date = json<{
-            accountingDate?: string;
-        }>(job.payload_json).accountingDate ?? businessDate();
-        const pendingTransactions = (resource.balance_transactions ?? []) as Array<{
-            id: string;
-        }>;
-        for (const bt of pendingTransactions)
-            await balanceTransaction(db, event, bt.id, date);
-        let details: unknown = { status: resource.status };
-        if (payout && resource.status === 'paid' && resource.automatic === false) {
-            // Stripe cannot attribute constituent transactions to a manual payout. Retain
-            // the verified balance movement for Finance to match to an approved journal.
-            const bt = await stripeCall(Boolean(event.livemode), `balance_transactions/${String(resource.balance_transaction)}`, { account: str(event, 'account_id') });
-            if (bt.type !== 'payout' || bt.source !== resource.id || bt.currency !== 'thb' || bt.amount !== -amount || bt.net !== -amount || bt.fee !== 0)
-                throw new Error('POS_MANUAL_PAYOUT_BALANCE_MISMATCH');
-            await db.writePosSettlements3({ fact0: ports.uuid(), company_id: event.company_id, account_id: event.account_id, livemode: event.livemode, id: resource.id, amount: amount, fact6: JSON.stringify({ status: 'paid', manualPayout: true, automatic: false, net: -amount, balanceTransaction: bt.id, reconciliationMode: 'balance', items: null }), fact7: ports.clock.now() });
-            return;
-        }
-        if (payout && resource.status === 'paid') {
-            const items: unknown[] = [];
-            let after = '';
-            for (let page = 0; page < 100; page++) {
-                const response = await ports.provider.fetch(`https://api.stripe.com/v1/balance_transactions?${new URLSearchParams({ payout: resource.id, limit: '100', ...(after ? { starting_after: after } : {}) })}`, { headers: { Authorization: `Bearer ${ports.provider.secret(Boolean(event.livemode))}`, 'Stripe-Account': str(event, 'account_id') }, timeoutMs: 20000 });
-                if (!response.ok)
-                    throw new Error('POS_PAYOUT_ITEMS_UNAVAILABLE');
-                const list = z.object({ data: z.array(objectSchema), has_more: z.boolean() }).parse(await response.json());
-                for (const item of list.data) {
-                    await balanceTransaction(db, event, item.id, date);
-                    items.push({ id: item.id, amount: item.amount, fee: item.fee, net: item.net, source: item.source });
-                }
-                if (!list.has_more)
-                    break;
-                if (!list.data.length || page === 99)
-                    throw new Error('POS_PAYOUT_TOO_LARGE');
-                after = list.data.at(-1)!.id;
-            }
-            details = { items, status: resource.status };
-            if (items.reduce<number>((sum, item) => sum + Number((item as {
-                net: number;
-            }).net), 0) !== amount)
-                throw new Error('POS_PAYOUT_NET_MISMATCH');
-            for (const item of items) {
-                const entry = await db.readPosSettlements2({ account_id: event.account_id, livemode: event.livemode, fact2: (item as {
-                        id: string;
-                    }).id });
-                if (entry?.state === 'unmapped')
-                    throw new Error('POS_EXTERNAL_BALANCE_REVIEW');
-            }
-        }
-        await db.transaction(async (tx) => {
-            const settings = await settlementSettings(tx, str(event, 'company_id')), a = json<PosAccounts>(settings.accounts_json);
-            let journal: string | null = null;
-            if (payout && resource.status === 'failed' && (await tx.readPosPostings1({ fact0: `payout:${event.livemode}:${event.account_id}:${resource.id}` }) || await tx.readPosSettlements3({ company_id: event.company_id, account_id: event.account_id, livemode: event.livemode, id: resource.id })))
-                await tx.posting(str(event, 'company_id'), null, a, date, 'THB', `payout-return:${event.livemode}:${event.account_id}:${resource.id}`, resource.id, 'system:stripe', pair(a.stripe, a.bank, amount));
-            if (payout && resource.status === 'paid')
-                journal = await tx.posting(str(event, 'company_id'), null, a, date, 'THB', `payout:${event.livemode}:${event.account_id}:${resource.id}`, resource.id, 'system:stripe', pair(a.bank, a.stripe, amount));
-            // Disputes are tracked separately from sales/refunds. Post actual balance movements only.
-            if (!payout) {
-                for (const bt of pendingTransactions) {
-                    const row = await tx.readPosSettlements4({ account_id: event.account_id, livemode: event.livemode, id: bt.id });
-                    if (row) {
-                        const value = num(row, 'amount_minor');
-                        journal = await tx.posting(str(event, 'company_id'), null, a, date, 'THB', `dispute-move:${event.account_id}:${bt.id}`, resource.id, 'system:stripe', pair(value < 0 ? a.disputes : a.stripe, value < 0 ? a.stripe : a.disputes, Math.abs(value)));
-                    }
-                }
-                if (resource.status === 'lost')
-                    journal = await tx.posting(str(event, 'company_id'), null, a, date, 'THB', `dispute-loss:${event.account_id}:${resource.id}`, resource.id, 'system:stripe', pair(a.fees, a.disputes, amount));
-            }
-            await tx.writePosSettlements4({ fact0: ports.uuid(), company_id: event.company_id, account_id: event.account_id, livemode: event.livemode, fact4: payout ? 'payout' : 'dispute', id: resource.id, amount: amount, fact7: String(resource.status), fact8: JSON.stringify(details), journal: journal, fact10: ports.clock.now() });
-        });
     }
     async function processJob(db: PosStripeRepository, holdingId: string, job: PosRow): Promise<boolean> {
         const payload = json<{
@@ -834,9 +691,6 @@ export function createPosStripe(ports: {
             let after = '';
             for (let page = 0; page < 100; page++) {
                 const list = z.object({ data: z.array(objectSchema), has_more: z.boolean() }).parse(await ports.provider.request(Boolean(payload.livemode), `balance_transactions?${new URLSearchParams({ limit: '100', ...(after ? { starting_after: after } : {}) })}`, { account: payload.accountId }));
-                for (const item of list.data)
-                    if (!String(item.source ?? '').startsWith('po_'))
-                        await balanceTransaction(db, event, item.id, payload.accountingDate);
                 if (!list.has_more)
                     return false;
                 if (!list.data.length || page === 99)

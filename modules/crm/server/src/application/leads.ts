@@ -1,28 +1,19 @@
 import type {Clock} from "@erpx/platform-shared-server/index";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import type {Row} from '@erpx/commerce-server/public/commerce';
-import {crmForecast} from "@erpx/crm-server/domain/crm-forecast";
 import {crmLeadSchema,crmLeadChangeSchema,crmOpportunitySchema,crmLeadWorkItems,type CRMLeadInput,type CRMLeadChange,type CRMOpportunityChange} from "@erpx/crm-server/domain/leads";
 type Common={id:string;key:string;operation:string;now:number};
 export type CRMMutation=Common&({action:"create";input:CRMLeadInput;accountId:string;contactId:string}|{action:"lead";input:CRMLeadChange;record:Row}|{action:"opportunity";input:CRMOpportunityChange;record:Row;opportunityId:string;stage:string});
 export interface CRMRepository{
- records(id?:string):Promise<Row[]>;branches():Promise<Row[]>;campaigns():Promise<Row[]>;evidence(id:string):Promise<Row|null>;
- recipients(id:string):Promise<{id:string;name:string}[]>;customers():Promise<Row[]>;quotes(row:Row):Promise<Row[]>;sales(row:Row):Promise<Row[]>;
- currency():Promise<Row|null>;guestCandidates():Promise<Row[]>;reservations(row:Row):Promise<Row[]>;sourceOrders(row:Row):Promise<Row[]>;sourceSupport(row:Row):Promise<Row[]>;sourceFollowups(row:Row):Promise<Row[]>;history(id:string):Promise<Row[]>;
+ records(id?:string):Promise<Row[]>;evidence(id:string):Promise<Row|null>;
  replay<Result=Record<string,unknown>>(key:string,operation:string,id:string,input:unknown):Promise<Result|null>;
  commit<Result>(mutation:CRMMutation,result:Result):Promise<Result>;
 }
-export function createCRMApplication(ports:{actorId:string;canRead:boolean;canSales:boolean;canApprove:boolean;canPms:boolean;canSupport:boolean;clock:Clock;authorize(permission:"commerce.read"|"commerce.sales"|"commerce.approve"|"pms.read"):void;repository():Promise<CRMRepository>;activityWork():Promise<import("@erpx/work-projection-ui/lib/work-item").WorkItem[]>}){
+export function createCRMApplication(ports:{actorId:string;canRead:boolean;canSales:boolean;canApprove:boolean;clock:Clock;authorize(permission:"commerce.read"|"commerce.sales"|"commerce.approve"):void;repository():Promise<CRMRepository>;activityWork():Promise<import("@erpx/work-projection-ui/lib/work-item").WorkItem[]>}){
  async function getLead(id:string){const repository=await ports.repository();ports.authorize("commerce.read");const row=(await repository.records(id))[0];if(!row)throw new BusinessRuleError(404,"CRM_LEAD_NOT_FOUND","Lead not found in this scope.");return row;}
  return {
   getLead,
   async evidence(id:string){ports.authorize("commerce.read");return (await ports.repository()).evidence(id);},
-  async workspace(){ports.authorize("commerce.read");const repository=await ports.repository();ports.authorize("commerce.read");const items=await repository.records(),branches=await repository.branches(),campaigns=await repository.campaigns();return {items,branches,campaigns,forecast:crmForecast(items),canCreate:ports.canSales};},
-  async detail(id:string){
-   const row=await getLead(id),repository=await ports.repository(),recipients=await repository.recipients(id),customers=await repository.customers(),quotes=row.customer_id?await repository.quotes(row):[],sales=row.quote_id?await repository.sales(row):[],companyCurrency=String((await repository.currency())?.currency??"Company currency not configured");
-   const guestCandidates=ports.canPms?await repository.guestCandidates():[],reservations=ports.canPms&&row.contact_id?await repository.reservations(row):[],sourceOrders=row.account_customer_id?await repository.sourceOrders(row):[],sourceSupport=row.account_customer_id&&ports.canSupport?await repository.sourceSupport(row):[],sourceFollowups=row.account_customer_id?await repository.sourceFollowups(row):[];
-   return {row,companyCurrency,recipients,customers,quotes,sales,reservations,guestCandidates,sourceOrders,sourceSupport,sourceFollowups,history:await repository.history(id),canAct:ports.canSales&&row.owner_id===ports.actorId&&Number(row.owner_eligible)>0,canManage:ports.canSales&&ports.canApprove};
-  },
   async create(raw:unknown,key:string){
    const input=crmLeadSchema.parse(raw);ports.authorize("commerce.sales");ports.authorize("commerce.read");const repository=await ports.repository(),id=`lead-${key}`,operation="crm.lead.create",prior=await repository.replay<{id:string;version:number}>(key,operation,id,input);if(prior)return prior;
    if(input.contactId&&!input.accountId)throw new BusinessRuleError(422,"CRM_ACCOUNT_REQUIRED","Select the account for this contact.");

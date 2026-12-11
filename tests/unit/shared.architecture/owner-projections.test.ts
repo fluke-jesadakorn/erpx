@@ -86,16 +86,14 @@ describe("Inventory and Procurement exact quantities", () => {
 import { createCRMApplication, type CRMRepository, type CRMMutation } from "@erpx/crm-server/application/leads";
 import { createCRMIdentityApplication, type CRMIdentityPorts, type CRMIdentityMutation } from "@erpx/crm-server/application/identities";
 import { analyticsRange, parseAnalyticsFilters } from "@erpx/crm-server/domain/analytics";
-import type { CRMActivity } from "@erpx/crm-server/domain/activities";
-
 function crmFixture(overrides:Partial<Parameters<typeof createCRMApplication>[0]>={},repositoryOverrides:Partial<CRMRepository>={}){
  const mutations:CRMMutation[]=[],calls:string[]=[];
  const repository:CRMRepository={
   async records(){calls.push("records");return [{id:"lead",owner_id:"salesperson",status:"open",branch_id:"branch",version:1}];},
-  async branches(){return [];},async campaigns(){return [];},async evidence(){return null;},async recipients(){return [];},async customers(){return [];},async quotes(){return [];},async sales(){return [];},async currency(){return {currency:"THB"};},async guestCandidates(){throw new Error("PMS must require permission");},async reservations(){throw new Error("PMS must require permission");},async sourceOrders(){return [];},async sourceSupport(){throw new Error("Support must require permission");},async sourceFollowups(){return [];},async history(){return [];},
+  async evidence(){return null;},
   async replay(){calls.push("replay");return null;},async commit(mutation,result){mutations.push(mutation);return result;},...repositoryOverrides,
  };
- const app=createCRMApplication({actorId:"salesperson",canRead:true,canSales:true,canApprove:false,canPms:false,canSupport:false,clock:{now:()=>42},authorize(permission){calls.push(permission);},async repository(){return repository;},async activityWork(){return [];},...overrides});
+ const app=createCRMApplication({actorId:"salesperson",canRead:true,canSales:true,canApprove:false,clock:{now:()=>42},authorize(permission){calls.push(permission);},async repository(){return repository;},async activityWork(){return [];},...overrides});
  return {app,mutations,calls};
 }
 describe("CRM owner application",()=>{
@@ -120,9 +118,11 @@ describe("CRM owner application",()=>{
   await expect(f.app.changeOpportunity("lead",{action:"negotiate",expectedVersion:1,leadVersion:2,reason:"Negotiate reviewed terms"},"key")).rejects.toMatchObject({code:"CRM_QUOTATION_REQUIRED"});
   expect(f.mutations).toEqual([]);
  });
- test("keeps foreign provider projections behind permission facts",async()=>{
-  const f=crmFixture({}, {async records(){return [{id:"lead",customer_id:"customer",contact_id:"contact",account_customer_id:"customer",owner_id:"salesperson",owner_eligible:1}];}});
-  expect(await f.app.detail("lead")).toMatchObject({guestCandidates:[],reservations:[],sourceSupport:[],canAct:true,canManage:false});
+ test("workspace/detail are native-owned; TS application exposes neither",async()=>{
+  // Native Axum transports: adapters/native-crm-workspace-detail.ts (nativeCrmWorkspace/nativeCrmDetail).
+  const f=crmFixture();
+  expect("workspace" in f.app).toBe(false);
+  expect("detail" in f.app).toBe(false);
  });
 });
 describe("CRM activity and identity ports",()=>{

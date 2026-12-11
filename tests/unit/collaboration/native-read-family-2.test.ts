@@ -16,12 +16,20 @@ import { messagingRoomAccessSql } from '../../../modules/collaboration/server/sr
 import { sourceAccessSql } from '../../../modules/collaboration/server/src/public/social-source-policy';
 import { messagingCurrentAccountSql } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
 import { messagingManagedTeamSql } from '@erpx/organization-server/public/collaboration-messaging-projections';
-const homeReadCursorProjection = 'COALESCE((SELECT read_through FROM home_read_cursors WHERE company_id=? AND user_id=? AND workspace_base=?),0)';
-
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const src = (file: string) => readFileSync(resolve(root, 'adapters', file), 'utf8');
 const planner = src('notification_statement.rs');
 const access = messagingRoomAccessSql();
+/** Native collaboration pin (notification_statement.rs) owns the home-read
+ * cursor subquery; extract it from the front_unread_home_count literal,
+ * mirroring native-read-family-3.test.ts, instead of restating it inline. */
+const literal = (kind: string) => {
+  const match = new RegExp(`^\\s+"${kind}" => ("(?:[^"\\\\]|\\\\.)*"),$`, 'm').exec(planner);
+  if (!match) throw new Error(`MISSING_KIND:${kind}`);
+  return JSON.parse(match[1]) as string;
+};
+const frontUnreadSql = literal('front_unread_home_count');
+const homeReadCursorProjection = frontUnreadSql.slice(frontUnreadSql.lastIndexOf('p.created_at>') + 'p.created_at>'.length);
 
 /** The nine fixed statements retired in family 2, rendered from the exact
  * pre-cutover helpers so the owner registry and its byte pin cannot drift. */
@@ -31,12 +39,12 @@ const KINDS = {
   messaging_team_read: messagingTeamAccessSql('t.id=? AND ', messagingManagedTeamSql('t', '?'), ''),
   messaging_member_access_guard: messagingCurrentAccountSql,
   messaging_team_member_access_guard: `${messagingCurrentAccountSql} AND ${messagingTeamMemberGuard('', '?', '?')}`,
-  social_text_tag_suggestions: `SELECT DISTINCT t.tag FROM social_topics t WHERE lower(t.tag) LIKE ? AND EXISTS(SELECT 1 FROM social_posts p WHERE p.company_id=? AND p.state='published' AND ${sourceAccessSql()} AND (${socialPostTopicExists('t.tag')} OR ${socialCommentTopicExists('t.tag')})) ORDER BY t.tag LIMIT 12`,
-  social_source_published_guard: `EXISTS(${socialPostByIdPredicate(`p.version=? AND p.state='published' AND ${sourceAccessSql()}`)})`,
-  work_social_published_audience_guard: socialPostByIdPredicate(sourceAccessSql('p', '?::text')),
+  social_text_tag_suggestions: `SELECT DISTINCT t.tag FROM social_topics t WHERE lower(t.tag) LIKE ? AND EXISTS(SELECT 1 FROM social_posts p WHERE p.company_id=? AND p.state='published' AND ${await sourceAccessSql()} AND (${socialPostTopicExists('t.tag')} OR ${socialCommentTopicExists('t.tag')})) ORDER BY t.tag LIMIT 12`,
+  social_source_published_guard: `EXISTS(${socialPostByIdPredicate(`p.version=? AND p.state='published' AND ${await sourceAccessSql()}`)})`,
+  work_social_published_audience_guard: socialPostByIdPredicate(await sourceAccessSql('p', '?::text')),
   front_unread_home_count: `SELECT count(*) AS count FROM social_posts p
     WHERE p.company_id=? AND p.state='published' AND p.linked_module IS NULL
-    AND ${sourceAccessSql()}
+    AND ${await sourceAccessSql()}
     AND (?::text IS NULL OR p.branch_id=? OR p.branch_id IS NULL)
     AND p.author_id<>? AND p.created_at<=?
     AND p.created_at>${homeReadCursorProjection}`,

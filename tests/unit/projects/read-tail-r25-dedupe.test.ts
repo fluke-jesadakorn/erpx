@@ -11,7 +11,6 @@ import {
 } from '../../../modules/projects/server/src/adapters/executive-evidence-chains';
 import { projectOwnerOrMemberColumnSql, socialProjectAudienceSql } from '../../../modules/projects/server/src/adapters/project-read-projections';
 import { socialProjectAudienceReadPredicate } from '../../../modules/projects/server/src/adapters/collaboration-home-sources';
-import { projectSocialSourceReadPolicy } from '../../../modules/projects/server/src/adapters/social-purchase-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/projects/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -47,8 +46,8 @@ describe('Projects read-tail r25 byte-identical FROM/JOIN family dedupe', () => 
       `      WHERE audience_project.id=p.audience_id AND audience_project.company_id=p.company_id
       AND (audience_project.owner_user_id=social_purchase_actor.user_id OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=audience_project.id AND m.user_id=social_purchase_actor.user_id))
       AND iam_role_allows(`);
-    expect(projectSocialSourceReadPolicy()).toContain(
-      `(social_project_source.source_kind='staff_project' AND (social_project_source.owner_user_id=social_purchase_actor.user_id OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=social_project_source.project_id AND member.user_id=social_purchase_actor.user_id)) OR social_project_source.source_kind='staff_task' AND EXISTS(`);
+    expect(src('social-purchase-sources.ts')).toContain('OPERATIONS_RD_PROJECT_SOCIAL_SOURCE_READ_POLICY');
+    expect(src('social-purchase-sources.ts')).not.toContain('membersJsonSql');
     expect(socialProjectAudienceSql('audience')).toBe(`SELECT 1 FROM staff_projects pr WHERE pr.id=audience.audience_id AND pr.company_id=audience.company_id
       AND (pr.owner_user_id=a.user_id OR EXISTS(
         SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))`);
@@ -83,6 +82,6 @@ describe('Projects read-tail r25 byte-identical FROM/JOIN family dedupe', () => 
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
   });
 });

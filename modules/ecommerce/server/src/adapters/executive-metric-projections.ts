@@ -16,7 +16,7 @@ import { nativeExecutiveMetric } from './native-exec-metric/client';
  */
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id];
-    const { raw, sql, values } = await nativeExecutiveMetric({
+    const { raw, values } = await nativeExecutiveMetric({
         companyId: a.companyId,
         branchId: a.branchId,
         departmentId: a.departmentId,
@@ -29,7 +29,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     return {
         raw: rows,
         referenceAtOverride: null,
-        source: (group, reported) => readMetricSources(sourceDb, id, sql, [...values], group, rows, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported),
+        source: (group, reported) => readMetricSources(a, id, "ecommerce", id, [...values], group, rows, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported, breakdown),
         watermarks: async () => [],
     };
 }

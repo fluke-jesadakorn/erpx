@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { resourceCalendarByKey } from '../../../modules/planning/server/src/adapters/planning-calendar-source-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-dedupe literals from HEAD for the two production_resource_calendar
 // point lookups keyed by resource_id/work_date. Byte-identity oracles only,
@@ -14,8 +15,8 @@ const CAPACITY_CALENDAR = 'SELECT available_minutes,version FROM production_reso
 const VERSION_GUARD = 'COALESCE((SELECT version FROM production_resource_calendar WHERE resource_id=? AND work_date=?),0)=?';
 
 const generated = [
-  resourceCalendarByKey('available_minutes,version'),
-  `COALESCE((${resourceCalendarByKey('version')}),0)=?`,
+  registrySql('SQL_CAPACITY_CALENDAR'),
+  registrySql('SQL_GUARD_CALENDAR_VERSION'),
 ];
 
 describe('Planning read-tail r10 parameterized resource-calendar point-lookup family', () => {
@@ -36,22 +37,20 @@ describe('Planning read-tail r10 parameterized resource-calendar point-lookup fa
     expect(resources).toContain('native-planning-read');
   });
 
-  test('shared module declares the read literal exactly once and stays read-only', () => {
-    const shared = src('planning-calendar-source-sql.ts');
-    expect(selectCount(shared)).toBe(0); // r23: calendar point-lookup literal folded into the single-line projection/FROM builder
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  test('shared TS module is deleted; registered statements stay read-only', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     for (const sql of generated) {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
   test('r4-r9 helpers, native read consumers and all lock statements stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');

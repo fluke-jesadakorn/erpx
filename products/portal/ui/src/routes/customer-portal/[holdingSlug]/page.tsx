@@ -1,6 +1,7 @@
 import {publicHoldingPath} from '@erpx/platform-runtime-ui/lib/holding-paths';
 import {createHash} from 'node:crypto';
-import { customerPortalPresentationQueries } from "@erpx/customer-360-server/public/presentation-context-queries";
+import { currentSession } from "@erpx/identity-access-server/public/authorization";
+import { createCustomerPortalSessionApplication } from "@erpx/customer-360-server/public/verified-portal-account";
 import { TimeText } from "@erpx/people-payroll-ui/components/time/time-preference-context";
 import {PortalSupportAcknowledgement} from "@erpx/customer-authority-ui/components/portal-support-acknowledgement";
 import { CustomerPortalActions } from "@erpx/customer-authority-ui/components/customer-portal-actions";
@@ -28,7 +29,7 @@ type PortalRecord = {
   actions: Parameters<typeof portalActionsDisplay>[0];
   sharedFiles: Parameters<typeof portalSharedFilesDisplay>[0];
 };
-type NativeConfig = { base: string; host: string; holdingSlug: string; timeoutMs: number };
+type NativeConfig = { base: string; timeoutMs: number; holdings: { host: string; holdingSlug: string }[] };
 
 /** Missing or invalid configuration fails closed; there is no TypeScript
  * projection fallback. The presentation context still verifies the session
@@ -41,23 +42,42 @@ function nativeConfiguration(): NativeConfig {
   let base: URL;
   try { base = new URL(String(value.privateBaseUrl)); } catch { throw new ApiError(503, 'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID', 'The native customer portal transport is misconfigured.'); }
   const timeoutMs = value.timeoutMs;
+  function invalid(): never { throw new ApiError(503, 'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID', 'The native customer portal transport is misconfigured.'); }
   if (base.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(base.hostname) || base.origin !== String(value.privateBaseUrl) || base.username || base.password ||
-    typeof value.host !== 'string' || value.host.length === 0 ||
-    typeof value.holdingSlug !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(value.holdingSlug) ||
-    !Number.isInteger(timeoutMs) || (timeoutMs as number) < 250 || (timeoutMs as number) > 30_000)
-    throw new ApiError(503, 'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID', 'The native customer portal transport is misconfigured.');
-  return { base: base.origin, host: value.host, holdingSlug: value.holdingSlug, timeoutMs: timeoutMs as number };
+    !Number.isInteger(timeoutMs) || (timeoutMs as number) < 250 || (timeoutMs as number) > 30_000) invalid();
+  let holdings: NativeConfig['holdings'];
+  if (value.holdings !== undefined) {
+    if (!Array.isArray(value.holdings) || value.holdings.length === 0 || value.holdings.length > 64) invalid();
+    const hosts = new Set<string>(), slugs = new Set<string>();
+    holdings = value.holdings.map((holding) => {
+      if (!holding || typeof holding !== 'object' || Array.isArray(holding)) invalid();
+      const entry = holding as Record<string, unknown>;
+      let origin: URL;
+      try { origin = new URL(String(entry.origin)); } catch { invalid(); }
+      if (origin.protocol !== 'https:' || origin.origin !== entry.origin || origin.username || origin.password ||
+        typeof entry.holdingSlug !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(entry.holdingSlug) ||
+        typeof entry.holdingId !== 'string' || !entry.holdingId || hosts.has(origin.host) || slugs.has(entry.holdingSlug as string)) invalid();
+      hosts.add(origin.host); slugs.add(entry.holdingSlug as string);
+      return { host: origin.host, holdingSlug: entry.holdingSlug as string };
+    });
+  } else {
+    if (typeof value.host !== 'string' || value.host.length === 0 ||
+      typeof value.holdingSlug !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(value.holdingSlug)) invalid();
+    holdings = [{ host: value.host as string, holdingSlug: value.holdingSlug as string }];
+  }
+  return { base: base.origin, timeoutMs: timeoutMs as number, holdings };
 }
 
 async function nativeCustomerPortalProjection(holdingSlug: string): Promise<{ items: PortalRecord[] }> {
   const config = nativeConfiguration();
-  if (holdingSlug !== config.holdingSlug) throw new ApiError(503, 'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID', 'The native customer portal transport is misconfigured.');
+  const target = config.holdings.find((holding) => holding.holdingSlug === holdingSlug);
+  if (!target) throw new ApiError(503, 'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID', 'The native customer portal transport is misconfigured.');
   const incoming = await headers();
-  const out: Record<string, string> = { host: config.host, accept: 'application/json', 'cache-control': 'no-cache' };
+  const out: Record<string, string> = { host: target.host, accept: 'application/json', 'cache-control': 'no-cache' };
   const origin = incoming.get('origin'); if (origin) out.origin = origin;
   const cookie = incoming.get('cookie'); if (cookie) out.cookie = cookie;
   let response: Response;
-  try { response = await nativeRequest(new URL(`/api/v1/holdings/${encodeURIComponent(config.holdingSlug)}/customer-portal`, config.base), { method: 'GET', headers: out }, config.timeoutMs); }
+  try { response = await nativeRequest(new URL(`/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/customer-portal`, config.base), { method: 'GET', headers: out }, config.timeoutMs); }
   catch { throw new ApiError(503, 'NATIVE_CUSTOMER_PORTAL_UNAVAILABLE', 'The native customer portal service is unavailable.'); }
   if (!response.ok) {
     const value = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
@@ -74,10 +94,11 @@ export default async function Page({ params }: { params: Promise<{ holdingSlug: 
   const { holdingSlug } = await params;
   const { data, items, preferences, accountKey } = await (async () => {
     const binding = await holdingBindingBySlug(holdingSlug);
-    const { actor } = await customerPortalPresentationQueries(holdingSlug).catch(error=>{
+    const { session } = await currentSession().catch(error=>{
       if(error instanceof Error&&error.message==='UNAUTHENTICATED'||error instanceof ApiError&&error.status===401)redirect('/login?'+new URLSearchParams({next:`${new URL(publicHoldingPath(holdingSlug,'customer-portal'),'https://path.invalid').pathname}`}));
       throw error;
     });
+    const actor = createCustomerPortalSessionApplication({ error: (status, code, message) => new ApiError(status, code, message) }).verify(session.user);
     const data = await nativeCustomerPortalProjection(holdingSlug).catch(error=>{
       if(error instanceof Error&&error.message==='UNAUTHENTICATED'||error instanceof ApiError&&error.status===401)redirect('/login?'+new URLSearchParams({next:`${new URL(publicHoldingPath(holdingSlug,'customer-portal'),'https://path.invalid').pathname}`}));
       throw error;

@@ -79,6 +79,17 @@ pub const RD_CAPACITY_OPERATIONS: &str = "capacity.operations";
 pub const RD_CAPACITY_CALENDAR: &str = "capacity.calendar";
 pub const RD_CAPACITY_ALLOCATED_MINUTES: &str = "capacity.allocated-minutes";
 pub const RD_PACKAGE_OBLIGATIONS: &str = "package.obligations";
+/// Bindless snapshot source fragments retained in TS as
+/// `attachment-read-sources.ts` (image rows) and `purchase-sources.ts`
+/// (witness rows): the registered statement is their `planningSourceRows`
+/// expansion, embedded by callers as a subquery.
+pub const CATEGORY_PURCHASES: &str = "planning.purchases";
+pub const RD_ATTACHMENT_SCENARIO_SOURCE: &str = "attachments.planning-scenario-source-rows";
+pub const RD_ATTACHMENT_RECOMMENDATION_SOURCE: &str =
+    "attachments.planning-recommendation-source-rows";
+pub const RD_PURCHASE_SCENARIO_SOURCE: &str = "purchases.planning-scenario-rows";
+pub const RD_PURCHASE_RECOMMENDATION_SOURCE: &str = "purchases.planning-recommendation-rows";
+pub const RD_PURCHASE_RESOURCE_SOURCE: &str = "purchases.planning-resource-rows";
 pub const WR_ATTACHMENT_SCENARIO_VERSION_STEP: &str =
     "attachments.planning-scenario-version-step";
 /// Atomic version guard for `planning_scenario` attachment binds. The TS
@@ -584,6 +595,49 @@ const SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP: &str = concat!(
 );
 const SQL_GUARD_ATTACHMENT_SCENARIO_VERSION: &str =
     "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)";
+const SQL_ATTACHMENT_SCENARIO_SOURCE: &str = concat!(
+    "SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,\n",
+    " jsonb_build_object('scenario',to_jsonb(scenario),\n",
+    " 'comparison',(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id),\n",
+    " 'recommendation',(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id),\n",
+    " 'resources',(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n",
+    " 'calendar',(SELECT jsonb_agg(to_jsonb(calendar) ORDER BY calendar.work_date) FROM production_resource_calendar calendar WHERE calendar.resource_id=resource.id)) ORDER BY allocation.id)\n",
+    " FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id WHERE allocation.scenario_id=scenario.id)) image\n",
+    " FROM planning_scenarios scenario",
+);
+const SQL_ATTACHMENT_RECOMMENDATION_SOURCE: &str = concat!(
+    "SELECT recommendation.id,recommendation.scenario_id,scenario.company_id,\n",
+    " jsonb_build_object('recommendation',to_jsonb(recommendation),'scenario',scenario.image) image\n",
+    " FROM planning_recommendations recommendation LEFT JOIN (SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,\n",
+    " jsonb_build_object('scenario',to_jsonb(scenario),\n",
+    " 'comparison',(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id),\n",
+    " 'recommendation',(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id),\n",
+    " 'resources',(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n",
+    " 'calendar',(SELECT jsonb_agg(to_jsonb(calendar) ORDER BY calendar.work_date) FROM production_resource_calendar calendar WHERE calendar.resource_id=resource.id)) ORDER BY allocation.id)\n",
+    " FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id WHERE allocation.scenario_id=scenario.id)) image\n",
+    " FROM planning_scenarios scenario) scenario ON scenario.id=recommendation.scenario_id",
+);
+const SQL_PURCHASE_SCENARIO_SOURCE: &str = concat!(
+    "SELECT s.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,\n",
+    " (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison')) advanced,\n",
+    " jsonb_build_object('scenario',to_jsonb(s)-'status'-'version'-'updated_at','comparison',CASE WHEN comparison.id IS NULL THEN NULL ELSE jsonb_build_array(comparison.id,comparison.company_id,comparison.branch_id,comparison.specification_id,comparison.version) END) witness\n",
+    " FROM planning_scenarios s LEFT JOIN planning_scenarios comparison ON comparison.id=s.context_json::jsonb->>'comparisonScenarioId'\n",
+    " AND comparison.id=s.context_json::jsonb->'comparison'->>'scenarioId' AND comparison.company_id=s.company_id AND comparison.branch_id=s.branch_id AND comparison.specification_id=s.specification_id\n",
+    " AND comparison.version>=(s.context_json::jsonb->'comparison'->>'sourceVersion')::bigint\n",
+    " WHERE (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')='' AND NOT(jsonb_exists(s.context_json::jsonb,'comparison'))) OR comparison.id IS NOT NULL",
+);
+const SQL_PURCHASE_RECOMMENDATION_SOURCE: &str = concat!(
+    "SELECT r.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,s.advanced,\n",
+    " jsonb_build_object('recommendation',to_jsonb(r)-'status'-'version'-'updated_at'-'reviewed_by','scenario',s.witness) witness\n",
+    " FROM planning_recommendations r JOIN (SELECT s.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,\n",
+    " (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison')) advanced,\n",
+    " jsonb_build_object('scenario',to_jsonb(s)-'status'-'version'-'updated_at','comparison',CASE WHEN comparison.id IS NULL THEN NULL ELSE jsonb_build_array(comparison.id,comparison.company_id,comparison.branch_id,comparison.specification_id,comparison.version) END) witness\n",
+    " FROM planning_scenarios s LEFT JOIN planning_scenarios comparison ON comparison.id=s.context_json::jsonb->>'comparisonScenarioId'\n",
+    " AND comparison.id=s.context_json::jsonb->'comparison'->>'scenarioId' AND comparison.company_id=s.company_id AND comparison.branch_id=s.branch_id AND comparison.specification_id=s.specification_id\n",
+    " AND comparison.version>=(s.context_json::jsonb->'comparison'->>'sourceVersion')::bigint\n",
+    " WHERE (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')='' AND NOT(jsonb_exists(s.context_json::jsonb,'comparison'))) OR comparison.id IS NOT NULL) s ON s.id=r.scenario_id",
+);
+const SQL_PURCHASE_RESOURCE_SOURCE: &str = "SELECT id,company_id,branch_id,false advanced,jsonb_build_array(id,company_id,branch_id,created_by,created_at) witness FROM production_resources";
 
 const SQL_EXEC_METRIC_SHORTAGE_OPEN_MONTH: &str = concat!(
     "SELECT substring(s.due_date,1,7) label,count(*)::text value FROM planning_scenarios s JOIN",
@@ -2076,6 +2130,11 @@ pub const TAIL_PLANS: &[ReadPlan] = &[
     plan!(RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH, CATEGORY_EXECUTIVE_METRICS, "readExecutiveMetricProjection.capacity-feasible-recommendations:enforced:month", SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH, [BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::From, BindField::To], READ, []),
     plan!(RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS, CATEGORY_EXECUTIVE_METRICS, "readExecutiveMetricProjection.capacity-feasible-recommendations:enforced:status", SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS, [BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::From, BindField::To], READ, []),
     plan!(RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH, CATEGORY_EXECUTIVE_METRICS, "readExecutiveMetricProjection.capacity-feasible-recommendations:enforced:branch", SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH, [BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::From, BindField::To], READ, []),
+    plan!(RD_ATTACHMENT_SCENARIO_SOURCE, CATEGORY_ATTACHMENTS, "planningAttachmentScenarioSourceRows", SQL_ATTACHMENT_SCENARIO_SOURCE, [], READ, []),
+    plan!(RD_ATTACHMENT_RECOMMENDATION_SOURCE, CATEGORY_ATTACHMENTS, "planningAttachmentRecommendationSourceRows", SQL_ATTACHMENT_RECOMMENDATION_SOURCE, [], READ, []),
+    plan!(RD_PURCHASE_SCENARIO_SOURCE, CATEGORY_PURCHASES, "planningPurchaseScenarioRows", SQL_PURCHASE_SCENARIO_SOURCE, [], READ, []),
+    plan!(RD_PURCHASE_RECOMMENDATION_SOURCE, CATEGORY_PURCHASES, "planningPurchaseRecommendationRows", SQL_PURCHASE_RECOMMENDATION_SOURCE, [], READ, []),
+    plan!(RD_PURCHASE_RESOURCE_SOURCE, CATEGORY_PURCHASES, "planningPurchaseResourceRows", SQL_PURCHASE_RESOURCE_SOURCE, [], READ, []),
 ];
 
 /// One fixed optimistic version step owned by the Planning attachment facts.
@@ -2225,7 +2284,7 @@ mod tests {
 
     #[test]
     fn r3_tail_registry_is_closed_and_exact() {
-        assert_eq!(TAIL_PLANS.len(), 25);
+        assert_eq!(TAIL_PLANS.len(), 30);
         assert_eq!(WRITE_PLANS.len(), 1);
         for kind in tail_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
@@ -2385,13 +2444,19 @@ mod tests {
     /// native call site) is the surviving source authority.
     fn folded_authority(kind: &str) -> Option<&'static str> {
         Some(match kind {
-            RD_RECOMMENDATIONS => "nativeRecommendations(companyId,branchId,branchId2)",
-            RD_RESOURCES => "nativeResources(companyId,branchId,branchId2)",
-            RD_CALENDAR => "nativeCalendar(companyId,branchId,branchId2)",
-            RD_SCENARIO => "nativeScenario({id},companyId,branchId)",
-            RD_SCOPED_RECOMMENDATION => "nativeScopedRecommendation({id},companyId,branchId)",
+            RD_RECOMMENDATIONS => {
+                "nativePlanningReadAll<Row>(PLANNING_RD_RECOMMENDATIONS,[companyId,branchId,branchId2],db)"
+            }
+            RD_RESOURCES => {
+                "nativePlanningReadAll<Row>(PLANNING_RD_RESOURCES,[companyId,branchId,branchId2],db)"
+            }
+            RD_CALENDAR => {
+                "nativePlanningReadAll<Row>(PLANNING_RD_CALENDAR,[companyId,branchId,branchId2],db)"
+            }
+            RD_SCENARIO => "nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)",
+            RD_SCOPED_RECOMMENDATION => "nativePlanningReadFirst<Row>(PLANNING_RD_SCOPED_RECOMMENDATION,[id,companyId,branchId,branchId],db)",
             RD_COMPARISON => {
-                "nativeComparison({comparisonScenarioId,specificationId},companyId,branch_id===null?null:String(branch_id))"
+                "nativePlanningReadFirst<Row>(PLANNING_RD_COMPARISON,[comparisonScenarioId,companyId,branch_id===null?null:String(branch_id),specificationId],db)"
             }
             RD_GUARD_INDEPENDENT_RECOMMENDATION => {
                 "PLANNING_GUARD_INDEPENDENT_RECOMMENDATION"

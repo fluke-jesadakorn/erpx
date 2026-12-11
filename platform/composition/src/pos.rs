@@ -1382,7 +1382,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             Some(PosPolicyAccountSource{company:company.clone(),chart,currency,account,valid})
                         }else{None};
                         let provider_account=if let PosCommandInput::PaymentCreate(input)=&command.input {
-                            if input.method=="stripe_card" && stripe_realm.is_some() {
+                            if matches!(input.method.as_str(),"stripe_card"|"stripe_promptpay") && stripe_realm.is_some() {
                                 let sale=PgPosCommandRepository::new(connection).sale(&company,&input.id).await.map_err(business)?.ok_or_else(not_found)?;
                                 let accounts:Value=serde_json::from_str(&sale.accounts_json).map_err(|_|BusinessError::invalid("POS_ACCOUNT_INVALID","Review the bill's captured accounts."))?;
                                 let chart=accounts["chartId"].as_str().ok_or_else(||BusinessError::invalid("POS_ACCOUNT_INVALID","Choose the bill's Finance chart."))?;

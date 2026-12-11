@@ -898,6 +898,38 @@ pub fn plan_values_statement(
             Err(_) => Some(Err(invalid())),
         };
     }
+    // Social stories read (social.ts stories). The owner owns the stories
+    // head and the order tail; the caller supplies only the Work Social
+    // purchase CTE prefix (cte_prefix) and the joined registered
+    // scope/purchase fragment (runtime_predicate: stories scope, then the
+    // purchase where clause), with binds in the original order (purchase
+    // args, scope bindings). Fragment validation mirrors social_feed.
+    if kind == "social_stories" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let prefix = input.cte_prefix.as_deref().unwrap_or("");
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty()
+                    || prefix.contains(';')
+                    || runtime.contains(';')
+                    || (!prefix.is_empty() && !prefix.starts_with("WITH "))
+                {
+                    return Some(Err(invalid()));
+                }
+                const HEAD: &str = "SELECT id,author_id,author_name,title,body,theme,branch_id,version,created_at\n    FROM social_stories WHERE ";
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "{prefix}{head}{runtime} ORDER BY created_at DESC LIMIT 20",
+                        prefix = prefix,
+                        head = HEAD,
+                        runtime = runtime,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
     // Messaging release probe (messaging-purchases.ts released). The owner
     // owns the fixed FROM span; the caller supplies only the collaboration
     // scheduled-feature predicate (runtime_predicate), mirroring the
@@ -1053,6 +1085,83 @@ pub fn plan_values_statement(
                         reply_arm = REPLY_ARM,
                         mention_arm = MENTION_ARM,
                         final = FINAL,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Executive social-activity evidence rows
+    // (executive-main-evidence-sources.ts). The owner owns the same
+    // activity-union spans as the thread-activity metric kinds plus the
+    // evidence tails; the caller supplies only the registered post-scope
+    // predicate (runtime_predicate, the socialPostScope sql) and picks the
+    // closed search kind for its query/cursor presence (q0/q1 x c0/c1),
+    // with binds in the original order (scope bindings, from, to+1day,
+    // query?, cursor at/id?, limit+1; read: scope bindings, record id,
+    // from, to+1day). Fragment validation mirrors the metric kinds.
+    if matches!(
+        kind,
+        "social_activity_evidence_search_q0c0"
+            | "social_activity_evidence_search_q1c0"
+            | "social_activity_evidence_search_q0c1"
+            | "social_activity_evidence_search_q1c1"
+            | "social_activity_evidence_read"
+    ) {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty() || runtime.contains(';') {
+                    return Some(Err(invalid()));
+                }
+                const VISIBLE_POSTS: &str = r#"WITH visible_posts AS (
+        SELECT p.id,p.company_id,p.author_name,p.version
+        FROM social_posts p WHERE "#;
+                const VISIBLE_COMMENTS: &str = r#"
+      ), visible_comments AS (
+        SELECT c.id,c.post_id,c.author_name,c.version,c.created_at,p.id thread_id
+        FROM visible_posts p JOIN social_comments c ON c.post_id=p.id AND c.state='published'
+      ), events AS (
+        "#;
+                const REPLY_ARM: &str = r#"SELECT 'reply:'||c.id id,c.id source_id,'reply'::text source_type,'Conversation reply'::text title,
+          c.created_at at,c.version,c.author_name activity_actor,c.thread_id,'/posts/'||c.thread_id href
+        FROM visible_comments c
+        UNION ALL
+        "#;
+                const MENTION_ARM: &str = r#"SELECT 'mention:'||md5(m.owner_type||':'||m.owner_id||':'||m.target_kind||':'||m.target_id),
+          m.owner_id,'mention'::text,'Conversation mention'::text,m.created_at,
+          COALESCE(c.version,p.version)::bigint,COALESCE(c.author_name,p.author_name),p.id,'/posts/'||p.id
+        FROM social_mentions m
+        LEFT JOIN visible_posts p ON m.owner_type='post' AND m.owner_id=p.id
+        LEFT JOIN visible_comments c ON m.owner_type='comment' AND m.owner_id=c.id
+        WHERE p.id IS NOT NULL OR c.id IS NOT NULL
+      )
+      "#;
+                const FINAL: &str = "SELECT e.id,e.source_id,e.source_type,e.title,e.at,e.version,e.activity_actor,e.thread_id,e.href FROM events e";
+                let tail = if kind == "social_activity_evidence_read" {
+                    " WHERE e.id=? AND e.at>=? AND e.at<? LIMIT 1".to_owned()
+                } else {
+                    let mut tail = " WHERE e.at>=? AND e.at<?".to_owned();
+                    if matches!(kind, "social_activity_evidence_search_q1c0" | "social_activity_evidence_search_q1c1") {
+                        tail.push_str(" AND position(lower(?) in lower(concat_ws(' ',e.id,e.source_id,e.source_type,e.title,e.activity_actor,e.thread_id)))>0");
+                    }
+                    if matches!(kind, "social_activity_evidence_search_q0c1" | "social_activity_evidence_search_q1c1") {
+                        tail.push_str(" AND (e.at,e.id)<(?,?)");
+                    }
+                    tail.push_str(" ORDER BY e.at DESC,e.id DESC LIMIT ?");
+                    tail
+                };
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "{visible_posts}{runtime}{visible_comments}{reply_arm}{mention_arm}{final}{tail}",
+                        visible_posts = VISIBLE_POSTS,
+                        runtime = runtime,
+                        visible_comments = VISIBLE_COMMENTS,
+                        reply_arm = REPLY_ARM,
+                        mention_arm = MENTION_ARM,
+                        final = FINAL,
+                        tail = tail,
                     ),
                     values,
                 }))
@@ -1530,7 +1639,6 @@ pub fn plan_values_statement(
         "social_feed_topics" => "COALESCE((SELECT string_agg(pt.tag, ',' ORDER BY pt.tag) FROM social_post_topics pt WHERE pt.post_id=p.id),'') AS topic_list\n    FROM social_posts p WHERE ",
         "social_following_topic_exists" => "OR EXISTS(SELECT 1 FROM social_post_topics pt JOIN social_follows f ON f.target_type='topic' AND f.target_id=pt.tag\n      WHERE pt.post_id=p.id AND f.principal_id=?))",
         "social_feed_comments_by_post" => "SELECT id,post_id,author_id,author_name,body,created_at\n    FROM social_comments WHERE post_id=? AND state='published' ORDER BY created_at LIMIT 50",
-        "social_stories_head" => "SELECT id,author_id,author_name,title,body,theme,branch_id,version,created_at\n    FROM social_stories WHERE ",
         // Work Social guard reads, byte-identical to the retired TS literals
         // and executed on the caller's own unit with the same ordered binds.
         "work_social_receipts_witness" => "SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.command_id)::text image FROM command_receipts receipt WHERE receipt.command_id IN(?,?,?)",
@@ -2671,11 +2779,6 @@ mod tests {
                 "social_feed_comments_by_post",
                 "SELECT id,post_id,author_id,author_name,body,created_at\n    FROM social_comments WHERE post_id=? AND state='published' ORDER BY created_at LIMIT 50",
                 1,
-            ),
-            (
-                "social_stories_head",
-                "SELECT id,author_id,author_name,title,body,theme,branch_id,version,created_at\n    FROM social_stories WHERE ",
-                0,
             ),
         ];
         for (kind, sql, binds) in cases {

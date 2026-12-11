@@ -751,7 +751,7 @@ describe('native Maintenance plan transport',()=>{
    await descriptor.run();
    expect(seen).toEqual([{sql:sqls[kind],values:[],method:'run'}]);
   }
-  expect(planFetch.mock.calls.map(([,init])=>JSON.parse(String((init as RequestInit).body)))).toEqual([
+  expect((planFetch.mock.calls as [URL,RequestInit][]).map(([,init])=>JSON.parse(String(init.body)))).toEqual([
    {kind:'maintenance_lk_purchase_sources',values:[]},
    {kind:'maintenance_lk_finance_sources',values:[]},
    {kind:'maintenance_lk_settlement_refs',values:[]},

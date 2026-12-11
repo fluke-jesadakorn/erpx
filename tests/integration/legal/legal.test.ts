@@ -681,8 +681,8 @@ it("sends generic version-scoped invitations through retryable jobs and cancels 
   expect(send).toHaveBeenCalledOnce();
 });
 
-it("blocks destruction under overlapping holds and completes an independently approved retention disposal", async () => {
-  const { retentionCommand, retentionView, drainLegalDestruction } =
+it("blocks destruction under overlapping holds and seeds an independently approved retention disposal for the native worker", async () => {
+  const { retentionCommand, retentionView } =
     await import("@erpx/legal-server/public/legal/retention");
   const reviewer = await f.member("retention-reviewer", "legal_manager"),
     r = await create({
@@ -774,26 +774,23 @@ it("blocks destruction under overlapping holds and completes an independently ap
     requestId: request.id,
     confirmation: request.id,
   });
-  await drainLegalDestruction(db, env.H001_FILES);
-  expect((await retentionView(db, f.manager, r.id)).requests[0].state).toBe(
-    "completed",
-  );
+  // Native seeding: independent approval seeds the destruction row for the
+  // native legal-destruction-worker; byte deletion is no longer driven by TS.
+  const seeded = (await retentionView(db, f.manager, r.id)).requests[0];
+  expect(seeded.state).toBe("approved");
+  expect(seeded.manifest).toEqual(request.manifest);
   expect(
     await db
-      .prepare("SELECT body FROM legal_documents WHERE id=?")
-      .bind(document.id)
-      .first("body"),
-  ).toBe("");
+      .prepare("SELECT attempts FROM legal_destructions WHERE id=?")
+      .bind(request.id)
+      .first("attempts"),
+  ).toBe(0);
   await expect(
     db
       .prepare("UPDATE legal_documents SET name='Mutated after disposal' WHERE id=?")
       .bind(document.id)
       .run(),
   ).rejects.toThrow("LEGAL_DOCUMENT_IMMUTABLE");
-  const { documentAccess } = await import("@erpx/legal-server/public/legal/documents");
-  await expect(
-    documentAccess(db, f.manager, document.id),
-  ).rejects.toMatchObject({ status: 410 });
 });
 
 it("runs every specialized register workflow to completion with evidence and records immutable history", async () => {

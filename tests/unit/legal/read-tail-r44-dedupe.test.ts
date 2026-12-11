@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -30,15 +31,6 @@ const extMembers = [
     file: 'legal/service.ts', projection: 'u.id,u.name,u.checksum,u.created_by,u.created_at', u: 'u', s: 's',
     tail: 'WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100',
     expected: 'SELECT u.id,u.name,u.checksum,u.created_by,u.created_at FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100',
-  },
-  {
-    file: 'legal/destruction-sources.ts', projection: 'upload.id,upload.object_key,upload.checksum,upload.attachment_source_id,upload.attachment_link_id', u: 'upload', s: 'share', tail: 'WHERE share.item_id=?',
-    expected: 'SELECT upload.id,upload.object_key,upload.checksum,upload.attachment_source_id,upload.attachment_link_id FROM legal_external_uploads upload JOIN legal_shares share ON share.id=upload.share_id WHERE share.item_id=?',
-  },
-  {
-    file: 'legal/destruction-sources.ts', projection: '1', u: 'upload', s: 'share',
-    tail: 'WHERE upload.id=? AND share.item_id=? AND upload.checksum=? AND upload.object_key=?',
-    expected: 'SELECT 1 FROM legal_external_uploads upload JOIN legal_shares share ON share.id=upload.share_id WHERE upload.id=? AND share.item_id=? AND upload.checksum=? AND upload.object_key=?',
   },
   {
     file: 'canonical-attachment-read.ts', projection: 'jsonb_agg(to_jsonb(u) ORDER BY u.id)', u: 'u', s: 'share', tail: 'WHERE share.item_id=i.id',
@@ -73,7 +65,6 @@ const presMembers = [
 const extCallers: Record<string, number> = {
   'legal/documents.ts': 0,
   'legal/service.ts': 0,
-  'legal/destruction-sources.ts': 0,
   'canonical-attachment-read.ts': 1,
   'attachment-migration-facts.ts': 1,
 };
@@ -163,17 +154,18 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
   });
 
   it('leaves corpus/citation/advisory/FOR UPDATE reads intact', async () => {
-    const [corpus, citations, r9, r24, destructionWorker] = await Promise.all([
+    const [corpus, citations, r9, r24] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'),
       src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r24-sources.ts'),
-      src('legal/destruction-worker.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r24).toContain('legalHoldTargetGuardPrefix');
-    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('leaves r9-r43 helpers untouched', async () => {

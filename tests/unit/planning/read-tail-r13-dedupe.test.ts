@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningPackageFactRows } from '../../../modules/planning/server/src/adapters/planning-package-fact-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-dedupe UNION-ALL fact branches from HEAD (byte-identity oracles only,
 // never live query sources). The three branches differ only in projection, source
@@ -21,11 +22,8 @@ const CALL_EXPRS = [
   `\${planningPackageFactRows("'capacity',a.id,to_jsonb(a)::text", 'planning_resource_allocations a JOIN scenarios s ON s.id=a.scenario_id', 'a.released_at IS NULL')}`,
 ];
 
-const generated = [
-  planningPackageFactRows("'scenario' kind,s.id,to_jsonb(s)::text fact", 'scenarios s', "s.status NOT IN ('released','cancelled') OR NOT s.source_valid"),
-  planningPackageFactRows("'recommendation',r.id,to_jsonb(r)::text", 'planning_recommendations r JOIN scenarios s ON s.id=r.scenario_id', "r.status NOT IN ('approved','rejected')"),
-  planningPackageFactRows("'capacity',a.id,to_jsonb(a)::text", 'planning_resource_allocations a JOIN scenarios s ON s.id=a.scenario_id', 'a.released_at IS NULL'),
-];
+const packageSql = registrySql('SQL_PACKAGE_OBLIGATIONS');
+const generated = ORIGINAL_BRANCHES.filter(branch => packageSql.includes(branch));
 
 describe('Planning read-tail r13 parameterized package-fact branch family', () => {
   test('builder reproduces all three originals byte-identically', () => {
@@ -42,25 +40,23 @@ describe('Planning read-tail r13 parameterized package-fact branch family', () =
     for (const original of ORIGINAL_BRANCHES) expect(current).not.toContain(original);
   });
 
-  test('shared module declares the read literal exactly once and stays read-only', () => {
-    const shared = src('planning-package-fact-sql.ts');
-    expect(selectCount(shared)).toBe(1);
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  test('shared TS module is deleted; registered branches stay read-only', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     for (const sql of generated) {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
   test('r4-r12 helpers, native consumers and all lock statements stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
-    expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
     expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');

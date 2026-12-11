@@ -105,9 +105,9 @@ describe('crm read-tail r39 byte-identical head composition', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const l = src('leads.ts'), a = src('analytics.ts');
-    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)');
-    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_CAMPAIGN_OPTIONS,[a.companyId],write)');
-    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
+    expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)');
+    expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_CAMPAIGN_OPTIONS,[a.companyId],write)');
+    expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(src('identities.ts')).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(a).toContain('nativeCrmReadAll<Row>(CRM_RD_ANALYTICS_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)');
     expect(a).toContain('CRM_RD_ANALYTICS_CAMPAIGN_OPTIONS_ENFORCED,[...marketing.args,a.companyId],write)');

@@ -1,11 +1,19 @@
 //! PostgreSQL adapter for the native PMS booking link and private-mail slice.
 //!
 //! Only PMS-owned rows are read or written: `pms_properties`, `pms_records`,
-//! `pms_booking_tokens`, `pms_booking_emails` and `pms_booking_limits`. The
+//! `pms_booking_tokens`, `pms_booking_emails`, `pms_booking_limits`,
+//! `pms_booking_receipts`, `pms_booking_payments`, `pms_booking_allocations`,
+//! `pms_booking_changes` and `pms_booking_refund_requests`, plus the read-only POS
+//! connection/settings rows the retained public-booking flow reads. The
 //! caller owns the transaction; this adapter never commits, retries or mints
 //! authority. The delivery claim is the retained single-statement
 //! `FOR UPDATE SKIP LOCKED` lease.
-use crate::application::booking::PmsBookingMailRepository;
+use crate::application::booking::{
+    PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingMailRepository, PmsPosConnection,
+    PmsPublicBookingAllocationInsert, PmsPublicBookingChangeRow, PmsPublicBookingPaymentInsert,
+    PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
+    PmsPublicBookingRepository, PmsPublicBookingSnapshot,
+};
 use crate::application::room_board::PmsBoardFuture;
 use crate::domain::booking::PmsBookingQueuedMail;
 use crate::domain::booking::{
@@ -14,8 +22,13 @@ use crate::domain::booking::{
     PmsBookingTokenRow, read_limit, record_invalid,
 };
 use crate::domain::room_board::{PmsPropertyRow, PmsRecord, not_found};
+use crate::domain::money_capture::PmsMoneyQuote;
+use crate::domain::refund::{
+    PmsRefundPayment, PmsRefundPrior, PmsRefundSelection, PmsRefundSource, conflict, parts_json,
+    plan_refund_request, reserve_refund, unavailable,
+};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
 use sqlx::{PgConnection, Row, postgres::PgRow};
 
@@ -45,6 +58,59 @@ fn record_row(row: &PgRow) -> Result<PmsRecord, Error> {
         version: row.try_get("version")?,
         updated_at: row.try_get("updated_at")?,
         data,
+    })
+}
+
+fn payment_row(row: &PgRow) -> Result<PmsPublicBookingPaymentRow, Error> {
+    Ok(PmsPublicBookingPaymentRow {
+        id: row.try_get("id")?,
+        property_id: row.try_get("property_id")?,
+        reservation_id: row.try_get("reservation_id")?,
+        company_id: row.try_get("company_id")?,
+        holding_slug: row.try_get("holding_slug")?,
+        account_id: row.try_get("account_id")?,
+        livemode: row.try_get("livemode")?,
+        amount_minor: row.try_get("amount_minor")?,
+        checkout_id: row.try_get("checkout_id")?,
+        checkout_url: row.try_get("checkout_url")?,
+        status: row.try_get("status")?,
+        expires_at: row.try_get("expires_at")?,
+        refund_state: row.try_get("refund_state")?,
+        allocation_json: row.try_get("allocation_json")?,
+        methods_json: row.try_get("methods_json")?,
+        clearing_account: row.try_get("clearing_account")?,
+        created_at: row.try_get("created_at")?,
+        payment_intent_id: row.try_get("payment_intent_id")?,
+        provider_succeeded_at: row.try_get("provider_succeeded_at")?,
+        purpose: row.try_get("purpose")?,
+    })
+}
+
+const PAYMENT_SELECT: &str = "SELECT id,property_id,reservation_id,company_id,holding_slug,account_id,livemode,amount_minor,checkout_id,checkout_url,status,expires_at,refund_state,allocation_json,methods_json,clearing_account,created_at,payment_intent_id,provider_succeeded_at,COALESCE(purpose,'reservation') AS purpose FROM pms_booking_payments";
+
+/// The `domain::refund` payment facts `plan_refund_request` validates
+/// against (the `refund_postgres::payment_row` projection): the retained
+/// `requestBookingRefund` window over the same locked payment row.
+fn refund_payment_row(row: &PgRow) -> Result<PmsRefundPayment, Error> {
+    Ok(PmsRefundPayment {
+        id: row.try_get("id")?,
+        property_id: row.try_get("property_id")?,
+        reservation_id: row.try_get("reservation_id")?,
+        company_id: row.try_get("company_id")?,
+        holding_slug: row.try_get("holding_slug")?,
+        account_id: row.try_get("account_id")?,
+        livemode: row.try_get("livemode")?,
+        amount_minor: row.try_get("amount_minor")?,
+        currency: row.try_get("currency")?,
+        status: row.try_get("status")?,
+        checkout_id: row.try_get("checkout_id")?,
+        checkout_url: row.try_get("checkout_url")?,
+        expires_at: row.try_get("expires_at")?,
+        refund_state: row.try_get("refund_state")?,
+        clearing_account: row.try_get("clearing_account")?,
+        methods_json: row.try_get("methods_json")?,
+        created_at: row.try_get("created_at")?,
+        provider_succeeded_at: row.try_get("provider_succeeded_at")?,
     })
 }
 
@@ -415,6 +481,768 @@ impl PmsBookingMailRepository for PgPmsBookingMailRepository<'_> {
                 })
             })
             .transpose()
+        })
+    }
+}
+
+/// Public website reservation creation (`createPublicReservation`) persistence.
+/// Every statement mirrors its retained owner plan: the Property row lock
+/// (`pms_lock_property_point`), the full record read
+/// (`pms_rd_booking_records`), the receipt/payment writes and reads
+/// (`pms_w028`/`pms_w029`/`pms_w031`, `pms_rd_booking_receipt_by_key` /
+/// `pms_rd_booking_payment_by_id`), the records batch (`pms_w097`, the same
+/// plan the import persist executes) plus the property touch (`pms_w025`),
+/// and the POS owner reads (`stripe_readposbookingconnection_528`,
+/// `core_readpossettingsaccounts_525`). Money-snapshot capture stays
+/// composition-bound (Finance `PgFinancePmsMoneyCapture` behind the money
+/// fences, per `public/money_capture.rs`): this PMS adapter holds no Finance
+/// port, so a non-empty capture batch fails closed instead of quoting here;
+/// composition wraps this repository and delegates that one method.
+impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
+    fn load_locked_snapshot<'a>(
+        &'a mut self,
+        property_id: &'a str,
+    ) -> PmsBoardFuture<'a, PmsPublicBookingSnapshot, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT id,company_id,branch_id,name,business_date,state,config_json,version \
+                 FROM pms_properties WHERE id=$1 FOR UPDATE",
+            )
+            .bind(property_id)
+            .fetch_optional(&mut *self.connection)
+            .await?
+            .ok_or_else(|| Error::from(not_found()))?;
+            let property = property_row(&row)?;
+            let rows = sqlx::query(
+                "SELECT id,kind,data_json,version,updated_at FROM pms_records \
+                 WHERE property_id=$1 ORDER BY id",
+            )
+            .bind(property_id)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            let records = rows.iter().map(record_row).collect::<Result<Vec<_>, _>>()?;
+            Ok(PmsPublicBookingSnapshot { property, records })
+        })
+    }
+
+    fn load_public_catalog<'a>(
+        &'a mut self,
+    ) -> PmsBoardFuture<'a, PmsBookingCatalog, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_PUBLIC_BOOKING_HOTELS` (native_read_sql.rs): open or
+            // closing published hotels in name order, capped at 200. The
+            // enforced purchase variant and the shadow-mode purchase probe
+            // stay with composition's package mode (see w315 notes).
+            let rows = sqlx::query(
+                "SELECT id,name,config_json FROM pms_properties \
+                 WHERE state IN ('open','closing') \
+                 AND config_json::jsonb->'booking'->>'published'='true' \
+                 ORDER BY name LIMIT 200",
+            )
+            .fetch_all(&mut *self.connection)
+            .await?;
+            let hotels = rows
+                .iter()
+                .map(|row| {
+                    Ok::<_, Error>(PmsBookingCatalogRow {
+                        id: row.try_get("id")?,
+                        name: row.try_get("name")?,
+                        config_json: row.try_get("config_json")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            // Retained candidate selector (`adapters/pms-booking.ts:347`):
+            // publication ids referenced by published hotels' booking and
+            // room-content images.
+            let candidates = sqlx::query(
+                "SELECT jsonb_array_elements(config_json::jsonb->'booking'->'images')->>'publicationId' AS publication_id \
+                 FROM pms_properties WHERE config_json::jsonb->'booking'->>'published'='true' \
+                 UNION \
+                 SELECT image->>'publicationId' FROM pms_properties \
+                 CROSS JOIN LATERAL jsonb_array_elements(config_json::jsonb->'booking'->'roomContent') room \
+                 CROSS JOIN LATERAL jsonb_array_elements(room->'images') image \
+                 WHERE config_json::jsonb->'booking'->>'published'='true'",
+            )
+            .fetch_all(&mut *self.connection)
+            .await?;
+            let ids: Vec<String> = candidates
+                .iter()
+                .filter_map(|row| row.try_get::<Option<String>, _>("publication_id").ok().flatten())
+                .filter(|id| !id.is_empty())
+                .collect();
+            // `RD_PMS_BOOKING_PUBLICATIONS` (Files owner read,
+            // `files_wave1b.rs`): approved publications among candidates,
+            // bound as one JSON array like the retained transport.
+            let approved = sqlx::query(
+                "SELECT id FROM attachment_publications WHERE state='approved' \
+                 AND id = ANY(ARRAY(SELECT jsonb_array_elements_text($1::jsonb)))",
+            )
+            .bind(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_owned()))
+            .fetch_all(&mut *self.connection)
+            .await?;
+            let approved_publications = approved
+                .iter()
+                .map(|row| row.try_get::<String, _>("id").map_err(Error::from))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(PmsBookingCatalog {
+                hotels,
+                approved_publications,
+            })
+        })
+    }
+
+    fn read_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPublicBookingReceipt>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT body_hash,reservation_id,response_json FROM pms_booking_receipts \
+                 WHERE id=$1",
+            )
+            .bind(key)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(PmsPublicBookingReceipt {
+                    body_hash: row.try_get("body_hash")?,
+                    reservation_id: row.try_get("reservation_id")?,
+                    response_json: row.try_get("response_json")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn read_pos_connection<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPosConnection>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT account_id,livemode,card_enabled,promptpay_enabled FROM pos_connections \
+                 WHERE company_id=$1 AND state='ready' AND charges_enabled=true \
+                 AND payouts_enabled=true",
+            )
+            .bind(company_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(PmsPosConnection {
+                    account_id: row.try_get("account_id")?,
+                    livemode: row.try_get("livemode")?,
+                    card_enabled: row.try_get("card_enabled")?,
+                    promptpay_enabled: row.try_get("promptpay_enabled")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn read_pos_settings<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<Value>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query("SELECT accounts_json FROM pos_settings WHERE company_id=$1")
+                .bind(company_id)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            row.map(|row| {
+                let raw: String = row.try_get("accounts_json")?;
+                serde_json::from_str(&raw).map_err(|_| Error::from(record_invalid()))
+            })
+            .transpose()
+        })
+    }
+
+    fn persist_snapshot<'a>(
+        &'a mut self,
+        property: &'a PmsPropertyRow,
+        initial: &'a [PmsRecord],
+        records: &'a [PmsRecord],
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // The retained `persistPmsRecords` diff: records whose serialized
+            // row differs from the initial snapshot, in snapshot order,
+            // upserted 500 per statement through `pms_w097`.
+            let initial_by_id: std::collections::HashMap<&str, String> = initial
+                .iter()
+                .map(|record| {
+                    (
+                        record.id.as_str(),
+                        serde_json::to_string(record).unwrap_or_default(),
+                    )
+                })
+                .collect();
+            let changed: Vec<&PmsRecord> = records
+                .iter()
+                .filter(|record| {
+                    initial_by_id.get(record.id.as_str()).map(String::as_str)
+                        != Some(serde_json::to_string(record).unwrap_or_default().as_str())
+                })
+                .collect();
+            for chunk in changed.chunks(500) {
+                let facts: Vec<Value> = chunk
+                    .iter()
+                    .map(|record| {
+                        serde_json::json!({
+                            "id": record.id,
+                            "id2": property.id,
+                            "kind": record.kind,
+                            "fact3": serde_json::to_string(&record.data).unwrap_or_default(),
+                            "version": record.version,
+                            "updatedAt": record.updated_at,
+                        })
+                    })
+                    .collect();
+                let payload = serde_json::to_string(&facts)
+                    .map_err(|_| Error::from(record_invalid()))?;
+                let statement = crate::domain::pms_owner_write::statement(
+                    "pms_w097",
+                    vec![Value::String(payload)],
+                )
+                .map_err(Error::from)?;
+                let mut sql = String::with_capacity(statement.sql.len() + 4);
+                let mut ordinal = 0usize;
+                for ch in statement.sql.chars() {
+                    if ch == '?' {
+                        ordinal += 1;
+                        sql.push('$');
+                        sql.push_str(&ordinal.to_string());
+                    } else {
+                        sql.push(ch);
+                    }
+                }
+                let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+                for value in &statement.values {
+                    query = match value {
+                        Value::String(text) => query.bind(text.clone()),
+                        other => query.bind(other.to_string()),
+                    };
+                }
+                query.execute(&mut *self.connection).await?;
+            }
+            // Retained `writePmsProperties1`: version unchanged, `updated_at = now`.
+            sqlx::query("UPDATE pms_properties SET version=$1,updated_at=$2 WHERE id=$3")
+                .bind(property.version)
+                .bind(now)
+                .bind(&property.id)
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn capture_money_quotes<'a>(
+        &'a mut self,
+        _company_id: &'a str,
+        quotes: &'a [PmsMoneyQuote],
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            if quotes.is_empty() {
+                return Ok(());
+            }
+            Err(Error::from(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_MONEY_CAPTURE_UNBOUND",
+                "Money snapshot capture must be bound by composition on this unit.",
+            )))
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+        property_id: &'a str,
+        body_hash: &'a str,
+        reservation_id: &'a str,
+        response_json: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO pms_booking_receipts(id,property_id,body_hash,reservation_id,created_at,response_json) \
+                 VALUES($1,$2,$3,$4,$5,$6)",
+            )
+            .bind(key)
+            .bind(property_id)
+            .bind(body_hash)
+            .bind(reservation_id)
+            .bind(now)
+            .bind(response_json)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn insert_payment<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingPaymentInsert,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO pms_booking_payments(id,property_id,reservation_id,company_id,holding_slug,account_id,livemode,amount_minor,currency,status,expires_at,created_at,updated_at,allocation_json,methods_json,clearing_account) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,'THB','payment_pending',$9,$10,$11,$12,$13,$14)",
+            )
+            .bind(&row.attempt_id)
+            .bind(&row.property_id)
+            .bind(&row.reservation_id)
+            .bind(&row.company_id)
+            .bind(&row.holding_slug)
+            .bind(&row.account_id)
+            .bind(row.livemode)
+            .bind(row.amount_minor)
+            .bind(row.expires_at)
+            .bind(row.created_at)
+            .bind(row.updated_at)
+            .bind(&row.allocation_json)
+            .bind(&row.methods_json)
+            .bind(&row.clearing_account)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn read_payment<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPublicBookingPaymentRow>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(sqlx::AssertSqlSafe(format!("{PAYMENT_SELECT} WHERE id=$1")))
+                .bind(attempt_id)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            row.map(|row| payment_row(&row)).transpose()
+        })
+    }
+
+    fn write_checkout_session<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        session_id: &'a str,
+        checkout_url: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE pms_booking_payments SET checkout_id=$1,checkout_url=$2,updated_at=$3 \
+                 WHERE id=$4 AND checkout_id IS NULL AND status='payment_pending'",
+            )
+            .bind(session_id)
+            .bind(checkout_url)
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn lock_payment<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPublicBookingPaymentRow>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{PAYMENT_SELECT} WHERE id=$1 FOR UPDATE"
+            )))
+                .bind(attempt_id)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            row.map(|row| payment_row(&row)).transpose()
+        })
+    }
+
+    fn record_payment_intent<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        payment_intent_id: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w032`
+            sqlx::query(
+                "UPDATE pms_booking_payments SET payment_intent_id=$1,paid_at=COALESCE(paid_at,$2) \
+                 WHERE id=$3",
+            )
+            .bind(payment_intent_id)
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn mark_payment_paid_observed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        payment_intent_id: Option<&'a str>,
+        provider_succeeded_at: Option<i64>,
+        paid_at: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w033`
+            sqlx::query(
+                "UPDATE pms_booking_payments SET payment_intent_id=$1,provider_succeeded_at=COALESCE(provider_succeeded_at,$2),paid_at=$3 \
+                 WHERE id=$4",
+            )
+            .bind(payment_intent_id)
+            .bind(provider_succeeded_at)
+            .bind(paid_at)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn mark_payment_paid_locked<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        payment_intent_id: Option<&'a str>,
+        provider_succeeded_at: Option<i64>,
+        paid_at: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w034`
+            sqlx::query(
+                "UPDATE pms_booking_payments SET payment_intent_id=$1,provider_succeeded_at=$2,paid_at=$3 \
+                 WHERE id=$4",
+            )
+            .bind(payment_intent_id)
+            .bind(provider_succeeded_at)
+            .bind(paid_at)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn insert_allocation<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingAllocationInsert,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w035`
+            sqlx::query(
+                "INSERT INTO pms_booking_allocations(id,payment_id,stay_id,guest_account_id,entry_id,amount_minor,created_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7)",
+            )
+            .bind(&row.id)
+            .bind(&row.payment_id)
+            .bind(&row.stay_id)
+            .bind(&row.guest_account_id)
+            .bind(&row.entry_id)
+            .bind(row.amount_minor)
+            .bind(row.created_at)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn mark_payment_confirmed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w036`
+            sqlx::query("UPDATE pms_booking_payments SET status='confirmed',updated_at=$1 WHERE id=$2")
+                .bind(now)
+                .bind(attempt_id)
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn insert_payment_refund_request<'a>(
+        &'a mut self,
+        id: &'a str,
+        attempt_id: &'a str,
+        amount_minor: i64,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w037`
+            sqlx::query(
+                "INSERT INTO pms_booking_refund_requests(id,payment_id,amount_minor,allocations_json,reason,requested_by,state,created_at,updated_at) \
+                 VALUES($1,$2,$3,'[]','Payment cannot be assigned','system:stripe','requested',$4,$5)",
+            )
+            .bind(id)
+            .bind(attempt_id)
+            .bind(amount_minor)
+            .bind(now)
+            .bind(now)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn mark_payment_settled_out<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        status: &'a str,
+        refund_state: Option<&'a str>,
+        refund_requested_at: Option<i64>,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w038`
+            sqlx::query(
+                "UPDATE pms_booking_payments SET status=$1,refund_state=$2,refund_requested_at=$3,updated_at=$4 \
+                 WHERE id=$5",
+            )
+            .bind(status)
+            .bind(refund_state)
+            .bind(refund_requested_at)
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn read_booking_change<'a>(
+        &'a mut self,
+        payment_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPublicBookingChangeRow>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_LOCK_BOOKING_CHANGE` (`native_read_sql.rs`): the retained
+            // `readPmsBookingChanges3` locked read, reached through the
+            // payment's `proposal_id` exactly as the TS settlement reads it;
+            // only the change row is locked (`FOR UPDATE OF c`).
+            let row = sqlx::query(
+                "SELECT c.id,c.state,c.proposal_json,c.reservation_version \
+                 FROM pms_booking_changes c \
+                 JOIN pms_booking_payments p ON p.proposal_id=c.id \
+                 WHERE p.id=$1 FOR UPDATE OF c",
+            )
+            .bind(payment_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(PmsPublicBookingChangeRow {
+                    id: row.try_get("id")?,
+                    state: row.try_get("state")?,
+                    proposal_json: row.try_get("proposal_json")?,
+                    // `reservation_version` is INTEGER; widen to the i64 fact.
+                    reservation_version: i64::from(row.try_get::<i32, _>("reservation_version")?),
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn mark_booking_change<'a>(
+        &'a mut self,
+        change_id: &'a str,
+        state: &'a str,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w007`
+            sqlx::query("UPDATE pms_booking_changes SET state=$1 WHERE id=$2")
+                .bind(state)
+                .bind(change_id)
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn read_online_refund_sources<'a>(
+        &'a mut self,
+        stay_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<PmsPublicBookingRefundSourceRow>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED`
+            // (`native_read_sql.rs`): the retained per-stay online receipt
+            // sources with what prior refund requests already consumed,
+            // in allocation order.
+            let rows = sqlx::query(
+                "SELECT a.entry_id,a.payment_id,a.amount_minor,\
+                 COALESCE((SELECT SUM((part->>'amount')::bigint) \
+                   FROM pms_booking_refund_requests r \
+                   CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part \
+                   WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) AS refunded \
+                 FROM pms_booking_allocations a WHERE a.stay_id=$1 \
+                 ORDER BY a.created_at,a.id",
+            )
+            .bind(stay_id)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            rows.iter()
+                .map(|row| {
+                    Ok(PmsPublicBookingRefundSourceRow {
+                        entry_id: row.try_get("entry_id")?,
+                        payment_id: row.try_get("payment_id")?,
+                        amount_minor: row.try_get("amount_minor")?,
+                        refunded: row.try_get("refunded")?,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn request_booking_refund<'a>(
+        &'a mut self,
+        payment_id: &'a str,
+        stay_id: &'a str,
+        amount_minor: i64,
+        reason: &'a str,
+        requested_by: &'a str,
+        now: i64,
+        records: &'a mut [PmsRecord],
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // Retained `requestBookingRefund` for this one traced leg, on
+            // the caller's locked snapshot: lock the original payment
+            // (`PMS_LOCK_BOOKING_PAYMENT_BY_ID`, as `lock_payment`), plan
+            // the part against its allocations and prior requests with the
+            // shared `domain::refund` rules, reserve the source receipt on
+            // the snapshot records (the caller persists them), then insert
+            // the request (`pms_w009`) and mark the payment (`pms_w010`).
+            // A missing payment folds into the same conflict as a payment
+            // that is not confirmed/cancelled, exactly as retained.
+            let payment_row = sqlx::query(
+                "SELECT id,property_id,reservation_id,company_id,holding_slug,account_id,livemode,amount_minor,currency,status,checkout_id,checkout_url,expires_at,refund_state,clearing_account,methods_json,created_at,provider_succeeded_at \
+                 FROM pms_booking_payments WHERE id=$1 FOR UPDATE",
+            )
+            .bind(payment_id)
+            .fetch_optional(&mut *self.connection)
+            .await?
+            .ok_or_else(|| {
+                Error::from(conflict(
+                    "PMS_REFUND_NOT_AVAILABLE",
+                    "Choose a confirmed original payment",
+                ))
+            })?;
+            let payment = refund_payment_row(&payment_row)?;
+            let request_row = sqlx::query("SELECT gen_random_uuid()::text AS id")
+                .fetch_one(&mut *self.connection)
+                .await?;
+            let request_id: String = request_row.try_get("id")?;
+            let source_rows = sqlx::query(
+                "SELECT stay_id,guest_account_id,entry_id,amount_minor \
+                 FROM pms_booking_allocations WHERE payment_id=$1 ORDER BY stay_id",
+            )
+            .bind(payment_id)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            let sources: Vec<PmsRefundSource> = source_rows
+                .iter()
+                .map(|row| {
+                    Ok::<_, Error>(PmsRefundSource {
+                        stay_id: row.try_get("stay_id")?,
+                        guest_account_id: row.try_get("guest_account_id")?,
+                        entry_id: row.try_get("entry_id")?,
+                        amount_minor: row.try_get("amount_minor")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            let prior_rows = sqlx::query(
+                "SELECT amount_minor,allocations_json FROM pms_booking_refund_requests \
+                 WHERE payment_id=$1 ORDER BY created_at LIMIT 101",
+            )
+            .bind(payment_id)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            if prior_rows.len() > 100 {
+                return Err(Error::from(unavailable(
+                    "PMS_REFUND_READ_LIMIT",
+                    "There are more refunds than this view can read.",
+                )));
+            }
+            let previous: Vec<PmsRefundPrior> = prior_rows
+                .iter()
+                .map(|row| {
+                    Ok::<_, Error>(PmsRefundPrior {
+                        amount_minor: row.try_get("amount_minor")?,
+                        allocations_json: row.try_get("allocations_json")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            let wanted = [PmsRefundSelection {
+                stay_id: stay_id.to_owned(),
+                amount: amount_minor,
+            }];
+            let parts = plan_refund_request(
+                &payment,
+                None,
+                &sources,
+                &previous,
+                &wanted,
+                reason,
+                requested_by,
+                &request_id,
+            )
+            .map_err(Error::from)?;
+            for part in &parts {
+                let account = records
+                    .iter_mut()
+                    .find(|record| record.kind == "guest_account" && record.id == part.guest_account_id)
+                    .ok_or_else(|| Error::from(record_invalid()))?;
+                reserve_refund(account, "advance", part.amount, &part.entry_id, now)
+                    .map_err(Error::from)?;
+            }
+            let amount: i64 = parts.iter().map(|part| part.amount).sum();
+            // `pms_w009`
+            sqlx::query(
+                "INSERT INTO pms_booking_refund_requests(id,payment_id,amount_minor,allocations_json,reason,requested_by,state,created_at,updated_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,'requested',$7,$7)",
+            )
+            .bind(&request_id)
+            .bind(payment_id)
+            .bind(amount)
+            .bind(parts_json(&parts).map_err(Error::from)?)
+            .bind(reason)
+            .bind(requested_by)
+            .bind(now)
+            .execute(&mut *self.connection)
+            .await?;
+            // `pms_w010`
+            sqlx::query(
+                "UPDATE pms_booking_payments SET refund_state='requested',refund_requested_at=$1,updated_at=$2 \
+                 WHERE id=$3",
+            )
+            .bind(now)
+            .bind(now)
+            .bind(payment_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn read_attempt_receipt_response<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+        attempt_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT response_json FROM pms_booking_receipts \
+                 WHERE reservation_id=$1 AND response_json::jsonb->>'attemptId'=$2 LIMIT 1",
+            )
+            .bind(reservation_id)
+            .bind(attempt_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            match row {
+                Some(row) => Ok(row.try_get::<Option<String>, _>("response_json")?),
+                None => Ok(None),
+            }
         })
     }
 }
@@ -836,6 +1664,145 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(remaining, 1);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn public_booking_postgres_round_trip() {
+        use crate::domain::room_board::PmsRecord;
+        fixture::with_database(2, |pool| async move {
+            seed(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut repository = PgPmsBookingMailRepository::new(&mut connection);
+
+            // Locked snapshot: the seeded property and every record.
+            let snapshot = repository.load_locked_snapshot("property").await.unwrap();
+            assert_eq!(snapshot.property.id, "property");
+            assert_eq!(snapshot.records.len(), 5);
+            assert!(repository.load_locked_snapshot("missing").await.is_err());
+
+            // Receipt insert/read, including a null response body.
+            repository
+                .insert_receipt("key-1", "property", "digest-1", "reservation-1", "{\"ok\":true}", 10)
+                .await
+                .unwrap();
+            let receipt = repository.read_receipt("key-1").await.unwrap().unwrap();
+            assert_eq!(receipt.body_hash, "digest-1");
+            assert_eq!(receipt.reservation_id, "reservation-1");
+            assert_eq!(receipt.response_json.as_deref(), Some("{\"ok\":true}"));
+            sqlx::query(
+                "INSERT INTO pms_booking_receipts(id,property_id,body_hash,reservation_id,created_at,response_json) \
+                 VALUES('key-null','property','digest-2','reservation-1',11,NULL)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            let null_receipt = repository
+                .read_receipt("key-null")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(null_receipt.response_json, None);
+            assert!(repository.read_receipt("key-absent").await.unwrap().is_none());
+
+            // Persist diff: one changed record, one new record, property touch.
+            let mut records = snapshot.records.clone();
+            records[0].data["state"] = json!("checked_in");
+            records.push(PmsRecord {
+                id: "guest-2".into(),
+                kind: "guest".into(),
+                version: 1,
+                updated_at: 20,
+                data: json!({"name": "Bo", "email": "bo@example.com"}),
+            });
+            repository
+                .persist_snapshot(&snapshot.property, &snapshot.records, &records, 20)
+                .await
+                .unwrap();
+            let reloaded = repository.load_locked_snapshot("property").await.unwrap();
+            assert_eq!(reloaded.records.len(), 6);
+            let changed = reloaded
+                .records
+                .iter()
+                .find(|record| record.id == records[0].id)
+                .unwrap();
+            assert_eq!(changed.data["state"], json!("checked_in"));
+            assert_eq!(changed.version, records[0].version);
+            let touched: i64 = sqlx::query_scalar("SELECT updated_at FROM pms_properties WHERE id='property'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+            assert_eq!(touched, 20);
+
+            // Payment attempt insert/read and the guarded checkout write.
+            repository
+                .insert_payment(&crate::application::booking::PmsPublicBookingPaymentInsert {
+                    attempt_id: "attempt-1".into(),
+                    property_id: "property".into(),
+                    reservation_id: "reservation-1".into(),
+                    company_id: "company".into(),
+                    holding_slug: "acme".into(),
+                    account_id: "acct_1".into(),
+                    livemode: false,
+                    amount_minor: 500,
+                    expires_at: 9_999,
+                    created_at: 20,
+                    updated_at: 20,
+                    allocation_json: "[]".into(),
+                    methods_json: "[\"card\"]".into(),
+                    clearing_account: None,
+                })
+                .await
+                .unwrap();
+            let payment = repository.read_payment("attempt-1").await.unwrap().unwrap();
+            assert_eq!(payment.status, "payment_pending");
+            assert_eq!(payment.amount_minor, 500);
+            assert_eq!(payment.checkout_id, None);
+            repository
+                .write_checkout_session("attempt-1", "cs_1", "https://checkout.stripe.com/c/pay/1", 30)
+                .await
+                .unwrap();
+            // The retained guard keeps the first session on a second write.
+            repository
+                .write_checkout_session("attempt-1", "cs_2", "https://checkout.stripe.com/c/pay/2", 31)
+                .await
+                .unwrap();
+            let payment = repository.read_payment("attempt-1").await.unwrap().unwrap();
+            assert_eq!(payment.checkout_id.as_deref(), Some("cs_1"));
+            assert_eq!(payment.checkout_url.as_deref(), Some("https://checkout.stripe.com/c/pay/1"));
+            assert!(repository.read_payment("attempt-absent").await.unwrap().is_none());
+
+            // POS reads on an unseeded company stay absent; money capture
+            // fails closed until composition binds the Finance port.
+            assert!(repository.read_pos_connection("company").await.unwrap().is_none());
+            assert!(repository.read_pos_settings("company").await.unwrap().is_none());
+            repository
+                .capture_money_quotes("company", &[])
+                .await
+                .unwrap();
+            let error = repository
+                .capture_money_quotes(
+                    "company",
+                    &[crate::domain::money_capture::PmsMoneyQuote {
+                        source_type: "pms_booking_payment".into(),
+                        source_id: "attempt-1".into(),
+                        amount_kind: "requested".into(),
+                        transaction_date: "2026-11-04".into(),
+                        currency: "THB".into(),
+                        currency_scale: Some(2),
+                        amount_units: 500,
+                    }],
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(
+                match error {
+                    PgTransactionError::Business(error) => error.code,
+                    PgTransactionError::Persistence(_) => "PERSISTENCE",
+                },
+                "PMS_MONEY_CAPTURE_UNBOUND"
+            );
         })
         .await;
     }

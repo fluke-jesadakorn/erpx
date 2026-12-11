@@ -31,6 +31,7 @@ pub mod reservation;
 pub mod room_board;
 pub mod room_command;
 pub mod stay_room;
+pub mod stripe_refund;
 pub mod native_r3_hospitality_setup_properties {
     pub use crate::adapters::native_r3_hospitality_setup_properties::*;
 }

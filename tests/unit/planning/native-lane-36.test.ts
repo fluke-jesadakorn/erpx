@@ -6,29 +6,11 @@ const nativeRequestMock = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: nativeRequestMock.request }));
 
 import {
-  nativeCalendar,
-  nativeComparison,
-  nativePlanningLane36Configured,
   nativePlanningPlan,
-  nativeRecommendations,
-  nativeResources,
-  nativeScenario,
-  nativeScopedRecommendation,
 } from '../../../modules/planning/server/src/adapters/native-lane-36/client';
 import { nativePlanningGuard } from '../../../modules/planning/server/src/adapters/native-planning-read';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningPackageFactRows } from '../../../modules/planning/server/src/adapters/planning-package-fact-sql';
-import { planningPurchaseScenarioRows } from '../../../modules/planning/server/src/adapters/purchase-sources';
-import { planningAttachmentTargetRow, planningAttachmentTargetVersionExists } from '../../../modules/planning/server/src/adapters/planning-attachment-target-sql';
-import { resourceCalendarByKey } from '../../../modules/planning/server/src/adapters/planning-calendar-source-sql';
-import { planningResourceAllocationRows } from '../../../modules/planning/server/src/adapters/planning-resource-allocation-sql';
-const productionmanufacturingProjection = {
-  "scenarioSpecification": "JOIN manufacturing_specifications s ON s.id=p.specification_id",
-  "executiveSpecification": "LEFT JOIN manufacturing_specifications spec ON spec.id=s.specification_id AND spec.company_id=s.company_id",
-  "materialSpecification": "JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id",
-  "routingOperations": "FROM manufacturing_specification_operations o"
-} as const;
 import {
   PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION,
   PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR,
@@ -37,8 +19,10 @@ import {
   PLANNING_RD_CAPACITY_CALENDAR,
   PLANNING_RD_CAPACITY_OPERATIONS,
   PLANNING_RD_PACKAGE_OBLIGATIONS,
+  PLANNING_RD_PURCHASE_SCENARIO_SOURCE,
   PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP,
   nativePlanningReadAll,
+  nativePlanningSourceSql,
   nativePlanningWrite,
 } from '../../../modules/planning/server/src/adapters/native-planning-read';
 
@@ -53,21 +37,18 @@ const DEV_CONFIG = {
       host: 'acme.jesadakorn.com',
       holdingId: 'h001',
       holdingSlug: 'acme',
-      companyId: 'company-acme',
     },
     {
       origin: 'https://northstar.jesadakorn.com',
       host: 'northstar.jesadakorn.com',
       holdingId: 'h002',
       holdingSlug: 'northstar',
-      companyId: 'company-northstar',
     },
     {
       origin: 'https://erpx-internal.jesadakorn.com',
       host: 'erpx-internal.jesadakorn.com',
       holdingId: 'h003',
       holdingSlug: 'erpx',
-      companyId: 'company-erpx',
     },
   ],
 } as const;
@@ -76,43 +57,6 @@ const config = (mutate: (value: Record<string, any>) => void = () => undefined) 
   mutate(value);
   return JSON.stringify(value);
 };
-const acme = { holdingId: 'h001', holdingSlug: 'acme', companyId: 'company-acme' };
-const northstar = { holdingId: 'h002', holdingSlug: 'northstar', companyId: 'company-northstar' };
-const erpx = { holdingId: 'h003', holdingSlug: 'erpx', companyId: 'company-erpx' };
-
-const recommendation = {
-  id: 'r1', scenario_id: 's1', scenario_version: 1, recommended_quantity_milli: 2000,
-  required_minutes: 60, feasible_date: '2026-10-04', status: 'proposed', created_by: 'planner',
-  reviewed_by: null, version: 1, created_at: 100, updated_at: 100,
-  company_id: 'company-acme', branch_id: 'branch-1',
-};
-const resource = {
-  id: 'resource', company_id: 'company-acme', branch_id: 'branch-1', code: 'CELL',
-  name: 'Assembly cell', daily_minutes: 480, work_weekdays_json: '[1,2,3,4,5]',
-  status: 'active', version: 1, created_by: 'planner', created_at: 10, updated_at: 10,
-};
-const calendar = {
-  resource_id: 'resource', work_date: '2026-10-04', available_minutes: 60,
-  reason: 'Verified shutdown', version: 1, updated_by: 'planner', updated_at: 20,
-};
-const scenario = (companyId: string) => ({
-  id: 's1', company_id: companyId, branch_id: 'branch-1', warehouse_id: 'warehouse',
-  specification_id: 'spec', specification_version: 2, demand_quantity_milli: 2000,
-  due_date: '2026-10-04', capacity_minutes: 480, shortages_json: '[]', status: 'calculated',
-  created_by: 'planner', version: 1, created_at: 100, updated_at: 100, context_json: '{}',
-});
-const scopedRecommendation = (companyId: string) => ({
-  ...recommendation, company_id: companyId, branch_id: 'branch-1', warehouse_id: 'warehouse',
-  specification_id: 'spec', specification_version: 2, context_json: '{}',
-  scenario_created_by: 'planner',
-});
-const comparison = (companyId: string) => ({
-  id: 'other', version: 2, shortages_json: '[]', required_minutes: 30, feasible_date: '2026-10-05',
-});
-const ok = (kind: string, data: unknown, companyId = 'company-acme', branchId: string | null = 'branch-1') =>
-  new Response(JSON.stringify({ data, kind, companyId, branchId }), {
-    status: 200, headers: { 'content-type': 'application/json' },
-  });
 const incoming = (host: string) => new Headers({ host, cookie: 'session=abc' });
 
 beforeEach(() => {
@@ -123,191 +67,6 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env[ENV];
   vi.unstubAllGlobals();
-});
-
-describe('native Planning lane-36 scoped read transport', () => {
-  it('routes every registered Holding from its actor to its own host and Company', async () => {
-    const transport = vi.fn().mockImplementation((url: URL) =>
-      Promise.resolve(ok('resources', [{ ...resource, company_id: 'company-acme' }]))
-    );
-    vi.stubGlobal('fetch', transport);
-    for (const [actor, host, slug, company] of [
-      [acme, 'acme.jesadakorn.com', 'acme', 'company-acme'],
-      [northstar, 'northstar.jesadakorn.com', 'northstar', 'company-northstar'],
-      [erpx, 'erpx-internal.jesadakorn.com', 'erpx', 'company-erpx'],
-    ] as const) {
-      incomingHeaders.value = incoming(host);
-      transport.mockImplementation(() => Promise.resolve(ok('resources', [
-        { ...resource, company_id: company, branch_id: 'branch-1' },
-      ], company)));
-      await expect(nativeResources(company, 'branch-1', 'branch-1', actor))
-        .resolves.toEqual({ results: [{ ...resource, company_id: company, branch_id: 'branch-1' }] });
-      const [url, init] = transport.mock.calls.at(-1) as [URL, RequestInit];
-      expect(url.origin).toBe('http://127.0.0.1:3198');
-      expect(url.pathname).toBe(`/api/v1/holdings/${slug}/planning/lane-36/resources`);
-      expect((init.headers as Headers).get('host')).toBe(host);
-      expect((init.headers as Headers).get('x-erpx-context-company')).toBe(company);
-      expect((init.headers as Headers).get('cookie')).toBe('session=abc');
-      expect(JSON.stringify(init)).not.toContain('SELECT');
-    }
-  });
-
-  it('fails closed for unknown actors, unknown hosts and any first-Holding default', async () => {
-    const transport = vi.fn().mockResolvedValue(ok('resources', [resource]));
-    vi.stubGlobal('fetch', transport);
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', {
-      holdingId: 'h099', holdingSlug: 'unknown', companyId: 'company-acme',
-    })).rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme)).resolves.toBeDefined();
-    incomingHeaders.value = incoming('unknown.jesadakorn.com');
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1'))
-      .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
-    incomingHeaders.value = new Headers();
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1'))
-      .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
-
-  it('pins a configured companyId and rejects cross-Holding host/company drift', async () => {
-    const transport = vi.fn().mockResolvedValue(ok('resources', [resource]));
-    vi.stubGlobal('fetch', transport);
-    await expect(nativeResources('company-northstar', 'branch-1', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
-    incomingHeaders.value = incoming('northstar.jesadakorn.com');
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
-    expect(transport).not.toHaveBeenCalled();
-  });
-
-  it('validates each of the three closed row shapes and rejects extra or mistyped fields', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('resources', [resource])));
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme))
-      .resolves.toEqual({ results: [resource] });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('calendar', [calendar], 'company-acme')));
-    await expect(nativeCalendar('company-acme', 'branch-1', 'branch-1', acme))
-      .resolves.toEqual({ results: [calendar] });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('recommendations', [recommendation])));
-    await expect(nativeRecommendations('company-acme', 'branch-1', 'branch-1', acme))
-      .resolves.toEqual({ results: [recommendation] });
-    for (const bad of [
-      { ...resource, extra: 1 },
-      { ...resource, daily_minutes: '480' },
-      { ...calendar, available_minutes: 2000 },
-    ]) {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('resources', [bad])));
-      await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme))
-        .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_RESPONSE_INVALID', status: 502 });
-    }
-  });
-
-  it('fails closed without config and when the owner is unreachable', async () => {
-    delete process.env[ENV];
-    expect(nativePlanningLane36Configured()).toBe(false);
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1'))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_CONFIG_REQUIRED', status: 503 });
-    process.env[ENV] = config();
-    expect(nativePlanningLane36Configured()).toBe(true);
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_UNAVAILABLE', status: 503 });
-  });
-
-  it('rejects scope drift, unbounded input, malformed envelopes and invalid config', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('calendar', [calendar], 'company-acme', 'other')));
-    await expect(nativeCalendar('company-acme', 'branch-1', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_RESPONSE_INVALID', status: 502 });
-    await expect(nativeResources('company-acme', 'x/y', 'x/y', acme))
-      .rejects.toMatchObject({ code: 'PLANNING_LANE36_QUERY_INVALID', status: 422 });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('resources', [{ ...resource, company_id: 'foreign' }])));
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_RESPONSE_INVALID', status: 502 });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', {
-      status: 502, headers: { 'content-type': 'application/json' },
-    })));
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme))
-      .rejects.toMatchObject({ status: 503 });
-    for (const privateBaseUrl of [
-      'http://127.0.0.1:3100', 'https://127.0.0.1:3198', 'http://example.com:3198',
-    ]) {
-      process.env[ENV] = config(value => { value.privateBaseUrl = privateBaseUrl; });
-      await expect(nativeResources('company-acme', 'branch-1', 'branch-1'))
-        .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_CONFIG_INVALID', status: 503 });
-    }
-    process.env[ENV] = config(value => { delete value.holdings[1].host; });
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1'))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_CONFIG_INVALID', status: 503 });
-    process.env[ENV] = config(value => { value.holdings[1].host = value.holdings[0].host; });
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1'))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_CONFIG_INVALID', status: 503 });
-  });
-
-  it('routes the three row reads from every Holding with closed identity params', async () => {
-    const transport = vi.fn().mockResolvedValue(ok('resources', [resource]));
-    vi.stubGlobal('fetch', transport);
-    for (const [actor, host, slug, company] of [
-      [acme, 'acme.jesadakorn.com', 'acme', 'company-acme'],
-      [northstar, 'northstar.jesadakorn.com', 'northstar', 'company-northstar'],
-      [erpx, 'erpx-internal.jesadakorn.com', 'erpx', 'company-erpx'],
-    ] as const) {
-      incomingHeaders.value = incoming(host);
-      transport.mockResolvedValue(ok('scenario', scenario(company), company));
-      await expect(nativeScenario({ id: 's1' }, company, 'branch-1', actor))
-        .resolves.toEqual(scenario(company));
-      const [url, init] = transport.mock.calls.at(-1) as [URL, RequestInit];
-      expect(url.pathname).toBe(`/api/v1/holdings/${slug}/planning/lane-36/scenario`);
-      expect(url.searchParams.get('id')).toBe('s1');
-      expect(url.searchParams.get('branch')).toBe('branch-1');
-      expect((init.headers as Headers).get('host')).toBe(host);
-      expect((init.headers as Headers).get('x-erpx-context-company')).toBe(company);
-    }
-    incomingHeaders.value = incoming('acme.jesadakorn.com');
-    transport.mockResolvedValue(ok('scoped-recommendation', scopedRecommendation('company-acme')));
-    await expect(nativeScopedRecommendation({ id: 'r1' }, 'company-acme', 'branch-1', acme))
-      .resolves.toEqual(scopedRecommendation('company-acme'));
-    expect((transport.mock.calls.at(-1) as [URL])[0].pathname)
-      .toBe('/api/v1/holdings/acme/planning/lane-36/scoped-recommendation');
-    transport.mockResolvedValue(ok('comparison', comparison('company-acme')));
-    await expect(nativeComparison(
-      { comparisonScenarioId: 'other', specificationId: 'spec' },
-      'company-acme', 'branch-1', acme,
-    )).resolves.toEqual(comparison('company-acme'));
-    const [comparisonUrl] = transport.mock.calls.at(-1) as [URL];
-    expect(comparisonUrl.searchParams.get('comparisonScenarioId')).toBe('other');
-    expect(comparisonUrl.searchParams.get('specificationId')).toBe('spec');
-  });
-
-  it('fails closed on missing identity, malformed rows and accepts a bounded null row', async () => {
-    await expect(nativeScenario({}, 'company-acme', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'PLANNING_LANE36_QUERY_INVALID', status: 422 });
-    await expect(nativeComparison(
-      { comparisonScenarioId: 'other' }, 'company-acme', 'branch-1', acme,
-    )).rejects.toMatchObject({ code: 'PLANNING_LANE36_QUERY_INVALID', status: 422 });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('scenario', null)));
-    await expect(nativeScenario({ id: 's1' }, 'company-acme', 'branch-1', acme))
-      .resolves.toBeNull();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('scenario', {
-      ...scenario('company-acme'), extra: 1,
-    })));
-    await expect(nativeScenario({ id: 's1' }, 'company-acme', 'branch-1', acme))
-      .rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_RESPONSE_INVALID', status: 502 });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('comparison', {
-      ...comparison('company-acme'), version: '2',
-    })));
-    await expect(nativeComparison(
-      { comparisonScenarioId: 'other', specificationId: 'spec' },
-      'company-acme', 'branch-1', acme,
-    )).rejects.toMatchObject({ code: 'NATIVE_PLANNING_LANE36_RESPONSE_INVALID', status: 502 });
-  });
-
-  it('surfaces a bounded owner error', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ error: { code: 'PLANNING_LANE36_READ_UNAVAILABLE', message: 'down' } }),
-      { status: 503, headers: { 'content-type': 'application/json' } },
-    )));
-    await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme)).rejects.toMatchObject({
-      code: 'PLANNING_LANE36_READ_UNAVAILABLE', status: 503, message: 'down',
-    });
-  });
 });
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
@@ -327,6 +86,16 @@ describe('Planning r3 native guard plan transport', () => {
     expect(init.method).toBe('POST');
     expect(init.headers.host).toBe('acme.jesadakorn.com');
     expect(JSON.parse(init.body)).toEqual({ kind: 'resources.guard-resource-version', values: guardValues });
+  });
+
+  it('resolves the Holding by exact Host only, with no actor branch', () => {
+    const client = src('native-lane-36/client.ts');
+    expect(client).not.toContain('ScopedActor');
+    expect(client).not.toContain('actor?');
+    expect(client).not.toContain('WorkContext');
+    expect(client).not.toContain('companyId');
+    expect(client).toContain('async function targetFor(config: Config): Promise<Holding>');
+    expect(client).toContain('await targetFor(config)');
   });
 
   it('fails closed on invalid kinds, bind shapes and owner replies', async () => {
@@ -394,7 +163,16 @@ const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 /** Reassemble one Rust `concat!` string constant exactly as the owner route
  * returns it, so the TS byte oracle and the native registry cannot drift. */
 const rustConst = (name: string): string => {
-  const start = rust.indexOf(`const ${name}: &str = concat!(`);
+  const decl = `const ${name}: &str =`;
+  const at = rust.indexOf(decl);
+  expect(at).toBeGreaterThan(-1);
+  const body = rust.slice(at + decl.length).trimStart();
+  if (!body.startsWith('concat!(')) {
+    const match = body.match(/^"((?:[^"\\]|\\.)*)";/);
+    expect(match).not.toBeNull();
+    return JSON.parse(`"${match![1]}"`) as string;
+  }
+  const start = rust.indexOf(`${decl} concat!(`);
   expect(start).toBeGreaterThan(-1);
   const end = rust.indexOf('\n);', start);
   expect(end).toBeGreaterThan(start);
@@ -428,35 +206,42 @@ const planBinds = (kind: string): string => {
   return rust.slice(open, close + 1);
 };
 
-const PACKAGE_OBLIGATIONS = `WITH scope AS(SELECT ?::text company_id,?::boolean full),scenarios AS MATERIALIZED(SELECT s.*,valid.id IS NOT NULL source_valid FROM planning_scenarios s LEFT JOIN (${planningPurchaseScenarioRows}) valid ON valid.id=s.id AND valid.company_id=s.company_id,scope WHERE s.company_id=scope.company_id AND (scope.full OR COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison') OR valid.id IS NULL))
- ${planningPackageFactRows("'scenario' kind,s.id,to_jsonb(s)::text fact", 'scenarios s', "s.status NOT IN ('released','cancelled') OR NOT s.source_valid")}
- UNION ALL ${planningPackageFactRows("'recommendation',r.id,to_jsonb(r)::text", 'planning_recommendations r JOIN scenarios s ON s.id=r.scenario_id', "r.status NOT IN ('approved','rejected')")}
- UNION ALL ${planningPackageFactRows("'capacity',a.id,to_jsonb(a)::text", 'planning_resource_allocations a JOIN scenarios s ON s.id=a.scenario_id', 'a.released_at IS NULL')}
+/** Byte-identity oracle for the retired TS scenario fragment, now owned by the
+ * Rust registry as SQL_PURCHASE_SCENARIO_SOURCE; never a live query source. */
+const PURCHASE_SCENARIO_SOURCE = `SELECT s.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,
+ (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison')) advanced,
+ jsonb_build_object('scenario',to_jsonb(s)-'status'-'version'-'updated_at','comparison',CASE WHEN comparison.id IS NULL THEN NULL ELSE jsonb_build_array(comparison.id,comparison.company_id,comparison.branch_id,comparison.specification_id,comparison.version) END) witness
+ FROM planning_scenarios s LEFT JOIN planning_scenarios comparison ON comparison.id=s.context_json::jsonb->>'comparisonScenarioId'
+ AND comparison.id=s.context_json::jsonb->'comparison'->>'scenarioId' AND comparison.company_id=s.company_id AND comparison.branch_id=s.branch_id AND comparison.specification_id=s.specification_id
+ AND comparison.version>=(s.context_json::jsonb->'comparison'->>'sourceVersion')::bigint
+ WHERE (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')='' AND NOT(jsonb_exists(s.context_json::jsonb,'comparison'))) OR comparison.id IS NOT NULL`;
+
+const PACKAGE_OBLIGATIONS = `WITH scope AS(SELECT ?::text company_id,?::boolean full),scenarios AS MATERIALIZED(SELECT s.*,valid.id IS NOT NULL source_valid FROM planning_scenarios s LEFT JOIN (${PURCHASE_SCENARIO_SOURCE}) valid ON valid.id=s.id AND valid.company_id=s.company_id,scope WHERE s.company_id=scope.company_id AND (scope.full OR COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison') OR valid.id IS NULL))
+ SELECT 'scenario' kind,s.id,to_jsonb(s)::text fact FROM scenarios s WHERE s.status NOT IN ('released','cancelled') OR NOT s.source_valid
+ UNION ALL SELECT 'recommendation',r.id,to_jsonb(r)::text FROM planning_recommendations r JOIN scenarios s ON s.id=r.scenario_id WHERE r.status NOT IN ('approved','rejected')
+ UNION ALL SELECT 'capacity',a.id,to_jsonb(a)::text FROM planning_resource_allocations a JOIN scenarios s ON s.id=a.scenario_id WHERE a.released_at IS NULL
  ORDER BY kind,id`;
 
-const CAPACITY_OPERATIONS = planningPackageFactRows(
-  'o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id',
-  `${productionmanufacturingProjection.routingOperations.replace(/^FROM /, '')} JOIN production_resources r ON r.id=o.resource_id`,
-  'o.specification_id=? AND r.company_id=? ORDER BY o.ordinal',
-);
+const CAPACITY_OPERATIONS = 'SELECT o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id FROM manufacturing_specification_operations o JOIN production_resources r ON r.id=o.resource_id WHERE o.specification_id=? AND r.company_id=? ORDER BY o.ordinal';
 
 describe('Planning r3 fixed tail native retirement', () => {
   it('keeps the retired owner statements byte-identical in the native registry', () => {
     const statements: Array<[string, string]> = [
-      ['SQL_ATTACHMENT_SCENARIO_DESCRIPTOR', planningAttachmentTargetRow('branch_id AS branch_id,NULL AS department_id,version AS version', 'planning_scenarios')],
-      ['SQL_ATTACHMENT_SCENARIO_OPERATIONAL', planningAttachmentTargetRow('branch_id branch_id,NULL::text department_id,version', 'planning_scenarios')],
+      ['SQL_ATTACHMENT_SCENARIO_DESCRIPTOR', 'SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM planning_scenarios WHERE id=? AND company_id=?'],
+      ['SQL_ATTACHMENT_SCENARIO_OPERATIONAL', 'SELECT company_id,branch_id branch_id,NULL::text department_id,version FROM planning_scenarios WHERE id=? AND company_id=?'],
       ['SQL_CAPACITY_OPERATIONS', CAPACITY_OPERATIONS],
-      ['SQL_CAPACITY_CALENDAR', resourceCalendarByKey('available_minutes,version')],
-      ['SQL_CAPACITY_ALLOCATED_MINUTES', planningResourceAllocationRows('COALESCE(sum(minutes),0) minutes', 'resource_id=? AND work_date=? AND released_at IS NULL')],
+      ['SQL_CAPACITY_CALENDAR', 'SELECT available_minutes,version FROM production_resource_calendar WHERE resource_id=? AND work_date=?'],
+      ['SQL_CAPACITY_ALLOCATED_MINUTES', 'SELECT COALESCE(sum(minutes),0) minutes FROM planning_resource_allocations WHERE resource_id=? AND work_date=? AND released_at IS NULL'],
       ['SQL_PACKAGE_OBLIGATIONS', PACKAGE_OBLIGATIONS],
+      ['SQL_PURCHASE_SCENARIO_SOURCE', PURCHASE_SCENARIO_SOURCE],
     ];
     for (const [name, expected] of statements) expect(rustConst(name)).toBe(expected);
     expect(rustConst('SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP'))
       .toBe('UPDATE planning_scenarios SET version=version+1,updated_at=? WHERE id=? AND version=?');
-    expect(planningAttachmentTargetVersionExists('planning_scenarios'))
-      .toBe('EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)');
     expect(rustConst('SQL_GUARD_ATTACHMENT_SCENARIO_VERSION'))
-      .toBe(planningAttachmentTargetVersionExists('planning_scenarios'));
+      .toBe('EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)');
+    for (const gone of ['planning-package-fact-sql.ts', 'planning-calendar-source-sql.ts', 'planning-resource-allocation-sql.ts', 'planning-guard-sql.ts', 'planning-command-guard-sql.ts', 'planning-attachment-target-sql.ts'])
+      expect(existsSync(resolve(srcRoot, 'adapters', gone))).toBe(false);
   });
 
   it('keeps the retired bind order in the closed kind set', () => {
@@ -481,7 +266,7 @@ describe('Planning r3 fixed tail native retirement', () => {
     const packages = src('package-obligations.ts');
     expect(packages).toContain('nativePlanningReadAll<Record<string,unknown>>(PLANNING_RD_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"],database)');
     expect(packages).toContain('planningPurchaseSourceReadLocks(database)');
-    expect(packages).not.toMatch(/\.prepare\(|SELECT |planningPurchaseScenarioRows|planningPackageFactRows/);
+    expect(packages).not.toMatch(/\.prepare\(|SELECT |planningPackageFactRows/);
 
     const operational = src('attachments-operational-facts.ts');
     expect(operational).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL');
@@ -528,7 +313,17 @@ describe('Planning r3 fixed tail native retirement', () => {
       .toThrow(/Review the Planning owner read plan./);
     await expect(nativePlanningReadAll('bogus.read', [], {} as never))
       .rejects.toThrow(/Review the Planning owner read plan./);
+    await expect(nativePlanningSourceSql('bogus.read'))
+      .rejects.toThrow(/Review the Planning owner read plan./);
     expect(selectCount(rustConst('SQL_ATTACHMENT_SCENARIO_DESCRIPTOR'))).toBe(1);
     expect(selectCount(rustConst('SQL_CAPACITY_OPERATIONS'))).toBe(1);
+  });
+
+  it('resolves a bindless source fragment only through the owner route', async () => {
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: { statements: [{ sql: PURCHASE_SCENARIO_SOURCE, values: [] }] } }));
+    await expect(nativePlanningSourceSql(PLANNING_RD_PURCHASE_SCENARIO_SOURCE)).resolves.toBe(PURCHASE_SCENARIO_SOURCE);
+    const [, init] = nativeRequestMock.request.mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({ kind: 'purchases.planning-scenario-rows', values: [] });
+    expect(PLANNING_RD_PURCHASE_SCENARIO_SOURCE).toBe('purchases.planning-scenario-rows');
   });
 });

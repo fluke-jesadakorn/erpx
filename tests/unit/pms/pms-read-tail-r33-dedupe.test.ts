@@ -59,8 +59,8 @@ describe('pms read-tail r33 parameterized POS property-config family dedupe', ()
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(345);
   });
 });

@@ -12,6 +12,7 @@ pub mod property_cutover;
 pub mod refund;
 pub mod room_board;
 pub mod scheduled_legal;
+pub mod stripe_refund;
 
 pub(crate) mod guest_account;
 pub(crate) mod night_audit;

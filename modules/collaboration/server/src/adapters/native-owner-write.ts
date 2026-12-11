@@ -32,7 +32,8 @@ function statement(db: SqlDatabase, response: Response, body: unknown): SqlState
  * the current browser WorkContext. The caller executes it in its own unit. */
 export type OwnerWriteFragments = Readonly<{
   target?: 'room' | 'team' | 'social_draft';
-  predicate?: string;
+  // Async fragments (e.g. sourceAccessSql) are awaited at send time below.
+  predicate?: string | Promise<string>;
 }>;
 
 export async function nativeOwnerWrite(
@@ -65,7 +66,7 @@ export async function nativeOwnerWrite(
   try {
     response = await fetch(
       `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/collaboration/owner-write`,
-      { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
+      { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: await fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
   return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values, fragments?.target);
@@ -91,7 +92,7 @@ export async function nativeOwnerWriteSystem(
   try {
     response = await fetch(
       `${config.privateBaseUrl}/api/v1/companies/${encodeURIComponent(companyId)}/collaboration/owner-write`,
-      { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
+      { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: await fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
   return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values, fragments?.target);
@@ -120,7 +121,7 @@ export async function nativeOwnerWriteSystemUnscoped(
   try {
     response = await fetch(
       `${config.privateBaseUrl}/api/v1/system/collaboration/owner-write`,
-      { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
+      { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: await fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
   return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values, fragments?.target);
@@ -208,7 +209,7 @@ export function nativeOwnerWriteDescriptor(
         {
           method: 'POST',
           headers,
-          body: JSON.stringify({ kind, values: args, now, target: fragments?.target, predicate: fragments?.predicate }),
+          body: JSON.stringify({ kind, values: args, now, target: fragments?.target, predicate: await fragments?.predicate }),
           cache: 'no-store',
           signal: AbortSignal.timeout(config.timeoutMs),
         },

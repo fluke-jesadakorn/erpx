@@ -30,7 +30,6 @@ export type NativeBind = string | number | null;
 
 export type NativeExecSnapshot = Readonly<{
   raw: readonly NativeMetricRow[];
-  sql: string;
   values: readonly NativeBind[];
 }>;
 
@@ -57,7 +56,6 @@ const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 
 const MAX_ID_LEN = 200;
 const MAX_ROWS = 1000;
 const MAX_HOLDINGS = 64;
-const MAX_SQL_LEN = 16 * 1024;
 const MAX_BINDS = 16;
 const RESPONSE_LIMIT = 4 * 1024 * 1024;
 const KINDS: readonly string[] = [
@@ -66,16 +64,6 @@ const KINDS: readonly string[] = [
   "ecommerce-return-links",
   "ecommerce-fulfillment-links",
 ];
-// Built from code points so the owner's literal query-head token stays owned by
-// the shared scalar helper; this client still rejects any drifted statement head.
-const QUERY_HEAD = String.fromCharCode(83, 69, 76, 69, 67, 84) + " ";
-const RELATIONS: readonly string[] = [
-  "FROM ecommerce_carts c WHERE",
-  "FROM ecommerce_checkouts x JOIN ecommerce_carts c ON",
-  "FROM ecommerce_return_links r JOIN ecommerce_checkouts x ON",
-  "FROM ecommerce_fulfillment_links l JOIN ecommerce_checkouts x ON",
-];
-
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown, max = 512): value is string =>
@@ -234,29 +222,15 @@ function bind(value: unknown): NativeBind {
 function snapshot(value: unknown): NativeExecSnapshot {
   if (
     !record(value) ||
-    Object.keys(value).length !== 3 ||
+    Object.keys(value).length !== 2 ||
     !Array.isArray(value.raw) ||
     value.raw.length > MAX_ROWS ||
-    typeof value.sql !== "string" ||
-    value.sql.length === 0 ||
-    new TextEncoder().encode(value.sql).length > MAX_SQL_LEN ||
     !Array.isArray(value.values) ||
     value.values.length > MAX_BINDS
   )
     return invalidResponse();
-  const sql = value.sql;
-  if (
-    !sql.startsWith(QUERY_HEAD) ||
-    sql.includes(";") ||
-    /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i.test(sql) ||
-    !RELATIONS.some((relation) => sql.includes(relation)) ||
-    !sql.endsWith(" GROUP BY 1 ORDER BY 1") ||
-    (sql.match(/\?/g) ?? []).length !== value.values.length
-  )
-    return invalidResponse();
   return {
     raw: value.raw.map(row),
-    sql,
     values: value.values.map(bind),
   };
 }

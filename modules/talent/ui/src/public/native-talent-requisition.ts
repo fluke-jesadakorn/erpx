@@ -89,6 +89,30 @@ export type NativeTalentReceipt = Readonly<{
   version: number;
 }>;
 
+export type NativeTalentEntity =
+  | 'requisition'
+  | 'candidate'
+  | 'application'
+  | 'proposal'
+  | 'offer'
+  | 'candidate-privacy';
+
+export type NativeTalentEntityReceipt = Readonly<{
+  id: string;
+  status: string;
+  version: number;
+  privacyHold?: boolean;
+  handoffId?: string;
+}>;
+
+const entityCollections: Record<string, string> = {
+  requisition: 'requisitions',
+  candidate: 'candidates',
+  application: 'applications',
+  proposal: 'proposals',
+  offer: 'offers',
+};
+
 type NativeTalentTransport = (
   method: 'GET' | 'POST',
   url: URL,
@@ -263,6 +287,22 @@ function receipt(value: unknown): NativeTalentReceipt {
   return value as unknown as NativeTalentReceipt;
 }
 
+function entityReceipt(value: unknown): NativeTalentEntityReceipt {
+  if (
+    !record(value) ||
+    !Object.keys(value).every((key) =>
+      ['id', 'status', 'version', 'privacyHold', 'handoffId'].includes(key),
+    ) ||
+    !identifier(value.id) ||
+    !trimmed(value.status, 1, 64) ||
+    !integer(value.version, 1) ||
+    (Object.hasOwn(value, 'privacyHold') && !boolean(value.privacyHold)) ||
+    (Object.hasOwn(value, 'handoffId') && !identifier(value.handoffId))
+  )
+    return failure('NATIVE_TALENT_RESPONSE_INVALID');
+  return value as unknown as NativeTalentEntityReceipt;
+}
+
 function context(
   value: unknown,
   actor: NativeTalentPageContext,
@@ -387,6 +427,7 @@ function transportCall(
   actor: NativeTalentPageContext,
   input: NativeTalentReadInput,
   method: 'GET' | 'POST',
+  collection: string,
   path: string,
   body: string | undefined,
   key: string | undefined,
@@ -440,7 +481,7 @@ function transportCall(
     headers.set('idempotency-key', key);
   }
   const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/talent/requisitions${path}`,
+    `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/talent/${collection}${path}`,
     base,
   );
   const controller = new AbortController();
@@ -558,6 +599,7 @@ export function createNativeTalentClient(
     actor: NativeTalentPageContext,
     input: NativeTalentReadInput,
     method: 'GET' | 'POST',
+    collection: string,
     path: string,
     body: string | undefined,
     key: string | undefined,
@@ -574,6 +616,7 @@ export function createNativeTalentClient(
       actor,
       input,
       method,
+      collection,
       path,
       body,
       key,
@@ -595,7 +638,7 @@ export function createNativeTalentClient(
       input: NativeTalentReadInput,
       signal?: AbortSignal,
     ) =>
-      run(incoming, actor, input, 'GET', '', undefined, undefined, signal, (value) =>
+      run(incoming, actor, input, 'GET', 'requisitions', '', undefined, undefined, signal, (value) =>
         workspace(value, actor),
       ) as Promise<NativeTalentWorkspace>,
     detail: (
@@ -612,6 +655,7 @@ export function createNativeTalentClient(
         actor,
         input,
         'GET',
+        'requisitions',
         `/${encodeURIComponent(id)}`,
         undefined,
         undefined,
@@ -627,7 +671,7 @@ export function createNativeTalentClient(
       input: NativeTalentReadInput,
       signal?: AbortSignal,
     ) =>
-      run(incoming, actor, input, 'POST', '', body, key, signal, receipt) as Promise<NativeTalentReceipt>,
+      run(incoming, actor, input, 'POST', 'requisitions', '', body, key, signal, receipt) as Promise<NativeTalentReceipt>,
     change: (
       incoming: Pick<Headers, 'get'>,
       actor: NativeTalentPageContext,
@@ -644,12 +688,44 @@ export function createNativeTalentClient(
         actor,
         input,
         'POST',
+        'requisitions',
         `/${encodeURIComponent(id)}`,
         body,
         key,
         signal,
         receipt,
       ) as Promise<NativeTalentReceipt>;
+    },
+    command: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeTalentPageContext,
+      entity: NativeTalentEntity,
+      id: string | null,
+      body: string,
+      key: string,
+      input: NativeTalentReadInput,
+      signal?: AbortSignal,
+    ) => {
+      const collection =
+        entity === 'candidate-privacy' ? 'candidates' : entityCollections[entity];
+      if (
+        !collection ||
+        (entity === 'candidate-privacy' && !id) ||
+        (id !== null && (!identifier(id) || id.includes('/') || id.includes('\\')))
+      )
+        return Promise.reject(new NativeTalentError('NATIVE_TALENT_REQUEST_INVALID'));
+      const path =
+        entity === 'candidate-privacy'
+          ? `/${encodeURIComponent(id!)}/privacy`
+          : id
+            ? `/${encodeURIComponent(id)}`
+            : '';
+      return run(incoming, actor, input, 'POST', collection, path, body, key, signal, (value) => {
+        const valueReceipt = entityReceipt(value);
+        if (id !== null && valueReceipt.id !== id)
+          return failure('NATIVE_TALENT_RESPONSE_INVALID');
+        return valueReceipt;
+      }) as Promise<NativeTalentEntityReceipt>;
     },
   };
 }

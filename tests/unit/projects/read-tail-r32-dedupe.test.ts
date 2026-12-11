@@ -41,10 +41,10 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     expect(task).toContain("purchasedCapabilityPredicate('project_task.company_id','projects.tasks','history','project_task_clock.now_ms')");
 
     const alert = src('scheduled-tasks.ts');
-    expect(alert).toContain("import {projectPurchaseSourceHead} from './read-tail-r32';");
-    expect(alert).toContain("${projectPurchaseSourceHead('project_alert_clock','project_alert_source','1')}project_alert_source.id=t.project_id");
+    expect(alert).not.toContain("import {projectPurchaseSourceHead} from './read-tail-r32';");
+    expect(alert).not.toContain("projectPurchaseSourceHead('project_alert_clock'");
     expect(alert).not.toContain('${projectsClockCte(');
-    expect(alert).toContain("purchasedCapabilityPredicate('project_alert_source.company_id',capability,'settle-existing','project_alert_clock.now_ms')");
+    expect(alert).not.toContain("purchasedCapabilityPredicate('project_alert_source.company_id'");
   });
 
   test('locks, clock helpers and r2-r31 helpers stay untouched', () => {
@@ -59,7 +59,7 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     const alert = src('scheduled-tasks.ts');
     expect(alert).toContain('PROJECTS_LOCK_ALERT_SOURCE');
     expect(alert).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(alert).toContain("projectPurchaseSourceHead('project_alert_clock','project_alert_source','1')");
+    expect(alert).not.toContain("projectPurchaseSourceHead('project_alert_clock'");
     expect(alert).not.toContain('SELECT 1 FROM staff_projects project_alert_source CROSS JOIN project_alert_clock');
     expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
@@ -79,6 +79,6 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
   });
 });

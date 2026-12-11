@@ -1,1 +1,1 @@
-export {projectTaskAlertReadScope,withProjectTaskAlert} from "@erpx/projects-server/adapters/scheduled-tasks";
+export {withProjectTaskAlert} from "@erpx/projects-server/adapters/scheduled-tasks";

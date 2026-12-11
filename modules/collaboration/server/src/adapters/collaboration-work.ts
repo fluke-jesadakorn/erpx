@@ -49,11 +49,8 @@ function application(db: SqlDatabase) {
 export async function collaborationWorkspace(a: WorkContext) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationWorkspace(a)); }
 export async function collaborationExport(a: WorkContext) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationExport(a)); }
 export async function collaborationActionDetail(a: WorkContext, id: string) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationActionDetail(a, id)); }
-export async function collaborationActionWork(a:WorkContext,nativeField?:()=>Promise<import('@erpx/work-projection-ui/lib/work-item').WorkItem[]>){
+export async function collaborationActionWork(a:WorkContext){
  if(!hasModuleAccess(a.modules,'collaboration'))return [];
- const field=hasModuleAccess(a.modules,'field_service');
- if(field&&!nativeField)throw new ApiError(503,'NATIVE_FIELD_COLLABORATION_WORK_REQUIRED','The native Field Collaboration source must be connected.');
  const {write:db}=await holdingResources(a.holdingId);
- const [legacy,native]=await Promise.all([exposed(()=>application(db).collaborationActionWork(a)),field?nativeField!():Promise.resolve([])]);
- return [...legacy,...native];
+ return exposed(()=>application(db).collaborationActionWork(a));
 }

@@ -289,6 +289,15 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
         if (target.pathname.startsWith('/api/customer-portal/test/')) {
           target.pathname = target.pathname.replace('/api/customer-portal/test/', '/api/customer-portal/acme/');
         }
+        // Legal portal list/quick-access arrive from a product host with the
+        // fixture Holding slug; the native route registers the manifest slug.
+        // The bare list path has no trailing suffix to anchor on.
+        if (target.pathname === '/api/legal-portal/test' || target.pathname.startsWith('/api/legal-portal/test/')) {
+          target.pathname = target.pathname.replace('/api/legal-portal/test', '/api/legal-portal/acme');
+        }
+        if (PRODUCT_HOSTS.some(([, host]) => host === headers.host) && target.pathname.startsWith('/api/legal-portal/')) {
+          headers.host = HOLDING_HOSTS.h001;
+        }
         // Product hosts reach Holding-scoped owner routes with the product Host;
         // the fixture maps every product to the first Holding.
         if (PRODUCT_HOSTS.some(([, host]) => host === headers.host) && target.pathname.startsWith('/api/v1/holdings/')) {
@@ -361,7 +370,14 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
   process.env.ERPX_NATIVE_COMMERCIAL_WAVE2_CONFIG = ownerWrite;
   process.env.ERPX_NATIVE_COMMERCIAL_OWNER_WRITE_CONFIG = ownerWrite;
   process.env.ERPX_NATIVE_MANUFACTURING_OWNER_WRITE_CONFIG = ownerWrite;
-  process.env.ERPX_NATIVE_MANUFACTURING_ACCOUNTING_CONFIG = ownerWrite;
+  // Wave-3 Manufacturing accounting-profile transport (native-manufacturing-wave3.ts):
+  // baseUrl/host/origin shape, replacing the retired TS accounting-profile client.
+  process.env.ERPX_NATIVE_MANUFACTURING_WAVE3_CONFIG = JSON.stringify({
+    baseUrl: proxyBaseUrl,
+    host: HOLDING_HOSTS[first.id],
+    origin: firstOrigin,
+    timeoutMs: 10_000,
+  });
   process.env.ERPX_NATIVE_FINANCE_COMPANY_MONEY_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
@@ -466,6 +482,25 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       companyId: 'acme-co',
     })),
   });
+  // The Legal portal list/quick-access bridge resolves the incoming Host
+  // and fixture 'test' slug against this envelope; the proxy above rewrites
+  // both to the manifest Holding host/slug the native router registers.
+  process.env.ERPX_NATIVE_LEGAL_PORTAL_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    holdings: [
+      ...holdings.map(slot => ({
+        origin: `https://${HOLDING_HOSTS[slot.id]}`,
+        holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+        holdingId: slot.id,
+      })),
+      ...PRODUCT_HOSTS.map(([, host]) => ({
+        origin: `https://${host}`,
+        holdingSlug: 'test',
+        holdingId: 'h001',
+      })),
+    ],
+  });
   process.env.ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
@@ -508,6 +543,12 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       origin: `https://${HOLDING_HOSTS[slot.id]}`,
       companyId: 'acme-co',
     })),
+  });
+  process.env.ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    host: HOLDING_HOSTS[first.id],
+    holdingSlug: firstSlug,
+    timeoutMs: 10_000,
   });
   process.env.ERPX_NATIVE_SUPPORT_READ_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,

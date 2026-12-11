@@ -24,8 +24,3 @@ export {
   saveProductionResource,
   saveProductionResourceCalendar,
 } from "./native-seed/resources";
-// Retained for the Manufacturing legacy-production oracle
-// (tests/support/manufacturing/legacy-production), whose production
-// repository merges these Planning sources; removal condition is
-// retire.manufacturing.
-export { productionCommandSources } from "./native-seed/planning-sources";

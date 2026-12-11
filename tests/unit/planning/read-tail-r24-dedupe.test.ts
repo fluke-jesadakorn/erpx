@@ -23,8 +23,10 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     expect(sources).not.toContain(SCENARIO_ROW);
     expect(sources).not.toContain(RECOMMENDATION_ROW);
     expect(sources).not.toContain('planningScopedBranchRow(');
-    expect(sources).toContain('nativeScenario({id},companyId,branchId)');
-    expect(sources).toContain('nativeScopedRecommendation({id},companyId,branchId)');
+    expect(sources).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)'); // scenario single row is RD-transport native-owned
+    expect(sources).not.toContain('nativeScenario(');
+    expect(sources).not.toContain('nativeScopedRecommendation(');
+    expect(sources).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCOPED_RECOMMENDATION,[id,companyId,branchId,branchId],db)'); // scoped recommendation single row is RD-transport native-owned
     for (const sql of [SCENARIO_ROW, RECOMMENDATION_ROW]) {
       expect(selectCount(sql)).toBe(1);
       readOnly(sql);
@@ -39,14 +41,14 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
   test('r1-r23 helpers, the single lock statement and native readers stay untouched', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
-    expect(src('planning-package-fact-sql.ts')).toContain('export const planningPackageFactRows =');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-scoped-list-sql.ts')).toContain('export const planningScopedBranchList =');
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
     expect(src('planning-image-source-sql.ts')).toContain('planningSourceRows');
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
@@ -85,7 +87,7 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     };
     walk(srcRoot);
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(14);
   });
 });

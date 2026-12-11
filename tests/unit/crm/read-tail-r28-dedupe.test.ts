@@ -48,7 +48,7 @@ describe('crm read-tail r28 byte-identical read families', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts');
     // The lead case-event history read moved to the native owner; the Rust
     // HISTORY_SQL keeps the retired projection, single bind and ORDER BY.
-    expect(leads).toContain('async history(id){return nativeCrmCaseEventHistory(a,id);}');
+    expect(leads).not.toContain('async history(id){return nativeCrmCaseEventHistory(a,id);}');
     expect(leads).not.toContain('crmCaseEventReadSql(');
     const native = src('crm_case_event_history_postgres.rs');
     expect(native).toContain('e.id,e.lead_id,e.opportunity_id,e.version,e.action,e.actor_id,e.reason,e.snapshot_json,e.created_at');
@@ -66,9 +66,9 @@ describe('crm read-tail r28 byte-identical read families', () => {
 
   test('leaves locks, command receipts, r8-r27 helpers and native kinds untouched', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts'), analytics = src('analytics.ts');
-    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
-      expect(leads).toContain(token);
-    }
+    expect(src('identities.ts')).toContain('CRM_RD_ACTIVE_CUSTOMER_PARTIES');
+    expect(leads).not.toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
+    expect(leads).not.toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     expect(leads).not.toContain('leadOwnerNameSql');
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g) ?? []).toHaveLength(0);
     expect(analytics).toContain('CRM_RD_ANALYTICS_EVENTS');

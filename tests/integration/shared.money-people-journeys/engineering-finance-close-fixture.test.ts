@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { seedFinanceCloseCompany } from "../../../fixtures/finance/builders/engineering-finance-close-browser";
-import {calculateCloseReconciliations,postJournalBatch} from '@erpx/finance-server/public/finance';
-import {seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
+import {calculateCloseReconciliations} from '@erpx/finance-server/public/finance';
+import {seedFinanceJournal,markFinanceJournalPosted} from '../../support/helpers/finance-journal-seed';
 import { applyMigrations, env } from "../../support/runtime-env";
 
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
@@ -106,7 +106,7 @@ describe("isolated Finance close browser fixture", () => {
     for (const amount of ["25.00", "-12.50", "100.00", "10.00"]) {
       const positive = !amount.startsWith("-"), value = amount.replace("-", "");
       const journal = await seedFinanceJournal(db,{companyId:operating.company,chartId:operating.chart,periodId:operating.period,entryDate:"2026-10-03",currency:"THB",memo:"Declared synthetic operating cash source for close Company isolation",key:key(),createdBy:operating.reviewer.userId,lines:[{accountId:operating.accounts.cash,debit:positive?value:"0",credit:positive?"0":value},{accountId:operating.accounts.revenue,debit:positive?"0":value,credit:positive?value:"0"}]});
-      await postJournalBatch(operating.manager, { journals: [{ id: String(journal.id), expectedVersion: 1 }], reason: "Independent review of declared operating receipt source and exact balanced amounts" }, key());
+      await markFinanceJournalPosted(db, String(journal.id), operating.manager.userId);
     }
     expect(await db.prepare("SELECT SUM(l.base_debit_minor-l.base_credit_minor) AS amount FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND j.status='posted' AND l.account_id=?")
       .bind(operating.company, operating.accounts.cash).first("amount")).toBe(12250);
@@ -127,7 +127,7 @@ describe("isolated Finance close browser fixture", () => {
         { accountId: close.accounts.equity, debit: "0", credit: "12.50" },
       ],
     });
-    await postJournalBatch(close.approver, { journals: [{ id: String(journal.id), expectedVersion: 1 }], reason: "Independent review of the real extra fictional cash posting" }, key());
+    await markFinanceJournalPosted(db, String(journal.id), close.approver.userId);
     const reconciliation = await reconcile(close, close.periodIds[0]);
     expect(reconciliation.ready).toBe(false);
     expect(reconciliation.rows.find(row => row.kind === "bank")).toMatchObject({ ledgerMinor: 101250, sourceMinor: 100000, differenceMinor: 1250 });

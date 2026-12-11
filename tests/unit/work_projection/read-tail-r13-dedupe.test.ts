@@ -16,8 +16,14 @@ describe('work_projection read-tail r13 dedupe', () => {
     const shared = '';
     expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const workCacheRevisionsSql =');
-    const app = await readFile(src('app-executive-cache-source.ts'), 'utf8');
-    const metric = await readFile(src('executive-metric-watermarks.ts'), 'utf8');
+    const app = await readFile(
+      new URL('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/executive/[[...path]]/route.ts', import.meta.url),
+      'utf8',
+    );
+    const metric = await readFile(
+      new URL('../../../platform/runtime/server/src/adapters/executive/metrics.ts', import.meta.url),
+      'utf8',
+    );
     expect(app).not.toContain('FROM work_cache_revisions');
     expect(metric).not.toContain('FROM work_cache_revisions');
     expect(app).toContain('WP_RD_WORK_CACHE_REVISIONS');

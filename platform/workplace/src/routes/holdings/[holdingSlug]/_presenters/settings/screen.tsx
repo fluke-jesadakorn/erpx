@@ -2,7 +2,7 @@ import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-regist
 import {sectionWorkspaceTopics,workspaceTopicLinks} from "@erpx/work-projection-ui/lib/section-workspaces";
 import {SectionWorkspace} from "@erpx/platform-workplace/components/section-workspace";
 import {BrandIdentityConsole} from "@erpx/brand-ui/components/brand-identity-console";
-import {nativeBrandIdentityWorkspace,type NativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
+import {authorizeWorkspaceBrand} from "@erpx/brand-ui/lib/native-brand-identity";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {type RouteSearch} from "@erpx/platform-shared-ui/lib/route-context";
 import { operationsPresentationQueries } from "@erpx/operations-server/public/presentation-queries";
@@ -83,7 +83,7 @@ export default async function Settings({
   const brandTab=typeof query.tab==='string'?query.tab:'identity';
   if(section==='brand'&&!['identity','media','history'].includes(brandTab))notFound();
   if(section==='brand'&&!topics.some(topic=>topic.id===`brand:${brandTab}`))return accessPage('permission',actor.holdingSlug);
-  const brandData=section==='brand'&&brandTab!=='media'?await (async()=>{const data=await nativeBrandIdentityWorkspace(actor,actor.holdingSlug);if(!data)throw new ApiError(503,'NATIVE_BRAND_UNAVAILABLE','The native Brand identity reader is unavailable.');return data as NativeBrandIdentityWorkspace;})():undefined;
+  const brandData=section==='brand'&&brandTab!=='media'?await (async()=>{const data=await authorizeWorkspaceBrand(actor,actor.holdingSlug);if(!data)throw new ApiError(503,'NATIVE_BRAND_UNAVAILABLE','The native Brand identity reader is unavailable.');return data;})():undefined;
   return (
     <SectionWorkspace title="Administration settings" items={topics} selected={section==='brand'?`brand:${brandTab}`:section==='approvals'?`approvals:${approvalTab}`:section} context={section==='brand'?topics.find(topic=>topic.id===`brand:${brandTab}`)?.title:adminSections.find(([id])=>id===section)?.[1]}>
 

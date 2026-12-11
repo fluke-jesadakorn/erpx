@@ -4,7 +4,6 @@ import {payrollPostingPrerequisitesLanding,payrollPostingPrerequisitesPresentati
 import {expenseFinancialLanding,payrollFinancialLanding,peopleFinancialPresentationAllowed,type PeopleFinancialEntry} from '@erpx/people-payroll-server/public/rules/financial-product-entry';
 import {learningWorkerStartupLanding,learningWorkerPresentationAllowed} from "@erpx/people-payroll-server/public/rules/learning-worker-startup-entry";
 import {projectWorkerStartupLanding,projectWorkerPresentationAllowed} from "@erpx/people-payroll-server/public/rules/project-worker-startup-entry";
-import {servicePartsSetupLanding,servicePartsPresentationAllowed} from "@erpx/field-service-server/public/rules/parts-entry";
 import {assetsFinancialLanding,assetsFinancialPresentationAllowed} from "@erpx/finance-server/public/rules/assets-financial-entry";
 import {posStartupLanding,posStartupPresentationAllowed} from "@erpx/pos-server/public/rules/startup-entry";
 import {manufacturingInitialPhysicalStockCountLanding} from "@erpx/inventory-server/public/rules/manufacturing-initial-physical-stock-count";
@@ -57,7 +56,6 @@ export function createProductLauncher(ports: {
   assetsFinancialEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{revision:string;purchasePurpose:"history"}|null>;
   learningWorkerStartupEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{revision:string;purchasePurpose:"history"}|null>;
   projectWorkerStartupEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{revision:string;purchasePurpose:"history"}|null>;
-  servicePartsSetupEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{revision:string;purchasePurpose:"history"}|null>;
   posStartupEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{revision:string;purchasePurpose:"history"}|null>;
   manufacturingPostingSetupEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{revision:string;purchasePurpose:"history"}|null>;
   manufacturingInitialPhysicalStockCountEntry?(access:AccountAccessContext,assignment:AccountAccessContext["assignments"][number]):Promise<{capability:string;purchasePurpose:"history"}|null>;
@@ -140,10 +138,6 @@ export function createProductLauncher(ports: {
           if(definition.id==="projects"&&!roleLanding&&projectWorkerPresentationAllowed(context)&&Number.isSafeInteger(assignment.version)&&assignment.version!>0&&await readyModule("projects")&&await readyModule("people_payroll")){
             const source=await ports.projectWorkerStartupEntry?.(access,assignment);
             if(source){roleLanding=projectWorkerStartupLanding;includedPurpose=source.purchasePurpose;}
-          }
-          if(definition.id==="service"&&!roleLanding&&servicePartsPresentationAllowed(context)&&Number.isSafeInteger(assignment.version)&&assignment.version!>0&&await readyModule("field_service")&&await readyModule("inventory")&&await readyModule("finance")){
-            const source=await ports.servicePartsSetupEntry?.(access,assignment);
-            if(source){roleLanding=servicePartsSetupLanding;includedPurpose=source.purchasePurpose;}
           }
           if(definition.id==="assets"&&!roleLanding&&assetsFinancialPresentationAllowed(context)&&Number.isSafeInteger(assignment.version)&&assignment.version!>0&&await readyModule("assets")&&await readyModule("finance")){
             const source=await ports.assetsFinancialEntry?.(access,assignment);

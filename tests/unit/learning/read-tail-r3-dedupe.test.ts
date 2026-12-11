@@ -156,9 +156,9 @@ describe('Learning native source family moved into the native owner contract', (
     };
     walk(srcRoot);
     // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(15);
+    expect(total).toBe(14);
     expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
-    expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
+    expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
   });
 });
 

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -90,8 +91,8 @@ describe('legal read-tail r59 point-read head reuse', () => {
   });
 
   it('removes the inline literals from every call site and leaves protected reads intact', async () => {
-    const [corpus, destruction, worker, portalPurchases, knowledge, citations] = await Promise.all([
-      src('legal/law-corpus.ts'), src('legal/destruction-sources.ts'), src('legal/destruction-worker.ts'),
+    const [corpus, nativeReads, portalPurchases, knowledge, citations] = await Promise.all([
+      src('legal/law-corpus.ts'), src('native-legal-read.ts'),
       src('portal-purchases.ts'), src('legal/knowledge.ts'), src('legal/citations.ts'),
     ]);
     for (const [, value] of ORIGINALS) {
@@ -101,9 +102,11 @@ describe('legal read-tail r59 point-read head reuse', () => {
     }
     // r57 native law-corpus cutover and r58 destruction documents head untouched.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).not.toContain('legalItemKeyHeadSql');
+    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalItemKeyHeadSql');
     // Locks and the inline citation chunk read remain where they were.
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(portalPurchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
     expect(citations).toContain('export function legalCitation');
     expect(citations).toContain("from '../native-lane-26/client'");

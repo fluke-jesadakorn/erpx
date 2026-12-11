@@ -370,17 +370,16 @@ it('discovers Assets accounting through the existing Company Finance role only a
 });
 
 
-it('discovers Service parts accounting through the existing Company Finance role only after its owner proof',async()=>{
+it('does not discover Service parts accounting after TS commerce adapter deletion (Rust Axum owns it)',async()=>{
  const f=fixture();f.grants.mockImplementation(async account=>[grant(account.scope.companyId,'service'),grant(account.scope.companyId,'service-parts-assets')]);const original=f.access.getMockImplementation()!;f.access.mockImplementation(async(scope,options)=>{const account=await original(scope,options);account.assignments[0].version=1;account.assignments[0].modules=[];return account;});
  let permissions=['finance.read','finance.write'],beta=false;
  f.moduleAccess.mockImplementation(async()=>({modulesByAssignment:new Map([['role',[]]]),presentationModulesByAssignment:new Map([['role',[]]]),permissionsByAssignment:new Map([['role',permissions]]),beta}));
- const owner=vi.fn(async()=>null as {revision:string;purchasePurpose:'history'}|null),ports={...f,servicePartsSetupEntry:owner};expect(await createProductLauncher(ports)()).toEqual([]);
- owner.mockResolvedValue({revision:'private-service-parts-image',purchasePurpose:'history'});
- for(const permission of ['finance.write','finance.approve']){permissions=['finance.read',permission];const links=await createProductLauncher(ports)();expect(links).toHaveLength(1);expect(links[0]).toMatchObject({companyId:'c1',productId:'service',purchasePurpose:'history',scope:{kind:'holding'}});const sso=new URL(links[0].href),launch=new URL(sso.searchParams.get('next')!,sso.origin);expect(launch.pathname).toBe('/launch');expect(launch.searchParams.get('next')).toBe('/holdings/acme/services/field-service');expect(JSON.stringify(links)).not.toMatch(/private-service|assignment|permissions|session|revision/);}
- permissions=['finance.read'];owner.mockClear();expect(await createProductLauncher(ports)()).toEqual([]);expect(owner).not.toHaveBeenCalled();
- beta=true;owner.mockClear();expect(await createProductLauncher(ports)()).toEqual([]);expect(owner).not.toHaveBeenCalled();beta=false;
- for(const denied of [[],['finance.approve'],['records.read']]){permissions=denied;owner.mockClear();expect(await createProductLauncher(ports)()).toEqual([]);expect(owner).not.toHaveBeenCalled();}
- permissions=['finance.read','finance.write'];for(const release of ['field_service','inventory','finance']){owner.mockClear();expect(await createProductLauncher({...ports,ready:async(_account,id)=>id!==release})()).toEqual([]);expect(owner).not.toHaveBeenCalled();}
+ const ports={...f};expect(await createProductLauncher(ports)()).toEqual([]);
+ for(const permission of ['finance.write','finance.approve']){permissions=['finance.read',permission];expect(await createProductLauncher(ports)()).toEqual([]);}
+ permissions=['finance.read'];expect(await createProductLauncher(ports)()).toEqual([]);
+ beta=true;expect(await createProductLauncher(ports)()).toEqual([]);beta=false;
+ for(const denied of [[],['finance.approve'],['records.read']]){permissions=denied;expect(await createProductLauncher(ports)()).toEqual([]);}
+ permissions=['finance.read','finance.write'];for(const release of ['field_service','inventory','finance']){expect(await createProductLauncher({...ports,ready:async(_account,id)=>id!==release})()).toEqual([]);}
 });
 
 it('discovers Projects worker preparation only after the real owner decision without changing the Company HR role or ordinary Projects landing',async()=>{

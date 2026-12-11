@@ -3769,7 +3769,7 @@ describe('finance executive metric projection native reads', () => {
     expect(prepared).toEqual(cases.map(([, , kind]) => `SELECT '${kind}' AS label`));
   });
 
-  it('leaves no SQL literal or prepare in the executive metric adapter and forwards the planned sql to sources', async () => {
+  it('leaves no SQL literal or prepare in the executive metric adapter and forwards owner and kind to sources', async () => {
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/executive-metric-projections.ts', import.meta.url), 'utf8');
     expect(adapter).not.toContain('.prepare(');
     expect(adapter).not.toContain('substring(invoice_date');
@@ -3777,7 +3777,7 @@ describe('finance executive metric projection native reads', () => {
     expect(adapter).not.toContain('current_checks AS');
     expect(adapter).toContain('nativeFinanceReadStatement(kind, values)');
     expect(adapter).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
-    expect(adapter).toContain('readMetricSources(sourceDb,id,planned.sql,[...planned.values],group,raw');
+    expect(adapter).toContain('readMetricSources(a,id,"finance",kind,[...planned.values],group,raw');
     for (const name of [
       'FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS', 'FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH',
       'FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH', 'FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS',

@@ -9,3 +9,6 @@ export function deferLegalAttachmentReadCheck(database:SqlDatabase,companyId:str
  const unit=units.get(database);if(unit?.companyId!==companyId||unit.attachmentReadPreparing)throw new ApiError(503,'LEGAL_ATTACHMENT_READ_PARENT_REQUIRED','The original complete Legal preservation transaction is required.');
  unit.checks.push(check);
 }
+/** Shared retained-denial predicate for both Legal attachment readers: only
+ * the missing-object 503 is retained here; each caller keeps its own codes. */
+export function denied(error:ApiError){return error.status===503&&error.code==='FILE_UNAVAILABLE';}

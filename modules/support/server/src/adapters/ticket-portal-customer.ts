@@ -1,7 +1,7 @@
 import 'server-only';
 import {randomUUID} from 'node:crypto';
 import type {SqlDatabase,FileStore} from '@erpx/platform-runtime-server/public/runtime/types';
-import type {CustomerPortalSessionActor} from '@erpx/customer-360-server/public/portal-contract';
+import type {CustomerPortalSessionActor} from '@erpx/customer-360-server/domain/portal';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {nativeSupportReadFragment,SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE} from '@erpx/support-server/adapters/native-support-read';

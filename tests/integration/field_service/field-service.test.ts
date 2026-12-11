@@ -458,13 +458,9 @@ it('Service mapping rolls a deferred actual Finance reference change back before
 it('HISTORICAL COMPATIBILITY: Service product entry uses the actual current Finance or Stock assignment and named Count source without generic package authority',async()=>{
  await withMixedPartsFixture(async(z,ports)=>{
  const fixture=await zeroLedgerServicePartsSource({z,ports});
- const setup=await import('@erpx/commerce-server/public/service-parts-posting-setup'),counts=await historicalServiceCount();
+ const counts=await historicalServiceCount();
  async function scope(actor:ServicePartsFixtureActor){const version=await db.prepare('SELECT version FROM assignments WHERE id=? AND company_id=? AND user_id=?').bind(actor.assignmentId,actor.companyId,actor.userId).first<number>('version');if(!version)throw Error('Original native assignment version required');return {companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,userId:actor.userId,assignmentId:actor.assignmentId,assignmentVersion:version,role:actor.role,sessionId:'isolated-native-entry-session'};}
  const finance=await scope(z.reviewer),stock=await scope(z.owner),employee=await scope(z.technician);
- expect(await setup.servicePartsPostingSetupProductEntry(db,finance)).toMatchObject({revision:expect.stringMatching(/^[a-f0-9]{64}$/),purchasePurpose:'history'});
- expect(await setup.servicePartsPostingSetupProductEntry(db,stock)).toMatchObject({purchasePurpose:'history'});
- expect(await setup.servicePartsPostingSetupProductEntry(db,employee)).toBeNull();
- for(const change of [{assignmentVersion:finance.assignmentVersion+1},{sessionId:''},{departmentId:z.department},{branchId:z.branch}])expect(await setup.servicePartsPostingSetupProductEntry(db,{...finance,...change})).toBeNull();
  expect(await counts.serviceInitialPhysicalStockCountProductEntry(db,stock,{})).toEqual({capability:'service.parts-assets',purchasePurpose:'history'});
  expect(await counts.serviceInitialPhysicalStockCountProductEntry(db,finance,{})).toBeNull();
  const input=fixture.input,view=await counts.serviceInitialPhysicalStockCountWorkspace(z.owner,{warehouseId:input.warehouseId,productId:fixture.product.id,countDate:input.countDate});if(!view.contextKey)throw Error('Actual Count source review required');

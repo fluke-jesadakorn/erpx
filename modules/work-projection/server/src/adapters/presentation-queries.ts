@@ -3,7 +3,6 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { calendarData } from "@erpx/work-projection-server/public/calendar/index";
 import { calendarHierarchy } from "@erpx/work-projection-server/public/calendar/index";
 import { activeCompanyIdentity, activeCompanySlug } from "@erpx/organization-server/public/people-app-entrypoint-facts";
-import { resolveWorkspaceBrand } from "@erpx/brand-server/public/branding";
 import { getWorkCapabilities } from "@erpx/work-projection-server/public/work-capabilities";
 import { executiveVisible } from "@erpx/platform-runtime-server/public/executive/access";
 import { activeCompanyName } from "@erpx/organization-server/public/people-app-entrypoint-facts";
@@ -23,7 +22,6 @@ export async function workProjectionPresentationQueries(holdingId: string) {
     calendarAccounts: (...args: ReadArguments<typeof messagingPeople>) => messagingPeople(write, ...args),
     activeCompanySlug: (...args: ReadArguments<typeof activeCompanySlug>) => activeCompanySlug(write, ...args),
     activeCompanyIdentity: (...args: ReadArguments<typeof activeCompanyIdentity>) => activeCompanyIdentity(write, ...args),
-    resolveWorkspaceBrand: (...args: Parameters<typeof resolveWorkspaceBrand>) => resolveWorkspaceBrand(...args),
     getWorkCapabilities: (...args: ReadArguments<typeof getWorkCapabilities>) => getWorkCapabilities(write, ...args),
     executiveVisible: (...args: ReadArguments<typeof executiveVisible>) => executiveVisible(write, ...args),
     activeCompanyName: (...args: ReadArguments<typeof activeCompanyName>) => activeCompanyName(write, ...args),

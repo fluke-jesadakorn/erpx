@@ -9,6 +9,7 @@ import type {PortalActor} from '@erpx/legal-server/domain/portal';
 import {legalPortalPurchasePredicate} from '@erpx/legal-server/adapters/portal-purchases';
 import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
 import {engineeringVerificationPredicate,engineeringVerificationContext} from "@erpx/platform-administration-server/public/engineering-verification";
+import {denied} from './attachment-read-state';
 import {nativeLegalLock,LEGAL_LOCK_PORTAL_SOURCES} from './native-legal-lock';
 import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_PORTAL_ACCESS_AUDIT,LEGAL_RD_PORTAL_ORIGINAL_IMAGE,LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF,LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD,LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG} from './native-legal-read';
 
@@ -50,7 +51,7 @@ export async function withLegalPortalOriginalRead<Result>(owner:SqlDatabase,acto
   try{result=await read(database);}catch(error){
    // Retain only the one original, currently authorized File denial. Never
    // commit an allowed audit after a failed or expired share continuation.
-   if(!(error instanceof ApiError)||!(error.status===503&&error.code==='FILE_UNAVAILABLE'||error.status===409&&error.code==='LEGAL_INTEGRITY'))throw error;
+   if(!(error instanceof ApiError)||!(denied(error)||error.status===409&&error.code==='LEGAL_INTEGRITY'))throw error;
    const captured=await audits(),added=captured.filter(event=>!checkpoint.has(event.id));
    if(added.length!==1||added[0].outcome!=='denied'||added[0].reason!==error.code)throw error;
    await check();

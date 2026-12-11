@@ -117,7 +117,7 @@ describe('Learning read-tail r21 invariants', () => {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
+    expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(0);
   });
 
   test('retirement:ts-statements KPI is 15 (strictly below the r24 BEFORE=33 baseline)', () => {
@@ -132,9 +132,9 @@ describe('Learning read-tail r21 invariants', () => {
     walk(srcRoot);
     expect(total).toBeLessThan(33);
     // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(15);
+    expect(total).toBe(14);
     expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
-    expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
+    expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(selectCount(src('learning.ts'))).toBe(0);
   });
 });

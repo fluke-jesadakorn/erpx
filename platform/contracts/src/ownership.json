@@ -655,7 +655,6 @@
         "modules/organization/server/src/public/organization-drafts.ts",
         "modules/organization/server/src/public/organization-work.ts",
         "modules/organization/server/src/public/organization.ts",
-        "modules/organization/server/src/public/position-moves.ts",
         "modules/organization/server/src/public/staff-defaults.ts",
         "modules/organization/server/src/public/workspace-choices.ts",
         "modules/organization/server/src/public/company-business-acceptance.ts",
@@ -819,9 +818,7 @@
             "modules/organization/server/src/adapters/postgres_position_moves.rs"
           ],
           "regression": [
-            "tests/unit/organization/organization-services.test.ts",
-            "modules/organization/server/src/application/position-moves.ts",
-            "modules/organization/server/src/domain/position-moves.ts"
+            "tests/unit/organization/organization-services.test.ts"
           ]
         },
         {
@@ -2946,9 +2943,7 @@
             "modules/people-payroll/server/src/adapters/people-app-entrypoint-facts.ts",
             "modules/people-payroll/server/src/public/people-app-entrypoint-facts.ts",
             "modules/people-payroll/server/src/adapters/organization-graph-snapshot-sources.ts",
-            "modules/people-payroll/server/src/public/organization-graph-snapshot-sources.ts",
-            "modules/organization/server/src/application/position-moves.ts",
-            "modules/organization/server/src/domain/position-moves.ts"
+            "modules/people-payroll/server/src/public/organization-graph-snapshot-sources.ts"
           ],
           "regression": [
             "tests/unit/people_payroll/people-services.test.ts",
@@ -3156,38 +3151,22 @@
       "source": [
         "modules/manufacturing/server/src/**",
         "modules/manufacturing/server/src/public/production-accounting.ts",
-        "modules/manufacturing/server/src/public/production-lots.ts",
         "modules/manufacturing/server/src/public/production.ts"
       ],
       "migration": "clean",
       "kind": "business",
       "capabilities": [
         {
-          "id": "lot-policy",
-          "migration": "clean",
-          "source": [
-            "modules/manufacturing/server/src/domain/lot-policy.ts"
-          ],
-          "regression": [
-            "tests/integration/manufacturing/production.test.ts"
-          ]
-        },
-        {
           "id": "specification-order-accounting-and-lot-genealogy",
           "migration": "clean",
           "source": [
             "modules/manufacturing/server/src/adapters/accounting.ts",
-            "modules/manufacturing/server/src/adapters/inventory-reservation-alert-sources.ts",
             "modules/manufacturing/server/src/adapters/lots.rs",
             "modules/manufacturing/server/src/adapters/production-command-sources.ts",
-            "modules/manufacturing/server/src/adapters/production-read-projections.ts",
             "modules/manufacturing/server/src/adapters/production.ts",
             "modules/manufacturing/server/src/application/accounting.ts",
-            "modules/manufacturing/server/src/application/lots.ts",
             "modules/manufacturing/server/src/application/production.ts",
             "modules/manufacturing/server/src/domain/accounting.ts",
-            "modules/manufacturing/server/src/domain/lot-policy.ts",
-            "modules/manufacturing/server/src/domain/lots.ts",
             "modules/manufacturing/server/src/domain/production.ts"
           ],
           "regression": [

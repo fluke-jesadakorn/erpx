@@ -63,12 +63,6 @@ export type PmsCounterPaymentUnit = {
         id: string;
         companyId: string;
     }): Promise<Payment | null>;
-    readPmsStripePayments4(facts: {
-        id: string;
-    }): Promise<Payment | null>;
-    readPmsStripePayments5(facts: {
-        id: string;
-    }): Promise<Payment | null>;
     updatePmsStripePayments2(facts: {
         now: number;
         id: string;
@@ -145,25 +139,6 @@ export type PmsCounterPaymentUnit = {
         fact3: number;
         paymentId: string;
     }): Promise<PmsProviderRows<Record<string, unknown>>>;
-    readPmsStripePayments11(facts: {
-        paymentId: string;
-        companyId: string;
-    }): Promise<{
-        property_id: string;
-    } | null>;
-    readWriteContext2(facts: Record<string, never>): Promise<Record<string, unknown> | null>;
-    readPmsStripePayments12(facts: {
-        paymentId: string;
-        companyId: string;
-    }): Promise<Payment | null>;
-    updatePmsStripePayments13(facts: {
-        userId: string;
-        fact1: number;
-        paymentId: string;
-    }): Promise<PmsProviderRows<Record<string, unknown>>>;
-    readPmsStripePayments13(facts: {
-        id: string;
-    }): Promise<Payment | null>;
     insertPmsCounterRefundAttempts(facts: {
         id: string;
         refund_generation: number;
@@ -200,15 +175,6 @@ export type PmsCounterPaymentUnit = {
         id: string;
         refund_generation: number;
     }): Promise<PmsProviderRows<Record<string, unknown>>>;
-    readWriteContext3(facts: Record<string, never>): Promise<Record<string, unknown> | null>;
-    readPmsStripePayments14(facts: {
-        id: string;
-    }): Promise<Payment | null>;
-    updatePmsProperties2(facts: {
-        version: number;
-        now: number;
-        id: string;
-    }): Promise<PmsProviderRows<Record<string, unknown>>>;
     updatePmsCounterRefundAttempts3(facts: {
         now: number;
         id: string;
@@ -231,13 +197,6 @@ export type PmsCounterPaymentUnit = {
         refund_reason: string | null;
         payer_email: string | null;
     }>>;
-    readPmsStripePayments16(facts: {
-        id: string;
-        companyId: string;
-    }): Promise<Payment | null>;
-    readPmsStripePayments17(facts: {
-        id: string;
-    }): Promise<Payment | null>;
     updatePmsStripePayments18(facts: {
         fact0: number;
         id: string;
@@ -488,35 +447,6 @@ export function createPmsCounterPayment(ports: PmsCounterPaymentPorts) {
             return { id: paymentId, state: 'requested' };
         }, { companyId: actor.companyId, actor, permission: 'pms.cashier' });
     }
-    async function approvePmsStripeRefund(db: PmsCounterPaymentRepository, actor: WorkContext, paymentId: string) {
-        if (!hasPermission(actor, 'pms.approve') || actor.departmentId) throw ports.error(403,'PMS_APPROVAL_REQUIRED','PMS refund approval is required');
-        const found = await db.readPmsStripePayments9({ paymentId: paymentId, companyId: actor.companyId });
-        if (!found)
-            throw ports.error(404, 'PMS_PAYMENT_NOT_FOUND', 'Payment not found');
-        return db.transaction(async (tx) => {
-            const s = await tx.bookingSnapshot(found.property_id, undefined, true);
-            scope(actor, s);
-            await tx.authorize(actor,'pms.approve');
-            await tx.readWriteContext({});
-            const row = await tx.readPmsStripePayments10({ paymentId: paymentId, companyId: actor.companyId });
-            if (!row || row.refund_state !== 'requested' || samePerson(actor, row.refund_requested_by ?? ''))
-                throw ports.error(409, 'PMS_INDEPENDENT_REFUND_APPROVAL', 'A different PMS manager must approve a pending refund');
-            if (row.state === 'succeeded' && !row.refund_liability_posted) {
-                const before = new Map(s.records.map(r => [r.id, JSON.stringify(r)])), n = Number(row.refund_amount_minor), pocket = row.kind === 'deposit' ? 'deposit' : 'advance';
-                if (n > remainingReceipt(s, row))
-                    throw ports.error(409, 'PMS_REFUND_EXCEEDS_BALANCE', 'Original unused receipt changed');
-                if (!row.refund_reserved)
-                    executePms(s, 'payment.refund_reserve', { guestAccountId: row.guest_account_id, amount: n, pocket, sourceEntryId: row.entry_id }, { userId: 'system:stripe', now: ports.clock.now(), uuid: ports.uuid, independent: () => false });
-                const outcome = executePms(s, 'payment.refund_liability', { guestAccountId: row.guest_account_id, amount: n, pocket, sourceEntryId: row.entry_id, reference: row.id }, { userId: 'system:stripe', now: ports.clock.now(), uuid: ports.uuid, independent: () => false });
-                await tx.persist(s, before);
-                await tx.persistEffects(actor, s, outcome.effects);
-            }
-            if (!s.property.config.onlineAccounting?.approvedBy || !row.entry_id)
-                throw ports.error(409, 'PMS_REFUND_ACCOUNTING_REQUIRED', 'Recover the original receipt and approve online liability mappings');
-            await tx.updatePmsStripePayments13({ userId: actor.userId, fact1: ports.clock.now(), paymentId: paymentId });
-            return { id: paymentId, state: 'approved' };
-        }, { companyId: actor.companyId, actor, permission: 'pms.approve' });
-    }
     async function processPmsStripeRefund(db: PmsCounterPaymentRepository, id: string, now = ports.clock.now()) {
         const row = await db.readPmsStripePayments2({ id: id });
         if (!row || !['approved', 'processing', 'requires_action'].includes(row.refund_state ?? ''))
@@ -605,5 +535,5 @@ export function createPmsCounterPayment(ports: PmsCounterPaymentPorts) {
             return { id, state: 'recovery_approved' };
         }, purchase);
     }
-    return { createPmsStripePayment, pmsStripePaymentStatus, reconcilePmsStripePayment, drainPmsStripePayments, requestPmsStripeRefund, approvePmsStripeRefund, processPmsStripeRefund, pmsStripeRefundsForFinance, recoverPmsStripeRefund };
+    return { createPmsStripePayment, pmsStripePaymentStatus, reconcilePmsStripePayment, drainPmsStripePayments, requestPmsStripeRefund, processPmsStripeRefund, pmsStripeRefundsForFinance, recoverPmsStripeRefund };
 }

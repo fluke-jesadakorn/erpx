@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -82,9 +83,9 @@ describe('legal read-tail r49 share/document and clean-document guard head reuse
     const shared = await src('legal-read-tail-r49-sources.ts');
     expect(shared.match(/export const legalShareDocumentImageHead/g) ?? []).toHaveLength(1);
     expect(shared.match(/export const legalCleanDocumentGuardHead/g) ?? []).toHaveLength(1);
-    const [original, snapshot, queued, destruction] = await Promise.all([
+    const [original, snapshot, queued, nativeReads] = await Promise.all([
       src('portal-original-read.ts'), src('portal-purchases.ts'),
-      src('queued-purchases.ts'), src('legal/destruction-sources.ts'),
+      src('queued-purchases.ts'), src('native-legal-read.ts'),
     ]);
     for (const text of [original, snapshot]) {
       expect(text).not.toContain(`SELECT i.company_id,d.attachment_link_id,`);
@@ -94,14 +95,14 @@ describe('legal read-tail r49 share/document and clean-document guard head reuse
     }
     expect(queued).not.toContain('SELECT 1 FROM legal_documents d WHERE d.id=?');
     expect(queued).toContain("legalCleanDocumentGuardHead('d',");
-    expect(destruction).not.toContain('SELECT 1 FROM legal_documents WHERE id=? AND item_id=? AND checksum=?');
-    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT'); expect(destruction).not.toContain('legalCleanDocumentGuardHead');
+    expect(nativeReads).not.toContain('SELECT 1 FROM legal_documents WHERE id=? AND item_id=? AND checksum=?');
+    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT'); expect(nativeReads).not.toContain('legalCleanDocumentGuardHead');
   });
 
   it('leaves corpus/citation/advisory/FOR UPDATE reads intact', async () => {
-    const [corpus, citations, knowledge, r9, destructionWorker] = await Promise.all([
+    const [corpus, citations, knowledge, r9] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'), src('legal/knowledge.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal/destruction-worker.ts'),
+      src('legal-read-tail-r9-sources.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(corpus).toContain('legalCorpusSourceCleanHead(');
@@ -109,7 +110,9 @@ describe('legal read-tail r49 share/document and clean-document guard head reuse
     expect(knowledge).toContain('export const legalEvidenceDocumentAvailableSql');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('retains every r9-r48 helper symbol', async () => {

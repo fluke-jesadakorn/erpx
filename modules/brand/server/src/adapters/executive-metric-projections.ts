@@ -18,5 +18,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const values: unknown[] = [a.companyId, a.branchId, a.branchId, ...(updates ? [Date.parse(f.from), Date.parse(f.to) + 86400000] : [])];
     const plan = await planBrandRead(kind, values, a);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, plan)).results;
-    return { raw, referenceAtOverride: null, source: (group, reported) => readMetricSources(sourceDb, id, plan.sql, plan.values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride: null, source: (group, reported) => readMetricSources(a, id, "brand", kind, plan.values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

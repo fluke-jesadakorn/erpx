@@ -1,18 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
-
-vi.mock('server-only', () => ({}));
-
-import {
-  requireServiceWorkspaceRecordRead,
-  serviceMetricHistoryAccess,
-  serviceSourceReadScope,
-} from '../../../modules/field-service/server/src/adapters/record-purchases';
+import { describe, expect, test } from 'vitest';
 
 const srcRoot = resolve(__dirname, '../../../modules/field-service/server/src');
+const repo = resolve(srcRoot, '../../../..');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
+const readRepo = (path: string) => readFileSync(resolve(repo, path), 'utf8');
+const exists = (path: string) => existsSync(resolve(srcRoot, path));
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const probes = JSON.parse(read('adapters/record-probe-sources.json')) as {
   sourceReadScopeProbe: string;
@@ -27,6 +22,12 @@ const BEFORE = {
   workspaceRecordProbe: `SELECT 1 FROM (${IDS}) native_field_record WHERE id=?`,
 } as const;
 
+// Post-deletion truth (w345/w351): the TS adapter and every other .ts file
+// under field-service/server/src are deleted. The probe JSON + Rust binding
+// remain the owner contract; records.ts owns the successor guard/scope.
+const RECORDS = 'modules/records/server/src/adapters/records.ts';
+const METRICS = 'platform/runtime/server/src/adapters/executive/metrics.ts';
+
 describe('field_service read-tail r3 native record probe', () => {
   test('native JSON contract keeps the exact retired probe statements', () => {
     expect(probes.sourceReadScopeProbe).toBe(BEFORE.sourceReadScopeProbe);
@@ -38,58 +39,29 @@ describe('field_service read-tail r3 native record probe', () => {
       expect(sql).not.toMatch(/;|FOR (UPDATE|SHARE)|INSERT INTO|DELETE FROM/i);
     }
     expect(probes.workspaceRecordProbe.match(/\?/g)).toHaveLength(1);
+    expect(read('adapters/record_probe.rs')).toContain('include_str!("record-probe-sources.json")');
   });
 
-  test('TypeScript adapter carries no SQL literal and no caller-built probe', () => {
-    const adapter = read('adapters/record-purchases.ts');
-    expect(adapter).not.toContain('SELECT ');
-    expect(adapter).not.toContain('nativeIds');
-    expect(adapter).not.toContain('nativeFieldRecordProbe');
-    expect(adapter).toContain('import contract from "./record-probe-sources.json"');
-    expect(adapter).toContain('probes.sourceReadScopeProbe');
-    expect(adapter).toContain('probes.workspaceRecordProbe');
+  test('retired TS adapter stays deleted; records successor owns scope and guard', () => {
+    expect(exists('adapters/record-purchases.ts')).toBe(false);
+    expect(exists('public/record-purchases.ts')).toBe(false);
+    const records = readRepo(RECORDS);
+    expect(records).toContain('function fieldServiceSourceReadScope(');
+    expect(records).toContain('function requireFieldServiceWorkspaceRecordRead(');
+    expect(records).toContain(`"(workspace_records.module_id<>'field_service')"`);
+    expect(records).toContain('FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED');
+    expect(records.match(/fieldServiceSourceReadScope\(database,actor,"records"\)/g)).toHaveLength(3);
   });
 
-  test('read scope and single-record guard execute the owner-fixed statements', async () => {
-    const prepared: string[] = [];
-    const bound: unknown[][] = [];
-    const database = {
-      prepare(sql: string) {
-        prepared.push(sql);
-        return {
-          bind(...args: unknown[]) {
-            bound.push(args);
-            return { first: async () => null };
-          },
-        };
-      },
-    };
-    const actor = {} as never;
-    const scope = await serviceSourceReadScope(database as never, actor, 'records');
-    expect(scope.where).toBe(`(workspace_records.module_id<>'field_service' AND NOT EXISTS(${probes.sourceReadScopeProbe}))`);
-    expect(scope.args).toEqual([]);
-    expect(prepared).toEqual([]);
-    await expect(requireServiceWorkspaceRecordRead(database as never, actor, 'field_service', 'missing')).rejects.toMatchObject({ status: 503, code: 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED' });
-    expect(prepared).toEqual([]);
-    await expect(requireServiceWorkspaceRecordRead(database as never, actor, 'projects', 'missing')).resolves.toBeUndefined();
-    expect(prepared).toEqual([probes.workspaceRecordProbe]);
-    expect(bound).toEqual([['missing']]);
-  });
-
-  test('single-record guard fails closed when a generic image matches a native id', async () => {
-    const database = {
-      prepare: () => ({ bind: () => ({ first: async () => ({ id: 'native' }) }) }),
-    };
-    await expect(requireServiceWorkspaceRecordRead(database as never, {} as never, 'projects', 'native')).rejects.toMatchObject({ status: 503, code: 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED' });
-  });
-
-  test('metric history access still delegates to the native report reader', async () => {
-    const native = await import('../../../modules/field-service/server/src/adapters/native-executive');
-    const spy = vi.spyOn(native, 'nativeFieldReportAccess').mockResolvedValue(true);
-    const access = await serviceMetricHistoryAccess({} as never, {} as never);
-    expect(access).toEqual({ 'open-service-orders': true, 'service-billing-releases': true, 'field-visit-completion': true });
-    expect(spy).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
+  test('metric history access delegates to the relocated native report reader', () => {
+    expect(exists('adapters/native-executive.ts')).toBe(false);
+    expect(exists('public/native-executive.ts')).toBe(false);
+    const runtime = readRepo(METRICS);
+    expect(runtime).not.toContain('@erpx/field-service-server/public/native-executive');
+    expect(runtime).toContain("from '@erpx/platform-native-sdk/field-service-parts'");
+    expect(runtime).toContain('async function readNativeFieldReport(');
+    expect(runtime).toContain('function fieldServiceMetricHistoryAccess(');
+    expect(runtime).toContain("metric: 'open-service-orders'");
   });
 
   test('retirement:ts-statements is 0 after r3 (BEFORE=3)', () => {

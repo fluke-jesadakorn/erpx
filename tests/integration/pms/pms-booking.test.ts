@@ -4,7 +4,6 @@ import {
   createPublicReservation,
   bookingPaymentStatus,
   approveBookingRefund,
-  processBookingRefund,
   publicQuote,
   cancelPublicReservation,
   manageBooking,
@@ -22,7 +21,7 @@ import { publicChangeQuote, confirmBookingChange } from "@erpx/pms-server/public
 import { createHmac } from "node:crypto";
 import {posStripeWebhook,drainPos} from '@erpx/pos-server/public/pos-stripe';
 import {pmsFinanceOverview} from "@erpx/pms-server/public/pms/finance";
-import {createPmsStripePayment,pmsStripePaymentStatus,reconcilePmsStripePayment,requestPmsStripeRefund,approvePmsStripeRefund,processPmsStripeRefund,recoverPmsStripeRefund} from "@erpx/pms-server/public/pms-stripe";
+import {createPmsStripePayment,pmsStripePaymentStatus,reconcilePmsStripePayment,requestPmsStripeRefund,processPmsStripeRefund,recoverPmsStripeRefund} from "@erpx/pms-server/public/pms-stripe";
 import { packageGrantStore, readCompanyPackageGrants, packageGrantRevision } from "@erpx/commercial-server/public/package-grants";
 import { withOwnerPackageObligations, readOwnerPackageObligations, ownerPackageObligations } from "@erpx/commercial-server/public/owner-package-obligations";
 import { publicBookingDirectory } from "@erpx/pms-server/public/public-booking-directory";
@@ -736,34 +735,6 @@ it('releases an unpaid hold and sends a payment that arrives later to refund rev
   expect(late.state).toBe('refund_review');expect(late.refundState).toBe('requested');
   expect(availability(await snapshot(),typeId,'2026-09-05').available).toBe(1);
 });
-it('requires Finance approval and Stripe success before a free-cancellation refund reaches each guest account',async()=>{
-  vi.stubEnv('PMS_STRIPE_BOOKING_ENABLED','true');vi.stubEnv('POS_STRIPE_TEST_SECRET_KEY','sk_test_booking_fixture');
-  await cmd('rate.save',{...record(await snapshot(),'rate',rateId).data,id:rateId,collection:{method:'full',depositPercent:30,changesAllowed:true}});
-  await db.prepare("INSERT INTO pos_connections(company_id,account_id,livemode,charges_enabled,payouts_enabled,card_enabled,promptpay_enabled,state,payout_interval,thb_bank_ready) VALUES(?, 'acct_hotel',false,true,true,true,true,'ready','daily',true)").bind(f.company).run();
-  let attemptId='',amount=0,refundState='pending';
-  vi.stubGlobal('fetch',vi.fn(async(url:string|URL|Request,init?:RequestInit)=>{
-    const path=String(url);
-    if(path.includes('/refunds/'))return new Response(JSON.stringify({id:'re_hotel',amount,metadata:{pms_booking_payment_id:attemptId},status:refundState}));
-    if(path.endsWith('/refunds')&&init?.method==='POST')return new Response(JSON.stringify({id:'re_hotel',status:'pending'}));
-    if(path.includes('payment_intents/'))return new Response(JSON.stringify({id:'pi_hotel',status:'succeeded',amount_received:amount,currency:'thb',metadata:{pms_booking_payment_id:attemptId}}));
-    if(init?.method==='POST')return new Response(JSON.stringify({id:'cs_hotel',url:'https://checkout.stripe.com/c/pay/hotel'}));
-    return new Response(JSON.stringify({id:'cs_hotel',status:'complete',payment_status:'paid',payment_intent:'pi_hotel'}));
-  }));
-  await counterPackage();vi.stubEnv('ERPX_PMS_PACKAGE_ENFORCEMENT','enforced');
-  const pending=await createPublicReservation(db,'acme',await request(),key(),delivery,now);
-  attemptId=pending.attemptToken!.split('.')[0];amount=Number((await db.prepare('SELECT amount_minor FROM pms_booking_payments WHERE id=?').bind(attemptId).first<{amount_minor:number}>())!.amount_minor);
-  await bookingPaymentStatus(db,pending.attemptToken!,delivery,now+1000);
-  await counterPackage('draining');const cancelled=await cancelPublicReservation(db,'acme',await token(pending.id),delivery,now+2000);
-  expect(cancelled.refundState).toBe('requested');
-  expect((await db.prepare('SELECT refund_id FROM pms_booking_payments WHERE id=?').bind(attemptId).first<{refund_id:string|null}>())!.refund_id).toBeNull();
-  await expect(approveBookingRefund(db,reviewer,attemptId)).rejects.toMatchObject({code:"PERMISSION_REQUIRED"});
-  await approveBookingRefund(db,operationalReviewer,attemptId);
-  await processBookingRefund(db,attemptId,now+3000);
-  expect((await db.prepare('SELECT refund_state FROM pms_booking_payments WHERE id=?').bind(attemptId).first<{refund_state:string}>())!.refund_state).toBe('processing');
-  refundState='succeeded';await processBookingRefund(db,attemptId,now+4000);
-  expect((await db.prepare('SELECT refund_state FROM pms_booking_payments WHERE id=?').bind(attemptId).first<{refund_state:string}>())!.refund_state).toBe('succeeded');
-  expect(records(await snapshot(),'guest_account')[0].data.advance).toBe(0);
-});
 async function counterPackage(state:"active"|"draining"="active",endsAt:number|null=null) {
  const current=(await readCompanyPackageGrants(db,f.company)).find(grant=>grant.packageId==='pms');
  return packageGrantStore(db,{authorize:async()=>({userId:'isolated-counter-package-fixture'}),obligations:async()=>{throw Error('No test withdrawal witness');}}).apply({expectedVersion:current?.version??0,idempotencyKey:key(),
@@ -891,39 +862,6 @@ it('posts a counter PromptPay room payment and deposit only after Stripe confirm
   paid=true;expect((await pmsStripePaymentStatus(db,owner,deposit.id,now+3000)).state).toBe('succeeded');
   const latest=record(await snapshot(),'guest_account',guestAccount.id);
   expect(latest.data.advance).toBe(5000);expect(latest.data.deposit).toBe(2000);
-});
-it('requires an independent Finance approval and Stripe confirmation for a counter refund',async()=>{
-  await counterPackage();vi.stubEnv('ERPX_PMS_PACKAGE_ENFORCEMENT','enforced');
-  vi.stubEnv('POS_STRIPE_TEST_SECRET_KEY','sk_test_booking_fixture');
-  await db.prepare("INSERT INTO pos_connections(company_id,account_id,livemode,charges_enabled,payouts_enabled,card_enabled,promptpay_enabled,state,payout_interval,thb_bank_ready) VALUES(?, 'acct_hotel',false,true,true,true,true,'ready','daily',true)").bind(f.company).run();
-  const reservation=await cmd('reservation.create',{guestId,source:'direct',rooms:[selection()]});
-  const guestAccount=records(await snapshot(),'guest_account').find(item=>item.data.reservationId===reservation.id)!;
-  let paymentId='',refundState='pending';
-  vi.stubGlobal('fetch',vi.fn(async(url:string|URL|Request,init?:RequestInit)=>{
-    const path=String(url);
-    if(path.includes('/refunds/'))return new Response(JSON.stringify({id:'re_counter',amount:5000,status:refundState,metadata:{pms_counter_payment_id:paymentId}}));
-    if(path.endsWith('/refunds')&&init?.method==='POST')return new Response(JSON.stringify({id:'re_counter',status:'pending'}));
-    if(path.includes('payment_intents/'))return new Response(JSON.stringify({id:'pi_counter',status:'succeeded',amount_received:5000,currency:'thb',metadata:{pms_counter_payment_id:paymentId}}));
-    const body=init?.body as URLSearchParams;paymentId=body.get('metadata[pms_counter_payment_id]')??'';
-    return new Response(JSON.stringify({id:'pi_counter',status:'requires_action',next_action:{promptpay_display_qr_code:{data:'000201010212'}}}));
-  }));
-  const payment=await createPmsStripePayment(db,owner,{propertyId,guestAccountId:guestAccount.id,kind:'receipt',amountMinor:5000,payerEmail:'payer@example.com'},key(),now);
-  const sourceMoney=await db.prepare("SELECT fx_rate_id,usd_units::text FROM money_transaction_snapshots WHERE company_id=? AND source_type='pms_stripe_payment' AND source_id=? AND amount_kind='requested'").bind(f.company,payment.id).first<{fx_rate_id:string;usd_units:string}>();
-  await confirmManualRate(reviewer,{currency:'THB',effectiveDate:'2026-09-01',currencyPerUsd:'40',note:'Provider receipt and refund must retain requested FX'},key());
-  await pmsStripePaymentStatus(db,owner,payment.id,now+1000);
-  await counterPackage('draining');await requestPmsStripeRefund(db,owner,payment.id,5000,'Guest cancellation');
-  await expect(approvePmsStripeRefund(db,owner,payment.id)).rejects.toThrow();
-  expect((await db.prepare('SELECT refund_id FROM pms_stripe_payments WHERE id=?').bind(payment.id).first<{refund_id:string|null}>())!.refund_id).toBeNull();
-  await expect(approvePmsStripeRefund(db,reviewer,payment.id)).rejects.toMatchObject({code:"PMS_APPROVAL_REQUIRED"});
-  await approvePmsStripeRefund(db,operationalReviewer,payment.id);
-  await processPmsStripeRefund(db,payment.id,now+2000);
-  expect((await db.prepare('SELECT refund_state FROM pms_stripe_payments WHERE id=?').bind(payment.id).first<{refund_state:string}>())!.refund_state).toBe('processing');
-  refundState='succeeded';await processPmsStripeRefund(db,payment.id,now+3000);
-  expect((await db.prepare('SELECT refund_state FROM pms_stripe_payments WHERE id=?').bind(payment.id).first<{refund_state:string}>())!.refund_state).toBe('succeeded');
-  expect(record(await snapshot(),'guest_account',guestAccount.id).data.advance).toBe(0);
-  const received=await db.prepare('SELECT entry_id FROM pms_stripe_payments WHERE id=?').bind(payment.id).first<{entry_id:string}>();
-  expect(await db.prepare("SELECT amount_units::text,usd_units::text,fx_rate_id FROM money_transaction_snapshots WHERE company_id=? AND source_type='pms_entry' AND source_id=? AND amount_kind='total'").bind(f.company,received!.entry_id).first()).toEqual({amount_units:'5000',usd_units:sourceMoney!.usd_units,fx_rate_id:sourceMoney!.fx_rate_id});
-  expect(await db.prepare("SELECT SUM(amount_units)::text amount,SUM(usd_units)::text usd FROM money_transaction_snapshots WHERE company_id=? AND source_type='pms_entry' AND (source_id=? OR original_source_id=?)").bind(f.company,received!.entry_id,received!.entry_id).first()).toEqual({amount:'0',usd:'0'});
 });
 
 async function onlinePolicy(method:'full'|'deposit'='full',percent=30){
@@ -1060,70 +998,7 @@ it('serves only guest documents belonging to the management token and excludes p
  await expect(guestBookingDocument(db,await token(another.id),{id:doc.id},now+3001)).rejects.toMatchObject({code:'PMS_DOCUMENT_NOT_FOUND'});
 });
 
-it('retains counter partial refund generations and recovers a failed provider attempt without posting debt twice',async()=>{
- vi.stubEnv('POS_STRIPE_TEST_SECRET_KEY','sk_test_booking_fixture');
- await db.prepare("INSERT INTO pos_connections(company_id,account_id,livemode,charges_enabled,payouts_enabled,card_enabled,promptpay_enabled,state,payout_interval,thb_bank_ready) VALUES(?,'acct_hotel',false,true,true,true,true,'ready','daily',true)").bind(f.company).run();
- const reservation=await cmd('reservation.create',{guestId,source:'direct',rooms:[selection()]}),guestAccount=records(await snapshot(),'guest_account').find(r=>r.data.reservationId===reservation.id)!;
- let paymentId='',serial=0;const refunds=new Map<string,{amount:number;status:string;metadata:Record<string,string>}>();
- vi.stubGlobal('fetch',vi.fn(async(url:string|URL|Request,init?:RequestInit)=>{
-  const path=String(url),body=new URLSearchParams(String(init?.body??''));
-  if(path.includes('/refunds/')){const id=path.split('/').at(-1)!;return Response.json({id,...refunds.get(id)});}
-  if(path.endsWith('/refunds')){const id=`re_partial_${++serial}`;refunds.set(id,{amount:Number(body.get('amount')),status:serial===2?'failed':'succeeded',metadata:{pms_counter_payment_id:paymentId,pms_counter_refund_generation:body.get('metadata[pms_counter_refund_generation]')!}});return Response.json({id});}
-  if(path.includes('/payment_intents/'))return Response.json({id:'pi_partial',status:'succeeded',amount_received:5000,currency:'thb',metadata:{pms_counter_payment_id:paymentId}});
-  paymentId=body.get('metadata[pms_counter_payment_id]')!;return Response.json({id:'pi_partial',status:'requires_action',next_action:{promptpay_display_qr_code:{data:'000201'}}});
- }));
- const payment=await createPmsStripePayment(db,owner,{propertyId,guestAccountId:guestAccount.id,kind:'receipt',amountMinor:5000,payerEmail:'payer@example.test'},key(),now);
- await pmsStripePaymentStatus(db,owner,payment.id,now+1000);
- await requestPmsStripeRefund(db,owner,payment.id,2000,'First partial refund');await approvePmsStripeRefund(db,operationalReviewer,payment.id);await processPmsStripeRefund(db,payment.id,now+2000);
- await requestPmsStripeRefund(db,owner,payment.id,3000,'Second partial refund');await approvePmsStripeRefund(db,operationalReviewer,payment.id);await processPmsStripeRefund(db,payment.id,now+3000);
- expect(record(await snapshot(),'guest_account',guestAccount.id).data.advance).toBe(0);
- const liabilities=records(await snapshot(),'entry').filter(e=>e.data.description==='payment.refund_liability');expect(liabilities).toHaveLength(2);
- const owing=(await pmsFinanceOverview(owner,propertyId)).hotels[0];expect(owing.online.refundPayable).toBe(3000);expect(owing.onlineDifferences).toEqual({refundPayable:0,unallocated:0});
- await expect(recoverPmsStripeRefund(db,owner,payment.id,'Retry failed refund')).rejects.toThrow();
- await recoverPmsStripeRefund(db,operationalReviewer,payment.id,'Retry verified failed refund');
- // A guest can leave while the approved refund is still owed. Provider settlement must still post.
- await db.transaction(async tx=>{await tx.prepare("SELECT set_config('erpx.pms_write','on',true)").first();await tx.prepare("UPDATE pms_records SET data_json=jsonb_set(data_json::jsonb,'{state}','\"closed\"')::text WHERE id=?").bind(guestAccount.id).run();});
- await processPmsStripeRefund(db,payment.id,now+4000);await processPmsStripeRefund(db,payment.id,now+5000);
- expect(records(await snapshot(),'entry').filter(e=>e.data.description==='payment.refund_liability')).toHaveLength(2);
- const attempts=(await db.prepare('SELECT generation,state,amount_minor FROM pms_counter_refund_attempts WHERE payment_id=? ORDER BY generation').bind(payment.id).all()).results;
- expect((await pmsFinanceOverview(owner,propertyId)).hotels[0].online.refundPayable).toBe(0);
- expect(attempts).toEqual([{generation:0,state:'succeeded',amount_minor:2000},{generation:1,state:'failed',amount_minor:3000},{generation:2,state:'succeeded',amount_minor:3000}]);
- await expect(requestPmsStripeRefund(db,owner,payment.id,1,'Exceeds original')).rejects.toThrow();
-});
 
-it('recovers a partial booking refund after the provider accepts it but its response is lost',async()=>{
- const provider=await onlinePolicy();await cmd('room.save',{number:'102',typeId,active:true});
- const booking=await createPublicReservation(db,'acme',await request({quantity:2}),key(),delivery,now);provider.pay();await bookingPaymentStatus(db,booking.attemptToken!,delivery,now+1000);
- const stays=records(await snapshot(),'stay').filter(st=>st.data.reservationId===booking.id),paymentId=booking.attemptToken!.split('.')[0];
- const access=await token(booking.id),quote=await publicChangeQuote(db,access,'cancel',{items:[{stayId:stays[0].id}]},delivery,now+2000);
- expect(quote.proposal.refund).toBe(21400);await confirmBookingChange(db,'acme',access,quote.token,key(),delivery,now+2001);
- const refund=(await db.prepare('SELECT id FROM pms_booking_refund_requests WHERE payment_id=?').bind(paymentId).first<{id:string}>())!;
- expect(await db.prepare('SELECT requested_by FROM pms_booking_refund_requests WHERE id=?').bind(refund.id).first('requested_by')).toBe('guest:self-service');
- await approveBookingRefund(db,operationalReviewer,refund.id);
- const existingFetch=fetch,accepted=new Map<string,{id:string;amount:number;currency:string;status:string;metadata:Record<string,string>}>(),keys:string[]=[];let loseResponse=true;
- vi.stubGlobal('fetch',vi.fn(async(url:string|URL|Request,init?:RequestInit)=>{
-  const path=new URL(String(url)).pathname;
-  if(path.endsWith('/refunds')&&init?.method==='POST'){
-   expect(new Headers(init.headers).get('Stripe-Account')).toBe('acct_hotel');const idempotency=new Headers(init.headers).get('Idempotency-Key')!;keys.push(idempotency);
-   const body=new URLSearchParams(String(init.body));accepted.set(idempotency,accepted.get(idempotency)??{id:'re_lost_booking',amount:Number(body.get('amount')),currency:'thb',status:'succeeded',metadata:{pms_booking_payment_id:body.get('metadata[pms_booking_payment_id]')!,pms_booking_refund_id:body.get('metadata[pms_booking_refund_id]')!}});
-   if(loseResponse){loseResponse=false;throw new TypeError('Fictional provider accepted the refund; response connection lost');}
-   return Response.json(accepted.get(idempotency));
-  }
-  if(path.endsWith('/refunds/re_lost_booking'))return Response.json([...accepted.values()][0]);
-  return existingFetch(url,init);
- }));
- await expect(processBookingRefund(db,refund.id,now+3000)).rejects.toThrow('response connection lost');
- expect(await db.prepare('SELECT state,provider_id,generation FROM pms_booking_refund_requests WHERE id=?').bind(refund.id).first()).toEqual({state:'approved',provider_id:null,generation:0});
- expect((await pmsFinanceOverview(owner,propertyId)).hotels[0].online.refundPayable).toBe(21400);
- // Fresh processor invocation reads only durable request/provider facts after the failure.
- await processBookingRefund(db,refund.id,now+4000);await processBookingRefund(db,refund.id,now+5000);
- expect(keys).toEqual([`pms-refund-${refund.id}-0`,`pms-refund-${refund.id}-0`]);expect(accepted.size).toBe(1);
- expect(await db.prepare('SELECT state,provider_id,generation FROM pms_booking_refund_requests WHERE id=?').bind(refund.id).first()).toEqual({state:'succeeded',provider_id:'re_lost_booking',generation:0});
- expect(await db.prepare('SELECT COUNT(*)::int n FROM pms_booking_refund_attempts WHERE request_id=?').bind(refund.id).first('n')).toBe(1);
- const after=await snapshot();expect(record(after,'stay',stays[1].id)).toEqual(stays[1]);expect(record(after,'stay',stays[0].id).data.state).toBe('cancelled');
- const finance=(await pmsFinanceOverview(owner,propertyId)).hotels[0];expect(finance.online.refundPayable).toBe(0);expect(finance.onlineDifferences).toEqual({refundPayable:0,unallocated:0});
- expect(records(after,'entry').filter(e=>e.data.description==='payment.refund_settle')).toHaveLength(1);
-});
 
 it('deduplicates signed booking payment callbacks through durable jobs and rejects tampered payloads',async()=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now+1000);

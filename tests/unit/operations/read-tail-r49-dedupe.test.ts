@@ -1,10 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { packageClockSql } from '@erpx/commercial-server/public/purchased-capability-sql';
 import { operationsTableExists, operationsOwnerVersionExists } from '../../../modules/operations/server/src/adapters/identity-policy-version-guard';
-import { OPERATIONS_CLOCK_CTE_SQL, OPERATIONS_VIEWER_CLOCK_SQL, operationsViewerClockHead } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -27,58 +26,45 @@ describe('operations read-tail r49 EXISTS/CTE-head retirement', () => {
     expect(operationsTableExists('t', 'p').match(/SELECT /g)).toHaveLength(1);
   });
 
-  it('operationsViewerClockHead preserves the newline-space separator and viewer alias', () => {
-    expect(operationsViewerClockHead('work_record_viewer'))
-      .toBe(`EXISTS(WITH work_record_viewer AS MATERIALIZED${OPERATIONS_VIEWER_CLOCK_SQL}\n SELECT 1 FROM `);
-    expect(operationsViewerClockHead('work_task_file_actor'))
-      .toBe(`EXISTS(WITH work_task_file_actor AS MATERIALIZED${OPERATIONS_VIEWER_CLOCK_SQL}\n SELECT 1 FROM `);
-    // The FROM table and predicates remain local to each caller.
-    const head = operationsViewerClockHead('work_record_viewer');
-    expect(head + 'staff_tasks t CROSS JOIN work_record_viewer')
-      .toBe(`EXISTS(WITH work_record_viewer AS MATERIALIZED${OPERATIONS_VIEWER_CLOCK_SQL}\n SELECT 1 FROM staff_tasks t CROSS JOIN work_record_viewer`);
-    expect(head.endsWith('\n SELECT 1 FROM ')).toBe(true);
-    // The head adds one static SELECT token in source; the rendered SQL also
-    // carries the embedded viewer-clock CTE's own SELECT.
-    expect(operationsViewerClockHead('v').match(/SELECT /g)).toHaveLength(2);
-  });
-
-  it('clock CTE constants stay byte-identical behind the closed bound flag', () => {
-    expect(OPERATIONS_CLOCK_CTE_SQL).toBe(`(SELECT ${packageClockSql} now_ms)`);
-    expect(OPERATIONS_VIEWER_CLOCK_SQL).toBe(`(SELECT ?::text user_id,?::text assignment_id,${packageClockSql} now_ms)`);
+  it('viewer clock head and CTEs are Rust-owned byte-identically', async () => {
+    // The generic TS renderer (any viewer alias, newline/space separator) is
+    // deleted; the sole remaining prod caller splices the concrete Rust head.
+    const native = await src('native_operations_read_sql.rs');
+    const head = 'EXISTS(WITH work_projection_viewer AS MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM ';
+    expect(native).toContain(`SQL_WORK_PROJECTION_VIEWER_CLOCK_HEAD: &str = r#"${head}"#;`);
+    expect(native).toContain('RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
+    // The retired rendered head carried exactly two SELECT tokens (CTE + FROM).
+    expect(head.match(/SELECT /g)).toHaveLength(2);
   });
 
   it('retires every inline copy and keeps one definition per family', async () => {
-    const [routine, purchases, policy, evaluation, attachment, scope, guard, alert] = await Promise.all([
-      src('routine-source-read.ts'), src('record-purchases.ts'), src('project-task-record-policy.ts'),
+    const [purchases, native, evaluation, attachment, scope, guard] = await Promise.all([
+      src('record-purchases.ts'), src('native_operations_read_sql.rs'),
       src('evaluation-source-policy.ts'), src('task-attachment-purchases.ts'),
       src('workforce-actor-scope-source.ts'), src('identity-policy-version-guard.ts'),
-      src('work-task-alert-purchases.ts'),
     ]);
-    // Family 1: three converted sites, no inline copies left.
-    expect(routine.match(/operationsTableExists\(/g)).toHaveLength(1);
-    expect(routine).not.toContain('EXISTS(SELECT 1 FROM assignments routine_owner');
-    expect(purchases.match(/operationsTableExists\(/g)).toHaveLength(3);
+    // Family 1: converted sites, no inline copies left. The routine-source
+    // and project-task-record-policy TS producers are deleted; Rust RD kinds own the reads.
+    expect(existsSync(new URL('../../../modules/operations/server/src/adapters/routine-source-read.ts', import.meta.url))).toBe(false);
+    expect(existsSync(new URL('../../../modules/operations/server/src/adapters/project-task-record-policy.ts', import.meta.url))).toBe(false);
+    expect(purchases.match(/operationsTableExists\(/g)).toHaveLength(4);
     expect(purchases).not.toContain('EXISTS(SELECT 1 FROM handbook_editors');
-    expect(policy.match(/operationsTableExists\(/g)).toHaveLength(1);
-    expect(policy).not.toContain('EXISTS(SELECT 1 FROM staff_project_members');
+    expect(native).toContain('RD_WORK_PROJECTION_TASK_RECORD_POLICY');
+    expect(native).toContain('EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=parent_project.id AND m.user_id=work_projection_viewer.user_id)');
     expect(guard.match(/export const operationsTableExists/g)).toHaveLength(1);
-    // Family 2: both head pairs converted; r54 routed the single-line
-    // projection site through the same head with a space separator.
-    expect(evaluation.match(/operationsViewerClockHead\(/g)).toHaveLength(1);
+    // Family 2: evaluation is Rust-owned post-cut (no TS fragment; embedded
+    // in native people-evaluation/record-work probes); r54 routed purchases.
+    expect(evaluation.match(/operationsViewerClockHead\(/g) ?? []).toHaveLength(0);
     expect(evaluation).not.toContain('EXISTS(WITH ${viewer} AS MATERIALIZED');
     expect(evaluation).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
+    expect(native).toContain('RD_PEOPLE_EVALUATION_TASK_IMAGE_');
     expect(attachment.match(/operationsViewerClockHead\(/g) ?? []).toHaveLength(0);
     expect(attachment).not.toContain('EXISTS(WITH ${viewer} AS MATERIALIZED');
     expect(attachment).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
-    expect(purchases).toContain('${operationsViewerClockHead(viewer,\' \')}${viewer} CROSS JOIN LATERAL');
+    expect(purchases).toContain('${head}${viewer} CROSS JOIN LATERAL');
+    expect(purchases).toContain('OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
     expect(purchases).not.toContain('EXISTS(WITH ${viewer} AS MATERIALIZED${OPERATIONS_VIEWER_CLOCK_SQL}');
-    expect(scope.match(/export const operationsViewerClockHead/g)).toHaveLength(1);
-    expect(scope.match(/operationsClockCte\(/g)).toHaveLength(2); // false + true call sites
-    // r50 retired the spare iam_roles probe; LOCK and native reads stay untouched.
-    expect(alert.match(/operationsTableExists\(/g)).toHaveLength(1);
-    expect(alert).not.toContain('EXISTS(SELECT 1 FROM iam_roles role');
-    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
-    expect(alert).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
+    expect(scope.match(/operationsViewerClockHead|OPERATIONS_VIEWER_CLOCK_SQL|OPERATIONS_CLOCK_CTE_SQL|operationsClockCte/g) ?? []).toHaveLength(0);
     expect(purchases).toContain('nativeOperationsReadFirst');
   });
 
@@ -92,7 +78,7 @@ describe('operations read-tail r49 EXISTS/CTE-head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(89);
   });
 });

@@ -20,15 +20,15 @@ export async function workTaskSocialPurchaseSource(database:SqlDatabase,companyI
 }
 
 /** Fixed native task alias for the owner list statement, before LIMIT. */
-export function workTaskSocialPurchasePredicate(){return socialTaskOriginGuard('EXISTS(','origin',' JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND '+workSocialNativePostPredicate('post')+')');}
+export async function workTaskSocialPurchasePredicate(){return socialTaskOriginGuard('EXISTS(','origin',' JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND '+(await workSocialNativePostPredicate('post'))+')');}
 
 /** Closed existing-task source facts for private evidence consumers. Origins
  * without a live same-Company post remain in the witness rather than silently
  * disappearing. This is never a client authority snapshot. */
-export const workTaskSocialFileSourceRows=`SELECT t.id,t.company_id,${workTaskSocialPurchasePredicate()} work_social,
+export async function workTaskSocialFileSourceRows(){return `SELECT t.id,t.company_id,${await workTaskSocialPurchasePredicate()} work_social,
  jsonb_build_object('origins',(SELECT jsonb_agg(to_jsonb(origin) ORDER BY origin.post_id) FROM social_task_origins origin WHERE origin.task_id=t.id),
  'posts',(SELECT jsonb_agg(to_jsonb(post) ORDER BY post.id) FROM social_posts post WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}),
  'comments',(SELECT jsonb_agg(to_jsonb(comment) ORDER BY comment.id) FROM social_comments comment JOIN social_posts post ON post.id=comment.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}),
  'sources',(SELECT jsonb_agg(to_jsonb(source) ORDER BY source.post_id,source.ordinal) FROM social_post_sources source JOIN social_posts post ON post.id=source.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}),
  'revisions',${socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}`)}) image
- FROM (${workOperationsSettlementSources.tasks}) t`;
+ FROM (${workOperationsSettlementSources.tasks}) t`;}

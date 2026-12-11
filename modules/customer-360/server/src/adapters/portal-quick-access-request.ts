@@ -6,7 +6,6 @@ import {holdingBindingBySlug} from '../../../../../platform/runtime/server/src/p
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {nativeRequest} from '@erpx/platform-runtime-server/public/native-http';
 import {createCustomerPortalSessionApplication} from '@erpx/customer-360-server/application/portal-session';
-import {customerPortalProjectionRequest} from '@erpx/customer-360-server/adapters/portal-projection-request';
 
 type Change={pinnedIds:string[]|null;expectedVersion:number;requestKey:string};
 type QuickAccessPreference={pinnedIds:string[]|null;version:number};
@@ -76,12 +75,63 @@ async function nativeSessionPreference(host:string|null,origin:string|null,audie
   return{pinnedIds:ids,version:row.version as number} satisfies QuickAccessPreference;
 }
 
-/** Available document IDs come from an earlier authorized Holding read and the
- * recipient email is verified before this command. Only personal preference
- * state commits in Control; pins never authorize a share. */
+/** Available document IDs come from the native customer-portal GET: the
+ * verified session cookie is forwarded over the same private loopback
+ * transport as the portal page/route, and the native owner performs the
+ * session, binding and read-audit authority. Missing or invalid
+ * configuration fails closed; there is no TypeScript projection fallback. */
+async function nativeCustomerPortalItems(holdingSlug:string,requestHeaders:Headers){
+  const raw=process.env.ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG;
+  if(raw===undefined)throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_UNAVAILABLE','The native customer portal service is unavailable.');
+  let value:Record<string,unknown>;
+  try{value=JSON.parse(raw) as Record<string,unknown>;}catch{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');}
+  let base:URL;
+  try{base=new URL(String(value.privateBaseUrl));}catch{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');}
+  const timeoutMs=value.timeoutMs;
+  function invalid():never{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');}
+  if(base.protocol!=='http:'||!['127.0.0.1','[::1]'].includes(base.hostname)||base.origin!==String(value.privateBaseUrl)||base.username||base.password||
+   !Number.isInteger(timeoutMs)||(timeoutMs as number)<250||(timeoutMs as number)>30_000)invalid();
+  let holdings:{host:string;holdingSlug:string}[];
+  if(value.holdings!==undefined){
+   if(!Array.isArray(value.holdings)||!value.holdings.length||value.holdings.length>64)invalid();
+   const hosts=new Set<string>(),slugs=new Set<string>();
+   holdings=value.holdings.map(holding=>{
+    if(!holding||typeof holding!=='object'||Array.isArray(holding))invalid();
+    const entry=holding as Record<string,unknown>;let origin:URL;
+    try{origin=new URL(String(entry.origin));}catch{invalid();}
+    if(origin.protocol!=='https:'||origin.origin!==entry.origin||origin.username||origin.password||typeof entry.holdingSlug!=='string'||!/^[a-z0-9_-]{1,128}$/.test(entry.holdingSlug)||typeof entry.holdingId!=='string'||!entry.holdingId||hosts.has(origin.host)||slugs.has(entry.holdingSlug as string))invalid();
+    hosts.add(origin.host);slugs.add(entry.holdingSlug as string);
+    return{host:origin.host,holdingSlug:entry.holdingSlug as string};
+   });
+  }else{
+   if(typeof value.host!=='string'||value.host.length===0||typeof value.holdingSlug!=='string'||!/^[a-z0-9_-]{1,128}$/.test(value.holdingSlug))invalid();
+   holdings=[{host:value.host as string,holdingSlug:value.holdingSlug as string}];
+  }
+  const target=holdings.find(h=>h.holdingSlug===holdingSlug);
+  if(!target)invalid();
+  const out:Record<string,string>={host:target.host,accept:'application/json','cache-control':'no-cache'};
+  const origin=requestHeaders.get('origin');if(origin)out.origin=origin;
+  const cookie=requestHeaders.get('cookie');if(cookie)out.cookie=cookie;
+  let response:Response;
+  try{response=await nativeRequest(new URL(`/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/customer-portal`,base.origin),{method:'GET',headers:out},timeoutMs as number);}
+  catch{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_UNAVAILABLE','The native customer portal service is unavailable.');}
+  if(!response.ok){
+    const body=await response.json().catch(()=>null) as {error?:{code?:string;message?:string}}|null;
+    throw new ApiError(response.status,body?.error?.code??'NATIVE_CUSTOMER_PORTAL_FAILED',body?.error?.message??'The native customer portal service is unavailable.');
+  }
+  const body=await response.json().catch(()=>null) as {data?:unknown}|null;
+  const data=body?.data;
+  if(!data||typeof data!=='object'||Array.isArray(data)||!Array.isArray((data as {items?:unknown}).items))
+    throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_RESPONSE_INVALID','The native customer portal reply was invalid.');
+  return data as {items:Array<{binding_id:string;number:string;kind:string;state:string;due_date:string}&Record<string,unknown>>};
+}
+
+/** Available document IDs come from the native customer-portal GET above and
+ * the recipient email is verified before this command. Only personal
+ * preference state commits in Control; pins never authorize a share. */
 export async function customerPortalQuickAccessRequest(holdingSlug:string,change?:Change){
   const input=change?{pinnedIds:change.pinnedIds===null?null:[...change.pinnedIds],expectedVersion:change.expectedVersion,requestKey:change.requestKey}:undefined;
-  const {session,requestHeaders}=await currentSession(),application=createCustomerPortalSessionApplication({error:(status,code,message)=>new ApiError(status,code,message)}),user=application.verify(session.user),binding=await holdingBindingBySlug(holdingSlug),availableIds=input?customerPortalQuickAccess(holdingSlug,(await customerPortalProjectionRequest(holdingSlug,user)).items).map(item=>item.id):[];
+  const {session,requestHeaders}=await currentSession(),application=createCustomerPortalSessionApplication({error:(status,code,message)=>new ApiError(status,code,message)}),user=application.verify(session.user),binding=await holdingBindingBySlug(holdingSlug),availableIds=input?customerPortalQuickAccess(holdingSlug,(await nativeCustomerPortalItems(holdingSlug,requestHeaders)).items).map(item=>item.id):[];
   return nativeSessionPreference(requestHeaders.get('host'),requestHeaders.get('origin'),ssoAudienceForHost(requestHeaders.get('host')),
    {userId:user.userId,sessionId:session.session.id,email:user.email},{surface:'customer_portal',contextKey:binding.id,availableIds},input);
 }

@@ -10,26 +10,33 @@ const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 describe('Planning r27 executive projection native cutover', () => {
   test('both executive call sites are native-owned and emit no TS SQL', () => {
     const caller = src('production-command-sources-read.ts');
-    expect(caller).toContain('nativeExecutiveShortage(recordId,companyId,branchId,from,to)');
-    expect(caller).toContain('nativeExecutiveRecommendation(recordId,companyId,branchId,from,to,eligibilityKind)');
+    expect(caller).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_EXECUTIVE_SHORTAGE,[recordId,companyId,branchId,branchId,from,to],db)'); // executive-shortage single row is RD-transport native-owned
+    expect(caller).not.toContain('nativeExecutiveShortage(');
+    expect(caller).toContain('nativePlanningReadFirst<Row>(eligibilityKind==="proposed"?PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED:PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY,[recordId,companyId,branchId,branchId,from,to],db)'); // executive-recommendation single row is RD-transport native-owned
+    expect(caller).not.toContain('nativeExecutiveRecommendation(');
     expect(caller.match(/db\.prepare/g) ?? []).toHaveLength(0);
     expect(caller).not.toContain('planningSelectFrom');
     expect(caller).not.toContain('shortageProjection');
     expect(caller).not.toContain('jsonb_path_exists');
   });
 
-  test('the TS transport admits both executive kinds with a closed 28-key row', () => {
+  test('the lane-36 scoped executive transport is deleted; both kinds are RD-owned', () => {
     const client = src('native-lane-36/client.ts');
-    for (const kind of ["'executive-shortage'", "'executive-recommendation'"])
-      expect(client).toContain(`| ${kind}`);
-    expect(client).toContain('const EXECUTIVE_KEYS = [');
-    expect(client).toContain("if (isExecutiveKind(kind))");
-    expect(client).toContain("url.searchParams.set('from', identity.from)");
-    expect(client).toContain("url.searchParams.set('to', identity.to)");
-    expect(client).toContain("url.searchParams.set('eligibility', identity.eligibility)");
-    expect(client).toContain("!inSet(identity.eligibility, ['proposed', 'capacity'])");
-    expect(client).toContain('export const nativeExecutiveShortage');
-    expect(client).toContain('export const nativeExecutiveRecommendation');
+    const caller = src('production-command-sources-read.ts');
+    expect(caller).toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED');
+    expect(caller).toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY');
+    expect(src('native-planning-read.ts')).toContain("export const PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED = 'command-sources.executive-recommendation-proposed';");
+    expect(src('native-planning-read.ts')).toContain("export const PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY = 'command-sources.executive-recommendation-capacity';");
+    expect(client).not.toContain("'executive-recommendation'");
+    expect(client).not.toContain("'executive-shortage'");
+    expect(client).not.toContain('const EXECUTIVE_KEYS = [');
+    expect(client).not.toContain('LaneKind');
+    expect(client).not.toContain('KINDS');
+    expect(client).not.toContain('isRowKind');
+    expect(client).not.toContain('isExecutiveKind');
+    expect(client).not.toContain('export const nativeExecutiveShortage');
+    expect(client).not.toContain('export const nativeExecutiveRecommendation');
+    expect(client).toContain('export async function nativePlanningPlan');
     expect(client.match(/db\.prepare/g) ?? []).toHaveLength(0);
   });
 
@@ -50,7 +57,7 @@ describe('Planning r27 executive projection native cutover', () => {
     expect(registry).toContain('RD_EXECUTIVE_SHORTAGE\n                    | RD_EXECUTIVE_RECOMMENDATION_PROPOSED');
   });
 
-  test('retirement:ts-statements drops 13 -> 12', () => {
+  test('retirement:ts-statements drops to 0', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -60,7 +67,7 @@ describe('Planning r27 executive projection native cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(13);
   });
 });

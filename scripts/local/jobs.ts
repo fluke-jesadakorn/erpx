@@ -1,7 +1,10 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import {fieldOutboxQuarantine as financeCustomerOutbox} from '@erpx/finance-server/public/field-outbox-predicate';
 import {fieldOutboxQuarantine as filesOutbox} from '@erpx/files-server/public/field-outbox-predicate';
-import {fieldOutboxQuarantine as fieldOutbox} from '@erpx/field-service-server/public/field-outbox-predicate';
+// Field-service predicate retired to its native owner
+// (modules/field-service/server/src/public/field_outbox.rs QUARANTINE =
+// field_outbox_quarantine.sql); keep this verbatim copy in lockstep with that .sql.
+const fieldOutbox="(e.event_type LIKE 'field.order.%' OR e.event_type LIKE 'field.agreement.%')\n";
 import {fieldOutboxQuarantine as operationsOutbox} from '@erpx/operations-server/public/field-outbox-predicate';
 import {fieldOutboxQuarantine as collaborationOutbox} from '@erpx/collaboration-server/public/field-outbox-predicate';
 import {serviceCountOutboxQuarantine} from '@erpx/inventory-server/public/service-count-outbox-predicate';

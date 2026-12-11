@@ -6,9 +6,6 @@ vi.mock('@erpx/operations-server/adapters/record-purchases',()=>({
   workMetricHistoryAccess:vi.fn(async()=>({'my-tasks':true,'open-operations-exceptions':true,'exception-resolution-time':true,'operations-escalations':true,routines:true})),
   workTaskProjectionReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
 }));
-vi.mock('@erpx/operations-server/adapters/routine-source-read',()=>({
-  routineSourceReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
-}));
 vi.mock('@erpx/operations-server/public/evaluation-source-policy',()=>({
   evaluationOrdinaryTaskReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
 }));
@@ -31,7 +28,6 @@ import {
 } from '../../../modules/operations/ui/src/adapters/server/native-operations';
 import {nativeOperationsAvailable} from '../../../platform/workplace/src/lib/native-operations';
 import {workTaskProjectionReadScope} from '@erpx/operations-server/adapters/record-purchases';
-import {routineSourceReadScope} from '@erpx/operations-server/adapters/routine-source-read';
 import {readExecutiveMetricProjection} from '../../../modules/operations/server/src/adapters/executive-metric-projections';
 import {executiveMainEvidenceSources} from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
 import {nativeOperationsFragment2ReadSql} from '../../../modules/operations/server/src/adapters/native-operations-read';
@@ -272,12 +268,6 @@ describe('native Operations task attachment assignee read plan',()=>{
 });
 
 describe('native Operations work task alert source read plan',()=>{
-  const adapter=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-  it('retires the work-task-alert-purchases source TypeScript literal',()=>{
-    const source=adapter('work-task-alert-purchases.ts');
-    expect(source).not.toContain('SELECT t.id,t.company_id,t.project_id,t.template_id,t.version,t.title,t.due_at,t.assignee_user_id,t.creator_user_id,t.state,(SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id');
-    expect(source).toContain('OPERATIONS_RD_WORK_TASK_ALERT_SOURCE');
-  });
   it('registers the work task alert source read in the native allow-list',()=>{
     const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
     expect(source).toContain('operations_rd_work_task_alert_source');
@@ -290,11 +280,6 @@ describe('native Operations work task alert source read plan',()=>{
     expect(source).toContain('bind_count: 3');
     expect(source.split('__ERPX_PREFIX_FRAGMENT__').length-1).toBeGreaterThanOrEqual(2);
     expect(source).toContain('assembled_fragment2_read');
-    const queued=adapter('work-task-alert-purchases.ts');
-    expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2');
-    expect(queued).toContain('nativeOperationsFragment2ReadAll');
-    expect(queued).not.toContain('engineeringVerificationContext');
-    expect(queued).toContain("scheduledFeaturePredicate('t.company_id','operations')");
   });
   it('sends prefix and scheduled fragments on the frag2 wire and rejects unsafe fragments',async()=>{
     const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
@@ -332,11 +317,6 @@ describe('native Operations work task image read plans',()=>{
     expect(completed).not.toContain("operationsApprovalImageSql('approvals'");
     expect(completed).toContain('OPERATIONS_RD_WORK_TASK_IMAGE');
     expect(completed).toContain('completedImage=await taskImage(database,command.id,actor.companyId)');
-    const queued=adapter('work-task-alert-purchases.ts');
-    expect(queued).not.toContain("const imageSql=`SELECT jsonb_build_object('task',to_jsonb(t),'template'");
-    expect(queued).not.toContain("operationsApprovalImageSql('approval'");
-    expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
-    expect(queued).toContain('image=await taskImage(database,target.id,target.companyId)');
   });
   it('registers both image reads in the native allow-list with the exact frozen literals',()=>{
     const source=registry();
@@ -349,7 +329,6 @@ describe('native Operations work task image read plans',()=>{
   });
   it('keeps the surrounding locks untouched while the image reads are native',()=>{
     expect(adapter('work-task-purchases.ts')).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
-    expect(adapter('work-task-alert-purchases.ts')).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
   });
 });
 
@@ -383,7 +362,7 @@ describe('native Operations caller-unit plans',()=>{
     expect(prepare).toHaveBeenLastCalledWith('UPDATE staff_tasks SET version=version+1,updated_at=? WHERE id=? AND version=?');
   });
   it('retires every former inline lock and routes batches through the owner plan',()=>{
-    for(const name of ['legacy-routine-access.ts','project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts','work-task-alert-purchases.ts','work-task-purchases.ts']) {
+    for(const name of ['legacy-routine-access.ts','project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts','work-task-purchases.ts']) {
       expect(adapter(name)).not.toContain('LOCK TABLE');
       expect(adapter(name)).toContain('nativeOperationsLock(');
     }
@@ -404,11 +383,17 @@ describe('native Operations caller-unit plans',()=>{
   });
   it('plans the people-evaluation task image/rows census kinds in Rust with planner-invalid fallthrough',()=>{
     const source=reads();
-    expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(21);
-    expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(21);
+    expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(166);
+    expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(166);
     const facts=adapter('people-evaluation-work-facts.ts');
     expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_TRUE_TRUE');
     expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH');
+    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_WNOT_PENF_FINANCE');
+    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_UNSELECTED_HANDOVER_M1_FINANCE');
+    expect(facts).toContain('units.get(database)?.handover');
+    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_FRAG');
+    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG');
+    expect(facts).not.toContain('if(!records&&finance)');
     expect(facts).toContain('nativeOperationsReadFirst');
     expect(facts).toContain('nativeOperationsReadAll');
     expect(facts).not.toContain('operationsChildJsonSql');
@@ -636,7 +621,7 @@ describe('native Operations caller-unit plans',()=>{
   it('plans the executive-metric enforced my-tasks/routines subset kinds in Rust',()=>{
     const source=reads();
     expect(source.split('operations_rd_exec_metric_my_tasks_').length-1).toBe(19);
-    expect(source.split('operations_rd_exec_metric_routines_').length-1).toBe(7);
+    expect(source.split('operations_rd_exec_metric_routines_').length-1).toBe(24);
     const facts=adapter('executive-metric-projections.ts');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR');
@@ -647,7 +632,7 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).not.toContain('countProjectionSql');
     expect(facts).not.toContain('.prepare(');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_FRAG');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_FRAG');
+    expect(facts).not.toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_FRAG');
     expect(source.split('_frag').length-1).toBeGreaterThanOrEqual(20);
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_DSCOPE_FRAG');
@@ -663,8 +648,8 @@ describe('native Operations caller-unit plans',()=>{
     const bridge=adapter('native-operations-read.ts');
     const bridgeKinds=[...bridge.matchAll(/OPERATIONS_RD_EXEC_METRIC[A-Z0-9_]* = '(operations_rd_exec_metric[A-Za-z0-9_]+)'/g)].map(m=>m[1]);
     const rustKinds=[...source.matchAll(/pub const RD_EXEC_METRIC[A-Z0-9_]*: &str = "(operations_rd_exec_metric[A-Za-z0-9_]+)"/g)].map(m=>m[1]);
-    expect(bridgeKinds).toHaveLength(102);
-    expect(rustKinds).toHaveLength(124);
+    expect(bridgeKinds).toHaveLength(119);
+    expect(rustKinds).toHaveLength(141);
     for(const k of bridgeKinds)expect(rustKinds).toContain(k);
     const literalKinds=new Set([...facts.matchAll(/'(operations_rd_exec_metric[A-Za-z0-9_]+)'/g)].map(m=>m[1]));
     for(const k of rustKinds)expect(bridgeKinds.includes(k)||literalKinds.has(k)).toBe(true);
@@ -704,12 +689,17 @@ describe('native Operations caller-unit plans',()=>{
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_HANDOVER');
     expect(source.split('operations_rd_work_task_social_source_probe_frag').length-1).toBe(1);
     expect(source.split('operations_rd_staff_task_read_row_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_staff_task_read_list_frag').length-1).toBe(1);
     expect(adapter('work-task-purchases.ts')).toContain('nativeOperationsFragmentReadSql');
     expect(adapter('staff-task-read.ts')).toContain('OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG');
+    expect(adapter('staff-tasks.ts')).toContain('OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG');
+    expect(adapter('staff-tasks.ts')).toContain('nativeOperationsFragmentReadAll');
+    expect(adapter('staff-tasks.ts')).not.toContain('taskSelect()');
+    expect(adapter('staff-tasks.ts')).not.toContain('LIMIT 250`');
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1');
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE');
-    expect(recordPurchases).toContain('projectSourceProbe');
+    expect(recordPurchases).not.toContain('projectSourceProbe');
   });
 });
 
@@ -748,7 +738,6 @@ describe('closed Operations task and workforce scope variants',()=>{
 
 describe('executive-metric enforced subset dispatch',()=>{
   const purchaseMock=vi.mocked(workTaskProjectionReadScope) as any;
-  const routineMock=vi.mocked(routineSourceReadScope) as any;
   const ENV_KEYS=['ERPX_APPS_PACKAGE_ENFORCEMENT','ERPX_PROJECTS_PACKAGE_ENFORCEMENT','ERPX_PMS_PACKAGE_ENFORCEMENT','ERPX_ENVIRONMENT','ERPX_DATABASE_MANIFEST','BETTER_AUTH_SECRET','ERPX_NATIVE_OPERATIONS_READ_CONFIG'] as const;
   function loadLocalRuntimeEnv(){
     try{
@@ -780,10 +769,10 @@ describe('executive-metric enforced subset dispatch',()=>{
       modes(w,p,m);
       vi.stubEnv('NODE_ENV',production?'production':(saved.NODE_ENV??'test'));
       purchaseMock.mockResolvedValue({where:purchaseWhere??'?'.repeat(nargs),args:Array(nargs).fill(null)});
-      routineMock.mockResolvedValue({where:routineWhere??'EXISTS(y)',args:Array(nargs).fill(null)});
+      const shapedAct=metric==='routines'?{...act,...(nargs>=31?{authority:{sessionId:'session-1',revision:1,assignmentVersion:1},iam:{hrAppointmentVersion:1}}:nargs>=27?{authority:{sessionId:'session-1',revision:1,assignmentVersion:1},iam:{}}:nargs>=25?{authority:undefined,iam:{hrAppointmentVersion:1}}:{authority:undefined,iam:{}})}:act;
       fetchBodies.length=0;
       const stub=db();
-      await readExecutiveMetricProjection(stub,act,metric as never,filters,breakdown as never);
+      await readExecutiveMetricProjection(stub,shapedAct,metric as never,filters,breakdown as never);
       return {kinds:fetchBodies.map(b=>b.kind),values:fetchBodies[0]?.values,runtimePredicate:fetchBodies[0]?.runtimePredicate,prepared:stub.prepared as {sql:string,values:unknown[]}[]};
     };
     try{
@@ -813,10 +802,14 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_penf_auth']);
       expect(out.values).toHaveLength(34);
       out=await run('routines','enforced','disabled','disabled',21);
-      expect(out.kinds).toEqual(['']);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_base']);
       out=await run('routines','enforced','disabled','disabled',21,actor,false,'default',undefined,'?'.repeat(21));
-      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_frag']);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_base']);
       expect(out.values).toHaveLength(27);
+      out=await run('routines','enforced','disabled','disabled',21,{...(actor as any),assignmentId:''});
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_base']);
+      out=await run('routines','enforced','disabled','disabled',21,actor,true,'default',undefined,`EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.module_id='operations' AND (f.rollout_state='available' AND FALSE))`);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_base_prod_unbuilt']);
       out=await run('exception-resolution-time','enforced','disabled','disabled',107);
       expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_default_dscope_frag']);
       expect(out.values).toHaveLength(131);
@@ -903,7 +896,6 @@ describe('executive-metric enforced subset dispatch',()=>{
       vi.unstubAllEnvs();
       for(const k of ENV_KEYS){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}
       purchaseMock.mockResolvedValue({where:'TRUE',args:[]});
-      routineMock.mockResolvedValue({where:'TRUE',args:[]});
     }
   });
 });

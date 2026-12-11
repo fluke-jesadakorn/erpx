@@ -4,7 +4,6 @@ vi.mock('server-only', () => ({}));
 import { finalRootOwnerProjectionSources as collaborationProjectionSources } from '@erpx/collaboration-server/public/final-root-owner-projection-sources';
 import { projectHandoverSourceSql } from '@erpx/projects-server/public/project-read-projections';
 import { operationsTableExists, operationsOwnerVersionExists } from '../../../modules/operations/server/src/adapters/identity-policy-version-guard';
-import { operationsStaffTaskExists } from '../../../modules/operations/server/src/adapters/operations-staff-task-exists';
 import { operationsSocialTaskOriginExists } from '../../../modules/operations/server/src/adapters/social-task-origin-exists';
 import { handoverTaskAccessSql, handoverSourcesReadableSql } from '../../../modules/operations/server/src/adapters/handover-policy';
 
@@ -24,21 +23,18 @@ describe('operations read-tail r48 thin-alias retirement', () => {
       .toBe(operationsOwnerVersionExists('handbook_articles a', '', predicate));
   });
 
-  it('widened operationsStaffTaskExists keeps every r44 caller byte-identical', () => {
-    expect(operationsStaffTaskExists('work_record_project', 'workspace_records.id', 'work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL'))
-      .toBe('EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE work_record_project.id=workspace_records.id AND work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL)');
-    expect(operationsStaffTaskExists('work_record_task', 'staff_notifications.record_id', 'work_record_task.project_id IS NULL'))
-      .toBe('EXISTS(SELECT 1 FROM staff_tasks work_record_task WHERE work_record_task.id=staff_notifications.record_id AND work_record_task.project_id IS NULL)');
+  it('the Rust work-record project-exists kind keeps the r44 caller byte-identical', async () => {
+    const [native, purchases] = await Promise.all([src('native_operations_read_sql.rs'), src('record-purchases.ts')]);
+    const frag = native.match(/const SQL_WORK_RECORD_PROJECT_EXISTS_RECORDS: &str = r#"([^"]*)"#;/)?.[1] ?? '';
+    expect(frag).toBe('EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE work_record_project.id=workspace_records.id AND work_record_project.company_id=workspace_records.company_id AND work_record_project.project_id IS NOT NULL)');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
+    expect(purchases).not.toContain('operationsStaffTaskExists(');
   });
 
-  it('renders the r48 handover probe and the full readability literal byte-identically', () => {
-    const handoverProbe = operationsStaffTaskExists('ht', 'hs.source_id', `ht.company_id=hp.company_id
-          AND NOT ${operationsSocialTaskOriginExists('ho','ht.id')}
-          AND ${handoverTaskAccessSql('ht','hu')}`, '\n        ');
-    expect(handoverProbe).toBe(`EXISTS(
-        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=hp.company_id
-          AND NOT ${operationsSocialTaskOriginExists('ho','ht.id')}
-          AND ${handoverTaskAccessSql('ht','hu')})`);
+  it('renders the r48 handover probe and the full readability literal byte-identically', async () => {
+    const handover = await src('handover-policy.ts');
+    expect(handover).toContain('SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=${post}.company_id');
+    expect(handover).not.toContain('operationsStaffTaskExists(');
     // Exact retired literal from before r48; only the widened inner probe changed.
     const expected = `(hp.purpose<>'handover' OR NOT EXISTS(
     SELECT 1 FROM (${collaborationProjectionSources.social_post_sources}) hs WHERE hs.post_id=hp.id AND (
@@ -52,20 +48,21 @@ describe('operations read-tail r48 thin-alias retirement', () => {
   });
 
   it('retires every inline copy and leaves LOCK TABLE / command_receipts untouched', async () => {
-    const [purchases, obligations, staff, handover, guard] = await Promise.all([
+    const [purchases, obligations, handover, guard] = await Promise.all([
       src('record-purchases.ts'), src('work-package-obligations.ts'),
-      src('operations-staff-task-exists.ts'), src('handover-policy.ts'),
+      src('handover-policy.ts'),
       src('identity-policy-version-guard.ts'),
     ]);
-    expect(purchases.match(/operationsTableExists\(/g)).toHaveLength(3); // r49 added the embedded handbook_editors probe
+    expect(purchases.match(/operationsTableExists\(/g)).toHaveLength(4); // r49 added the embedded handbook_editors probe
     expect(purchases).not.toContain('EXISTS(SELECT 1 FROM handbook_articles');
     expect(obligations).not.toContain('MATERIALIZED(SELECT t.* FROM (${operations.tasks})t');
     expect(obligations).not.toContain('MATERIALIZED(SELECT t.* FROM (${operations.templates}) t');
     expect(obligations).not.toContain('MATERIALIZED(SELECT s.* FROM (${operations.schedules})s');
     expect(obligations).not.toContain('obligationSourceHead');
-    expect(handover.match(/operationsStaffTaskExists\(/g)).toHaveLength(1);
-    expect(handover).not.toContain('SELECT 1 FROM staff_tasks ht WHERE');
-    expect(staff.match(/export const operationsStaffTaskExists/g)).toHaveLength(1);
+    expect(handover.match(/operationsStaffTaskExists\(/g) ?? []).toHaveLength(0);
+    expect(handover).toContain('SELECT 1 FROM staff_tasks ht WHERE');
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
+    await expect(src('operations-staff-task-exists.ts')).rejects.toThrow();
     expect(guard.match(/export const operationsOwnerVersionExists/g)).toHaveLength(1);
     expect(obligations).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');

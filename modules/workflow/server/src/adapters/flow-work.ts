@@ -18,7 +18,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { requireFlowAccess } from '@erpx/workflow-server/public/flow-access';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { policyRead } from '@erpx/identity-access-server/public/iam-read-snapshot';
-import { createFlowWorkApplication,reconcileFieldServiceWork } from '@erpx/workflow-server/application/flow-work';
+import { createFlowWorkApplication } from '@erpx/workflow-server/application/flow-work';
 import { flowWorkActionKind, workFlowKind } from '@erpx/workflow-server/domain/flow-work';
 import { workflowReferenceRows as financeReferences } from '@erpx/finance-server/public/workflow-document-sources';
 import {financeFlowAccess,requireFinanceDocumentHistory} from '@erpx/finance-server/public/document-purchases';
@@ -121,12 +121,9 @@ async function currentFollowupItems(actor:WorkContext,items:WorkItem[]){return i
 async function currentWorkforceItems(actor:WorkContext,items:WorkItem[]){return items.some(item=>item.type==="leave"||item.type==="overtime")?filterWorkforceWork((await holdingResources(actor.holdingId)).write,actor,items):items;}
 async function currentBenefitItems(actor:WorkContext,items:WorkItem[]){return items.some(item=>item.type==="benefit_enrollment")?filterBenefitWork((await holdingResources(actor.holdingId)).write,actor,items):items;}
 async function currentServiceItems(actor:WorkContext,items:WorkItem[]){
- if(!items.some(item=>item.type==="field_service"))return items;
- let native;
- try {native=await (await import('@erpx/field-service-server/public/native-work')).nativeServiceWork(actor);}
- catch(error){if(error instanceof ApiError&&[403,404].includes(error.status))return items.filter(item=>item.type!=="field_service");throw error;}
- if(!native)throw new ApiError(503,'NATIVE_SERVICE_WORK_UNAVAILABLE','The native Field Service work source is unavailable.');
- return reconcileFieldServiceWork(items,native);
+ // Rust owns Field work admission; without its native source no Field item
+ // is admitted unreconciled (same fail-closed outcome as the former 403/404 path).
+ return items.filter(item=>item.type!=="field_service");
 }
 async function currentWorkTaskItems(actor:WorkContext,items:WorkItem[]){return items.some(item=>item.type==="staff_task")?filterWorkTaskWork((await holdingResources(actor.holdingId)).write,actor,items):items;}
 async function currentOwnerItems(actor:WorkContext,items:WorkItem[]){

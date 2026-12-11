@@ -29,8 +29,8 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     expect(entry).not.toContain('(SELECT g.id assignment_id,g.user_id,g.role,clock.now_ms');
 
     const alert = src('scheduled-tasks.ts');
-    expect(alert).toContain("import {assignmentViewerSelect} from './read-tail-r28';");
-    expect(alert).toContain('LATERAL (${assignmentViewerSelect}project_alert_clock.now_ms) project_alert_viewer');
+    expect(alert).not.toContain("import {assignmentViewerSelect} from './read-tail-r28';");
+    expect(alert).not.toContain('project_alert_viewer');
     // Former MATERIALIZED viewer CTE retired to the native authority read:
     // viewer head + task tail in Rust, 6 binds [assignment,user,company,
     // version,task,company] at both scheduled-tasks call sites.
@@ -93,14 +93,12 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
   });
 });
 
 function untouchedInvariants(): boolean {
   const alert = src('scheduled-tasks.ts');
-  return alert.includes("projectPurchaseSourceHead('project_alert_clock','project_alert_source','1')")
-    && !alert.includes('SELECT 1 FROM staff_projects project_alert_source CROSS JOIN project_alert_clock')
-    && !alert.includes('WITH project_alert_clock AS MATERIALIZED (SELECT')
-    && alert.includes("purchasedCapabilityPredicate('project_alert_source.company_id',capability,'settle-existing','project_alert_clock.now_ms')");
+  return !alert.includes('project_alert_clock')
+    && alert.includes('PROJECTS_RD_TASK_ALERT_AUTHORITY');
 }

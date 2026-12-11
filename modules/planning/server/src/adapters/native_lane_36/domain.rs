@@ -1,8 +1,7 @@
 //! Pure domain for the native Planning lane-36 scoped workspace reads.
 //!
-//! All six reads touch only Planning-owned relations (`planning_recommendations`,
-//! `planning_scenarios`, `production_resources` and
-//! `production_resource_calendar`). This module owns the closed read-kind set,
+//! All reads touch only Planning-owned relations (`planning_recommendations`
+//! and `planning_scenarios`). This module owns the closed read-kind set,
 //! bounded scope/identifier validation and the exact response row shapes.
 //! There is no SQL and no I/O here.
 
@@ -12,8 +11,6 @@ use serde_json::{Value, json};
 
 pub const KIND_RECOMMENDATIONS: &str = "recommendations";
 pub const KIND_SCENARIOS: &str = "scenarios";
-pub const KIND_RESOURCES: &str = "resources";
-pub const KIND_CALENDAR: &str = "calendar";
 pub const KIND_SCENARIO: &str = "scenario";
 pub const KIND_SCOPED_RECOMMENDATION: &str = "scoped-recommendation";
 pub const KIND_COMPARISON: &str = "comparison";
@@ -21,11 +18,9 @@ pub const KIND_EXECUTIVE_SHORTAGE: &str = "executive-shortage";
 pub const KIND_EXECUTIVE_RECOMMENDATION: &str = "executive-recommendation";
 
 /// The closed discriminator set. The wire accepts no other value.
-pub const KINDS: [&str; 9] = [
+pub const KINDS: [&str; 7] = [
     KIND_RECOMMENDATIONS,
     KIND_SCENARIOS,
-    KIND_RESOURCES,
-    KIND_CALENDAR,
     KIND_SCENARIO,
     KIND_SCOPED_RECOMMENDATION,
     KIND_COMPARISON,
@@ -244,35 +239,6 @@ pub struct ScenarioListItem {
     pub specification_name: String,
 }
 
-/// Exact row shape of the production-resources scoped list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct ResourceListItem {
-    pub id: String,
-    pub company_id: String,
-    pub branch_id: String,
-    pub code: String,
-    pub name: String,
-    pub daily_minutes: i64,
-    pub work_weekdays_json: String,
-    pub status: String,
-    pub version: i64,
-    pub created_by: String,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
-/// Exact row shape of the resource-calendar scoped list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct CalendarListItem {
-    pub resource_id: String,
-    pub work_date: String,
-    pub available_minutes: i64,
-    pub reason: String,
-    pub version: i64,
-    pub updated_by: String,
-    pub updated_at: i64,
-}
-
 /// Exact row shape of the single scenario row read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ScenarioRow {
@@ -401,7 +367,8 @@ mod tests {
         assert!(KINDS.iter().all(|kind| valid_kind(kind)));
         assert!(is_row_kind(KIND_SCENARIO));
         assert!(!is_row_kind(KIND_SCENARIOS));
-        assert!(!is_row_kind(KIND_RESOURCES));
+        assert!(!valid_kind("resources"));
+        assert!(!valid_kind("calendar"));
         assert!(valid_kind(KIND_SCENARIOS));
         assert!(valid_kind(KIND_EXECUTIVE_SHORTAGE));
         assert!(valid_kind(KIND_EXECUTIVE_RECOMMENDATION));
@@ -423,12 +390,13 @@ mod tests {
 
     #[test]
     fn list_scope_requires_company_and_bounded_branch() {
-        let scope = LaneScope::new_list(KIND_RESOURCES, "company-1", Some("branch-1")).unwrap();
+        let scope =
+            LaneScope::new_list(KIND_RECOMMENDATIONS, "company-1", Some("branch-1")).unwrap();
         assert_eq!(scope.company_id, "company-1");
         assert_eq!(scope.branch.as_deref(), Some("branch-1"));
-        assert!(LaneScope::new_list(KIND_RESOURCES, "", None).is_err());
+        assert!(LaneScope::new_list(KIND_RECOMMENDATIONS, "", None).is_err());
         assert!(LaneScope::new_list("other", "company-1", None).is_err());
-        assert!(LaneScope::new_list(KIND_CALENDAR, "company-1", Some("x/y")).is_err());
+        assert!(LaneScope::new_list(KIND_SCENARIOS, "company-1", Some("x/y")).is_err());
         assert!(LaneScope::new_list(KIND_SCENARIOS, "company-1", None).is_ok());
     }
 

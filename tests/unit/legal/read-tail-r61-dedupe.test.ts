@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -73,7 +74,7 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
   it('leaves the ordered head, corpus/citation, locks and the r9-r30 families untouched', async () => {
     const names = [
       'legal/operations.ts', 'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',
-      'legal/destruction-worker.ts', 'portal-purchases.ts',
+      'portal-purchases.ts',
       'legal-read-tail-r9-sources.ts', 'legal-read-tail-r15-sources.ts', 'legal-read-tail-r16-sources.ts',
       'legal-read-tail-r18-sources.ts', 'legal-read-tail-r19-sources.ts', 'legal-read-tail-r20-sources.ts',
       'legal-read-tail-r21-sources.ts', 'legal-read-tail-r22-sources.ts', 'legal-read-tail-r23-sources.ts',
@@ -81,7 +82,7 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
       'legal-read-tail-r27-sources.ts', 'legal-read-tail-r28-sources.ts', 'legal-read-tail-r29-sources.ts',
       'legal-read-tail-r30-sources.ts',
     ];
-    const [ops, corpus, citations, access, worker, purchases, ...others] = await Promise.all(names.map(src));
+    const [ops, corpus, citations, access, purchases, ...others] = await Promise.all(names.map(src));
     // The r35 ordered head still backs the shares call site; the operations
     // documents/accesses/retention reads moved to native kinds.
     expect(ops).toContain('LEGAL_RD_OPS_DOCUMENTS');
@@ -89,7 +90,9 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
     const symbols = [
       'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',

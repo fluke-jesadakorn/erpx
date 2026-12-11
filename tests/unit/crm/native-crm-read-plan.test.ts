@@ -38,15 +38,6 @@ import {
   CRM_RD_ACTIVE_CUSTOMER_PARTIES,
   CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,
   CRM_RD_COLLAB_NOTIFICATION_LEAD,
-  CRM_RD_LEAD_CAMPAIGN_OPTIONS,
-  CRM_RD_LEAD_CURRENCY,
-  CRM_RD_LEAD_GUEST_CANDIDATES,
-  CRM_RD_LEAD_GUEST_RESERVATIONS,
-  CRM_RD_LEAD_QUOTES,
-  CRM_RD_LEAD_RECIPIENT_OWNERS,
-  CRM_RD_LEAD_SALES,
-  CRM_RD_LEAD_SOURCE_FOLLOWUPS,
-  CRM_RD_LEAD_SOURCE_ORDERS,
   CRM_RD_MARKETING_ASSIGNMENT_ALLOWED,
   CRM_RD_MARKETING_CAMPAIGN_EXISTS,
   CRM_RD_MARKETING_CANDIDATE,
@@ -69,7 +60,6 @@ import {
   CRM_RD_OPPORTUNITY_SALES_SOURCE,
   CRM_RD_OPPORTUNITY_RESERVATION_SOURCE,
   CRM_RD_WORKSPACE_RECORD_SOURCE,
-  CRM_RD_LEAD_BRANCH_OPTIONS,
   CRM_RD_ANALYTICS_BRANCH_OPTIONS,
   CRM_RD_LEAD_OPPORTUNITY_EVIDENCE,
   CRM_RD_METRIC_SCOPE_ALLOWED,
@@ -117,16 +107,16 @@ const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'ut
 /** Every kind in the lead and purchase-witness read family, with the exact
  *  positional bind count registered by the Rust owner. */
 const family = [
-  [CRM_RD_LEAD_CAMPAIGN_OPTIONS, 1],
-  [CRM_RD_LEAD_CURRENCY, 1],
-  [CRM_RD_LEAD_RECIPIENT_OWNERS, 3],
+  ['crm_rd_lead_campaign_options', 1],
+  ['crm_rd_lead_currency', 1],
+  ['crm_rd_lead_recipient_owners', 3],
   [CRM_RD_ACTIVE_CUSTOMER_PARTIES, 1],
-  [CRM_RD_LEAD_QUOTES, 4],
-  [CRM_RD_LEAD_SALES, 2],
-  [CRM_RD_LEAD_GUEST_CANDIDATES, 3],
-  [CRM_RD_LEAD_GUEST_RESERVATIONS, 4],
-  [CRM_RD_LEAD_SOURCE_ORDERS, 6],
-  [CRM_RD_LEAD_SOURCE_FOLLOWUPS, 6],
+  ['crm_rd_lead_quotes', 4],
+  ['crm_rd_lead_sales', 2],
+  ['crm_rd_lead_guest_candidates', 3],
+  ['crm_rd_lead_guest_reservations', 4],
+  ['crm_rd_lead_source_orders', 6],
+  ['crm_rd_lead_source_followups', 6],
   [CRM_RD_OPPORTUNITY_LEAD, 1],
   [CRM_RD_PURCHASE_OPPORTUNITY_EXISTS, 2],
   [CRM_RD_PURCHASE_OPPORTUNITY_WITNESS, 2],
@@ -227,21 +217,21 @@ describe('native CRM caller-unit read plan', () => {
     const values = ['company', 'party', 'branch', null];
     const fetchMock = stubFetch({ data: { statements: [{ sql: planned, values }] } });
     const { db, prepared, bound } = fakeDb();
-    await nativeCrmReadAll(CRM_RD_LEAD_QUOTES, values, db as never);
+    await nativeCrmReadAll('crm_rd_lead_quotes', values, db as never);
     expect(prepared).toEqual([planned]);
     expect(bound).toEqual([values]);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     expect(String(url)).toContain('/api/v1/holdings/acme/crm/command-plan');
-    expect(JSON.parse(init.body as string)).toEqual({ kind: CRM_RD_LEAD_QUOTES, values, now: expect.any(Number) });
+    expect(JSON.parse(init.body as string)).toEqual({ kind: 'crm_rd_lead_quotes', values, now: expect.any(Number) });
     expect(JSON.stringify(init.body)).not.toContain('SELECT');
   });
 
   it('keeps the retired SQL out of the lead and purchase adapters', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts');
-    expect(leads).toContain('CRM_RD_LEAD_QUOTES');
-    expect(leads).toContain('CRM_RD_LEAD_SALES');
-    expect(leads).toContain('CRM_RD_LEAD_SOURCE_ORDERS');
-    expect(leads).toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
+    expect(leads).not.toContain('CRM_RD_LEAD_QUOTES');
+    expect(leads).not.toContain('CRM_RD_LEAD_SALES');
+    expect(leads).not.toContain('CRM_RD_LEAD_SOURCE_ORDERS');
+    expect(leads).not.toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
     expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
     expect(leads).not.toContain('crmGuestLinkReservationSourceSql(');
     expect(leads).not.toContain('crmCommerceOrderReadSql(');
@@ -425,7 +415,7 @@ const purchaseReads = [
   ['OPPORTUNITY_SALES_SOURCE', CRM_RD_OPPORTUNITY_SALES_SOURCE, 7],
   ['OPPORTUNITY_RESERVATION_SOURCE', CRM_RD_OPPORTUNITY_RESERVATION_SOURCE, 4],
   ['WORKSPACE_RECORD_SOURCE', CRM_RD_WORKSPACE_RECORD_SOURCE, 2],
-  ['LEAD_BRANCH_OPTIONS', CRM_RD_LEAD_BRANCH_OPTIONS, 3],
+  ['LEAD_BRANCH_OPTIONS', 'crm_rd_lead_branch_options', 3],
   ['ANALYTICS_BRANCH_OPTIONS', CRM_RD_ANALYTICS_BRANCH_OPTIONS, 3],
   ['LEAD_OPPORTUNITY_EVIDENCE', CRM_RD_LEAD_OPPORTUNITY_EVIDENCE, 6],
 ] as const;
@@ -507,7 +497,7 @@ describe('native CRM purchase and policy read registry', () => {
     expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(policy).not.toContain('crmAccountPolicyReadSql(');
     expect(policy).not.toContain('crmOpportunityOwnerReadSql(');
-    expect(src('leads.ts')).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
+    expect(src('leads.ts')).not.toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     expect(src('leads.ts')).toContain('CRM_RD_LEAD_OPPORTUNITY_EVIDENCE');
     expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_BRANCH_OPTIONS');
   });

@@ -49,6 +49,8 @@ fn payload(company: &str) -> StripeWorkPayload {
                 sale_number: "POS-EZZE-1".into(),
                 created_at: NOW,
                 provider_id: None,
+                method: "stripe_card".into(),
+                payer_email: None,
             },
             return_url: "https://ezze.example.test/pos?company=ezze&sale=sale-1".into(),
         },

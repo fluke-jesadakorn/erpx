@@ -18,6 +18,7 @@ pub use crate::domain::commands::{
     RefundRejectInput, RefundRequestInput, RegisterSaveInput, SaleAddInput,
     SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleMoveTableInput,
     SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput, SaleVersionInput,
+    StripePaymentActionInput,
     SettingsOperationsInput, SettingsSaveInput, ShiftCloseInput, ShiftOpenInput, ShiftReviewInput,
     TableCreateInput, parse_receipt_result, valid_date, valid_uuid,
 };

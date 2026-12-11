@@ -17,7 +17,6 @@ import { createSourceRecordApplication } from '@erpx/records-server/application/
 import { sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
 export { sourceRecordKind, sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
 import { ownedRecordSource as commerceSource } from '@erpx/commerce-server/public/records-source-facts';
-import {nativeSourceRecord} from '@erpx/field-service-server/public/native-source-record';
 import { ownedRecordSource as posSource } from '@erpx/pos-server/public/records-source-facts';
 import { headers } from 'next/headers';
 import { createHash } from 'node:crypto';
@@ -251,12 +250,7 @@ function application(provided?: SqlDatabase, requestedVersion?: number): ReturnT
     return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await nativeRecordsReadFirst(RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT, [a.assignmentId, a.companyId, a.userId, a.role, now, now], a.companyId, database), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
             switch (kind) {
                 case 'commerce_order': return commerceSource(database).read(a, kind, id);
-                case 'field_service_order': return fromNative(async () => {
-                    if (provided) throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');
-                    const record = await nativeSourceRecord(a, id, requestedVersion);
-                    if (record === undefined) throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE', 'The native Field source is unavailable.');
-                    return record;
-                });
+                case 'field_service_order': throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');
                 case 'pos_sale': return posSource(database).read(a, kind, id);
                 case 'asset': return fromNative(async () => {
                     if (provided) throw new BusinessRuleError(503, 'ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Asset-linked operation requires the native Records transaction.');

@@ -52,7 +52,7 @@ impl HoldingWorkSourcePreparation for TargetLocks {
 }
 #[tokio::test]
 async fn actual_procurement_actor_is_checked_against_full_rfq_target() {
-    let oracle=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","--import=tsx","-e","const {procurementCommandSourceImage}=require('./modules/procurement/server/src/adapters/command-source.ts');process.stdout.write(procurementCommandSourceImage('rfq','r'))"]).output().unwrap();
+    let oracle=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","--import=tsx","-e","(async()=>{const{procurementCommandSourceImage}=require('./modules/procurement/server/src/adapters/command-source.ts');process.stdout.write(await procurementCommandSourceImage('rfq','r'))})()"]).output().unwrap();
     assert!(
         oracle.status.success(),
         "{}",

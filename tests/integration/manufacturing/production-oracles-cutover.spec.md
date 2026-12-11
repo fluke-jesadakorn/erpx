@@ -22,15 +22,14 @@ writes are retired by `retire.manufacturing`.
 
 ## What the slice changed (all inside the held paths)
 
-- `tests/integration/manufacturing/production.test.ts` — rewired the production
-  integration cases to import test-only oracle copies instead of live owner TS
-  packages: `changeManufacturingOrder` now comes from
-  `../../support/manufacturing/legacy-production`; inventory count and initial
-  physical stock imports now come from
+- `tests/integration/manufacturing/production.test.ts` — production cases now
+  import native `@erpx/manufacturing-server/public/production` directly
+  (`changeManufacturingOrder`, `productionDetail`); the former test-only oracle
+  bundle was deleted (−620 LOC, consumers zero). Inventory count and initial
+  physical stock imports still come from
   `../../support/manufacturing/legacy-count/*`.
-- `tests/support/manufacturing/legacy-production/{application-production,adapters-production,lots-application,lots-adapters,lots-domain,manufacturing-lot-sources,index}.ts`
-  and `tests/support/manufacturing/legacy-count/{inventory-counts,manufacturing-initial-physical-stock-count}.ts`
-  — test-only copies added so the suite keeps exercising the original legacy
+- `tests/support/manufacturing/legacy-count/{inventory-counts,manufacturing-initial-physical-stock-count}.ts`
+  — test-only copies kept so the suite keeps exercising the original legacy
   behavior without importing the production TS modules.
 
 No file under `modules/manufacturing/ui/**` or
@@ -71,7 +70,8 @@ covering `retire.<owner>*` task (`RETIRE_TASK_REQUIRED`, line 408).
 
 ## Retained legacy
 
-- `tests/support/manufacturing/legacy-production/**` and
+- Former 8-file legacy production bundle — **deleted** (−620 LOC, consumers
+  zero); the suite imports native `@erpx/manufacturing-server/public/production`.
   `tests/support/manufacturing/legacy-count/**` — test-only oracle copies;
   removal condition: replace with native-seeded fixtures when
   `retire.manufacturing` deletes the corresponding production TS modules.

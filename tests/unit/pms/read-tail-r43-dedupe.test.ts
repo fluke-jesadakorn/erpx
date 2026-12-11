@@ -96,14 +96,14 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
 
   it('routes all six call sites through the helpers and removes inline heads', async () => {
     const emp = await src('adapters/executive-metric-projections.ts');
-    expect(emp.split("pmsNightSourceWitnessSql('entry_lineage')").length - 1).toBe(1);
-    expect(emp.split("pmsNightLineageStepSql('entry_lineage')").length - 1).toBe(1);
+    expect(emp.split("pmsNightSourceWitnessSql('entry_lineage')").length - 1).toBe(0);
+    expect(emp.split("pmsNightLineageStepSql('entry_lineage')").length - 1).toBe(0);
     expect(emp.split(HEAD.witnessEntry).length - 1).toBe(0);
     expect(emp.split(HEAD.lineageEntry).length - 1).toBe(0);
-    expect(emp).toContain("WHERE ${pmsNightSourceWitnessSql('entry_lineage')}");
+    expect(emp).not.toContain("WHERE ${pmsNightSourceWitnessSql('entry_lineage')}");
     // Tails and binds stay at the sites.
     expect(emp).toContain('nativePmsReadAll<RawMetricRow>(kind, planValues, sourceDb)');
-    expect(emp).toContain('values = [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
+    expect(emp).toContain('return [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
 
     const mev = await src('adapters/executive-main-evidence-sources.ts');
     expect(mev).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
@@ -130,7 +130,7 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
     expect(stripe).not.toContain('FOR UPDATE');
-    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
+    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(1);
     expect(await src('adapters/native_read_sql.rs')).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
@@ -148,8 +148,8 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(302);
   });
 });

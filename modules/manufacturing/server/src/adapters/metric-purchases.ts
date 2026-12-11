@@ -1,20 +1,18 @@
 import "server-only";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {manufacturingPackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {requireManufacturingPurchasedRead,manufacturingSourceAccess,manufacturingClockCte,manufacturingPurchaseScopedRows,manufacturingIdSelect,manufacturingProjectionFromSelect} from "@erpx/manufacturing-server/adapters/purchases";
-/** Values, evidence search and the retained source callback share the exact
- * native source/purchase predicate before grouping or pagination. */
+import {requireManufacturingPurchasedRead,manufacturingSourceAccess} from "@erpx/manufacturing-server/adapters/purchases";
+/** Native-gate shim: the aggregate reads are owner RD_METRIC_* plans
+ * (enforced variants carry the purchased-source predicates in Rust).
+ * This retained carrier only runs the purchased-read gate and reports
+ * enforced args for the executive consumers' kind selection. */
 export async function manufacturingMetricSource(database:SqlDatabase,actor:WorkContext,id:string){
  const planning=["planning-shortage-scenarios","proposed-planning-recommendations","capacity-feasible-recommendations"].includes(id),cost=id==="production-cost",capabilities=planning?["planning.basic"]:cost?["manufacturing.costs","finance.production-costing"]:["manufacturing.execution"];
  await requireManufacturingPurchasedRead(database,actor,{module:planning?"planning":"manufacturing",capabilities});
- if(await manufacturingPackageEnforcementMode()!=="enforced")return {sql:manufacturingIdSelect(planning?"planning_scenarios":"manufacturing_orders"),args:[] as (string|number|null)[]};
- const predicates=capabilities.map(capability=>purchasedCapabilityPredicate("production_metric.company_id",capability,"history","production_metric_clock.now_ms")),advanced=purchasedCapabilityPredicate("production_metric.company_id","planning.advanced-mrp","history","production_metric_clock.now_ms"),permission=cost?"finance.read":"records.read";
- const tail=`CROSS JOIN production_metric_clock WHERE production_metric.kind='${planning?"scenario":"order"}' AND ${assignmentReadSql("production_metric",permission)} AND ${predicates.join(" AND ")} AND (NOT production_metric.advanced OR ${advanced})`;
- return {sql:`WITH ${manufacturingClockCte("production_metric_clock")} ${manufacturingProjectionFromSelect("production_metric.id",`${manufacturingPurchaseScopedRows("production_metric")} ${tail}`)}`,args:[actor.departmentId,actor.assignmentId,actor.userId,actor.role]};
+ const enforced=await manufacturingPackageEnforcementMode()==="enforced";
+ return {sql:`SELECT id FROM ${planning?"planning_scenarios":"manufacturing_orders"}`,args:enforced?[actor.departmentId,actor.assignmentId,actor.userId,actor.role] as (string|number|null)[]:[] as (string|number|null)[]};
 }
 
 export async function manufacturingMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){

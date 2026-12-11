@@ -38,9 +38,34 @@ export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY = 'records_rd_workspace
 export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH = 'records_rd_workspace_search_noclock_branch';
 export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT = 'records_rd_workspace_search_noclock_department';
 export const RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST = 'records_rd_commerce_entrypoint_linked_request';
+export const RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE = 'records_rd_talent_workspace_record_source';
+export const RECORDS_RD_TALENT_WORKSPACE_RECORD_READ = 'records_rd_talent_workspace_record_read';
+export const RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED =
+  'records_rd_talent_workspace_record_read_unpermitted';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION = 'records_guard_employee_request_version';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION = 'records_guard_employee_request_owner_version';
 export const RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD = 'records_guard_source_policy_pms_record';
+export const RECORDS_FRAG_TALENT_SOURCE_RECORDS = 'records_frag_talent_source_records';
+export const RECORDS_FRAG_TALENT_SOURCE_RECORDS_UNPERMITTED =
+  'records_frag_talent_source_records_unpermitted';
+export const RECORDS_FRAG_TALENT_SOURCE_STAFF = 'records_frag_talent_source_staff';
+export const RECORDS_FRAG_TALENT_SOURCE_STAFF_UNPERMITTED =
+  'records_frag_talent_source_staff_unpermitted';
+export const RECORDS_FRAG_TALENT_SOURCE_INBOX = 'records_frag_talent_source_inbox';
+export const RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED =
+  'records_frag_talent_source_inbox_unpermitted';
+export const RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS =
+  'records_frag_manufacturing_source_records';
+export const RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED =
+  'records_frag_manufacturing_source_records_unenforced';
+export const RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF =
+  'records_frag_manufacturing_source_staff';
+export const RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED =
+  'records_frag_manufacturing_source_staff_unenforced';
+export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX =
+  'records_frag_manufacturing_source_inbox';
+export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED =
+  'records_frag_manufacturing_source_inbox_unenforced';
 
 export type NativeRecordsReadTransport = (
   method: 'POST',
@@ -76,6 +101,51 @@ const unavailable = (): never => {
 /** Mirror of the Rust fragment planner guards: a runtime purchase fragment
  * must be non-empty, at most 512 KiB, and carry no statement terminator or
  * comment markers. The owner revalidates before splicing. */
+/** Closed fragment-producing Talent kinds and their exact Rust heads. */
+const talentFragmentHeads: Record<string, string> = {
+  [RECORDS_FRAG_TALENT_SOURCE_RECORDS]: "(NOT(module_id='talent' AND EXISTS(SELECT ",
+  [RECORDS_FRAG_TALENT_SOURCE_RECORDS_UNPERMITTED]: "(NOT(module_id='talent' AND EXISTS(SELECT ",
+  [RECORDS_FRAG_TALENT_SOURCE_STAFF]:
+    "(staff_notifications.record_type<>'talent_application' OR EXISTS(WITH ",
+  [RECORDS_FRAG_TALENT_SOURCE_STAFF_UNPERMITTED]:
+    "(staff_notifications.record_type<>'talent_application' OR EXISTS(WITH ",
+  [RECORDS_FRAG_TALENT_SOURCE_INBOX]: "(e.source_type<>'talent_application' OR EXISTS(WITH ",
+  [RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED]:
+    "(e.source_type<>'talent_application' OR EXISTS(WITH ",
+};
+
+/** Closed fragment-producing Manufacturing kinds and their exact Rust heads.
+ * Unenforced kinds render the literal `TRUE` with no binds. */
+const manufacturingFragmentHeads: Record<string, string> = {
+  [RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS]:
+    '(NOT (EXISTS(SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL ',
+  [RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED]: 'TRUE',
+  [RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF]:
+    "(NOT (staff_notifications.record_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH ",
+  [RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED]: 'TRUE',
+  [RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX]:
+    "(NOT (e.source_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH ",
+  [RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED]: 'TRUE',
+};
+
+/** Closed Talent point-read kinds (the `records.ts` require path) and their
+ * exact Rust heads/binds: source `[id]` (1); scoped read `[id, ...sourceArgs]`
+ * (10), permitted and unpermitted sharing the head. */
+const talentPointHeads: Record<string, { head: string; binds: number }> = {
+  [RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE]: {
+    head: 'SELECT capability,company_id FROM (',
+    binds: 1,
+  },
+  [RECORDS_RD_TALENT_WORKSPACE_RECORD_READ]: {
+    head: "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH ",
+    binds: 10,
+  },
+  [RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED]: {
+    head: "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH ",
+    binds: 10,
+  },
+};
+
 const validFragment = (fragment: string): boolean =>
   fragment.length > 0 &&
   new TextEncoder().encode(fragment).byteLength <= 512 * 1024 &&
@@ -235,12 +305,41 @@ export async function nativeRecordsReadPlan(
   const sql = statement.sql;
   const selectHead = 'SELECT ';
   const clockHead = `WITH finance_search_clock AS MATERIALIZED(${selectHead}`;
+  const talentHead = talentFragmentHeads[kind];
+  const talentOk =
+    talentHead !== undefined &&
+    values.length === 9 &&
+    sql.startsWith(talentHead) &&
+    (sql.match(/\?/g)?.length ?? 0) === values.length &&
+    !sql.includes('--') &&
+    !sql.includes('/*');
+  const manufacturingHead = manufacturingFragmentHeads[kind];
+  const manufacturingOk =
+    manufacturingHead !== undefined &&
+    (manufacturingHead === 'TRUE'
+      ? values.length === 0 && sql === 'TRUE'
+      : values.length === 8 && sql.startsWith(manufacturingHead)) &&
+    (sql.match(/\?/g)?.length ?? 0) === values.length &&
+    !sql.includes('--') &&
+    !sql.includes('/*');
+  const talentPoint = talentPointHeads[kind];
+  const talentPointOk =
+    talentPoint !== undefined &&
+    values.length === talentPoint.binds &&
+    sql.startsWith(talentPoint.head) &&
+    (sql.match(/\?/g)?.length ?? 0) === values.length &&
+    !sql.includes('--') &&
+    !sql.includes('/*');
   if (
     !(
       sql.startsWith(selectHead) ||
       sql.startsWith(`EXISTS(${selectHead}`) ||
-      sql.startsWith(clockHead)
+      sql.startsWith(clockHead) ||
+      talentOk ||
+      manufacturingOk ||
+      talentPointOk
     ) ||
+    (talentPoint !== undefined && !talentPointOk) ||
     sql.includes(';') ||
     /(?:INSERT|UPDATE|DELETE|LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE)\b/i.test(sql) ||
     statement.values.length !== values.length ||
@@ -323,6 +422,76 @@ export async function nativeRecordsFragmentReadAll<T>(
     moduleCount,
   );
   return nativeStatement(database, plan).all<T>();
+}
+
+/** Plan a fragment-producing Talent source scope from its nine actor binds
+ * `[company, branch, department, assignment, user, role, assignment, user,
+ * role]`. The Rust owner revalidates and renders the fragment; this bridge
+ * accepts no SQL, checks the planned head/bind count in `nativeRecordsReadPlan`
+ * and returns the fragment for the caller to splice exactly where the retired
+ * TypeScript fragment was spliced. Mode gating stays with the caller. */
+export async function nativeRecordsTalentSourceFragment(
+  kind: string,
+  values: readonly unknown[],
+  companyId: string,
+): Promise<{ where: string; args: (string | number | null)[] }> {
+  const required = (value: unknown): value is string =>
+    typeof value === 'string' && value.length > 0;
+  if (
+    !(kind in talentFragmentHeads) ||
+    values.length !== 9 ||
+    !required(values[0]) ||
+    !(values[1] === null || typeof values[1] === 'string') ||
+    !(values[2] === null || typeof values[2] === 'string') ||
+    !required(values[3]) ||
+    !required(values[4]) ||
+    !required(values[5]) ||
+    values[6] !== values[3] ||
+    values[7] !== values[4] ||
+    values[8] !== values[5]
+  )
+    return unavailable();
+  const raw = process.env.ERPX_NATIVE_RECORDS_CONFIG;
+  if (raw === undefined) return unavailable();
+  const plan = await nativeRecordsReadPlan(raw, kind, values, companyId);
+  return { where: plan.sql, args: values as (string | number | null)[] };
+}
+
+/** Plan a fragment-producing Manufacturing source scope from its eight
+ * enforced actor binds `[department, branch, branch, assignment, user, role,
+ * assignment, modulesJson]`, or no binds for an unenforced kind (the Rust
+ * `TRUE` answer). The Rust owner revalidates and renders the fragment; this
+ * bridge accepts no SQL, checks the planned head/bind count in
+ * `nativeRecordsReadPlan` and returns the fragment for the caller to splice
+ * exactly where the retired TypeScript fragment was spliced. Mode gating
+ * stays with the caller. */
+export async function nativeRecordsManufacturingSourceFragment(
+  kind: string,
+  values: readonly unknown[],
+  companyId: string,
+): Promise<{ where: string; args: (string | number | null)[] }> {
+  const required = (value: unknown): value is string =>
+    typeof value === 'string' && value.length > 0;
+  const unenforced = manufacturingFragmentHeads[kind] === 'TRUE';
+  if (
+    !(kind in manufacturingFragmentHeads) ||
+    (unenforced
+      ? values.length !== 0
+      : values.length !== 8 ||
+        !(values[0] === null || typeof values[0] === 'string') ||
+        !(values[1] === null || typeof values[1] === 'string') ||
+        values[2] !== values[1] ||
+        !required(values[3]) ||
+        !required(values[4]) ||
+        !required(values[5]) ||
+        values[6] !== values[3] ||
+        !required(values[7]))
+  )
+    return unavailable();
+  const raw = process.env.ERPX_NATIVE_RECORDS_CONFIG;
+  if (raw === undefined) return unavailable();
+  const plan = await nativeRecordsReadPlan(raw, kind, values, companyId);
+  return { where: plan.sql, args: values as (string | number | null)[] };
 }
 
 /**

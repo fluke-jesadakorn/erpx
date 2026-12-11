@@ -3216,3 +3216,696 @@ impl<C: Clock + Send + Sync + 'static>
         })
     }
 }
+
+use erpx_crm_server::public::workspace_detail::{
+    CrmReferenceCapability, CrmSupportSourcePort, CrmWorkspaceDetailActor, CrmWorkspaceDetailFuture,
+    CrmWorkspaceDetailRepository, CrmWorkspacePurchases, CrmWorkspaceScope, PgCrmWorkspaceDetail,
+};
+
+/// Development package switch for one capability family, identical to the
+/// retained TypeScript `developmentPackageEnforcementMode` reader: unset is
+/// disabled, invalid values fail closed, and non-disabled modes are local-only.
+fn workspace_package_mode(key: &str) -> Result<PackageEnforcementMode, BusinessError> {
+    let raw = std::env::var(key).unwrap_or_else(|_| "disabled".to_owned());
+    let mode = match raw.as_str() {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
+        }
+    };
+    if mode != PackageEnforcementMode::Disabled
+        && std::env::var("ERPX_ENVIRONMENT").as_deref() != Ok("local")
+    {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
+/// Current Commercial purchase controls for the workspace/detail reads.
+/// Disabled billing keeps the retained unfiltered shape; otherwise every
+/// capability purpose is inspected and a missing access stays `None` so the
+/// owner fails closed with `CRM_WORKSPACE_ENTITLEMENT_UNPROVEN`.
+async fn workspace_purchases(
+    connection: &mut PgConnection,
+    holding: &HoldingId,
+    company: &CompanyId,
+    now: TimestampMillis,
+) -> Result<CrmWorkspacePurchases, Error> {
+    use erpx_crm_server::public::pipeline::CrmPurchaseControls;
+    if workspace_package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")?
+        == PackageEnforcementMode::Disabled
+    {
+        return Ok(CrmWorkspacePurchases::billing_disabled());
+    }
+    let catalogue = current_package_catalogue()?;
+    let mut reader =
+        PgCompanyPurchaseReader::new(holding.clone(), company.clone(), connection, &catalogue);
+    let capabilities = ["sales.crm", "sales.marketing", "pms.reservations"];
+    let mut inspections = Vec::new();
+    for purpose in [
+        CapabilityPurpose::History,
+        CapabilityPurpose::NewWork,
+        CapabilityPurpose::SettleExisting,
+    ] {
+        inspections.push(
+            reader
+                .inspect(
+                    &PurchaseRequest {
+                        capabilities: capabilities.iter().map(|cap| cap.to_string()).collect(),
+                        purpose,
+                        mode: PackageEnforcementMode::Enforced,
+                    },
+                    now,
+                )
+                .await
+                .map_err(business)?,
+        );
+    }
+    let revision = inspections[0].revision.clone();
+    let controls = |capability: &str| -> Option<CrmPurchaseControls> {
+        let allowed = |index: usize| {
+            inspections[index]
+                .access
+                .iter()
+                .find(|access| access.capability == capability)
+                .map(|access| access.allowed_by_mode)
+        };
+        Some(CrmPurchaseControls {
+            history: allowed(0)?,
+            new_work: allowed(1)?,
+            settle_existing: allowed(2)?,
+            revision: revision.clone(),
+        })
+    };
+    Ok(CrmWorkspacePurchases {
+        enforced: true,
+        crm: controls("sales.crm"),
+        marketing: controls("sales.marketing"),
+        hotel: controls("pms.reservations"),
+    })
+}
+
+struct CrmWorkspacePurchasesImpl(CrmWorkspacePurchases);
+
+impl erpx_crm_server::public::workspace_detail::CrmWorkspacePurchasePort
+    for CrmWorkspacePurchasesImpl
+{
+    type Error = Error;
+
+    fn purchases<'a>(
+        &'a mut self,
+        _company_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, CrmWorkspacePurchases, Self::Error> {
+        let purchases = self.0.clone();
+        Box::pin(async move { Ok(purchases) })
+    }
+}
+
+/// Positional `?` binds become `$1..$n` outside string literals, exactly as
+/// the CRM workspace adapter renders its owner read plans.
+fn support_dollar_binds(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut bind = 0usize;
+    let mut in_single = false;
+    let mut chars = sql.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if in_single {
+            out.push(ch);
+            if ch == '\'' {
+                if chars.peek() == Some(&'\'') {
+                    out.push(chars.next().expect("escaped quote"));
+                } else {
+                    in_single = false;
+                }
+            }
+            continue;
+        }
+        match ch {
+            '\'' => {
+                in_single = true;
+                out.push(ch);
+            }
+            '?' => {
+                bind += 1;
+                out.push('$');
+                out.push_str(&bind.to_string());
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn support_statement(
+    kind: &str,
+) -> Result<
+    &'static erpx_support_server::public::native_support_read_sql::NativeSupportReadStatement,
+    Error,
+> {
+    erpx_support_server::public::native_support_read_sql::read_statement(kind)
+        .ok_or_else(|| unavailable().into())
+}
+
+/// One ports object on the caller's serializable unit: CRM workspace reads
+/// through [`PgCrmWorkspaceDetail`] plus Support customer source cases
+/// through the Support owner's registered read plan (retained binds: order
+/// scope, ticket-actor policy, pos/asset/pms source id sets, customer id).
+struct CrmWorkspaceDetailPortsImpl<'c> {
+    connection: &'c mut PgConnection,
+    holding: HoldingId,
+    now: TimestampMillis,
+    actor: CrmWorkspaceDetailActor,
+}
+
+impl CrmWorkspaceDetailPortsImpl<'_> {
+    async fn support_history(&mut self) -> Result<bool, Error> {
+        if workspace_package_mode("ERPX_SUPPORT_PACKAGE_ENFORCEMENT")?
+            == PackageEnforcementMode::Disabled
+        {
+            return Ok(true);
+        }
+        let catalogue = current_package_catalogue()?;
+        let mut reader = PgCompanyPurchaseReader::new(
+            self.holding.clone(),
+            self.actor.company_id.clone(),
+            &mut *self.connection,
+            &catalogue,
+        );
+        let inspection = reader
+            .inspect(
+                &PurchaseRequest {
+                    capabilities: vec!["support.tickets".into()],
+                    purpose: CapabilityPurpose::History,
+                    mode: PackageEnforcementMode::Enforced,
+                },
+                self.now,
+            )
+            .await
+            .map_err(business)?;
+        Ok(inspection
+            .access
+            .iter()
+            .find(|access| access.capability == "support.tickets")
+            .is_some_and(|access| access.allowed_by_mode))
+    }
+
+    async fn pos_source_ids(&mut self) -> Result<Vec<String>, Error> {
+        let actor = self.actor.clone();
+        if !actor.has("pos.read") || actor.department_id.is_some() {
+            return Ok(Vec::new());
+        }
+        let kind = if workspace_package_mode("ERPX_POS_PACKAGE_ENFORCEMENT")?
+            == PackageEnforcementMode::Enforced
+        {
+            "support_rd_ticket_source_pos_ids_enforced"
+        } else {
+            "support_rd_ticket_source_pos_ids"
+        };
+        let statement = support_statement(kind)?;
+        let sql = support_dollar_binds(statement.sql);
+        sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(actor.company_id.as_str())
+            .bind(actor.branch_id.clone())
+            .bind(actor.branch_id.clone())
+            .bind(actor.department_id.clone())
+            .bind(actor.department_id.clone())
+            .bind(actor.assignment_id.clone())
+            .bind(actor.user_id.clone())
+            .bind(actor.role.clone())
+            .fetch_all(&mut *self.connection)
+            .await
+            .map_err(Error::from)
+    }
+
+    async fn pms_source_ids(&mut self) -> Result<Vec<String>, Error> {
+        let actor = self.actor.clone();
+        if !actor.has("pms.read") || actor.department_id.is_some() {
+            return Ok(Vec::new());
+        }
+        let flag = |permission: &str| i64::from(actor.has(permission));
+        let room = flag("pms.housekeeping") | flag("pms.inspect") | flag("pms.maintenance");
+        let stay = flag("pms.frontdesk") | flag("pms.reservations") | flag("pms.cashier");
+        let guest = flag("pms.cashier") | flag("pms.reports");
+        let scoped = |approve: bool, cashier: bool| -> i64 {
+            if approve {
+                1
+            } else if cashier {
+                2
+            } else {
+                0
+            }
+        };
+        let refund = scoped(actor.has("pms.approve"), actor.has("pms.cashier"));
+        let transfer = scoped(actor.has("finance.approve"), actor.has("pms.cashier"));
+        let shift = scoped(
+            actor.has("pms.approve") || actor.has("pms.audit"),
+            actor.has("pms.cashier"),
+        );
+        let night = flag("pms.audit") | flag("pms.reports");
+        let kind = if workspace_package_mode("ERPX_PMS_PACKAGE_ENFORCEMENT")?
+            == PackageEnforcementMode::Enforced
+        {
+            "support_rd_ticket_source_pms_ids_enforced"
+        } else {
+            "support_rd_ticket_source_pms_ids"
+        };
+        let statement = support_statement(kind)?;
+        let sql = support_dollar_binds(statement.sql);
+        sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(actor.user_id.clone())
+            .bind(actor.company_id.as_str())
+            .bind(actor.branch_id.clone())
+            .bind(actor.branch_id.clone())
+            .bind(room)
+            .bind(stay)
+            .bind(guest)
+            .bind(refund)
+            .bind(transfer)
+            .bind(shift)
+            .bind(night)
+            .bind(actor.assignment_id.clone())
+            .bind(actor.assignment_id.clone())
+            .fetch_all(&mut *self.connection)
+            .await
+            .map_err(Error::from)
+    }
+
+    async fn support_source_cases(
+        &mut self,
+        customer_id: &str,
+    ) -> Result<Vec<Value>, Error> {
+        if !self.support_history().await? {
+            return Ok(Vec::new());
+        }
+        let actor = self.actor.clone();
+        let pos_ids = self.pos_source_ids().await?;
+        let pms_ids = self.pms_source_ids().await?;
+        // Asset source ids cross over HTTP in the retained TS reader
+        // (`ERPX_NATIVE_ASSETS_CONFIG` + digest recheck); no Rust composition
+        // port exists yet, so asset-sourced tickets stay excluded
+        // (fail-closed) until that port lands.
+        let asset_ids: Vec<String> = Vec::new();
+        let statement = support_statement(
+            erpx_support_server::public::native_support_read_sql::RD_SALES_CUSTOMER_SOURCE_CASES,
+        )?;
+        let sql = support_dollar_binds(statement.sql);
+        let rows: Vec<(String, String, String, Option<String>)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(actor.company_id.as_str())
+                .bind(actor.branch_id.clone())
+                .bind(actor.branch_id.clone())
+                .bind(actor.department_id.clone())
+                .bind(actor.department_id.clone())
+                .bind(actor.assignment_id.clone())
+                .bind(actor.user_id.clone())
+                .bind(actor.role.clone())
+                .bind(serde_json::to_string(&pos_ids).map_err(|_| unavailable())?)
+                .bind(serde_json::to_string(&asset_ids).map_err(|_| unavailable())?)
+                .bind(serde_json::to_string(&pms_ids).map_err(|_| unavailable())?)
+                .bind(customer_id)
+                .fetch_all(&mut *self.connection)
+                .await
+                .map_err(Error::from)?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, title, status, order_id)| {
+                serde_json::json!({
+                    "id": id,
+                    "title": title,
+                    "status": status,
+                    "order_id": order_id,
+                })
+            })
+            .collect())
+    }
+}
+
+impl CrmWorkspaceDetailRepository for CrmWorkspaceDetailPortsImpl<'_> {
+    type Error = Error;
+
+    fn records<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+        lead_id: Option<&'a str>,
+        filtered: bool,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .records(company_id, branch_id, department_id, lead_id, filtered)
+                .await
+        })
+    }
+
+    fn branches<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        branch_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.branches(company_id, branch_id).await
+        })
+    }
+
+    fn campaigns<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.campaigns(company_id).await
+        })
+    }
+
+    fn currency<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Option<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.currency(company_id).await
+        })
+    }
+
+    fn recipients<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        lead_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.recipients(company_id, lead_id).await
+        })
+    }
+
+    fn customers<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.customers(company_id).await
+        })
+    }
+
+    fn quotes<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        customer_id: &'a str,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .quotes(company_id, customer_id, branch_id, department_id)
+                .await
+        })
+    }
+
+    fn sales<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        quote_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.sales(company_id, quote_id).await
+        })
+    }
+
+    fn guest_candidates<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        branch_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.guest_candidates(company_id, branch_id).await
+        })
+    }
+
+    fn reservations<'a>(
+        &'a mut self,
+        contact_id: &'a str,
+        company_id: &'a str,
+        branch_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .reservations(contact_id, company_id, branch_id)
+                .await
+        })
+    }
+
+    fn source_orders<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        account_customer_id: &'a str,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .source_orders(company_id, account_customer_id, branch_id, department_id)
+                .await
+        })
+    }
+
+    fn source_followups<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        account_customer_id: &'a str,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .source_followups(company_id, account_customer_id, branch_id, department_id)
+                .await
+        })
+    }
+
+    fn purchase_source_lead<'a>(
+        &'a mut self,
+        lead_id: &'a str,
+        company_id: &'a str,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+    ) -> CrmWorkspaceDetailFuture<'a, Option<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .purchase_source_lead(lead_id, company_id, branch_id, department_id)
+                .await
+        })
+    }
+
+    fn opportunity_lead_exists<'a>(
+        &'a mut self,
+        lead_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.opportunity_lead_exists(lead_id).await
+        })
+    }
+
+    fn purchase_opportunity_exists<'a>(
+        &'a mut self,
+        lead_id: &'a str,
+        company_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .purchase_opportunity_exists(lead_id, company_id)
+                .await
+        })
+    }
+
+    fn assignment_allowed_commerce_read<'a>(
+        &'a mut self,
+        actor: &'a CrmWorkspaceDetailActor,
+        scope: &'a CrmWorkspaceScope,
+    ) -> CrmWorkspaceDetailFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository
+                .assignment_allowed_commerce_read(actor, scope)
+                .await
+        })
+    }
+
+    fn reference_allowed<'a>(
+        &'a mut self,
+        actor: &'a CrmWorkspaceDetailActor,
+        capability: CrmReferenceCapability,
+    ) -> CrmWorkspaceDetailFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.reference_allowed(actor, capability).await
+        })
+    }
+
+    fn history<'a>(
+        &'a mut self,
+        lead_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move {
+            let mut repository = PgCrmWorkspaceDetail::new(&mut *self.connection);
+            repository.history(lead_id).await
+        })
+    }
+}
+
+impl CrmSupportSourcePort for CrmWorkspaceDetailPortsImpl<'_> {
+    type Error = Error;
+
+    fn customer_source_cases<'a>(
+        &'a mut self,
+        customer_id: &'a str,
+    ) -> CrmWorkspaceDetailFuture<'a, Vec<Value>, Self::Error> {
+        Box::pin(async move { self.support_source_cases(customer_id).await })
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> CrmService<C> {
+    /// Native CRM workspace/detail reads on the same serializable Holding
+    /// unit after the current Account/IAM authority, with current purchase
+    /// controls and Support source cases resolved as composition ports.
+    pub async fn workspace_detail(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        lead_id: Option<String>,
+        include_support: bool,
+    ) -> Result<
+        erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpResponse,
+        Error,
+    > {
+        use erpx_crm_server::public::workspace_detail::{crm_detail, crm_workspace};
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(move || Ok(selection)),
+                Self::access(),
+                CrmSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let lead_id = lead_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        current.require_permission("commerce.read")?;
+                        let now = clock.now();
+                        let purchases =
+                            workspace_purchases(&mut *connection, &holding, &company, now)
+                                .await?;
+                        let assignment = current.selection().assignment();
+                        let workspace = current.selection().workspace();
+                        let actor = CrmWorkspaceDetailActor {
+                            user_id: current.user_id().as_str().to_owned(),
+                            assignment_id: assignment.id.as_str().to_owned(),
+                            role: assignment.role.clone(),
+                            company_id: workspace.company_id.clone(),
+                            branch_id: workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|id| id.as_str().to_owned()),
+                            department_id: workspace
+                                .department_id
+                                .as_ref()
+                                .map(|id| id.as_str().to_owned()),
+                            permissions: current.command_iam_metadata().permissions.clone(),
+                            modules: current.modules().to_vec(),
+                            expires_at: current.expires_at(),
+                        };
+                        let mut ports = CrmWorkspaceDetailPortsImpl {
+                            connection,
+                            holding: holding.clone(),
+                            now,
+                            actor: actor.clone(),
+                        };
+                        let mut purchase_port = CrmWorkspacePurchasesImpl(purchases);
+                        let data = match &lead_id {
+                            Some(lead_id) => {
+                                crm_detail(
+                                    &actor,
+                                    lead_id,
+                                    include_support,
+                                    &mut ports,
+                                    &mut purchase_port,
+                                    now,
+                                )
+                                .await?
+                            }
+                            None => {
+                                crm_workspace(&actor, &mut ports, &mut purchase_port, now)
+                                    .await?
+                            }
+                        };
+                        Ok(
+                            erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpResponse {
+                                data,
+                                context: context(current),
+                            },
+                        )
+                    })
+                },
+            )
+            .await
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static>
+    erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpBackend for CrmBackend<C>
+{
+    fn read<'a>(
+        &'a self,
+        request: erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpReadRequest<'a>,
+    ) -> erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpFuture<
+        'a,
+        erpx_crm_server::public::workspace_detail::CrmWorkspaceDetailHttpResponse,
+    > {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .workspace_detail(
+                    request.host,
+                    proof,
+                    selection,
+                    request.lead_id.map(str::to_owned),
+                    request.include_support,
+                )
+                .await
+                .map_err(business)
+        })
+    }
+}

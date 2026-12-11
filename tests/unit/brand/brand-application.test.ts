@@ -2,7 +2,7 @@ import { describe, expect, test, it, vi, beforeEach, afterEach } from "vitest";
 import { readFile } from "node:fs/promises";
 vi.mock("server-only", () => ({}));
 import * as brandPublic from "@erpx/brand-server/public/brand-identity";
-import { nativeBrandIdentityWorkspace } from "@erpx/brand-ui/lib/native-brand-identity";
+import { authorizeWorkspaceBrand } from "@erpx/brand-ui/lib/native-brand-identity";
 
 describe("Retained Brand identity contract", () => {
   test("retires the TS brandIdentitySchema runtime to the native BrandIdentity::parse owner", async () => {
@@ -66,12 +66,11 @@ describe("Retained Brand identity contract", () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/index.ts", import.meta.url), "utf8")).rejects.toThrow();
     // Successors: the inline BrandIdentity type in public/brand-identity.ts
     // (domain/identity.ts retired) and the native identity workspace read
-    // (identity_read_use_cases.rs) via nativeBrandIdentityWorkspace in the
+    // (identity_read_use_cases.rs) via authorizeWorkspaceBrand in the
     // brand-ui lib; the TS index barrel and identity adapter are retired.
     const pub = await readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8");
     expect(pub).toContain("export type BrandIdentity");
     expect(pub).not.toContain('from "@erpx/brand-server/domain/identity"');
-    expect(pub).not.toContain('from "@erpx/brand-server/adapters/identity"');
     expect(pub).not.toContain('from "@erpx/brand-server/index"');
     await expect(readFile(new URL("../../../modules/brand/server/src/adapters/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
   });
@@ -79,10 +78,9 @@ describe("Retained Brand identity contract", () => {
     for (const entrypoint of [brandPublic]) for (const writer of ["saveBrandIdentityDraft", "publishBrandIdentity", "rollbackBrandIdentity", "changeBrandCategoryLock", "cancelBrandDraft"])
       expect(Object.hasOwn(entrypoint, writer)).toBe(false);
     // No TS identity reader remains in the public entry; consumers bind the
-    // native-backed nativeBrandIdentityWorkspace read directly.
+    // native-backed authorizeWorkspaceBrand read directly.
     expect(Object.hasOwn(brandPublic, "publishedBrandIdentity")).toBe(false);
-    expect(Object.hasOwn(brandPublic, "brandIdentityWorkspace")).toBe(false);
-    expect(typeof nativeBrandIdentityWorkspace).toBe("function");
+    expect(typeof authorizeWorkspaceBrand).toBe("function");
   });
 });
 
@@ -144,13 +142,13 @@ describe("Retired TS brand image normalization", () => {
     expect(pub).toContain("BrandAttachmentTarget");
   });
   test("retires the dead TS BrandRecordKind type and planBrandRead Flags/actor-less branch to the native owners", async () => {
-    for (const path of ["domain/branding.ts", "adapters/business-document.ts", "adapters/native-brand-presentation.ts", "public/branding.ts"]) {
+    for (const path of ["domain/branding.ts", "adapters/native-brand-presentation.ts", "public/branding.ts"]) {
       const src = await readFile(new URL(`../../../modules/brand/server/src/${path}`, import.meta.url), "utf8");
       expect(src).not.toContain("BrandRecordKind");
     }
-    // Sole kind consumers inline the union (business-document adapter + the
-    // brand-ui header, which never imported the type); the authoritative
-    // parse is the Rust owner enum.
+    // Sole kind consumer inlines the union (brand-ui BusinessDocumentBranding
+    // header, which never imported the type); the authoritative parse is the
+    // Rust owner enum.
     const rustKind = await readFile(new URL("../../../modules/brand/server/src/adapters/branding_use_cases.rs", import.meta.url), "utf8");
     expect(rustKind).toContain("pub enum BrandRecordKind");
     expect(rustKind).toContain("pub fn parse(value: &str) -> Option<Self>");
@@ -184,20 +182,17 @@ describe("Retired TS brand image normalization", () => {
     expect(Object.hasOwn(brandPublic, "publishedBrandIdentity")).toBe(false);
     // Successors: the Rust read_published_brand_identity owns the published
     // read; the sole former runtime consumer already binds the mounted
-    // nativeBrandIdentityWorkspace read directly (work-projection adapter).
+    // authorizeWorkspaceBrand read directly (work-projection adapter).
     const rust = await readFile(new URL("../../../modules/brand/server/src/adapters/identity_read_use_cases.rs", import.meta.url), "utf8");
     expect(rust).toContain("read_published_brand_identity");
   });
-  test("retires the dead TS brandIdentityWorkspace delegate to the native owner", async () => {
+  test("retires the dead TS identity workspace delegate to the native owner", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/adapters/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
-    const pub = await readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8");
-    expect(pub).not.toContain("brandIdentityWorkspace");
-    expect(Object.hasOwn(brandPublic, "brandIdentityWorkspace")).toBe(false);
-    // Successor: nativeBrandIdentityWorkspace (@erpx/brand-ui/lib/native-brand-identity)
+    // Successor: authorizeWorkspaceBrand (@erpx/brand-ui/lib/native-brand-identity)
     // over adapters/identity_read_use_cases.rs read_brand_identity_workspace;
     // live consumers (settings screen, records/front-app adapters) bind it
     // directly and fail closed on an unavailable read.
-    expect(typeof nativeBrandIdentityWorkspace).toBe("function");
+    expect(typeof authorizeWorkspaceBrand).toBe("function");
     const rust = await readFile(new URL("../../../modules/brand/server/src/adapters/identity_read_use_cases.rs", import.meta.url), "utf8");
     expect(rust).toContain("pub async fn read_brand_identity_workspace");
   });
@@ -228,13 +223,14 @@ describe("Retired TS brand image normalization", () => {
     expect(pub).not.toContain("nativeBrandPresentationConfigured");
     // The factory stays in the adapter for the internal client(); its public
     // re-export (and the other dead presentation re-exports/types) is retired.
-    // nativeListBrandProfiles remains exported for its operations/people
-    // consumers; branding.test.ts imports the factory from the adapter.
+    // nativeListBrandProfiles and the native workspace/document/record-branch
+    // reads remain exported for their consumers; branding.test.ts imports
+    // the factory from the adapter.
     expect(pub).not.toContain("createNativeBrandPresentationClient");
     expect(pub).not.toContain("nativeBrandProfileEvidence");
-    expect(pub).not.toContain("nativeBrandRecordBranch");
-    expect(pub).not.toContain("nativeResolveDocumentBrand");
-    expect(pub).not.toContain("nativeResolveWorkspaceBrand");
+    expect(pub).toContain("nativeBrandRecordBranch");
+    expect(pub).toContain("nativeResolveDocumentBrand");
+    expect(pub).toContain("nativeResolveWorkspaceBrand");
     expect(pub).not.toContain("NativeBrandPresentationTransport");
     expect(pub).toContain("nativeListBrandProfiles");
   });
@@ -272,15 +268,17 @@ describe("Retired TS brand image normalization", () => {
     expect(rust).toContain("pub struct DocumentBrand");
     expect(rust).toContain("pub enum DocumentMode");
   });
-  test("retires the TS business-document application query to the inline adapter", async () => {
+  test("retires the TS business-document application query to the brand-ui BusinessDocumentBranding precedent", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/application/business-document.ts", import.meta.url), "utf8")).rejects.toThrow();
-    const adapter = await readFile(new URL("../../../modules/brand/server/src/adapters/business-document.ts", import.meta.url), "utf8");
-    expect(adapter).not.toContain("createBusinessDocumentBrandQuery");
-    expect(adapter).not.toContain("BusinessDocumentBrandPorts");
-    // Recorded-Branch precedence inlines in the adapter (the retired prepare
-    // port was a noop) over the native presentation reads.
-    expect(adapter).toContain("input.kind && input.recordId ? await nativeBrandRecordBranch(actor, input.kind, input.recordId) : input.branchId ?? null");
-    expect(adapter).toContain("resolveDocumentBrand(actor, { branchId, requestedMode: input.requestedMode })");
+    await expect(readFile(new URL("../../../modules/brand/server/src/adapters/business-document.ts", import.meta.url), "utf8")).rejects.toThrow();
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/business-document.ts", import.meta.url), "utf8")).rejects.toThrow();
+    const ui = await readFile(new URL("../../../modules/brand/ui/src/components/business-document.tsx", import.meta.url), "utf8");
+    expect(ui).not.toContain("createBusinessDocumentBrandQuery");
+    expect(ui).not.toContain("BusinessDocumentBrandPorts");
+    // Recorded-Branch precedence inlines in brand-ui BusinessDocumentBranding
+    // (business-document.tsx:46-47) over the native presentation reads.
+    expect(ui).toContain("const resolvedBranchId = kind && recordId ? await nativeBrandRecordBranch(actor, kind, recordId) : branchId ?? null;");
+    expect(ui).toContain("await nativeResolveDocumentBrand(actor, { branchId: resolvedBranchId, requestedMode })");
     // Native successors: branding_http.rs document / record-branch kinds.
     const rust = await readFile(new URL("../../../modules/brand/server/src/adapters/branding_http.rs", import.meta.url), "utf8");
     expect(rust).toContain('"document" => Some(Self::Document)');

@@ -66,8 +66,8 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
 
   it('leaves lock reads, feature/native reads and r18-r45 helpers untouched', async () => {
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(3);
-    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, [facts.paymentId, facts.companyId], db)').length - 1).toBe(2);
+    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(1);
+    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, [facts.paymentId, facts.companyId], db)').length - 1).toBe(1);
     expect(stripe).not.toContain('FOR UPDATE');
     const pp = await src('adapters/property-purchase-boundary.ts');
     expect(pp).toContain('nativePmsLockFirst<{ company_id: string; branch_id: string }>(PMS_LOCK_PROPERTY_KEY_SHARE, [input.propertyId], transaction)');
@@ -93,8 +93,8 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(220);
   });
 });

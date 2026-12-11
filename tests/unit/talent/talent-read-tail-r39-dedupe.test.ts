@@ -52,10 +52,9 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
     expect(text).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
 
-  test('one universal head, native locks and owner boundary stay in place', () => {
-    const head = src('talent-read-tail-r37-sources.ts');
-    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
-    expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
+  test('no universal head remains, native locks and owner boundary stay in place', () => {
+    expect(existsSync(resolve(adapters, 'talent-read-tail-r37-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(adapters, 'talent-scope-sql.ts'))).toBe(false);
     expect(src('attachment-read-sources.ts')).toContain('talent_rd_attachment_source_locks');
     expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
     expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
@@ -64,7 +63,7 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
     expect(src('package-obligations.ts')).toContain('talent_rd_package_obligation_locks');
   });
 
-  test('lowers the talent owner SELECT KPI from BEFORE=27 to 5', () => {
+  test('lowers the talent owner SELECT KPI from BEFORE=27 to 0', () => {
     const files: string[] = [];
     const walk = (d: string) => {
       for (const e of readdirSync(d, { withFileTypes: true }) as Dirent[]) {
@@ -78,7 +77,7 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(3);
+      expect(count).toBe(0);
       expect(count).toBeLessThan(27);
     }
   });

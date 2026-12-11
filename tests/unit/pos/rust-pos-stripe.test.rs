@@ -17,6 +17,8 @@ fn payment() -> StripePaymentSnapshot {
         sale_number: "POS-EZZE-1".into(),
         created_at: 1_800_000_000_123,
         provider_id: None,
+        method: "stripe_card".into(),
+        payer_email: None,
     }
 }
 fn session() -> Value {
@@ -366,6 +368,25 @@ fn polling_recovers_paid_money_from_actual_automatic_capture_charge_without_fabr
     assert_eq!(provider.requests.lock().unwrap().len(), 3);
 }
 #[test]
+fn polling_without_provider_id_is_checkout_not_created_without_provider_call() {
+    for provider_id in [None, Some(String::new())] {
+        let mut p = payment();
+        p.provider_id = provider_id;
+        let mut job = work(p.clone());
+        job.payload.work = StripeWork::CheckPayment { payment: p };
+        let provider = ProtocolProvider::new(vec![]);
+        let err = sqlx::test_block_on(perform_stripe_work(
+            &provider,
+            &ProtocolAuthority { current: true },
+            &job,
+            job.created_at,
+        ))
+        .unwrap_err();
+        assert_eq!(err.code, "POS_CHECKOUT_NOT_CREATED");
+        assert!(provider.requests.lock().unwrap().is_empty());
+    }
+}
+#[test]
 fn cancel_racing_with_paid_checkout_recovers_payment_and_never_expires_a_paid_session() {
     let (s, pi, charge) = paid_facts();
     let mut p = payment();
@@ -417,7 +438,7 @@ fn paid_charge_recovery_rejects_manual_uncaptured_or_foreign_evidence() {
 fn native_provider_commands_accept_only_sandbox_intentions_and_never_browser_account_or_return_authority()
  {
     use erpx_platform_shared_server::public::CommandKey;
-    use erpx_pos_server::public::commands::{PosCommand, PosOperation};
+    use erpx_pos_server::public::commands::{PosCommand, PosCommandInput, PosOperation};
     let parse = |op, body: &Value| {
         PosCommand::parse(op, CommandKey::new("stripe-domain-command").unwrap(), body)
     };
@@ -437,14 +458,45 @@ fn native_provider_commands_accept_only_sandbox_intentions_and_never_browser_acc
     }
     for op in [PosOperation::PaymentRetry, PosOperation::PaymentCancel] {
         assert!(parse(op, &json!({"id":"payment-1","expectedVersion":4})).is_ok());
+        // w156: a valid payerEmail parses (its use is gated in the
+        // application/adapter: retry + PromptPay only); "" parses as absent.
+        // Invalid email shapes reject at parse (POS_COMMAND_INVALID).
+        for good in [
+            json!({"id":"payment-1","expectedVersion":4,"payerEmail":"other@example.test"}),
+            json!({"id":"payment-1","expectedVersion":4,"payerEmail":""}),
+        ] {
+            assert!(parse(op, &good).is_ok());
+        }
         for bad in [
             json!({"id":"payment-1","expectedVersion":0}),
             json!({"id":"payment-1","expectedVersion":4,"providerId":"cs_test_other"}),
-            json!({"id":"payment-1","expectedVersion":4,"payerEmail":"other@example.test"}),
+            json!({"id":"payment-1","expectedVersion":4,"payerEmail":"other@"}),
+            json!({"id":"payment-1","expectedVersion":4,"payerEmail":"other@example"}),
+            json!({"id":"payment-1","expectedVersion":4,"payerEmail":"other @example.test"}),
         ] {
             assert!(parse(op, &bad).is_err());
         }
     }
+    let with_email = parse(
+        PosOperation::PaymentRetry,
+        &json!({"id":"payment-1","expectedVersion":4,"payerEmail":"other@example.test"}),
+    )
+    .unwrap();
+    assert!(matches!(
+        &with_email.input,
+        PosCommandInput::StripePaymentAction(input)
+            if input.payer_email.as_deref() == Some("other@example.test")
+    ));
+    assert!(with_email.canonical_input.contains("other@example.test"));
+    let empty_email = parse(
+        PosOperation::PaymentRetry,
+        &json!({"id":"payment-1","expectedVersion":4,"payerEmail":""}),
+    )
+    .unwrap();
+    assert!(matches!(
+        &empty_email.input,
+        PosCommandInput::StripePaymentAction(input) if input.payer_email.is_none()
+    ));
 }
 #[test]
 fn native_queued_receipts_are_bound_to_the_exact_operation_record_and_version() {

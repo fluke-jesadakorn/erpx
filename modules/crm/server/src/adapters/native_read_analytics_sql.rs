@@ -1483,6 +1483,154 @@ const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH: NativeReadStat
     bind_count: 12,
 };
 
+/// Executive opportunity-pipeline evidence search (open lead source, default).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_DEFAULT: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_DEFAULT: &str = "crm_rd_exec_evidence_opportunity_pipeline_open_default";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_DEFAULT: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_DEFAULT,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_DEFAULT,
+    bind_count: 9,
+};
+
+/// Executive opportunity-pipeline evidence search (open lead source, query).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') AND (position(lower(?) in lower(l.title))>0 OR position(lower(?) in lower(v.stage))>0 OR position(lower(?) in lower(v.close_date))>0) ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY: &str = "crm_rd_exec_evidence_opportunity_pipeline_open_query";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY,
+    bind_count: 12,
+};
+
+/// Executive opportunity-pipeline evidence search (open lead source, cursor).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_CURSOR: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') AND (v.close_date>? OR (v.close_date=? AND v.id>?)) ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_CURSOR: &str = "crm_rd_exec_evidence_opportunity_pipeline_open_cursor";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_CURSOR,
+    bind_count: 12,
+};
+
+/// Executive opportunity-pipeline evidence search (open lead source, query/cursor).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY_CURSOR: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') AND (position(lower(?) in lower(l.title))>0 OR position(lower(?) in lower(v.stage))>0 OR position(lower(?) in lower(v.close_date))>0) AND (v.close_date>? OR (v.close_date=? AND v.id>?)) ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY_CURSOR: &str = "crm_rd_exec_evidence_opportunity_pipeline_open_query_cursor";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY_CURSOR,
+    bind_count: 15,
+};
+
+/// Executive opportunity-pipeline evidence search (enforced lead source, default).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_DEFAULT: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_DEFAULT: &str = "crm_rd_exec_evidence_opportunity_pipeline_enforced_default";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_DEFAULT: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_DEFAULT,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_DEFAULT,
+    bind_count: 13,
+};
+
+/// Executive opportunity-pipeline evidence search (enforced lead source, query).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') AND (position(lower(?) in lower(l.title))>0 OR position(lower(?) in lower(v.stage))>0 OR position(lower(?) in lower(v.close_date))>0) ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY: &str = "crm_rd_exec_evidence_opportunity_pipeline_enforced_query";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY,
+    bind_count: 16,
+};
+
+/// Executive opportunity-pipeline evidence search (enforced lead source, cursor).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_CURSOR: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') AND (v.close_date>? OR (v.close_date=? AND v.id>?)) ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_CURSOR: &str = "crm_rd_exec_evidence_opportunity_pipeline_enforced_cursor";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_CURSOR,
+    bind_count: 16,
+};
+
+/// Executive opportunity-pipeline evidence search (enforced lead source, query/cursor).
+const SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY_CURSOR: &str = r#"SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,v.stage,v.expected_minor,v.currency,v.close_date,v.version FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') AND (position(lower(?) in lower(l.title))>0 OR position(lower(?) in lower(v.stage))>0 OR position(lower(?) in lower(v.close_date))>0) AND (v.close_date>? OR (v.close_date=? AND v.id>?)) ORDER BY v.close_date,v.id LIMIT ?"#;
+/// Native successor of the executive evidence read.
+pub const CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY_CURSOR: &str = "crm_rd_exec_evidence_opportunity_pipeline_enforced_query_cursor";
+const READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY_CURSOR,
+    bind_count: 19,
+};
+
 /// Legacy overdue-followups metric (default label, legacy followup source).
 const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS: &str = r#"SELECT 'Overdue follow-ups' label,count(*)::text value FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
 /// Native successor of the executive metric projection read.
@@ -3092,6 +3240,14 @@ pub const READS: &[NativeReadStatement] = &[
     READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED,
     READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH,
     READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_DEFAULT,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_CURSOR,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_OPEN_QUERY_CURSOR,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_DEFAULT,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_CURSOR,
+    READ_EXEC_EVIDENCE_OPPORTUNITY_PIPELINE_ENFORCED_QUERY_CURSOR,
     READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS,
     READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH,
     READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS,

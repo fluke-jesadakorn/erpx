@@ -373,7 +373,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             amountUnits: string;
         }) => snapshotMoney(db, arg0, arg1),
         persistPmsEffects: (arg0: WorkContext, arg1: Snapshot, arg2: Effects) => persistPmsEffects(db, arg0, arg1, arg2),
-        processBookingRefund: (arg0: string, arg1: number) => processBookingRefund(requireWhole(whole), arg0, arg1),
+        processBookingRefund: async (incoming: Pick<Headers, 'get'>, holdingId: string, arg0: string, arg1: number) => { await processBookingRefund(requireWhole(whole), incoming, holdingId, arg0, arg1); },
         settleBookingChange: (...args) => settleBookingChange(db, ...args),
         publicChangeQuote: (...args) => publicChangeQuote(requireWhole(whole), ...args),
         confirmBookingChange: (...args) => confirmBookingChange(requireWhole(whole), ...args)
@@ -394,7 +394,7 @@ export function createPublicReservation(db: TransactionalSqlDatabase, slug: stri
 export function bookingCheckout(db: TransactionalSqlDatabase, slug: string, id: string, env: BookingEnv, now = Date.now()) { return application.bookingCheckout(repository(db), slug, id, env, now); }
 export function bookingPaymentStatus(db: TransactionalSqlDatabase, token: string, env: BookingEnv, now = Date.now()) { return application.bookingPaymentStatus(repository(db), token, env, now); }
 export function reconcileBookingPayment(db: TransactionalSqlDatabase, id: string, env: BookingEnv, now = Date.now()) { return application.reconcileBookingPayment(repository(db), id, env, now); }
-export function drainBookingPayments(db: TransactionalSqlDatabase, env: BookingEnv, now = Date.now()) { return application.drainBookingPayments(repository(db), env, now); }
+export function drainBookingPayments(db: TransactionalSqlDatabase, env: BookingEnv, incoming: Pick<Headers, 'get'>, holdingId: string, now = Date.now()) { return application.drainBookingPayments(repository(db), env, incoming, holdingId, now); }
 export function authorizedBooking(db: SqlDatabase, token: string, now: number, lock = false) { return application.authorizedBooking(unit(db), token, now, lock); }
 export function manageBooking(db: TransactionalSqlDatabase, token: string, now = Date.now()) { return application.manageBooking(repository(db), token, now); }
 export function cancelPublicReservation(db: TransactionalSqlDatabase, slug: string, token: string, env: BookingEnv, now = Date.now()) { return application.cancelPublicReservation(repository(db), slug, token, env, now); }

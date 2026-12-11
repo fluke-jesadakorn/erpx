@@ -870,8 +870,8 @@ async fn field_finance_ts_bool(
 }
 
 /// Exercises the Finance owner's invoice/payment/parts candidate and Money
-/// witnesses against the actual imported Field TS `fieldServiceFinanceRecordSources`
-/// SQL. The fixture rows are staged in a rollback-only unit with deferred native
+/// witnesses against the actual Field Rust JSON contract
+/// (`finance-lineage-sources.json`, via `field_finance_source`) SQL. The fixture rows are staged in a rollback-only unit with deferred native
 /// guards enabled; this proves source phase behavior only, not authority,
 /// purchase, a committed Field command or the unmounted composition mount.
 #[tokio::test]
@@ -883,15 +883,14 @@ async fn field_finance_history_phases_match_imported_typescript_sources_and_mone
     use sqlx::Acquire;
     fixture::with_database(2,|pool|async move{
         review::setup(&pool,false).await;
-        let node=std::env::var("ERPX_NODE_BIN").unwrap_or_else(|_|"node".into());
-        let source=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../field-service/server/src/adapters/finance-record-sources.ts");
-        let output=std::process::Command::new(node).arg("--conditions=react-server").arg("--input-type=module").arg("-e").arg("if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const m=await import(process.argv[1]);process.stdout.write(JSON.stringify({invoice:m.fieldServiceFinanceRecordSources.invoice,payment:m.fieldServiceFinanceRecordSources.payment,journal:m.fieldServiceFinanceRecordSources.journal,parts:m.fieldServiceFinanceRecordSources.partsJournal}))").arg(source).output().expect("pinned Node Field Finance source oracle");
-        assert!(output.status.success(),"actual Field TS source: {}",String::from_utf8_lossy(&output.stderr));
-        let sources:serde_json::Value=serde_json::from_slice(&output.stdout).unwrap();
+        // Oracle is the owner's fixed Rust JSON contract; no TypeScript
+        // source import and no Node runtime are needed for the retired literal.
+        let source=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../field-service/server/src/adapters/finance-lineage-sources.json");
+        let sources:serde_json::Value=serde_json::from_slice(&std::fs::read(source).expect("Field Finance JSON source oracle")).unwrap();
         let invoice_ts=format!("SELECT EXISTS(SELECT 1 FROM ({}) owner_source WHERE owner_source.company_id=$1 AND owner_source.id=$2)",sources["invoice"].as_str().unwrap());
         let payment_ts=format!("SELECT EXISTS(SELECT 1 FROM ({}) owner_source WHERE owner_source.company_id=$1 AND owner_source.id=$2)",sources["payment"].as_str().unwrap());
         let journal_ts=format!("SELECT EXISTS(SELECT 1 FROM ({}) owner_source WHERE owner_source.company_id=$1 AND owner_source.id=$2)",sources["journal"].as_str().unwrap());
-        let parts_ts=format!("SELECT EXISTS(SELECT 1 FROM ({}) owner_source WHERE owner_source.company_id=$1 AND owner_source.id=$2)",sources["parts"].as_str().unwrap());
+        let parts_ts=format!("SELECT EXISTS(SELECT 1 FROM ({}) owner_source WHERE owner_source.company_id=$1 AND owner_source.id=$2)",sources["partsJournal"].as_str().unwrap());
 
         let mut conn=pool.raw().acquire().await.unwrap();
         let mut tx=conn.begin().await.unwrap();

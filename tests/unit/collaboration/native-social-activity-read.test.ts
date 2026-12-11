@@ -38,7 +38,12 @@ describe('Social activity fact union on the native planner', () => {
     expect(metrics).not.toContain('await socialActivityEvents(a)');
     expect(metrics).toContain('const scope = socialPostScope(a);');
     expect(metrics).toContain("'executive_metric_collaboration_thread_activity_month'");
-    expect(evidence.match(/await socialActivityEvents\(actor\)/g) ?? []).toHaveLength(2);
+    expect(evidence.match(/await socialActivityEvents\(actor\)/g) ?? []).toHaveLength(0);
+    expect(evidence.match(/const scope = socialPostScope\(actor\);/g) ?? []).toHaveLength(2);
+    for (const kind of ['social_activity_evidence_search_q0c0', 'social_activity_evidence_search_q1c0', 'social_activity_evidence_search_q0c1', 'social_activity_evidence_search_q1c1', 'social_activity_evidence_read']) expect(planner).toContain(`"${kind}"`);
+    expect(evidence).toContain('const kind = `social_activity_evidence_search_q${input.query ? 1 : 0}c${cursor ? 1 : 0}`;');
+    expect(evidence).toContain('nativeOwnerReadAll<SocialActivityEvent>(db, actor.companyId, kind, values, { runtimePredicate: scope.sql })');
+    expect(evidence).toContain("nativeOwnerReadFirst<SocialActivityEvent>(db, actor.companyId, 'social_activity_evidence_read', [...scope.bindings, recordId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], undefined, { runtimePredicate: scope.sql })");
   });
 });
 
@@ -53,7 +58,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(99);
+    expect(total).toBe(86);
     expect(total).toBeLessThan(297);
   });
 });

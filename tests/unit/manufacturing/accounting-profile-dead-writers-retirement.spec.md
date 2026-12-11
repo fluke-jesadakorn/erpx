@@ -32,8 +32,8 @@ This worker did **not** mutate the ledger or push. The lead owns the tracked rec
   `{prepareManufacturingPosting}`.
 - `modules/manufacturing/server/src/public/production-accounting.ts`
   — now exports only `prepareManufacturingPosting`. Existing `prepareManufacturingPosting` type
-  consumers (`adapters/production.ts`, `application/production.ts`,
-  `tests/support/manufacturing/legacy-production/**`) are unaffected.
+  consumers (`adapters/production.ts`, `application/production.ts`) are unaffected;
+  the former test-oracle bundle was deleted (−620 LOC, consumers zero).
 
 ## Oracles
 

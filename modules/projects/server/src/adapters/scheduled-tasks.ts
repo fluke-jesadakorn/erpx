@@ -4,31 +4,17 @@ import type {TaskAlertRow} from "@erpx/operations-server/public/staff-task-alert
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {projectPurchaseSourceHead} from './read-tail-r32';
-import {assignmentViewerSelect} from './read-tail-r28';
+
 import {nativeProjectLock,nativeProjectReadAll,nativeProjectReadFirst,PROJECTS_LOCK_ALERT_SOURCE,PROJECTS_LOCK_ASSIGNMENT_SHARE,PROJECTS_LOCK_PROJECT_SHARE,PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS,PROJECTS_RD_TASK_ALERT_AUTHORITY,PROJECTS_RD_TASK_ALERT_IMAGE} from './native-projects-read';
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-/** r19 retained lock-bearing remainder: the two read fragments in
- * projectTaskAlertReadScope (pending-approval recipient witness and
- * assignment-viewer witness) are alert-scope predicates, textually
- * lock-free but semantically lock-gated. They are only evaluated inside
- * withProjectTaskAlert's owned transaction, after the native alert-source
- * exclusive row pin on the queued task and the project/assignment share
- * locks, purchase boundaries and deferred effects, with the image and
- * authority rechecked before commit. Do not move these fragments into the
- * lock-free read-head contract or relax the pin/recheck sequence without
- * explicit instruction. */
+/** r19 retained lock-bearing remainder: withProjectTaskAlert below is
+ * lock-gated (native alert-source exclusive row pin, project/assignment
+ * share locks, purchase boundaries, image/authority recheck). The former
+ * projectTaskAlertReadScope r53 fragment producer retired to the native
+ * Operations alert-recipient kinds and the Rust composition alert scopes;
+ * do not reintroduce it here. */
 const capabilities=['projects.wbs','projects.tasks'];
-export async function projectTaskAlertReadScope(now:number){
- if(await projectsPackageEnforcementMode()!=='enforced')return 'TRUE';
- const {projectTaskRecordPolicy}=await import('@erpx/operations-server/public/project-task-record-policy');
- if(!Number.isSafeInteger(now))throw new ApiError(422,'PROJECT_ALERT_CLOCK_REQUIRED','A current scheduled task clock is required.');
- const recipient=`(project_alert_viewer.user_id=t.assignee_user_id OR project_alert_viewer.user_id=d.delegate_user_id OR (t.due_at<${now} AND project_alert_viewer.user_id IN (t.creator_user_id,project_alert_source.owner_user_id)) OR EXISTS(SELECT 1 FROM approval_instances pending_instance JOIN approval_steps pending_step ON pending_step.instance_id=pending_instance.id AND pending_step.state='pending' WHERE pending_instance.company_id=t.company_id AND pending_instance.record_type='task' AND pending_instance.record_id=t.id AND pending_instance.state='pending' AND pending_step.approver_user_id=project_alert_viewer.user_id))`;
- return `(t.project_id IS NULL OR EXISTS(${projectPurchaseSourceHead('project_alert_clock','project_alert_source','1')}project_alert_source.id=t.project_id AND project_alert_source.company_id=t.company_id AND ${capabilities.map(capability=>purchasedCapabilityPredicate('project_alert_source.company_id',capability,'settle-existing','project_alert_clock.now_ms')).join(' AND ')} AND ${scheduledFeaturePredicate('project_alert_source.company_id','projects')} AND EXISTS(SELECT 1 FROM assignments g CROSS JOIN LATERAL (${assignmentViewerSelect}project_alert_clock.now_ms) project_alert_viewer WHERE g.company_id=t.company_id AND iam_assignment_active(g.id,project_alert_viewer.now_ms) AND iam_principal_active(g.user_id,g.company_id,project_alert_viewer.now_ms) AND iam_role_allows(g.role,g.company_id,'records.read') AND ${recipient} AND ${projectTaskRecordPolicy('t.id','t.company_id','project_alert_viewer')})))`;
-}
 /** Scheduled delivery has no caller Company role to upgrade. Pin one actual
  * current recipient assignment and the queued native task/source/version, then
  * repeat both after the original notice and every deferred owner effect. */

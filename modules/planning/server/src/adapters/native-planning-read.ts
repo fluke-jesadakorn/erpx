@@ -29,6 +29,22 @@ export const PLANNING_RD_CAPACITY_CALENDAR = 'capacity.calendar';
 export const PLANNING_RD_CAPACITY_ALLOCATED_MINUTES = 'capacity.allocated-minutes';
 export const PLANNING_RD_PACKAGE_OBLIGATIONS = 'package.obligations';
 export const PLANNING_RD_SCENARIOS = 'command-sources.scenarios';
+export const PLANNING_RD_SCENARIO = 'command-sources.scenario';
+/** Bindless snapshot source fragments: registered plan text embedded by
+ * callers as a subquery (attachment image rows, purchase witness rows). */
+export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';
+export const PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE = 'attachments.planning-recommendation-source-rows';
+export const PLANNING_RD_PURCHASE_SCENARIO_SOURCE = 'purchases.planning-scenario-rows';
+export const PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE = 'purchases.planning-recommendation-rows';
+export const PLANNING_RD_PURCHASE_RESOURCE_SOURCE = 'purchases.planning-resource-rows';
+export const PLANNING_RD_SCOPED_RECOMMENDATION = 'command-sources.scoped-recommendation';
+export const PLANNING_RD_RECOMMENDATIONS = 'command-sources.recommendations';
+export const PLANNING_RD_COMPARISON = 'command-sources.comparison';
+export const PLANNING_RD_RESOURCES = 'command-sources.resources';
+export const PLANNING_RD_CALENDAR = 'command-sources.calendar';
+export const PLANNING_RD_EXECUTIVE_SHORTAGE = 'command-sources.executive-shortage';
+export const PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED = 'command-sources.executive-recommendation-proposed';
+export const PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY = 'command-sources.executive-recommendation-capacity';
 /** Executive metric projections: fixed variants census-registered in the
  * Planning read registry (id x breakdown shape x source mode). */
 export const PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH = 'executive-metrics.planning-shortage-scenarios.open.month';
@@ -60,6 +76,20 @@ const READS = new Set<string>([
   PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,
   PLANNING_RD_PACKAGE_OBLIGATIONS,
   PLANNING_RD_SCENARIOS,
+  PLANNING_RD_SCENARIO,
+  PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE,
+  PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE,
+  PLANNING_RD_PURCHASE_SCENARIO_SOURCE,
+  PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE,
+  PLANNING_RD_PURCHASE_RESOURCE_SOURCE,
+  PLANNING_RD_SCOPED_RECOMMENDATION,
+  PLANNING_RD_RECOMMENDATIONS,
+  PLANNING_RD_COMPARISON,
+  PLANNING_RD_RESOURCES,
+  PLANNING_RD_CALENDAR,
+  PLANNING_RD_EXECUTIVE_SHORTAGE,
+  PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED,
+  PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY,
   PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH,
   PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS,
   PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH,
@@ -122,6 +152,20 @@ export async function nativePlanningReadFirst<T>(
 ): Promise<T | null> {
   if (!READS.has(kind)) return closed(kind);
   return executeNativeFirst<T>(db, await nativePlanningPlan(kind, values));
+}
+
+/** Plan text for a bindless source fragment embedded as a subquery in a
+ * larger owner statement; the SQL still comes only from the Rust registry. */
+const SOURCE_PLANS = new Set<string>([
+  PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE,
+  PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE,
+  PLANNING_RD_PURCHASE_SCENARIO_SOURCE,
+  PLANNING_RD_PURCHASE_RECOMMENDATION_SOURCE,
+  PLANNING_RD_PURCHASE_RESOURCE_SOURCE,
+]);
+export async function nativePlanningSourceSql(kind: string): Promise<string> {
+  if (!SOURCE_PLANS.has(kind)) return closed(kind);
+  return (await nativePlanningPlan(kind, [])).sql;
 }
 
 type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;

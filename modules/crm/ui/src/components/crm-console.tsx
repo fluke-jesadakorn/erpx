@@ -236,7 +236,7 @@ export function CRMConsole({
               <Select appearance="standard" name="owner" required defaultValue={String(r.owner_id)}>
                 <option value="">Choose colleague</option>
                 {detail.recipients.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <option key={p.id} value={p.id ?? undefined}>
                     {p.name}
                   </option>
                 ))}

@@ -243,7 +243,7 @@ export async function pmsWork(env: JobEnv) {
   await isolate('pms_holding_failed',slot.id,async()=>{const holdingOrigins=holdingRoutingEnabled(process.env)?{holdingOrigins:Object.fromEntries(activeHoldingHosts().map(host=>[host.holdingSlug,`https://${host.hostname}`]))}:{};await withHolding(slot.id, async () => {
    const db=registeredResources(env,slot.id).write as PostgresDatabase;
    await isolate('pms_failed',slot.id,async()=>{await (await import("../../../../../../modules/pms/server/src/public/pms")).drainPms(db);});
-   await isolate('pms_booking_payments_failed',slot.id,async()=>{await (await import("@erpx/pms-server/public/pms-booking")).drainBookingPayments(db,{...holdingOrigins,secret:String(env.BETTER_AUTH_SECRET),origin:applicationOrigin("booking",String(env.ERPX_PUBLIC_ORIGIN))!,apiKey:typeof env.RESEND_API_KEY==='string'?env.RESEND_API_KEY:undefined,from:typeof env.RESEND_FROM==='string'?env.RESEND_FROM:undefined});});
+   await isolate('pms_booking_payments_failed',slot.id,async()=>{await (await import("@erpx/pms-server/public/pms-booking")).drainBookingPayments(db,{...holdingOrigins,secret:String(env.BETTER_AUTH_SECRET),origin:applicationOrigin("booking",String(env.ERPX_PUBLIC_ORIGIN))!,apiKey:typeof env.RESEND_API_KEY==='string'?env.RESEND_API_KEY:undefined,from:typeof env.RESEND_FROM==='string'?env.RESEND_FROM:undefined},new Headers(),slot.id);});
    await isolate('pms_stripe_payments_failed',slot.id,async()=>{await (await import("@erpx/pms-server/public/pms-stripe")).drainPmsStripePayments(db);});
    await isolate('pms_booking_emails_failed',slot.id,async()=>{
      const booking=await import("@erpx/pms-server/public/pms-booking");

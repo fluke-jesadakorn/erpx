@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -110,14 +111,16 @@ describe('legal read-tail r55 closed projection dedupe', () => {
   });
 
   it('leaves advisory, FOR UPDATE OF, LOCK TABLE and native command_receipts text intact', async () => {
-    const [r9, worker, retention, purchases, readPlan] = await Promise.all([
-      src('adapters/legal-read-tail-r9-sources.ts'), src('adapters/legal/destruction-worker.ts'),
+    const [r9, retention, purchases, readPlan] = await Promise.all([
+      src('adapters/legal-read-tail-r9-sources.ts'),
       src('adapters/retention-execution.ts'), src('adapters/purchases.ts'),
       src('adapters/legal-read-plan-sources.json'),
     ]);
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(retention).toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
     expect(readPlan).toContain('command_receipts');
     expect(purchases).toContain('LEGAL_RD_COMMAND_RECEIPT');

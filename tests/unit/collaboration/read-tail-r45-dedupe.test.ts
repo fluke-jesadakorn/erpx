@@ -12,7 +12,6 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
 const shared = src('read-tail-sql.ts');
 const obligations = src('work-package-obligations.ts');
-const queued = src('work-task-queued-read-sources.ts');
 
 // Exact pre-r45 rendered fragments at BEFORE=341. The rowset, alias, alias gap
 // and trailing predicate vary; the head, quantifiers, zero binds and locks do
@@ -51,21 +50,8 @@ const SITES = [
     sqlSha: '531ee1eef7fe3248c7ab9a99fca040b8ed16a9376f70fadd37a8030e5b0a4679',
     lineSha: '5ea591457dd6d647742ca7bb2845bc4babfb39b04681cd9d1a9811a7c3a937a6',
   },
-  {
-    name: 'queued active-delegation guard',
-    file: 'work-task-queued-read-sources.ts',
-    marker: ' work_queued_social_actors AS MATERIALIZED',
-    // The call spans two source lines; only the interpolation is a parameter.
-    call: "${operationsSourceExists(operations.delegations,'delegation',' ',\n  ` WHERE delegation.task_id=task.id AND delegation.company_id=task.company_id AND delegation.status='active' AND delegation.starts_at<=company.now_ms AND delegation.expires_at>company.now_ms AND iam_same_person(assignment.user_id,delegation.delegate_user_id,task.company_id)`)}",
-    rows: '${operations.delegations}', alias: 'delegation', gap: ' ',
-    tail: " WHERE delegation.task_id=task.id AND delegation.company_id=task.company_id AND delegation.status='active' AND delegation.starts_at<=company.now_ms AND delegation.expires_at>company.now_ms AND iam_same_person(assignment.user_id,delegation.delegate_user_id,task.company_id)",
-    sql: "SELECT 1 FROM (${operations.delegations}) delegation WHERE delegation.task_id=task.id AND delegation.company_id=task.company_id AND delegation.status='active' AND delegation.starts_at<=company.now_ms AND delegation.expires_at>company.now_ms AND iam_same_person(assignment.user_id,delegation.delegate_user_id,task.company_id)",
-    sqlSha: '6c89c467b9ad6f72e2254387d4e2d6e489abf4f7d6cc23e81d71feaa23639c67',
-    lineSha: '8c4e2291f1ff2413b03ab2bf779e1a3c9a3f05ab5006eb0fcda9e70ebfb32c37',
-  },
 ] as const;
 
-const owner = (file: string) => file === 'work-task-queued-read-sources.ts' ? queued : obligations;
 
 describe('Collaboration read-tail r45 byte oracles', () => {
   test('the four retired source-existence heads are pinned byte for byte', () => {
@@ -76,15 +62,7 @@ describe('Collaboration read-tail r45 byte oracles', () => {
     }
   });
 
-  test('the surviving queued line is pinned and the obligation arms are native', () => {
-    const site = SITES[3];
-    const lines = queued.split('\n');
-    const at = lines.findIndex(l => l.startsWith(site.marker));
-    const post = lines.slice(at, at + 2).join('\n');
-    expect(post).toContain(site.call);
-    const rendered = post.replace(site.call, operationsSourceExists(site.rows, site.alias, site.gap, site.tail));
-    expect(sha(rendered)).toBe(site.lineSha);
-    expect(rendered).toContain(site.sql);
+  test('the obligation arms are native', () => {
     expect(obligations).toContain("'work_package_obligation_facts'");
     expect(obligations).not.toContain('operationsSourceExists');
   });
@@ -101,11 +79,7 @@ describe('Collaboration read-tail r45 operations-source family', () => {
     expect(sha(line(shared, 'export const operationsSourceExists='))).toBe('100632e4f53c8ee9bbdfd7dd976dfac5b466118c9bce81140e877b58db40933f');
   });
 
-  test('the surviving queued call keeps its quantifier and the obligation arms are folded', () => {
-    expect(queued.match(/operationsSourceExists\(/g) ?? []).toHaveLength(1);
-    expect(queued).toContain("OR EXISTS(${operationsSourceExists(operations.delegations,'delegation',' ',");
-    expect(queued).toContain('OR EXISTS(SELECT 1 FROM (${approvals.instances}) instance JOIN (${approvals.steps}) step');
-    expect(queued).not.toContain(SITES[3].sql);
+  test('the obligation arms are folded', () => {
     expect(obligations.match(/operationsSourceExists\(/g) ?? []).toHaveLength(0);
     expect(obligations).toContain("'work_package_obligation_facts'");
   });
@@ -119,12 +93,12 @@ describe('Collaboration read-tail r45 protected SQL isolation', () => {
   });
 
   test('notification targets, field outbox, r42/r43/r44 helpers and agent-reply locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('be86b8a6c74afcf590e16967086466163df1ddcaeed4cffa31fd0e7530a36447');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
@@ -164,7 +138,7 @@ describe('Collaboration read-tail r45 KPI pins', () => {
     // Four byte-identical settlement-source heads -> one owner-local renderer:
     // 341 -> 338. Prior pins were refreshed only where 338 replaced 341;
     // quantifiers, binds, notification targets and locks were untouched.
-    expect(total).toBe(99);
+    expect(total).toBe(86);
     expect(total).toBeLessThan(341);
   });
 });

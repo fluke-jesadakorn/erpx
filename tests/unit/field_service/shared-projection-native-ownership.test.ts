@@ -10,8 +10,8 @@ const PROJECTION = 'modules/field-service/server/src/adapters/final_root_project
 const CONSUMER = 'modules/field-service/server/src/adapters/final_root_consumer.rs';
 const CONSUMER_TEST = 'tests/unit/field_service/rust-final-root-consumer.test.rs';
 const PROJECTION_TEST = 'tests/unit/field_service/rust-final-root-projection.test.rs';
-// Cross-owner retained consumer; read-only here, cutover belongs to its owner.
-// The scoped_service definition moved from timeline.ts into this helper module.
+// Cross-owner consumer (read-only here); its TS scopedProjection copy is
+// deleted, Rust native read kinds own the SQL text.
 const SOURCE = 'modules/customer-360/server/src/adapters/customer-read-sources.ts';
 
 const SCOPE = 'g.company_id=? AND (?::text IS NULL OR g.branch_id=?) AND (?::text IS NULL OR g.department_id=?)';
@@ -26,7 +26,8 @@ describe('field_service shared projection sources are native-owned', () => {
       'modules/field-service/server/src/adapters/record-purchases.ts',
       'modules/field-service/server/src/adapters/finance-record-sources.ts',
       'modules/field-service/server/src/public/record-purchases.ts',
-    ]) expect(read(file)).not.toContain('finalRootOwnerProjectionSources');
+      'modules/field-service/server/src/public/finance-record-sources.ts',
+    ]) expect(exists(file), file).toBe(false);
   });
 
   test('all five projection sources are owner-fixed Rust statements, not TS authority', () => {
@@ -55,11 +56,12 @@ describe('field_service shared projection sources are native-owned', () => {
     const tokens = test.replace(/\s+/g, '');
     expect(tokens).toContain('[Some("company"),Some("branch-1"),Some("branch-1"),Some("dept-1"),Some("dept-1"),]');
     expect(tokens).toContain('[Some("company"),None,None,None,None]');
-    // The retained Customer 360 TS copy still uses the same predicate and five
-    // binds; this is the exact cross-owner tail awaiting its owner cutover.
+    // Post-deletion truth: the Customer 360 TS copy is cut too — no SCOPE
+    // SQL text and no scopedProjection field_service binding remain; Rust
+    // native read kinds own the SQL (bind order pinned above).
     const source = read(SOURCE);
-    expect(source).toContain(SCOPE);
-    expect(source).toContain("scopedProjection('g.id,g.customer_id,g.branch_id,g.department_id', 'field_service_agreements g'");
+    expect(source).not.toContain(SCOPE);
+    expect(source).not.toContain("scopedProjection('g.id,g.customer_id,g.branch_id,g.department_id', 'field_service_agreements g'");
   });
 
   test('finance lineage and single-order source remain owner-owned Rust ports', () => {

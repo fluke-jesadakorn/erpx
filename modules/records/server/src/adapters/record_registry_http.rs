@@ -223,6 +223,169 @@ fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
         .map(|guard| (guard.condition, guard.bind_count))
 }
 
+/// Render a Talent source-scope fragment from its nine planned binds
+/// `[company, branch, department, assignment, user, role, assignment, user,
+/// role]`. Branch/department may be null; company and both assignment
+/// triples must be non-empty strings and the two triples must agree.
+/// Anything else fails closed (`None`).
+fn talent_source_scope_from_values(
+    values: &[Value],
+    surface: crate::adapters::talent_record_scope::TalentRecordScopeSurface,
+    permitted: bool,
+) -> Option<crate::adapters::talent_record_scope::TalentSourceReadScope> {
+    use crate::adapters::talent_record_scope::{
+        TALENT_SOURCE_SCOPE_BIND_COUNT, TalentRecordScopeActor, talent_source_read_scope,
+    };
+    if values.len() != TALENT_SOURCE_SCOPE_BIND_COUNT {
+        return None;
+    }
+    fn text<'v>(value: &'v Value) -> Option<Option<&'v str>> {
+        if value.is_null() {
+            Some(None)
+        } else {
+            value.as_str().map(Some)
+        }
+    }
+    fn required<'v>(values: &'v [Value], index: usize) -> Option<&'v str> {
+        text(&values[index])?.filter(|value| !value.is_empty())
+    }
+    let actor = TalentRecordScopeActor {
+        company_id: Some(required(values, 0)?),
+        branch_id: text(&values[1])?,
+        department_id: text(&values[2])?,
+        assignment_id: required(values, 3)?,
+        user_id: required(values, 4)?,
+        role: required(values, 5)?,
+    };
+    if required(values, 6)? != actor.assignment_id
+        || required(values, 7)? != actor.user_id
+        || required(values, 8)? != actor.role
+    {
+        return None;
+    }
+    Some(talent_source_read_scope(&actor, surface, permitted))
+}
+
+/// Render a Talent workspace-record point read from its planned binds: the
+/// source probe `[id]` (1) or the scoped read `[id, ...sourceArgs]` (10; the
+/// nine actor binds are validated exactly as the fragment binds, with the
+/// record id additionally required non-empty). Anything else fails closed
+/// (`None`); mode gating and `checkPurchasedCapability` stay caller-side.
+fn talent_workspace_record_point_from_values(
+    kind: &str,
+    values: &[Value],
+) -> Option<(String, usize)> {
+    use crate::adapters::talent_record_scope::{
+        RD_TALENT_WORKSPACE_RECORD_SOURCE, TALENT_WORKSPACE_RECORD_READ_BIND_COUNT,
+        TALENT_WORKSPACE_RECORD_SOURCE_BIND_COUNT, TalentRecordScopeActor,
+        talent_workspace_record_read_kind, talent_workspace_record_read_sql,
+        talent_workspace_record_source_sql,
+    };
+    if kind == RD_TALENT_WORKSPACE_RECORD_SOURCE {
+        if values.len() != TALENT_WORKSPACE_RECORD_SOURCE_BIND_COUNT
+            || values[0].as_str().is_none_or(|value| value.is_empty())
+        {
+            return None;
+        }
+        return Some((
+            talent_workspace_record_source_sql(),
+            TALENT_WORKSPACE_RECORD_SOURCE_BIND_COUNT,
+        ));
+    }
+    let permitted = talent_workspace_record_read_kind(kind)?;
+    if values.len() != TALENT_WORKSPACE_RECORD_READ_BIND_COUNT
+        || values[0].as_str().is_none_or(|value| value.is_empty())
+    {
+        return None;
+    }
+    fn text<'v>(value: &'v Value) -> Option<Option<&'v str>> {
+        if value.is_null() {
+            Some(None)
+        } else {
+            value.as_str().map(Some)
+        }
+    }
+    fn required<'v>(values: &'v [Value], index: usize) -> Option<&'v str> {
+        text(&values[index])?.filter(|value| !value.is_empty())
+    }
+    let actor = TalentRecordScopeActor {
+        company_id: Some(required(values, 1)?),
+        branch_id: text(&values[2])?,
+        department_id: text(&values[3])?,
+        assignment_id: required(values, 4)?,
+        user_id: required(values, 5)?,
+        role: required(values, 6)?,
+    };
+    if required(values, 7)? != actor.assignment_id
+        || required(values, 8)? != actor.user_id
+        || required(values, 9)? != actor.role
+    {
+        return None;
+    }
+    Some((
+        talent_workspace_record_read_sql(&actor, permitted),
+        TALENT_WORKSPACE_RECORD_READ_BIND_COUNT,
+    ))
+}
+
+/// Render a Manufacturing source-scope fragment from its eight planned
+/// binds `[department, branch, branch, assignment, user, role, assignment,
+/// modules_json]` when enforced, or no binds when unenforced (the TS
+/// `{where:"TRUE",args:[]}` answer, so the planner's bind-count check
+/// sees `values.len() == scope.args.len()` in both modes). Department and
+/// branch may be null and the branch pair must agree; assignment, user,
+/// role and modules JSON must be non-empty strings and the assignment
+/// repeat must agree. Anything else fails closed (`None`).
+fn manufacturing_source_scope_from_values(
+    values: &[Value],
+    surface: crate::adapters::manufacturing_record_scope::ManufacturingRecordScopeSurface,
+    enforced: bool,
+) -> Option<crate::adapters::manufacturing_record_scope::ManufacturingSourceReadScope> {
+    use crate::adapters::manufacturing_record_scope::{
+        MANUFACTURING_SOURCE_SCOPE_BIND_COUNT, ManufacturingRecordScopeActor,
+        manufacturing_source_read_scope,
+    };
+    if !enforced {
+        if !values.is_empty() {
+            return None;
+        }
+        let actor = ManufacturingRecordScopeActor {
+            department_id: None,
+            branch_id: None,
+            assignment_id: "",
+            user_id: "",
+            role: "",
+            modules_json: "",
+        };
+        return Some(manufacturing_source_read_scope(&actor, surface, false));
+    }
+    fn text<'v>(value: &'v Value) -> Option<Option<&'v str>> {
+        if value.is_null() {
+            Some(None)
+        } else {
+            value.as_str().map(Some)
+        }
+    }
+    fn required<'v>(values: &'v [Value], index: usize) -> Option<&'v str> {
+        text(&values[index])?.filter(|value| !value.is_empty())
+    }
+    if values.len() != MANUFACTURING_SOURCE_SCOPE_BIND_COUNT {
+        return None;
+    }
+    let actor = ManufacturingRecordScopeActor {
+        department_id: text(&values[0])?,
+        branch_id: text(&values[1])?,
+        assignment_id: required(values, 3)?,
+        user_id: required(values, 4)?,
+        role: required(values, 5)?,
+        modules_json: required(values, 7)?,
+    };
+    if text(&values[2])? != actor.branch_id || required(values, 6)? != actor.assignment_id {
+        return None;
+    }
+    Some(manufacturing_source_read_scope(&actor, surface, true))
+}
+
 /// Plan an allow-listed caller-unit read or guard. No SQL is accepted from the
 /// wire: the kind resolves to the exact owner statement, which the TypeScript
 /// caller prepares and executes on its own already-open unit.
@@ -300,13 +463,33 @@ async fn plan_read(
                 (assembled, statement.bind_count + extra_binds)
             }
             None => {
-                if module_count.is_some()
-                    || crate::adapters::native_records_read_sql::is_fragment_read(kind)
-                {
+                if module_count.is_some() {
                     return Err(malformed());
                 }
-                let (sql, bind_count) = planned_statement(kind).ok_or_else(malformed)?;
-                (sql.to_string(), bind_count)
+                if let Some((surface, permitted)) =
+                    crate::adapters::talent_record_scope::talent_source_scope_fragment_kind(kind)
+                {
+                    let scope = talent_source_scope_from_values(&values, surface, permitted)
+                        .ok_or_else(malformed)?;
+                    (scope.where_clause, scope.args.len())
+                } else if let Some((sql, bind_count)) =
+                    talent_workspace_record_point_from_values(kind, &values)
+                {
+                    (sql, bind_count)
+                } else if let Some((surface, enforced)) =
+                    crate::adapters::manufacturing_record_scope::manufacturing_source_scope_fragment_kind(
+                        kind,
+                    )
+                {
+                    let scope = manufacturing_source_scope_from_values(&values, surface, enforced)
+                        .ok_or_else(malformed)?;
+                    (scope.where_clause, scope.args.len())
+                } else if crate::adapters::native_records_read_sql::is_fragment_read(kind) {
+                    return Err(malformed());
+                } else {
+                    let (sql, bind_count) = planned_statement(kind).ok_or_else(malformed)?;
+                    (sql.to_string(), bind_count)
+                }
             }
         };
         if values.len() != bind_count {
@@ -1184,6 +1367,244 @@ mod wire_parity_tests {
             planned_statement(
                 crate::adapters::native_records_guard_sql::GUARD_EMPLOYEE_REQUEST_OWNER_VERSION
             )
+        );
+    }
+
+    #[test]
+    fn talent_fragment_kinds_render_the_port_fragment_from_planned_binds() {
+        use crate::adapters::talent_record_scope::{
+            FRAG_TALENT_SOURCE_RECORDS, FRAG_TALENT_SOURCE_STAFF_UNPERMITTED,
+            TALENT_SOURCE_SCOPE_BIND_COUNT, talent_source_scope_fragment_kind,
+        };
+        let binds = |overrides: &[(usize, Value)]| {
+            let mut values = vec![
+                Value::String("company-1".to_string()),
+                Value::Null,
+                Value::String("dept-1".to_string()),
+                Value::String("assignment-1".to_string()),
+                Value::String("user-1".to_string()),
+                Value::String("recruiter".to_string()),
+                Value::String("assignment-1".to_string()),
+                Value::String("user-1".to_string()),
+                Value::String("recruiter".to_string()),
+            ];
+            for (index, value) in overrides {
+                values[*index] = value.clone();
+            }
+            values
+        };
+        let (surface, permitted) =
+            talent_source_scope_fragment_kind(FRAG_TALENT_SOURCE_RECORDS).expect("records kind");
+        let scope = talent_source_scope_from_values(&binds(&[]), surface, permitted)
+            .expect("valid talent binds");
+        assert_eq!(scope.args.len(), TALENT_SOURCE_SCOPE_BIND_COUNT);
+        assert_eq!(scope.where_clause.matches('?').count(), scope.args.len());
+        assert!(scope
+            .where_clause
+            .starts_with("(NOT(module_id='talent' AND EXISTS(SELECT "));
+        assert!(scope.where_clause.contains("AND TRUE  AND"));
+        let (surface, permitted) =
+            talent_source_scope_fragment_kind(FRAG_TALENT_SOURCE_STAFF_UNPERMITTED)
+                .expect("staff kind");
+        let scope = talent_source_scope_from_values(&binds(&[]), surface, permitted)
+            .expect("valid talent binds");
+        assert!(scope.where_clause.contains("AND FALSE AND"));
+        assert!(scope
+            .where_clause
+            .starts_with("(staff_notifications.record_type<>'talent_application' OR EXISTS(WITH "));
+        // Mismatched second assignment triple, a missing bind, a null
+        // required bind and a non-string bind all fail closed.
+        assert!(talent_source_scope_from_values(
+            &binds(&[(6, Value::String("assignment-2".to_string()))]),
+            surface,
+            permitted
+        )
+        .is_none());
+        assert!(talent_source_scope_from_values(&binds(&[])[..8], surface, permitted).is_none());
+        assert!(talent_source_scope_from_values(
+            &binds(&[(0, Value::Null)]),
+            surface,
+            permitted
+        )
+        .is_none());
+        assert!(talent_source_scope_from_values(
+            &binds(&[(3, Value::from(7))]),
+            surface,
+            permitted
+        )
+        .is_none());
+        assert!(talent_source_scope_fragment_kind("records_frag_talent_source_unknown").is_none());
+    }
+
+    #[test]
+    fn talent_workspace_record_point_kinds_render_from_planned_binds() {
+        use crate::adapters::talent_record_scope::{
+            RD_TALENT_WORKSPACE_RECORD_READ, RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED,
+            RD_TALENT_WORKSPACE_RECORD_SOURCE, TALENT_WORKSPACE_RECORD_READ_BIND_COUNT,
+            TALENT_WORKSPACE_RECORD_SOURCE_BIND_COUNT,
+        };
+        let binds = |overrides: &[(usize, Value)]| {
+            let mut values = vec![
+                Value::String("record-1".to_string()),
+                Value::String("company-1".to_string()),
+                Value::Null,
+                Value::String("dept-1".to_string()),
+                Value::String("assignment-1".to_string()),
+                Value::String("user-1".to_string()),
+                Value::String("recruiter".to_string()),
+                Value::String("assignment-1".to_string()),
+                Value::String("user-1".to_string()),
+                Value::String("recruiter".to_string()),
+            ];
+            for (index, value) in overrides {
+                values[*index] = value.clone();
+            }
+            values
+        };
+        let (sql, count) = talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_SOURCE,
+            &binds(&[])[..1],
+        )
+        .expect("source binds");
+        assert_eq!(count, TALENT_WORKSPACE_RECORD_SOURCE_BIND_COUNT);
+        assert!(sql.starts_with("SELECT capability,company_id FROM (SELECT r.id,"));
+        assert!(sql.ends_with("actual_talent_source WHERE id=? LIMIT 1"));
+        assert_eq!(sql.matches('?').count(), count);
+        let (sql, count) = talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_READ,
+            &binds(&[]),
+        )
+        .expect("read binds");
+        assert_eq!(count, TALENT_WORKSPACE_RECORD_READ_BIND_COUNT);
+        assert!(sql.starts_with(
+            "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH "
+        ));
+        assert!(sql.contains("AND TRUE  AND"));
+        assert_eq!(sql.matches('?').count(), count);
+        let (sql, _) = talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED,
+            &binds(&[]),
+        )
+        .expect("unpermitted binds");
+        assert!(sql.contains("AND FALSE AND"));
+        // Wrong bind counts, a mismatched repeat triple, a null/empty required
+        // bind and unknown kinds all fail closed.
+        assert!(talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_SOURCE,
+            &binds(&[])
+        )
+        .is_none());
+        assert!(talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_SOURCE,
+            &binds(&[(0, Value::Null)])[..1]
+        )
+        .is_none());
+        assert!(talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_READ,
+            &binds(&[])[..9]
+        )
+        .is_none());
+        assert!(talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_READ,
+            &binds(&[(9, Value::String("recruiter-2".to_string()))])
+        )
+        .is_none());
+        assert!(talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_READ,
+            &binds(&[(1, Value::Null)])
+        )
+        .is_none());
+        assert!(talent_workspace_record_point_from_values(
+            RD_TALENT_WORKSPACE_RECORD_READ,
+            &binds(&[(0, Value::String(String::new()))])
+        )
+        .is_none());
+        assert!(talent_workspace_record_point_from_values(
+            "records_rd_talent_unknown",
+            &binds(&[])
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn manufacturing_fragment_kinds_render_the_port_fragment_from_planned_binds() {
+        use crate::adapters::manufacturing_record_scope::{
+            FRAG_MANUFACTURING_SOURCE_RECORDS, FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED,
+            MANUFACTURING_SOURCE_SCOPE_BIND_COUNT, manufacturing_source_scope_fragment_kind,
+        };
+        let binds = |overrides: &[(usize, Value)]| {
+            let mut values = vec![
+                Value::String("dept-1".to_string()),
+                Value::Null,
+                Value::Null,
+                Value::String("assignment-1".to_string()),
+                Value::String("user-1".to_string()),
+                Value::String("planner".to_string()),
+                Value::String("assignment-1".to_string()),
+                Value::String("[\"manufacturing\"]".to_string()),
+            ];
+            for (index, value) in overrides {
+                values[*index] = value.clone();
+            }
+            values
+        };
+        let (surface, enforced) =
+            manufacturing_source_scope_fragment_kind(FRAG_MANUFACTURING_SOURCE_RECORDS)
+                .expect("records kind");
+        let scope = manufacturing_source_scope_from_values(&binds(&[]), surface, enforced)
+            .expect("valid manufacturing binds");
+        assert_eq!(scope.args.len(), MANUFACTURING_SOURCE_SCOPE_BIND_COUNT);
+        assert_eq!(scope.where_clause.matches('?').count(), scope.args.len());
+        assert!(scope.where_clause.starts_with(
+            "(NOT (EXISTS(SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL "
+        ));
+        let (surface, enforced) =
+            manufacturing_source_scope_fragment_kind(FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED)
+                .expect("staff unenforced kind");
+        let scope = manufacturing_source_scope_from_values(&[], surface, enforced)
+            .expect("unenforced binds are empty");
+        assert_eq!(scope.where_clause, "TRUE");
+        assert!(scope.args.is_empty());
+        // A mismatched branch repeat or assignment repeat, a missing bind,
+        // a null or empty required bind and a non-string bind all fail
+        // closed, as do the eight enforced binds on an unenforced kind.
+        assert!(manufacturing_source_scope_from_values(
+            &binds(&[(2, Value::String("branch-2".to_string()))]),
+            surface,
+            true
+        )
+        .is_none());
+        assert!(manufacturing_source_scope_from_values(
+            &binds(&[(6, Value::String("assignment-2".to_string()))]),
+            surface,
+            true
+        )
+        .is_none());
+        assert!(manufacturing_source_scope_from_values(&binds(&[])[..7], surface, true).is_none());
+        assert!(manufacturing_source_scope_from_values(
+            &binds(&[(3, Value::Null)]),
+            surface,
+            true
+        )
+        .is_none());
+        assert!(manufacturing_source_scope_from_values(
+            &binds(&[(7, Value::String(String::new()))]),
+            surface,
+            true
+        )
+        .is_none());
+        assert!(manufacturing_source_scope_from_values(
+            &binds(&[(7, Value::from(7))]),
+            surface,
+            true
+        )
+        .is_none());
+        assert!(
+            manufacturing_source_scope_from_values(&binds(&[]), surface, enforced).is_none()
+        );
+        assert!(
+            manufacturing_source_scope_fragment_kind("records_frag_manufacturing_source_unknown")
+                .is_none()
         );
     }
 

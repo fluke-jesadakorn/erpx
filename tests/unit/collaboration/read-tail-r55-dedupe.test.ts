@@ -78,7 +78,7 @@ describe('Collaboration read-tail r55 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(99);
+    expect(total).toBe(86);
     expect(total).toBeLessThan(302);
   });
 });

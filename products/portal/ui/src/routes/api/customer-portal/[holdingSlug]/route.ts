@@ -6,7 +6,7 @@ import {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-origin
 export const dynamic='force-dynamic';
 type Context={params:Promise<{holdingSlug:string}>};
 const headers={'Cache-Control':'private, no-store'};
-type Config={base:string;host:string;holdingSlug:string;timeoutMs:number};
+type Config={base:string;timeoutMs:number;holdings:{host:string;holdingSlug:string}[]};
 /** Missing or invalid configuration fails closed; there is no TypeScript
  * fallback. acknowledge_support bodies forward unchanged to the native
  * customer-portal owner, which dispatches the portal-support acknowledgement. */
@@ -18,23 +18,38 @@ function configuration():Config{
  let base:URL;
  try{base=new URL(String(value.privateBaseUrl));}catch{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');}
  const timeoutMs=value.timeoutMs;
+ function invalid():never{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');}
  if(base.protocol!=='http:'||!['127.0.0.1','[::1]'].includes(base.hostname)||base.origin!==String(value.privateBaseUrl)||base.username||base.password||
-  typeof value.host!=='string'||value.host.length===0||
-  typeof value.holdingSlug!=='string'||!/^[a-z0-9_-]{1,128}$/.test(value.holdingSlug)||
-  !Number.isInteger(timeoutMs)||(timeoutMs as number)<250||(timeoutMs as number)>30_000)
-  throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');
- return{base:base.origin,host:value.host,holdingSlug:value.holdingSlug,timeoutMs:timeoutMs as number};
+  !Number.isInteger(timeoutMs)||(timeoutMs as number)<250||(timeoutMs as number)>30_000)invalid();
+ let holdings:Config['holdings'];
+ if(value.holdings!==undefined){
+  if(!Array.isArray(value.holdings)||!value.holdings.length||value.holdings.length>64)invalid();
+  const hosts=new Set<string>(),slugs=new Set<string>();
+  holdings=value.holdings.map(holding=>{
+   if(!holding||typeof holding!=='object'||Array.isArray(holding))invalid();
+   const entry=holding as Record<string,unknown>;let origin:URL;
+   try{origin=new URL(String(entry.origin));}catch{invalid();}
+   if(origin.protocol!=='https:'||origin.origin!==entry.origin||origin.username||origin.password||typeof entry.holdingSlug!=='string'||!/^[a-z0-9_-]{1,128}$/.test(entry.holdingSlug)||typeof entry.holdingId!=='string'||!entry.holdingId||hosts.has(origin.host)||slugs.has(entry.holdingSlug as string))invalid();
+   hosts.add(origin.host);slugs.add(entry.holdingSlug as string);
+   return{host:origin.host,holdingSlug:entry.holdingSlug as string};
+  });
+ }else{
+  if(typeof value.host!=='string'||value.host.length===0||typeof value.holdingSlug!=='string'||!/^[a-z0-9_-]{1,128}$/.test(value.holdingSlug))invalid();
+  holdings=[{host:value.host as string,holdingSlug:value.holdingSlug as string}];
+ }
+ return{base:base.origin,timeoutMs:timeoutMs as number,holdings};
 }
 async function nativeCustomerPortal(request:Request,holdingSlug:string,method:'GET'|'POST',body?:string,key?:string){
  const config=configuration();
- if(holdingSlug!==config.holdingSlug)throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');
- const out:Record<string,string>={host:config.host,accept:'application/json','cache-control':'no-cache'};
+ const target=config.holdings.find(h=>h.holdingSlug===holdingSlug);
+ if(!target)throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_CONFIGURATION_INVALID','The native customer portal transport is misconfigured.');
+ const out:Record<string,string>={host:target.host,accept:'application/json','cache-control':'no-cache'};
  const origin=request.headers.get('origin');if(origin)out.origin=origin;
  const cookie=request.headers.get('cookie');if(cookie)out.cookie=cookie;
  if(key)out['idempotency-key']=key;
  if(body!==undefined)out['content-type']='application/json';
  let response:Response;
- try{response=await nativeRequest(new URL(`/api/v1/holdings/${encodeURIComponent(config.holdingSlug)}/customer-portal`,config.base),{method,headers:out,body},config.timeoutMs);}
+ try{response=await nativeRequest(new URL(`/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/customer-portal`,config.base),{method,headers:out,body},config.timeoutMs);}
  catch{throw new ApiError(503,'NATIVE_CUSTOMER_PORTAL_UNAVAILABLE','The native customer portal service is unavailable.');}
  if(!response.ok){
   const value=await response.json().catch(()=>null) as {error?:{code?:string;message?:string}}|null;

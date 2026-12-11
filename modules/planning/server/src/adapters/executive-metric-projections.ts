@@ -1,4 +1,5 @@
-import {manufacturingMetricSource} from "@erpx/manufacturing-server/public/metric-purchases";
+import {requireManufacturingPurchasedRead} from "@erpx/manufacturing-server/public/purchases";
+import {manufacturingPackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
@@ -31,10 +32,10 @@ import {
 } from "./native-planning-read";
 /** Census dispatch for the native executive metric reads: breakdown collapses
  * to status/branch/month exactly as the retired label branches did, and the
- * enforced arm is the purchase-source args arm (`manufacturingMetricSource`
- * returns the enforced source with its four scope binds, the open source with
- * none). Ids outside the three Planning metrics fail closed; the composition
- * only routes those three ids here. */
+ * enforced arm is the manufacturing package mode after the purchased-read
+ * gate (the RD enforced binds are the four scope binds [department,
+ * assignment, user, role]; the open arm has none). Ids outside the three
+ * Planning metrics fail closed; the composition only routes those three ids here. */
 function execMetricKind(id: MetricId, breakdown: Breakdown, enforced: boolean): string | null {
     const shape = breakdown === "status" ? "STATUS" : breakdown === "branch" ? "BRANCH" : "MONTH";
     if (id === "planning-shortage-scenarios") return enforced
@@ -49,12 +50,13 @@ function execMetricKind(id: MetricId, breakdown: Breakdown, enforced: boolean): 
     return null;
 }
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
-    const source=await manufacturingMetricSource(sourceDb,a,id);
+    await requireManufacturingPurchasedRead(sourceDb,a,{module:"planning",capabilities:["planning.basic"]});
+    const enforced = await manufacturingPackageEnforcementMode() === "enforced";
     const spec = specs[id];
-    const kind = execMetricKind(id, breakdown, source.args.length > 0);
+    const kind = execMetricKind(id, breakdown, enforced);
     if (!kind) throw new ApiError(422, 'PLANNING_READ_PLAN_INVALID', 'Review the Planning owner read plan.');
-    const values: unknown[] = [...source.args, a.companyId, a.branchId, a.branchId, f.from, f.to];
+    const values: unknown[] = [...(enforced ? [a.departmentId, a.assignmentId, a.userId, a.role] : []), a.companyId, a.branchId, a.branchId, f.from, f.to];
     const plan = await nativePlanningPlan(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, plan)).results;
-    return { raw, referenceAtOverride: null, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, plan.sql, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride: null, source: async (group, reported) => {await requireManufacturingPurchasedRead(sourceDb,a,{module:"planning",capabilities:["planning.basic"]});return readMetricSources(a, id, "planning", kind, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }

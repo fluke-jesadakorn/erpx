@@ -7,7 +7,7 @@ import { oasisDemoStagingEnabled } from "@erpx/platform-contracts/holding-hosts"
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { OasisFeed } from "./oasis-feed";
-import { canViewEzzeDemo } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
+import { readEzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
 import { EzzeDocumentsPage, EzzeExecutivePage, EzzeFeedHeader, EzzeFeedRail } from "./ezze-demo";
 export default async function Home({params,searchParams}:{ params: Promise<{ holdingSlug: string;  }>; searchParams: Promise<Record<string,string|string[]|undefined>> }) {
   const {holdingSlug}=await params;
@@ -40,9 +40,10 @@ export default async function Home({params,searchParams}:{ params: Promise<{ hol
   }
   const query = await searchParams;
   const host = incoming.get("host");
-  const ezze = canViewEzzeDemo(actor, host);
-  if (ezze && query.view === "executive") return <EzzeExecutivePage actor={actor} host={host} />;
-  if (ezze && query.view === "documents") return <EzzeDocumentsPage actor={actor} host={host} />;
-  return <SocialPage actor={actor} heading={ezze ? <EzzeFeedHeader /> : undefined}
-    rail={ezze ? <Suspense><EzzeFeedRail actor={actor} host={host} /></Suspense> : undefined} tag={typeof query.tag === "string" ? query.tag.normalize("NFC").toLowerCase() : undefined}/>;
+  // Native Executive owns the demo gate: denied/failed read = no Ezze chrome; the single read is shared with Executive/rail.
+  const metrics = await readEzzeMetrics(actor, host).catch(() => null);
+  if (metrics && query.view === "executive") return <EzzeExecutivePage metrics={metrics} />;
+  if (metrics && query.view === "documents") return <EzzeDocumentsPage actor={actor} host={host} />;
+  return <SocialPage actor={actor} heading={metrics ? <EzzeFeedHeader /> : undefined}
+    rail={metrics ? <Suspense><EzzeFeedRail metrics={metrics} /></Suspense> : undefined} tag={typeof query.tag === "string" ? query.tag.normalize("NFC").toLowerCase() : undefined}/>;
 }

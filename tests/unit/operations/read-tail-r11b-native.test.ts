@@ -6,18 +6,12 @@ vi.mock('server-only', () => ({}));
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { workTaskSocialFileSourceRows } from '@erpx/collaboration-server/public/work-task-purchase-source';
 import {
-  OPERATIONS_TASK_DELEGATION_SOURCE_SQL,
-  OPERATIONS_TASK_TEMPLATE_SOURCE_SQL,
-  OPERATIONS_TASK_SCHEDULE_SOURCE_SQL,
-} from '../../../modules/operations/server/src/adapters/task-delegation-source';
-import {
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
   nativeOperationsReadFirst,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
 import { operationsActiveDelegationSql } from '../../../modules/operations/server/src/adapters/task-delegation-source';
-import { operationsActorScopeInputExists, operationsViewerClockHead } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
-import { projectTaskRecordPolicy } from '../../../modules/operations/server/src/adapters/project-task-record-policy';
+import { operationsActorScopeInputExists } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
 import { currentAssignmentReadScope } from '../../../modules/identity-access/server/src/adapters/record-source-authority';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
@@ -25,6 +19,9 @@ const src = (name: string) => readFile(new URL(`../../../modules/operations/serv
 const registry = () => src('native_operations_read_sql.rs');
 const facade = () => readFile(new URL('../../../modules/operations/server/src/public/native_operations_read.rs', import.meta.url), 'utf8');
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
+/** Local byte oracle for the retired TS viewer-clock head (default separator);
+ *  prod rendering is Rust-owned in the native kinds fenced below. */
+const viewerClockHead = (v: string) => `EXISTS(WITH ${v} AS MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)\n SELECT 1 FROM `;
 const ownerLiteral = (native: string, kind: string) => {
   const match = native.match(new RegExp(`const SQL_${kind}: &str =\\s*("(?:[^"\\\\]|\\\\.)*");`));
   if (!match) throw new Error(`missing SQL literal for ${kind}`);
@@ -32,14 +29,18 @@ const ownerLiteral = (native: string, kind: string) => {
 };
 
 /** Live recomposition of the retired TS witness literal. Keeps the byte oracle
- *  honest if any cross-owner fragment drifts after the cut. */
-const compose = (ownedAction: boolean) => `SELECT t.id,t.company_id,t.branch_id,t.department_id,t.project_id,t.state,t.creator_user_id,t.assignee_user_id,t.template_id,social.work_social,
+ *  honest if any cross-owner fragment drifts after the cut. The child-JSON
+ *  fragments are the retired TS literals now owned by the native witness. */
+const templateSource = '(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=t.template_id AND template.company_id=t.company_id)';
+const scheduleSource = '(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=t.schedule_id AND schedule.company_id=t.company_id)';
+const delegationSource = '(SELECT jsonb_agg(to_jsonb(delegation) ORDER BY delegation.id) FROM staff_task_delegations delegation WHERE delegation.task_id=t.id AND delegation.company_id=t.company_id)';
+const compose = async (ownedAction: boolean) => { const rows = await workTaskSocialFileSourceRows(); return `SELECT t.id,t.company_id,t.branch_id,t.department_id,t.project_id,t.state,t.creator_user_id,t.assignee_user_id,t.template_id,social.work_social,
  jsonb_build_object('task',to_jsonb(t)-'version'-'updated_at'${ownedAction ? "-'state'-'completion_note'-'blocked_reason'" : ''},
- 'template',${OPERATIONS_TASK_TEMPLATE_SOURCE_SQL},
- 'schedule',${OPERATIONS_TASK_SCHEDULE_SOURCE_SQL},
- 'delegations',${OPERATIONS_TASK_DELEGATION_SOURCE_SQL},
+ 'template',${templateSource},
+ 'schedule',${scheduleSource},
+ 'delegations',${delegationSource},
  'social',social.image)::text witness
- FROM staff_tasks t LEFT JOIN (${workTaskSocialFileSourceRows}) social ON social.id=t.id AND social.company_id=t.company_id WHERE t.id=? AND t.company_id=?`;
+ FROM staff_tasks t LEFT JOIN (${rows}) social ON social.id=t.id AND social.company_id=t.company_id WHERE t.id=? AND t.company_id=?`; };
 
 const variants = [
   {
@@ -72,7 +73,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(233);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(283);
     for (const v of variants) {
       expect(native.match(new RegExp(`\\bRD_${v.kind}\\b`, 'g')) ?? []).toHaveLength(4);
     }
@@ -80,19 +81,30 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
 
   it('keeps both composed SELECT literals byte-identical in Rust and absent from TS', async () => {
     const [native, adapter] = await Promise.all([registry(), src('task-attachment-purchases.ts')]);
-    for (const v of variants) {
-      const live = compose(v.owned);
-      expect(live.match(/SELECT /g)).toHaveLength(30);
-      expect(live.match(/\?/g)).toHaveLength(2);
-      expect(sha(live)).toBe(v.oracle);
-      expect(ownerLiteral(native, v.kind)).toBe(live);
-      expect(native.split(`pub const RD_${v.kind}:`).at(1)?.split('};')[0]).toContain('bind_count: 2');
+    const opsSql = /const SQL_PROJECT_SOCIAL_PURCHASE_SOURCES: &str = r#"(.*?)"#;/s.exec(native)?.[1];
+    if (!opsSql) throw new Error('MISSING_KIND:operations_rd_project_social_purchase_sources');
+    const previousOpsConfig = process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG = JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:44991', timeoutMs: 1000, holdings: [{ origin: 'https://acme.jesadakorn.com', holdingSlug: 'acme', holdingId: 'h1', companyId: 'company-1' }] });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { statements: [{ sql: opsSql, values: [] }] } }), { status: 200 })));
+    try {
+      for (const v of variants) {
+        const live = await compose(v.owned);
+        expect(live.match(/SELECT /g)).toHaveLength(30);
+        expect(live.match(/\?/g)).toHaveLength(2);
+        expect(sha(live)).toBe(v.oracle);
+        expect(ownerLiteral(native, v.kind)).toBe(live);
+        expect(native.split(`pub const RD_${v.kind}:`).at(1)?.split('};')[0]).toContain('bind_count: 2');
+      }
+      expect(adapter).not.toMatch(/SELECT /);
+      expect(adapter).not.toContain('workTaskSocialFileSourceRows');
+      expect(adapter).not.toContain('OPERATIONS_TASK_TEMPLATE_SOURCE_SQL');
+      expect(adapter).toContain('nativeOperationsReadFirst');
+      expect(adapter).toContain('OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED');
+    } finally {
+      vi.unstubAllGlobals();
+      if (previousOpsConfig === undefined) delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+      else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG = previousOpsConfig;
     }
-    expect(adapter).not.toMatch(/SELECT /);
-    expect(adapter).not.toContain('workTaskSocialFileSourceRows');
-    expect(adapter).not.toContain('OPERATIONS_TASK_TEMPLATE_SOURCE_SQL');
-    expect(adapter).toContain('nativeOperationsReadFirst');
-    expect(adapter).toContain('OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED');
   });
 
   it('sends exactly the pinned kind and values to the owner plan and runs on the caller unit', async () => {
@@ -156,7 +168,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(59);
   });
 });
@@ -168,10 +180,16 @@ describe('operations task-attachment file-source guard native cutover', () => {
     return match[1]!;
   };
   it('pins all 24 census variants byte-identical in Rust with exact binds', async () => {
-    const [native, adapter] = await Promise.all([registry(), src('task-attachment-purchases.ts')]);
+    const [native, adapter, purchases] = await Promise.all([registry(), src('task-attachment-purchases.ts'), src('record-purchases.ts')]);
     const witnessOrdinary = ownerLiteral(native, 'TASK_ATTACHMENT_PURCHASE_WITNESS');
     const witnessOwned = ownerLiteral(native, 'TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED');
     const viewer = 'work_task_file_actor';
+    // project-task-record-policy.ts is retired post-cut; the fixed-arg fragment is extracted from the creator-base native witness.
+    const baseSql = rawLiteral(native, 'TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE');
+    const policyAt = baseSql.indexOf('\n AND EXISTS(SELECT 1 FROM staff_tasks project_task_record');
+    const actorAt = baseSql.indexOf('\n AND EXISTS(SELECT 1 FROM (SELECT ?::text company_id', policyAt);
+    if (policyAt < 0 || actorAt < 0) throw new Error('missing projectTaskRecordPolicy fragment in native witness');
+    const policy = baseSql.slice(policyAt + '\n AND '.length, actorAt);
     const base: any = { userId: 'user-1', assignmentId: 'assignment-1', role: 'holding_owner', companyId: 'company-1', branchId: 'branch-1', departmentId: 'dept-1', iam: { identityVersion: 1, roleRevision: 1 } };
     const shapes: Record<string, any> = {
       base,
@@ -187,7 +205,7 @@ describe('operations task-attachment file-source guard native cutover', () => {
         : writer === 'assignee'
           ? `iam_same_person(work_task_file_source.assignee_user_id,${viewer}.user_id,work_task_file_source.company_id)`
           : `EXISTS(${operationsActiveDelegationSql('1', 'delegation', 'work_task_file_source.id', 'work_task_file_source.company_id', `${viewer}.now_ms`, ` AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)`)})`;
-      const live = `${operationsViewerClockHead(viewer)}(${owned ? witnessOwned : witnessOrdinary}) work_task_file_source CROSS JOIN ${viewer} WHERE work_task_file_source.project_id IS NULL AND witness=? AND ${writerSql}\n AND ${projectTaskRecordPolicy('work_task_file_source.id', 'work_task_file_source.company_id', viewer)}\n AND EXISTS(${operationsActorScopeInputExists(current.where)}))`;
+      const live = `${viewerClockHead(viewer)}(${owned ? witnessOwned : witnessOrdinary}) work_task_file_source CROSS JOIN ${viewer} WHERE work_task_file_source.project_id IS NULL AND witness=? AND ${writerSql}\n AND ${policy}\n AND EXISTS(${operationsActorScopeInputExists(current.where)}))`;
       const kind = `TASK_ATTACHMENT_FILE_SOURCE_${owned ? 'OWNED_' : ''}${writer.toUpperCase()}_${shapeName.toUpperCase()}`;
       const binds = 8 + current.args.length;
       expect(live.match(/\?/g)).toHaveLength(binds);
@@ -202,6 +220,9 @@ describe('operations task-attachment file-source guard native cutover', () => {
     expect(adapter).not.toContain('operationsViewerClockHead(viewer)');
     expect(adapter).not.toContain('planSources');
     expect(adapter).not.toContain("projectTaskRecordPolicy('work_task_file_source.id'");
+    // The deleted TS policy splicer is superseded by the Rust kind fetch in record-purchases.
+    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).not.toContain("projectTaskRecordPolicy('");
     // The social-source guard dispatches natively (see the describe below).
     expect(adapter).toContain('socialSourceGuard(database,key,actor,social[index]');
     expect(adapter).not.toContain("assertion(database,key,'work-task-file-social-source'");

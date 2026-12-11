@@ -153,8 +153,8 @@ pub fn mount(
 // available_ids }`. A verified customer identity can be proved through the
 // existing `resolve_portal_customer` pattern, but the `context_key` is
 // `holdingBindingBySlug(slug).id` and the `available_ids` come from
-// `customerPortalQuickAccess(slug, customerPortalProjectionRequest(slug,user).items)`
-// (modules/customer-360/server/src/adapters/portal-quick-access-request.ts:16-19).
+// `customerPortalQuickAccess(holdingSlug,(await nativeCustomerPortalItems(holdingSlug,requestHeaders)).items)`
+// (modules/customer-360/server/src/adapters/portal-quick-access-request.ts:119).
 // Native lane 33 exposes only `holding_id`/`slug`/`display_name`, not the
 // binding id, and the portal projection items have no Rust port. Unmounted
 // until those ports exist; no header-derived substitute is accepted.

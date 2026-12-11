@@ -56,6 +56,7 @@ const ENV_KEYS = [
   'ERPX_ENVIRONMENT',
   'ERPX_DATABASE_MANIFEST',
   'BETTER_AUTH_SECRET',
+  'ERPX_NATIVE_OPERATIONS_READ_CONFIG',
 ] as const;
 let saved: Record<string, string | undefined>;
 beforeEach(() => {
@@ -65,6 +66,7 @@ beforeEach(() => {
     privateBaseUrl: 'http://127.0.0.1:44991',
     timeoutMs: 1000,
   });
+  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG = JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:44991', timeoutMs: 1000, holdings: [{ origin: 'https://acme.jesadakorn.com', holdingSlug: 'acme', holdingId: 'h1', companyId: 'company-1' }] });
 });
 afterEach(() => {
   for (const k of ENV_KEYS) {
@@ -112,7 +114,11 @@ describe('seven-site native reads registry', () => {
 
 describe('work-task purchase source native read', () => {
   it('sends the four ordered binds and executes the retired bytes', async () => {
-    const expectedSql = `WITH origins AS(SELECT * FROM social_task_origins WHERE task_id=?),ids AS(SELECT post_id id FROM origins UNION SELECT ?::text WHERE ?::text IS NOT NULL),posts AS(SELECT p.* FROM social_posts p JOIN ids ON ids.id=p.id WHERE p.company_id=?)\n SELECT COALESCE((SELECT bool_or(${workSocialNativePostPredicate('p')}) FROM posts p),false) work_social,\n jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image,\n (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.post_id),'[]'::jsonb)::text FROM origins o) origin_image`;
+    const opsRs = readFileSync(resolve(process.cwd(), 'modules/operations/server/src/adapters/native_operations_read_sql.rs'), 'utf8');
+    const opsSql = /const SQL_PROJECT_SOCIAL_PURCHASE_SOURCES: &str = r#"(.*?)"#;/s.exec(opsRs)?.[1];
+    if (!opsSql) throw new Error('MISSING_KIND:operations_rd_project_social_purchase_sources');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { statements: [{ sql: opsSql, values: [] }] } }), { status: 200 })));
+    const expectedSql = `WITH origins AS(SELECT * FROM social_task_origins WHERE task_id=?),ids AS(SELECT post_id id FROM origins UNION SELECT ?::text WHERE ?::text IS NOT NULL),posts AS(SELECT p.* FROM social_posts p JOIN ids ON ids.id=p.id WHERE p.company_id=?)\n SELECT COALESCE((SELECT bool_or(${await workSocialNativePostPredicate('p')}) FROM posts p),false) work_social,\n jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image,\n (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.post_id),'[]'::jsonb)::text FROM origins o) origin_image`;
     expect(sha(expectedSql)).toBe('c0c363b42056c838ef53310185079eefbc123d87e9e50db359f51bdb26f2a774');
     const bodies: Body[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
@@ -196,7 +202,7 @@ describe('executive thread-activity metric native read', () => {
     const out = await readExecutiveMetricProjection(db, selectedActor as never, 'collaboration-thread-activity', filters, 'month');
     expect(out.raw).toEqual([{ label: '2026-01', value: '1' }]);
     expect(bodies[0].kind).toBe('executive_metric_collaboration_thread_activity_month');
-    expect(bodies[0].runtimePredicate).toBe(socialPostScope(selectedActor as never).sql);
+    expect(bodies[0].runtimePredicate).toBe((await socialPostScope(selectedActor as never)).sql);
     const values = JSON.parse(bodies[0].valuesJson ?? '[]') as unknown[];
     expect(values.slice(-2)).toEqual([Date.parse('2026-01-01'), Date.parse('2026-01-31') + 86400000]);
     expect(sha(calls.sql ?? '')).toBe('c708bb680e45ac5b5b81d7b0fd12ec0e56d88c83973f9127540aa335483dd06d');

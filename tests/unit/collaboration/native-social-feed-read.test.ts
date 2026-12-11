@@ -15,11 +15,10 @@ const KINDS = [
   'social_feed_topics',
   'social_following_topic_exists',
   'social_feed_comments_by_post',
-  'social_stories_head',
 ] as const;
 
 describe('Social feed projection on the native planner', () => {
-  it('all eight retired SELECT fragments are owner-registered and read-only', () => {
+  it('all seven retired SELECT fragments are owner-registered and read-only', () => {
     for (const kind of KINDS) {
       expect(planner).toContain(`"${kind}" =>`);
       const line = planner.split('\n').find(l => l.includes(`"${kind}" =>`))!;
@@ -40,9 +39,12 @@ describe('Social feed projection on the native planner', () => {
     expect(feed).not.toContain('${purchase.prefix}${head}');
     expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists')");
     expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post')");
-    expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_stories_head')");
+    expect(planner).toContain('"social_stories"');
+    expect(feed).toContain("nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_stories',[...purchase.args,...scope.bindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql} AND ${purchase.where}`})");
     expect(feed).toContain('db.prepare(commentsByPost).bind(row.id)');
-    expect(feed).toContain('${purchase.prefix}${storiesHead}${scope.sql} AND ${purchase.where} ORDER BY created_at DESC LIMIT 20');
+    expect(feed).not.toContain('${purchase.prefix}${storiesHead}${scope.sql} AND ${purchase.where} ORDER BY created_at DESC LIMIT 20');
+    expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_stories_head')");
+    expect(feed).not.toContain('storiesHead');
   });
 
   it('leaves the purchase scope, filter kinds and owner writes untouched', () => {
@@ -63,7 +65,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(99);
+    expect(total).toBe(86);
     expect(total).toBeLessThan(292);
   });
 });

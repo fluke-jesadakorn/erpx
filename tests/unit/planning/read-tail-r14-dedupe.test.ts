@@ -3,12 +3,22 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { planningJsonbAggOrdered } from '../../../modules/planning/server/src/adapters/planning-jsonb-agg-sql';
 import { planningJsonbRowByKey } from '../../../modules/planning/server/src/adapters/planning-jsonb-row-sql';
-import { planningAttachmentScenarioSourceRows } from '../../../modules/planning/server/src/adapters/attachment-read-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const contract = JSON.parse(src('planning-read-tail-sources.json')) as Record<string, string>;
+const rust = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const rustConst = (name: string): string => {
+  const decl = `const ${name}: &str =`;
+  const at = rust.indexOf(decl);
+  expect(at).toBeGreaterThan(-1);
+  const body = rust.slice(at + decl.length).trimStart();
+  if (!body.startsWith('concat!(')) return JSON.parse(`"${body.match(/^"((?:[^"\\]|\\.)*)";/)![1]}"`) as string;
+  const start = rust.indexOf(`${decl} concat!(`);
+  const end = rust.indexOf('\n);', start);
+  return [...rust.slice(start, end).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => JSON.parse(`"${m[1]}"`) as string).join('');
+};
 
 // Verbatim pre-dedupe ordered jsonb_agg subqueries from HEAD (byte-identity
 // oracles only, never live query sources). The inner calendar aggregate and the
@@ -44,20 +54,20 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
     expect(generatedResources).toBe(ORIG_RESOURCES);
   });
 
-  test('live scenario source still emits the verbatim pre-dedupe statement', () => {
-    expect(planningAttachmentScenarioSourceRows).toBe(EXPECTED_SCENARIO_SQL);
+  test('live scenario source is the native bindless kind over the verbatim registry statement', () => {
+    expect(rustConst('SQL_ATTACHMENT_SCENARIO_SOURCE')).toBe(EXPECTED_SCENARIO_SQL);
+    const bridge = src('native-planning-read.ts');
+    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
+    expect(bridge).toContain('export async function nativePlanningSourceSql');
   });
 
-  test('replacing the nested builder calls restores the verbatim pre-dedupe block', () => {
-    let restored = src('attachment-read-sources.ts');
-    expect(restored).toContain(OUTER_CALL);
-    restored = restored.replace(OUTER_CALL, ORIG_FULL);
-    // r15 moved the trailing " image" into the shared head helper; the nested
-    // pre-dedupe aggregate is still restored verbatim in source and in output.
-    expect(restored).toContain(` 'resources',${ORIG_FULL}`);
-    expect(planningAttachmentScenarioSourceRows).toContain(` 'resources',${ORIG_FULL} image`);
-    expect(restored).toContain(ORIG_CALENDAR);
-    expect(src('attachment-read-sources.ts')).not.toContain(ORIG_FULL);
+  test('the retired nested-builder block is gone from the stub; the oracle keeps the verbatim aggregate', () => {
+    const stub = src('attachment-read-sources.ts');
+    expect(stub.trim()).toBe("import 'server-only';");
+    expect(stub).not.toContain(OUTER_CALL);
+    expect(stub).not.toContain(ORIG_FULL);
+    expect(EXPECTED_SCENARIO_SQL).toContain(` 'resources',${ORIG_FULL} image`);
+    expect(EXPECTED_SCENARIO_SQL).toContain(ORIG_CALENDAR);
   });
 
   test('native read-tail contract owns the retired literal and stays read-only', () => {
@@ -74,17 +84,17 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
   });
 
   test('r1-r13 helpers, native consumers and all lock statements stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
-    expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
     expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
-    expect(src('planning-package-fact-sql.ts')).toContain('planningPackageFactRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
@@ -119,7 +129,7 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(27);
   });
 });

@@ -228,11 +228,13 @@ unchanged.
   `modules/legal/server/src/adapters/legal/destruction-worker.ts:46`. The same
   oracle is used by `tests/integration/legal/legal-retention-sources.test.ts:9,43,45,48,73,126`
   and `tests/integration/legal/legal.test.ts:745,837`.
-- The `@erpx/collaboration-server/adapters/native-legal-destruction-worker`
-  dependency inside `destruction-worker.ts` is NOT the Rust authority port: it
-  is a 29-line TS helper wrapping `nativeSystemNotificationStatement` SQL
-  statements. It does not implement `PgLegalDestructionBridge` and cannot
-  substitute for the composition mount.
+- The former `@erpx/collaboration-server/adapters/native-legal-destruction-worker`
+  TS helper (29 lines wrapping `nativeSystemNotificationStatement`) is retired:
+  file, public re-export, and both `package.json` exports deleted with zero code
+  consumers. The Rust successor is
+  `platform/composition/src/legal_destruction_worker.rs` (`pub mod` gated by the
+  `legal-document-worker` feature in `platform/composition/src/lib.rs`, CLI
+  `legal-destruction-worker` in `platform/composition/src/main.rs`).
 - `destruction` is deliberately not a recurring TS job
   (`platform/runtime/server/src/adapters/runtime/jobs.ts:207-208`); it is invoked
   explicitly by isolated rehearsals. The native `legal-worker` CLI
@@ -292,8 +294,10 @@ All paths below are already in this packet's `allowedPaths`; no split is needed.
    `modules/legal/server/src/public/legal/retention.ts:1`. Keep shared source
    validation/manifest helpers, which native paths still consume. Confirm no live
    TS caller remains (`drainLegalDestruction` references must reach zero, and the
-   `@erpx/collaboration-server/adapters/native-legal-destruction-worker` import
-   must reach zero).
+   retired `@erpx/collaboration-server/adapters/native-legal-destruction-worker`
+   import must remain zero; use the Rust successor
+   `platform/composition/src/legal_destruction_worker.rs` under the
+   `legal-document-worker` feature instead).
 4. Record `retirement:ts-writes` before/after for owner legal (0 -> 0) and a
    `retirement:ts-statements` pair (350 -> 342, strictly lower) for the 8 removed
    SELECT/orchestration statements plus the 81-line driver. Clear the

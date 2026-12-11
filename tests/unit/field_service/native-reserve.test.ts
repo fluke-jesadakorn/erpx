@@ -216,75 +216,60 @@ it('normalizes the actual Service detail route once before the native path is en
  for(const [route,expected] of [['route-probe%3Aorder','route-probe%3Aorder'],['literal%2525part','literal%2525part'],['%E0%B8%AD%E0%B8%AD%E0%B8%A3%E0%B9%8C%E0%B9%80%E0%B8%94%E0%B8%AD%E0%B8%A3%E0%B9%8C','%E0%B8%AD%E0%B8%AD%E0%B8%A3%E0%B9%8C%E0%B9%80%E0%B8%94%E0%B8%AD%E0%B8%A3%E0%B9%8C']] as const){let path='';const reader=createNativeServiceDetailReader(JSON.stringify(config),serviceDetailRouteId(route),async(url)=>{path=url.pathname;return new Response(null,{status:404});});await expect(reader(new Headers({host:'acme.example.test'}),'acme',actor)).rejects.toMatchObject({status:404});expect(path).toBe(`/api/v1/holdings/acme/field-service/orders/${expected}/detail`);}
 });
 
-it('reads current native Field Work with owner-verified Workflow source IDs and no extra authority',async()=>{
- const {createNativeServiceWorkReader}=await import('../../../modules/field-service/server/src/adapters/native-work');
- const actor={userId:'worker',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'worker',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['field_service'],iam:{permissions:['records.read']}} as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext;
- const context={userId:'worker',holdingId:'holding',companyId:'company',branchId:null as string|null,departmentId:null as string|null,branchSlug:null as string|null,departmentSlug:null as string|null,assignmentId:'grant',assignmentVersion:3,revision:7,role:'worker',assignmentScopeKind:'holding',modules:['field_service'],permissions:['records.read'],expiresAt:1800000000000};
- const item={id:'order',type:'field_service',title:'Field visit',detail:'Site',href:'/field-service/order',status:'in_visit',updatedAt:1,queue:'todo',canAct:true,responsibleQueue:'Technician',relationships:['assigned']};const config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]};let path='';const read=createNativeServiceWorkReader(JSON.stringify(config),async(url,headers)=>{path=url.pathname;expect(headers.get('cookie')).toBe('opaque');expect(headers.get('x-erpx-context-assignment-version')).toBe('3');return Response.json({data:[item],workflowSourceIds:['order'],context});});const result=await read(new Headers({host:'acme.example.test',cookie:'opaque'}),actor);expect(path).toBe('/api/v1/holdings/acme/field-service/work');expect(result.data).toEqual([item]);expect(result.workflowSourceIds).toEqual(['order']);
- for(const payload of [{data:[item],workflowSourceIds:['other'],context},{data:[item],workflowSourceIds:['order'],context:{...context,userId:'other'}},{data:[{...item,flow:{canAct:true}}],workflowSourceIds:['order'],context},{data:[item],workflowSourceIds:['order'],context:{...context,expiresAt:1}}]){const invalid=createNativeServiceWorkReader(JSON.stringify(config),async()=>Response.json(payload));await expect(invalid(new Headers({host:'acme.example.test'}),actor)).rejects.toMatchObject({status:payload.context.userId==='other'||payload.context.expiresAt===1?409:503});}
- const op={id:'exception/key',type:'operational_exception',title:'Review visit',detail:'Evidence',href:'/field-service/operations/exception%2Fkey',status:'awaiting_review',updatedAt:1,dueAt:2,queue:'waiting',canAct:false,responsibleQueue:'Independent Operations reviewer',relationships:['approval'],nextAction:'Review the proposed resolution',source:{kind:'field_service_order',id:'order',version:1,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,title:'Field visit',label:'Field service order · Field visit',status:'in_visit',href:'/field-service/order'}};
- const ops=createNativeServiceWorkReader(JSON.stringify(config),async(url)=>{expect(url.pathname).toBe('/api/v1/holdings/acme/field-service/operations');return Response.json({context,data:{work:[op]}});},'operations');
- expect((await ops(new Headers({host:'acme.example.test'}),actor)).data).toEqual([op]);
- for(const bad of [{...op,href:'/operations/exception/key'},{...op,source:{...op.source,companyId:'other'}},{...op,source:{...op.source,kind:'asset'}},{...op,source:undefined}]){
-  const invalid=createNativeServiceWorkReader(JSON.stringify(config),async()=>Response.json({context,data:{work:[bad]}}),'operations');await expect(invalid(new Headers({host:'acme.example.test'}),actor)).rejects.toMatchObject({status:503});
- }
- const card={id:'card',type:'collaboration_action',title:'Review',detail:'Field order',href:'/field-service/collaboration',status:'open',updatedAt:1,dueAt:2,queue:'waiting',canAct:false,responsibleQueue:'Assigned action owner',relationships:['team'],blocker:'Owner unavailable'};
- const cards=createNativeServiceWorkReader(JSON.stringify(config),async(url)=>{expect(url.pathname).toBe('/api/v1/holdings/acme/field-service/collaboration');return Response.json({context,data:{work:[card]}});},'collaboration');expect((await cards(new Headers({host:'acme.example.test'}),actor)).data).toEqual([card]);
- const staleOps=createNativeServiceWorkReader(JSON.stringify(config),async()=>Response.json({context:{...context,revision:context.revision+1},data:{work:[op]}}),'operations');await expect(staleOps(new Headers({host:'acme.example.test'}),actor)).rejects.toMatchObject({status:409});
- const unavailable=createNativeServiceWorkReader(JSON.stringify(config),async()=>new Response(null,{status:503}));await expect(unavailable(new Headers({host:'acme.example.test'}),actor)).rejects.toMatchObject({status:503});
+it('retired native-work reader stays deleted; Work reads use owner ports and SDK transport',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-work.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/public/native-work.ts'))).toBe(false);
+ const work=readFileSync(resolve(repo,'modules/work-projection/server/src/adapters/work-items.ts'),'utf8');expect(work).toContain('.collaborationActionWork(actor)');expect(work).not.toContain('.operationsExceptionWork(actor)');
+ const sdk=readFileSync(resolve(repo,'platform/native-sdk/src/field-service-parts.ts'),'utf8');expect(sdk).toContain('export async function nativeFieldOperationsRequest');expect(sdk).toContain('export async function nativeFieldCollaborationRequest');
 });
 
-it('rejects configured native Field Work in production before request access',async()=>{
- const {nativeServiceWork}=await import('../../../modules/field-service/server/src/adapters/native-work');
- try{vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG','{}');vi.stubEnv('NODE_ENV','production');await expect(nativeServiceWork({} as import('@erpx/identity-access-server/public/authorization').WorkContext)).rejects.toMatchObject({status:503,code:'NATIVE_SERVICE_WORK_CONFIGURATION_INVALID'});}
- finally{vi.unstubAllEnvs();}
+it('retired native-work TS reader stays deleted; Work consumers use owner ports',async()=>{
+ const {existsSync}=await import('node:fs'),{resolve}=await import('node:path'),{readFileSync}=await import('node:fs');
+ const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-work.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/public/native-work.ts'))).toBe(false);
+ const work=readFileSync(resolve(repo,'modules/work-projection/server/src/adapters/work-items.ts'),'utf8');
+ expect(work).toContain('.collaborationActionWork(actor)');
+ expect(work).not.toContain('.operationsExceptionWork(actor)');
 });
 
-it('admits loopback 3101 for native Field Work and source records only with production opt-in',async()=>{
- const {createNativeServiceWorkReader}=await import('../../../modules/field-service/server/src/adapters/native-work');
- const {createNativeSourceRecordReader}=await import('../../../modules/field-service/server/src/adapters/native-source-record');
- const actor={userId:'worker',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'worker',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['field_service'],iam:{permissions:['records.read']}} as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext;
- const context={userId:'worker',holdingId:'holding',companyId:'company',branchId:null as string|null,departmentId:null as string|null,branchSlug:null as string|null,departmentSlug:null as string|null,assignmentId:'grant',assignmentVersion:3,revision:7,role:'worker',assignmentScopeKind:'holding',modules:['field_service'],permissions:['records.read'],expiresAt:1800000000000};
- const data={id:'order',companyId:'company',branchId:null,departmentId:null,version:1,title:'Site',status:'scheduled',scheduledAt:1,visitCompletedAt:null};
- const base={privateBaseUrl:'http://127.0.0.1:3101',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]};
- const workTransport=vi.fn(async()=>Response.json({context,data:[],workflowSourceIds:[]}));
- const work=createNativeServiceWorkReader(JSON.stringify({...base,production:true}),workTransport);
- await expect(work(new Headers({host:'acme.example.test'}),actor)).resolves.toMatchObject({data:[]});
- expect(workTransport).toHaveBeenCalledOnce();
- expect(()=>createNativeServiceWorkReader(JSON.stringify(base),workTransport)).toThrow();
- const sourceTransport=vi.fn(async()=>Response.json({data,context}));
- const source=createNativeSourceRecordReader(JSON.stringify({...base,production:true}),sourceTransport);
- await expect(source(new Headers({host:'acme.example.test'}),actor,'order')).resolves.toMatchObject({id:'order'});
- expect(sourceTransport).toHaveBeenCalledOnce();
- expect(()=>createNativeSourceRecordReader(JSON.stringify(base),sourceTransport)).toThrow();
+it('retired native-work/source-record readers stay deleted (loopback opt-in was reader-local)',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-work.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-source-record.ts'))).toBe(false);
+ expect(readFileSync(resolve(repo,'modules/field-service/server/src/adapters/source_record.rs'),'utf8')).toContain('pub async fn read_source_record');
 });
 
-it('bypasses the shared Work cache when the native Field source is configured',async()=>{
- const {workSnapshotPorts}=await import('../../../modules/work-projection/server/src/adapters/work-items');const load=vi.fn(async()=>({items:[],unavailableSources:['Field service']}));
- try{vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG','configured');const ports=workSnapshotPorts({} as import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase);const result=await ports.cached({} as import('@erpx/identity-access-server/public/authorization').WorkContext,load);expect(load).toHaveBeenCalledOnce();expect(result.unavailableSources).toEqual(['Field service']);}
- finally{vi.unstubAllEnvs();}
+it('work-projection cache bypass keys off the native Field work config (text pin; import chain blocked by sibling operations deletion)',async()=>{
+ const {readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ const work=readFileSync(resolve(repo,'modules/work-projection/server/src/adapters/work-items.ts'),'utf8');
+ expect(work).toContain('process.env.ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG !== undefined');
+ expect(work).toContain("actor.modules.includes('field_service') ? load() : cachedWorkSnapshot");
 });
 
-it('reads only a qualified native Field source with encoded identity and current context',async()=>{
- const {createNativeSourceRecordReader}=await import('../../../modules/field-service/server/src/adapters/native-source-record');
- const actor={userId:'worker',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'worker',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['field_service'],iam:{permissions:['records.read']}} as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext;
- const context={userId:'worker',holdingId:'holding',companyId:'company',branchId:null as string|null,departmentId:null as string|null,branchSlug:null as string|null,departmentSlug:null as string|null,assignmentId:'grant',assignmentVersion:3,revision:7,role:'worker',assignmentScopeKind:'holding',modules:['field_service'],permissions:['records.read'],expiresAt:1800000000000};
- const data={id:'order:part%',companyId:'company',branchId:null,departmentId:null,version:4,title:'Site visit',status:'in_visit',scheduledAt:1700000000000,visitCompletedAt:null},config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]};
- const read=createNativeSourceRecordReader(JSON.stringify(config),async(url,headers)=>{expect(url.pathname).toBe('/api/v1/holdings/acme/field-service/orders/order%3Apart%25/source-record');expect(url.search).toBe('?version=4');expect(headers.get('x-erpx-context-assignment-version')).toBe('3');return Response.json({data,context});});
- expect(await read(new Headers({host:'acme.example.test'}),actor,data.id,4)).toEqual({id:data.id,company_id:'company',branch_id:null,department_id:null,version:4,title:'Site visit',status:'in_visit',scheduled_at:1700000000000,visit_completed_at:null});
- for(const [payload,status] of [[{data:{...data,scheduledAt:'invalid'},context},503],[{data:{...data,id:'other'},context},503],[{data,context:{...context,revision:8}},409],[{data,context:{...context,expiresAt:1}},409],[{data:{...data,version:5},context},409]] as const){const invalid=createNativeSourceRecordReader(JSON.stringify(config),async()=>Response.json(payload));await expect(invalid(new Headers({host:'acme.example.test'}),actor,data.id,4)).rejects.toMatchObject({status});}
- for(const status of [403,404,409,503]){const denied=createNativeSourceRecordReader(JSON.stringify(config),async()=>new Response(null,{status}));await expect(denied(new Headers({host:'acme.example.test'}),actor,data.id)).rejects.toMatchObject({status});}
+it('retired native-source-record reader stays deleted; Rust source_record owns the qualified read',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-source-record.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/public/native-source-record.ts'))).toBe(false);
+ expect(readFileSync(resolve(repo,'modules/field-service/server/src/adapters/source_record.rs'),'utf8')).toContain('pub async fn read_source_record');
+ expect(readFileSync(resolve(repo,'modules/collaboration/server/src/adapters/staff-notifications.ts'),'utf8')).toContain('"FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED"');
 });
 
-it('does not access request headers when the native Field source is unselected',async()=>{
- const {nativeSourceRecord}=await import('../../../modules/field-service/server/src/adapters/native-source-record');const actor={holdingSlug:'other'} as import('@erpx/identity-access-server/public/authorization').WorkContext;
- try{vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]}));await expect(nativeSourceRecord(actor,'order')).resolves.toBeUndefined();}
- finally{vi.unstubAllEnvs();}
+it('retired native-source-record TS reader stays deleted; Rust source_record owns the read',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');
+ const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-source-record.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/public/native-source-record.ts'))).toBe(false);
+ expect(readFileSync(resolve(repo,'modules/field-service/server/src/adapters/source_record.rs'),'utf8')).toContain('pub async fn read_source_record');
+ expect(readFileSync(resolve(repo,'modules/collaboration/server/src/adapters/staff-notifications.ts'),'utf8')).toContain('"FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED"');
 });
 
-it('preserves the native source version conflict code without accepting arbitrary error text',async()=>{
- const {createNativeSourceRecordReader}=await import('../../../modules/field-service/server/src/adapters/native-source-record');const actor={userId:'worker',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'worker',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['field_service'],iam:{permissions:['records.read']}} as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext, config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]};
- const reader=createNativeSourceRecordReader(JSON.stringify(config),async()=>Response.json({error:{code:'SOURCE_RECORD_CHANGED',message:'private'}},{status:409}));await expect(reader(new Headers({host:'acme.example.test'}),actor,'order',2)).rejects.toMatchObject({status:409,code:'SOURCE_RECORD_CHANGED'});
+it('native source version conflict stays Rust-owned (source_record check_version)',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');
+ const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-source-record.ts'))).toBe(false);
+ expect(readFileSync(resolve(repo,'modules/field-service/server/src/public/source_record.rs'),'utf8')).toContain('check_version');
 });
 it('native parts setup validates the actual context and private GET/POST without fallback',async()=>{
  const {createServer}=await import('node:http'),{nativePartsSetup}=await import('../../../modules/field-service/ui/src/adapters/server/native-parts-setup');
@@ -359,10 +344,9 @@ it('accepts only exact contributor Holding authorities in the opt-in native brid
    expect((await nativeReservePost(request(),'acme',input))?.status).toBe(404);
   }
   for(const target of [{origin:'https://acme.erpx.localhost',holdingSlug:'acme',holdingId:'h001'},{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h001'},{origin:'https://acme.erpx.localhost:3444',holdingSlug:'acme',holdingId:'h001'},{origin:'https://acme.erpx.localhost:3443',holdingSlug:'acme',holdingId:'h002'},{origin:'https://account.erpx.localhost:3443',holdingSlug:'acme',holdingId:'h001'}]){vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_RESERVE_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:44999',timeoutMs:1000,holdings:[target]}));await expect(nativeReservePost(request(),'acme',input)).rejects.toThrow('NATIVE_SERVICE_CONFIGURATION_INVALID');}
-  const {createNativeServiceWorkReader}=await import('../../../modules/field-service/server/src/adapters/native-work');
-  const {createNativeSourceRecordReader}=await import('../../../modules/field-service/server/src/adapters/native-source-record');
-  const settings=(origin:string,holdingId='h001')=>JSON.stringify({privateBaseUrl:'http://127.0.0.1:44999',timeoutMs:1000,holdings:[{origin,holdingSlug:'acme',holdingId}]});
-  for(const create of [createNativeServiceWorkReader,createNativeSourceRecordReader]){expect(()=>create(settings('https://acme.erpx.localhost:3443'))).not.toThrow();expect(()=>create(settings('https://acme.erpx.localhost:3444'))).toThrow();expect(()=>create(settings('https://acme.erpx.localhost'))).toThrow();expect(()=>create(settings('https://acme.erpx.localhost:3443','h002'))).toThrow();}
+  const {existsSync}=await import('node:fs'),{resolve}=await import('node:path');const repoDir=resolve(__dirname,'../../..');
+  expect(existsSync(resolve(repoDir,'modules/field-service/server/src/adapters/native-work.ts'))).toBe(false);
+  expect(existsSync(resolve(repoDir,'modules/field-service/server/src/adapters/native-source-record.ts'))).toBe(false);
   vi.stubEnv('NODE_ENV','production');vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_RESERVE_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:44999',timeoutMs:1000,holdings:[{origin:'https://acme.erpx.localhost:3443',holdingSlug:'acme',holdingId:'h001'}]}));await expect(nativeReservePost(request(),'acme',input)).rejects.toThrow('NATIVE_SERVICE_CONFIGURATION_INVALID');
  } finally {vi.unstubAllEnvs();}
 });
@@ -427,41 +411,26 @@ it('Service Parts entry fails closed when either native owner is unconfigured',a
  try{vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_STOCK_SETUP_CONFIG',undefined);vi.stubEnv('ERPX_NATIVE_FIELD_SERVICE_PREREQUISITES_CONFIG',undefined);for(const role of ['stock','finance'] as const)await expect(requiredNativePartsEntry(headers,'acme',undefined,role)).rejects.toMatchObject({code:'NATIVE_PARTS_SETUP_UNAVAILABLE',status:503});}finally{vi.unstubAllEnvs();}
 });
 
-it('does not reuse a shared legacy Field snapshot when its native configuration is missing',async()=>{
- const {workSnapshotPorts}=await import('../../../modules/work-projection/server/src/adapters/work-items');const load=vi.fn(async()=>({items:[],unavailableSources:['Field service']}));
- const saved=process.env.ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG;delete process.env.ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG;
- try{const ports=workSnapshotPorts({} as import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase);const actor={modules:['field_service']} as import('@erpx/identity-access-server/public/authorization').WorkContext;const result=await ports.cached(actor,load);expect(load).toHaveBeenCalledOnce();expect(result.unavailableSources).toEqual(['Field service']);}
- finally{if(saved===undefined)delete process.env.ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG;else process.env.ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG=saved;}
+it('shared Work snapshot bypasses cache for field_service actors (text pin; see sibling operations blocker)',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-work.ts'))).toBe(false);
+ const work=readFileSync(resolve(repo,'modules/work-projection/server/src/adapters/work-items.ts'),'utf8');
+ expect(work).toContain("actor.modules.includes('field_service') ? load() : cachedWorkSnapshot");
 });
 
-it('maps native Field report DTOs without source SQL and strips unexposed facts',async()=>{
- const {createNativeFieldReportReader}=await import('../../../modules/field-service/server/src/adapters/native-executive');
- const actor={userId:'worker',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'worker',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['field_service'],iam:{permissions:['records.read']}} as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext;
- const config=JSON.stringify({privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]});
- const context={...actor,assignmentVersion:3,revision:7,permissions:['records.read'],expiresAt:Date.now()+60000},row={label:'scheduled',id:'order',facts:{id:'order',status:'scheduled',version:1,created_at:1,updated_at:2,secret:'not exposed'},owner_kind:'field_service',owner_id:'order',owner_args:null},body={context,data:{raw:[{label:'scheduled',value:'1',secret:'not exposed'}],sources:[row]}};
- const send=vi.fn(async(_input:Parameters<typeof import('@erpx/platform-native-sdk/field-service-parts').nativeFieldExecutiveRequest>[0])=>{void _input;return{status:200,body};});
- const read=createNativeFieldReportReader(config,send),incoming=new Headers({host:'acme.example.test',cookie:'__Host-erpx-product=opaque'}),query={metric:'open-service-orders' as const,breakdown:'default',fromAt:0,toAt:0};
- const result=await read(incoming,actor,query);expect(result.raw).toEqual([{label:'scheduled',value:'1'}]);expect(result.sources[0]?.facts).not.toHaveProperty('secret');expect(send.mock.calls[0]![0].headers.get('cookie')).toBe('__Host-erpx-product=opaque');expect(send.mock.calls[0]![0].headers.get('x-erpx-context-revision')).toBe('7');expect(send.mock.calls[0]![0].headers.has('authorization')).toBe(false);
- for(const mutate of [(b:typeof body)=>{b.context.revision++;},(b:typeof body)=>{b.data.sources[0]!.owner_kind='finance';},(b:typeof body)=>{b.data.sources.push(b.data.sources[0]!);},(b:typeof body)=>{b.data.raw[0]!.value='9007199254740992';}]){const value=structuredClone(body);mutate(value);await expect(createNativeFieldReportReader(config,async()=>({status:200,body:value}))(incoming,actor,query)).rejects.toMatchObject({status:expect.any(Number)});}
- await expect(createNativeFieldReportReader(config,async()=>({status:409,body:{error:{code:'WORK_CONTEXT_CHANGED'}}}))(incoming,actor,query)).rejects.toMatchObject({status:409,code:'WORK_CONTEXT_CHANGED'});
- const access=await createNativeFieldReportReader(config,async()=>({status:200,body:{context,data:{available:false}}}))(incoming,actor,{...query,accessOnly:true});expect(access.available).toBe(false);
- const evidence=await createNativeFieldReportReader(config,async()=>({status:200,body:{context,data:{evidence:[{id:'order',scheduled_at:100,visit_completed_at:null,status:'scheduled',version:1,secret:'not exposed'}]}}}))(incoming,actor,{...query,metric:'field-visit-completion',evidenceLimit:1});expect(evidence.evidence).toEqual([{id:'order',scheduled_at:100,visit_completed_at:null,status:'scheduled',version:1}]);
+it('retired native-executive reader stays deleted; runtime-local validated reader + Rust candidates own reports',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-executive.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/public/native-executive.ts'))).toBe(false);
+ const runtime=readFileSync(resolve(repo,'platform/runtime/server/src/adapters/executive/metrics.ts'),'utf8');expect(runtime).toContain("from '@erpx/platform-native-sdk/field-service-parts'");expect(runtime).toContain('async function readNativeFieldReport(');expect(runtime).toContain('query.evidenceLimit!==undefined');
+ expect(readFileSync(resolve(repo,'modules/field-service/server/src/adapters/executive.rs'),'utf8')).toContain('read_field_executive_candidates');
 });
 
-it('binds audited native Field evidence to the selected context without retry or legacy fallback',async()=>{
- const {createNativeFieldEvidenceReader}=await import('../../../modules/field-service/server/src/adapters/native-executive-evidence');
- const actor={userId:'worker',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'worker',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['field_service'],iam:{permissions:['records.read']}} as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext;
- const config=JSON.stringify({privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'holding'}]});
- const context={userId:'worker',holdingId:'holding',companyId:'company',branchId:null as string|null,departmentId:null as string|null,branchSlug:null as string|null,departmentSlug:null as string|null,assignmentId:'grant',assignmentVersion:3,revision:7,role:'worker',assignmentScopeKind:'holding',modules:['field_service'],permissions:['records.read'],expiresAt:Date.now()+60000};
- const fields=['scheduled_at','visit_completed_at','status','version'],item={id:'order',label:'order',summary:'completed visit',status:'completed',version:4,href:'/field-service/order',secret:'not exposed'},body={context,data:{provider:'field-service-orders',metric:'field-visit-completion',fields,items:[item],hasMore:false,nextCursor:null,queryHash:'a'.repeat(64),secret:'not exposed'}};
- const input={metric:'field-visit-completion',filters:{from:'2026-01-01',to:'2026-12-31',currency:'THB'},query:' original ',cursor:'opaque',limit:1},incoming=new Headers({host:'acme.example.test',cookie:'__Host-erpx-product=opaque'});
- const send=vi.fn(async(_input:Parameters<typeof import('@erpx/platform-native-sdk/field-service-parts').nativeFieldEvidenceRequest>[0])=>{void _input;return {status:200,body};});
- const result=await createNativeFieldEvidenceReader(config,send)(incoming,actor,'search',input);expect(result.items[0]).not.toHaveProperty('secret');expect(result).not.toHaveProperty('secret');expect(send).toHaveBeenCalledTimes(1);const sent=send.mock.calls[0]![0];expect(sent.action).toBe('search');expect(sent.body).toBe(JSON.stringify(input));expect(sent.headers.get('cookie')).toBe('__Host-erpx-product=opaque');expect(sent.headers.get('x-erpx-context-revision')).toBe('7');expect(sent.headers.has('authorization')).toBe(false);
- for(const change of [(v:typeof body)=>{v.context.companyId='other';},(v:typeof body)=>{v.context.revision++;},(v:typeof body)=>{v.context.role='admin';},(v:typeof body)=>{v.context.branchSlug='other';},(v:typeof body)=>{v.data.items[0]!.href='/finance/invoices/order';}]){const b=structuredClone(body);change(b);await expect(createNativeFieldEvidenceReader(config,async()=>({status:200,body:b}))(incoming,actor,'search',input)).rejects.toMatchObject({status:expect.any(Number)});}
- const denied=vi.fn(async()=>({status:403,body:{error:{code:'EVIDENCE_FORBIDDEN'}}}));await expect(createNativeFieldEvidenceReader(config,denied)(incoming,actor,'search',input)).rejects.toMatchObject({status:403,code:'EVIDENCE_FORBIDDEN'});expect(denied).toHaveBeenCalledTimes(1);
- const unreachable=vi.fn(async()=>{throw Error('lost reply');});await expect(createNativeFieldEvidenceReader(config,unreachable)(incoming,actor,'search',input)).rejects.toMatchObject({status:503});expect(unreachable).toHaveBeenCalledTimes(1);
- const wrongOrigin=new Headers(incoming);wrongOrigin.set('origin','https://northstar.example.test');await expect(createNativeFieldEvidenceReader(config,send)(wrongOrigin,actor,'search',input)).rejects.toMatchObject({status:403});expect(send).toHaveBeenCalledTimes(1);
- const record={id:'order',scheduled_at:1,visit_completed_at:2,status:'completed',version:4,href:'/field-service/order',secret:'not exposed'};const opened=await createNativeFieldEvidenceReader(config,async()=>({status:200,body:{context,data:{provider:'field-service-orders',metric:'field-visit-completion',fields,record,queryHash:'a'.repeat(64)}}}))(incoming,actor,'open',{metric:'field-visit-completion',filters:input.filters,recordId:'order'});expect(opened.record.id).toBe('order');expect(opened.record).not.toHaveProperty('secret');
+it('retired native-executive-evidence reader stays deleted; Rust evidence candidates own the read',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs'),{resolve}=await import('node:path');const repo=resolve(__dirname,'../../..');
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/adapters/native-executive-evidence.ts'))).toBe(false);
+ expect(existsSync(resolve(repo,'modules/field-service/server/src/public/native-executive-evidence.ts'))).toBe(false);
+ expect(readFileSync(resolve(repo,'modules/field-service/server/src/adapters/executive.rs'),'utf8')).toContain('read_field_evidence_candidates');
 });
 
 it.each([

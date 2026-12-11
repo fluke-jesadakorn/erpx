@@ -13,7 +13,6 @@
     "./adapters/candidate-privacy-workspace": "./src/adapters/candidate-privacy-workspace.ts",
     "./adapters/attachment-purchases": "./src/adapters/attachment-purchases.ts",
     "./adapters/attachment-read": "./src/adapters/attachment-read.ts",
-    "./adapters/record-purchases": "./src/adapters/record-purchases.ts",
     "./adapters/purchases": "./src/adapters/purchases.ts",
     "./adapters/metric-purchases": "./src/adapters/metric-purchases.ts",
     "./adapters/people-hire-handoff-facts": "./src/adapters/people-hire-handoff-facts.ts",
@@ -27,7 +26,6 @@
     "./public/candidate-privacy-workspace": "./src/public/candidate-privacy-workspace.ts",
     "./public/attachment-purchases": "./src/public/attachment-purchases.ts",
     "./public/attachment-read": "./src/public/attachment-read.ts",
-    "./public/record-purchases": "./src/public/record-purchases.ts",
     "./public/purchases": "./src/public/purchases.ts",
     "./public/rules/product-entry": "./src/public/rules/product-entry.ts",
     "./public/metric-purchases": "./src/public/metric-purchases.ts",
@@ -37,7 +35,7 @@
     "./application/talent": "./src/application/talent.ts",
     "./domain/product-entry": "./src/domain/product-entry.ts",
     "./domain/talent": "./src/domain/talent.ts",
-    "./public/native-talent-lifecycle-page": "./src/public/native-talent-lifecycle-page.ts"
+    "./public/native-talent-detail-page": "./src/public/native-talent-detail-page.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

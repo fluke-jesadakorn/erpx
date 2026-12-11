@@ -17,7 +17,7 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
     expect(target).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS');
     expect(target).not.toContain("UNION ALL SELECT 'specification'");
     expect(target).not.toContain("UNION ALL SELECT 'completed-cost'");
-    expect(src('purchases.ts')).toContain('export const manufacturingProjectionFromSelect');
+    expect(src('purchases.ts')).not.toContain('export const manufacturingProjectionFromSelect'); // cutover: emitter deleted, native RD plans carry the heads
   });
 
   it('leaves locks and neighboring helpers untouched', () => {
@@ -41,7 +41,7 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs (6) deleted, metric shim re-adds 1 (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThanOrEqual(86);
   });
 });

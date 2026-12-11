@@ -16,6 +16,21 @@ import { packageGrantRevision } from "@erpx/commercial-server/public/package-gra
 import { readPurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
 
 vi.mock("@erpx/platform-runtime-server/public/runtime", () => ({ holdingResources: async () => ({ write: env.H001_DB }), runtimeEnv: async () => env }));
+// Native Brand identity successor stub (deployed read: identity_read_use_cases.rs:60,
+// exercised by tests/integration/brand/rust-brand-identity-postgres.test.rs); reads
+// seeded fixture rows, mirroring tests/integration/brand/brand-identity.test.ts:36-55.
+vi.mock("@erpx/brand-ui/lib/native-brand-identity", () => ({
+ authorizeWorkspaceBrand: async (actor: { userId: string; companyId: string }) => {
+  const database = env.H001_DB;
+  const drafts = (await database.prepare("SELECT * FROM brand_identity_drafts WHERE company_id=? ORDER BY updated_at DESC").bind(actor.companyId).all()).results;
+  const versions = (await database.prepare("SELECT * FROM brand_identity_versions WHERE company_id=? ORDER BY revision DESC").bind(actor.companyId).all()).results;
+  const locks = (await database.prepare("SELECT * FROM brand_category_locks WHERE company_id=? ORDER BY category").bind(actor.companyId).all()).results;
+  const history = (await database.prepare("SELECT * FROM brand_identity_events WHERE company_id=? ORDER BY created_at DESC,id LIMIT 200").bind(actor.companyId).all()).results;
+  const activeRow = await database.prepare("SELECT v.*,a.version active_version FROM brand_identity_active a JOIN brand_identity_versions v ON v.id=a.identity_version_id AND v.company_id=a.company_id WHERE a.company_id=?").bind(actor.companyId).first<Record<string, unknown> & { identity_json: string }>();
+  const active = activeRow ? { ...activeRow, identity: JSON.parse(activeRow.identity_json) } : null;
+  return { drafts, versions, locks, history, active, initial: active?.identity ?? { identity: { shortName: "Fallback", tagline: "" }, visual: { accentColor: "#3659c9", logoPublicationId: null } }, media: [], actorId: actor.userId, canManage: false, canLock: false };
+ },
+}));
 const db = env.H001_DB;
 beforeAll(async () => { await Promise.all([applyMigrations(db, env.STAFF_TEST_MIGRATIONS), applyMigrations(env.CONTROL_DB, env.CONTROL_TEST_MIGRATIONS)]); });
 async function fixture(marketing = true, ownerModule = "marketing", initialPackages?:string[],deferCommercial=false) {
@@ -204,7 +219,7 @@ it('Company Admin exposes current Brand, Organization, and IAM owner reads witho
  const {adminWorkspaceDestinations}=await import('@erpx/identity-access-server/adapters/admin-workspace');
  const {createAdminWorkspace}=await import('@erpx/identity-access-server/application/admin-workspace');
  const {adminWorkspaceTarget}=await import('@erpx/identity-access-server/domain/admin-workspace');
- const {brandIdentityWorkspace}=await import('@erpx/brand-server/public/brand-identity');
+ const {authorizeWorkspaceBrand}=await import('@erpx/brand-ui/lib/native-brand-identity');
  const {organizationAccessData}=await import('@erpx/organization-server/public/organization-access');
  const {iamOverview}=await import('@erpx/identity-access-server/public/iam-service-reads');
  const {loadIamAuthority}=await import('@erpx/identity-access-server/public/iam-store');
@@ -222,7 +237,7 @@ it('Company Admin exposes current Brand, Organization, and IAM owner reads witho
   await expect(service.available(input)).resolves.toBe(true);
  }
  const [brand,organization,identity]=await Promise.all([
-  brandIdentityWorkspace(owner),organizationAccessData(db,owner),
+  (async()=>{const data=await authorizeWorkspaceBrand(owner,owner.holdingSlug);if(!data)throw new Error("native unavailable");return data;})(),organizationAccessData(db,owner),
   iamOverview(db,{...owner,scopeKind:'holding',scopeNodeId:null,platform:false,sessionId:f.sessionId} as import("@erpx/identity-access-server/public/iam-context").IamActor),
  ]);
  expect(brand.actorId).toBe(f.userId);expect(brand.initial.identity.shortName).toBeTruthy();

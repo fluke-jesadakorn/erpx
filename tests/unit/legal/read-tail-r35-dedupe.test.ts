@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -50,13 +51,15 @@ describe('legal read-tail r35 item-scoped ordered-list family', () => {
   });
 
   it('leaves the corpus/citation/lock-bearing reads intact', async () => {
-    const [corpus, citations, access, destructionWorker] = await Promise.all([
-      src('legal/law-corpus.ts'), src('legal/citations.ts'), src('legal/access.ts'), src('legal/destruction-worker.ts'),
+    const [corpus, citations, access] = await Promise.all([
+      src('legal/law-corpus.ts'), src('legal/citations.ts'), src('legal/access.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
-    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('leaves the r9/r15/r16/r18-r34 families untouched', async () => {

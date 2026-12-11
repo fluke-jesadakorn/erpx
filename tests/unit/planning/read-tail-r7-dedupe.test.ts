@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningCommandExistsGuard } from '../../../modules/planning/server/src/adapters/planning-command-guard-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-dedupe renderings from HEAD, evaluated for the Planning
 // command-source guards. Byte-identity oracles only, never live query sources.
@@ -14,9 +15,9 @@ const UNRELEASED = "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND compa
 const INDEPENDENT = "EXISTS(SELECT 1 FROM planning_recommendations WHERE id=? AND version=? AND status='proposed' AND created_by<>?)";
 
 const generated = [
-  planningCommandExistsGuard('planning_scenarios', 'id=? AND company_id=? AND branch_id=? AND specification_id=? AND version=?'),
-  planningCommandExistsGuard('planning_scenarios', "id=? AND company_id=? AND version=? AND status='calculated'"),
-  planningCommandExistsGuard('planning_recommendations', "id=? AND version=? AND status='proposed' AND created_by<>?"),
+  registrySql('SQL_GUARD_COMPARISON'),
+  registrySql('SQL_GUARD_UNRELEASED_SCENARIO'),
+  registrySql('SQL_GUARD_INDEPENDENT_RECOMMENDATION'),
 ];
 
 describe('Planning read-tail r7 parameterized command-source guard family', () => {
@@ -34,25 +35,22 @@ describe('Planning read-tail r7 parameterized command-source guard family', () =
     expect(text).toContain('[id, expectedVersion, userId]');
   });
 
-  test('shared module declares the read literal exactly once and stays read-only', () => {
-    const shared = src('planning-command-guard-sql.ts');
-    expect(selectCount(shared)).toBe(0); // r30: EXISTS head folded into the generalized fact builder
+  test('shared TS module is deleted; registered guards stay read-only', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
     for (const sql of generated) {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
   test('r4/r5/r6 helpers and all lock statements stay untouched', () => {
-    const guard = src('planning-guard-sql.ts');
-    expect(guard).toContain('export const productionResourcesExists =');
-    expect(guard).toContain('export const planningAllocatedMinutes =');
-    expect(guard).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
     expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
   });
 

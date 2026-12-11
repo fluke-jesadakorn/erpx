@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -53,9 +54,8 @@ describe('legal read-tail r51 law state guard reuse', () => {
   });
 
   it('leaves corpus assertions, advisory locks and r9-r49 helpers intact', async () => {
-    const [corpus, r9, worker, ...helpers] = await Promise.all([
+    const [corpus, r9, ...helpers] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal-read-tail-r9-sources.ts'),
-      src('legal/destruction-worker.ts'),
       ...[
         'r15', 'r16', 'r18', 'r19', 'r20', 'r21', 'r22', 'r23', 'r24', 'r25',
         'r26', 'r27', 'r28', 'r29', 'r30', 'r31', 'r32', 'r33', 'r34', 'r35',
@@ -70,7 +70,9 @@ describe('legal read-tail r51 law state guard reuse', () => {
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     const symbols = [
       'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
       'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',

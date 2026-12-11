@@ -154,7 +154,7 @@ mod tests {
             .chain(kinds::tail_kinds())
             .chain(kinds::write_kinds())
             .collect();
-        assert_eq!(all.len(), 48, "22 caller-unit + 25 tail + 1 write kinds");
+        assert_eq!(all.len(), 53, "22 caller-unit + 30 tail + 1 write kinds");
         let unique: std::collections::BTreeSet<&str> = all.iter().copied().collect();
         assert_eq!(unique.len(), all.len(), "registered kinds must be unique");
         for kind in all {

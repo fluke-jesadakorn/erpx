@@ -31,6 +31,7 @@ pub struct StripeOAuthExchange {
     pub livemode: bool,
 }
 pub struct StripeApiClient {
+    mode: StripeMode,
     client: Client,
     authorization: HeaderValue,
 }
@@ -41,18 +42,38 @@ impl std::fmt::Debug for StripeApiClient {
 }
 impl StripeApiClient {
     pub fn test(secret: String) -> Result<Self, BusinessError> {
-        if !secret.starts_with("sk_test_")
+        Self::build(
+            StripeMode::Test,
+            "sk_test_",
+            "POS_STRIPE_TEST_CONFIGURATION_REQUIRED",
+            "Configure the Stripe POS sandbox credential.",
+            secret,
+        )
+    }
+    pub fn live(secret: String) -> Result<Self, BusinessError> {
+        Self::build(
+            StripeMode::Live,
+            "sk_live_",
+            "POS_STRIPE_LIVE_CONFIGURATION_REQUIRED",
+            "Configure the Stripe POS live credential.",
+            secret,
+        )
+    }
+    fn build(
+        mode: StripeMode,
+        prefix: &str,
+        code: &'static str,
+        message: &'static str,
+        secret: String,
+    ) -> Result<Self, BusinessError> {
+        if !secret.starts_with(prefix)
             || secret.len() < 16
             || secret.len() > 512
             || !secret
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_')
         {
-            return Err(BusinessError::new(
-                FailureKind::Unavailable,
-                "POS_STRIPE_TEST_CONFIGURATION_REQUIRED",
-                "Configure the Stripe POS sandbox credential.",
-            ));
+            return Err(BusinessError::new(FailureKind::Unavailable, code, message));
         }
         let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
             rustls::crypto::ring::default_provider(),
@@ -78,15 +99,14 @@ impl StripeApiClient {
             HeaderValue::from_str(&format!("Bearer {secret}")).map_err(|_| invalid())?;
         authorization.set_sensitive(true);
         Ok(Self {
+            mode,
             client,
             authorization,
         })
     }
     /// Connect OAuth authorization-code exchange against the fixed
-    /// `connect.stripe.com` host, using this client's test credential.
-    /// Test-mode only: `test()` is the sole constructor and accepts no
-    /// `sk_live_` shape, so a live exchange needs a separate reviewed
-    /// live client supplied by composition; none is invented here.
+    /// `connect.stripe.com` host, using this client's credential.
+    /// The returned `livemode` must match this client's mode.
     pub async fn exchange_oauth_code(
         &self,
         code: &str,
@@ -165,7 +185,7 @@ impl StripeApiClient {
             .get("livemode")
             .and_then(Value::as_bool)
             .ok_or_else(oauth_failed)?;
-        if livemode {
+        if livemode != self.mode.live() {
             return Err(BusinessError::new(
                 FailureKind::Conflict,
                 "POS_STRIPE_MODE",
@@ -191,19 +211,25 @@ fn path_allowed(value: &str) -> bool {
         ["checkout", "sessions", id, "expire"] => stripe_id(id, "cs_"),
         ["refunds", id] => stripe_id(id, "re_"),
         ["payment_intents", id] => stripe_id(id, "pi_"),
+        ["payment_intents", id, "cancel"] => stripe_id(id, "pi_"),
         ["charges", id] => stripe_id(id, "ch_"),
+        ["payouts", id] => stripe_id(id, "po_"),
+        ["disputes", id] => stripe_id(id, "dp_"),
+        ["balance_transactions"] => true,
         ["balance_transactions", id] => stripe_id(id, "txn_"),
+        ["events"] => true,
+        ["events", id] => stripe_id(id, "evt_"),
         _ => false,
     }
 }
 impl StripeProviderPort for StripeApiClient {
     fn execute<'a>(&'a self, request: &'a StripeProviderRequest) -> StripeFuture<'a, Value> {
         Box::pin(async move {
-            if request.mode != StripeMode::Test {
+            if request.mode != self.mode {
                 return Err(BusinessError::new(
                     FailureKind::Forbidden,
                     "POS_STRIPE_LIVE_DISABLED",
-                    "This POS integration is configured for sandbox payments.",
+                    "Stripe account mode does not match the configured credential.",
                 ));
             }
             if !path_allowed(&request.path)
@@ -220,7 +246,7 @@ impl StripeProviderPort for StripeApiClient {
                 return Err(invalid());
             }
             if request.method == StripeHttpMethod::Get
-                && (!request.form.is_empty() || request.idempotency_key.is_some())
+                && request.idempotency_key.is_some()
             {
                 return Err(invalid());
             }
@@ -267,7 +293,9 @@ impl StripeProviderPort for StripeApiClient {
                 url.query_pairs_mut()
                     .extend_pairs(request.form.iter().map(|(k, v)| (k.as_str(), v.as_str())));
                 let form = url.query().ok_or_else(invalid)?.to_owned();
-                url.set_query(None);
+                if request.method == StripeHttpMethod::Post {
+                    url.set_query(None);
+                }
                 form
             };
             let request = match request.method {
@@ -427,7 +455,7 @@ impl<'a> PgStripeWorkRepository<'a> {
         // Legacy exception.retry resets attempts but adds resolution fields.
         // Only the producer's exact shape proves this is an untouched intent.
         let submitted = serde_json::json!({
-            "livemode": false,
+            "livemode": payload.work.mode().live(),
             "holdingSlug": holding_slug,
             "userId": payload.actor.user_id,
             "assignmentId": payload.actor.assignment_id,
@@ -456,7 +484,7 @@ impl<'a> PgStripeWorkRepository<'a> {
         if company.is_empty() || token.len() < 8 || token.len() > 200 || now <= 0 {
             return Err(invalid().into());
         }
-        let row=sqlx::query("UPDATE pos_jobs SET state='running',lease_until=$1,lease_token=$2,attempts=attempts+1 WHERE id=(SELECT id FROM pos_jobs WHERE company_id=$3 AND kind IN ('stripe_native_connect','stripe_native_refresh','stripe_native_checkout','stripe_native_check_payment','stripe_native_cancel','stripe_native_refund','stripe_native_check_refund') AND ((state='pending' AND next_attempt_at<=$4) OR (state='running' AND lease_until<$4)) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,company_id,kind,record_id,payload_json,lease_until,attempts,created_at")
+        let row=sqlx::query("UPDATE pos_jobs SET state='running',lease_until=$1,lease_token=$2,attempts=attempts+1 WHERE id=(SELECT id FROM pos_jobs WHERE company_id=$3 AND kind IN ('stripe_native_connect','stripe_native_refresh','stripe_native_checkout','stripe_native_check_payment','stripe_native_cancel','stripe_native_refund','stripe_native_check_refund','stripe_native_settlement') AND ((state='pending' AND next_attempt_at<=$4) OR (state='running' AND lease_until<$4)) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,company_id,kind,record_id,payload_json,lease_until,attempts,created_at")
             .bind(now.checked_add(60_000).ok_or_else(invalid)?).bind(token).bind(company).bind(now).fetch_optional(&mut *self.connection).await?;
         let Some(row) = row else { return Ok(None) };
         let payload: StripeWorkPayload =
@@ -541,7 +569,7 @@ impl<'a> PgStripeWorkRepository<'a> {
         now: i64,
     ) -> Result<(), StripeDbError> {
         self.require_lease(job, now).await?;
-        if !["connection", "checkout", "payment", "cancel", "refund"].contains(&kind)
+        if !["connection", "checkout", "promptpay", "payment", "cancel", "refund", "settlement"].contains(&kind)
             || source_id.is_empty()
             || source_id.len() > 200
             || !stripe_id(account, "acct_")
@@ -556,9 +584,11 @@ impl<'a> PgStripeWorkRepository<'a> {
         let expected_kind = match &job.payload.work {
             StripeWork::Connect { .. } | StripeWork::Refresh { .. } => "connection",
             StripeWork::Checkout { .. } => "checkout",
+            StripeWork::PromptPay { .. } => "promptpay",
             StripeWork::CheckPayment { .. } => "payment",
             StripeWork::CancelPayment { .. } => "cancel",
             StripeWork::Refund { .. } | StripeWork::CheckRefund { .. } => "refund",
+            StripeWork::Settlement { .. } => "settlement",
         };
         let expected_source = match &job.payload.work {
             StripeWork::Refund {
@@ -580,24 +610,27 @@ impl<'a> PgStripeWorkRepository<'a> {
                 .work
                 .payment()
                 .is_some_and(|p| p.account_id != account)
-            || !stripe_id(
+            || !(stripe_id(
                 provider_id,
                 if kind == "connection" {
                     "acct_"
                 } else if kind == "refund" {
                     "re_"
+                } else if kind == "settlement" {
+                    "po_"
                 } else {
                     "cs_"
                 },
-            )
+            ) || (matches!(kind, "promptpay" | "payment" | "cancel")
+                && stripe_id(provider_id, "pi_"))
+                || (kind == "settlement"
+                    && (stripe_id(provider_id, "dp_")
+                        || stripe_id(provider_id, "ch_")
+                        || stripe_id(provider_id, "txn_"))))
         {
             return Err(invalid().into());
         }
-        let mode = job
-            .payload
-            .work
-            .payment()
-            .map_or(StripeMode::Test, |p| p.mode);
+        let mode = job.payload.work.mode();
         sqlx::query("INSERT INTO pos_stripe_provider_results(job_id,company_id,kind,source_id,account_id,livemode,provider_id,evidence_json,verified_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(job_id) DO NOTHING")
             .bind(&job.id).bind(&job.payload.actor.company_id).bind(kind).bind(source_id).bind(account).bind(mode.live()).bind(provider_id).bind(evidence).bind(now).execute(&mut *self.connection).await?;
         let exact:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_stripe_provider_results WHERE job_id=$1 AND company_id=$2 AND kind=$3 AND source_id=$4 AND account_id=$5 AND livemode=$6 AND provider_id=$7 AND evidence_json=$8)")
@@ -646,11 +679,13 @@ impl<'a> PgStripeWorkRepository<'a> {
         .bind(company)
         .fetch_one(&mut *self.connection)
         .await?;
-        if row
-            .try_get::<Option<String>, _>("account_id")?
+        let mode = job.payload.work.mode();
+        let existing_account = row.try_get::<Option<String>, _>("account_id")?;
+        if existing_account
             .as_deref()
             .is_some_and(|id| id != profile.account_id)
-            || row.try_get::<bool, _>("livemode")?
+            || (existing_account.is_some()
+                && row.try_get::<bool, _>("livemode")? != mode.live())
         {
             return Err(BusinessError::new(
                 FailureKind::Conflict,
@@ -659,11 +694,11 @@ impl<'a> PgStripeWorkRepository<'a> {
             )
             .into());
         }
-        sqlx::query("INSERT INTO pos_connection_history(company_id,account_id,livemode) VALUES($1,$2,false) ON CONFLICT(account_id,livemode) DO NOTHING").bind(company).bind(&profile.account_id).execute(&mut *self.connection).await?;
+        sqlx::query("INSERT INTO pos_connection_history(company_id,account_id,livemode) VALUES($1,$2,$3) ON CONFLICT(account_id,livemode) DO NOTHING").bind(company).bind(&profile.account_id).bind(mode.live()).execute(&mut *self.connection).await?;
         let owner: String = sqlx::query_scalar(
-            "SELECT company_id FROM pos_connection_history WHERE account_id=$1 AND livemode=false",
+            "SELECT company_id FROM pos_connection_history WHERE account_id=$1 AND livemode=$2",
         )
-        .bind(&profile.account_id)
+        .bind(&profile.account_id).bind(mode.live())
         .fetch_one(&mut *self.connection)
         .await?;
         if &owner != company {
@@ -675,8 +710,8 @@ impl<'a> PgStripeWorkRepository<'a> {
             .into());
         }
         let bytes = serde_json::to_string(profile).map_err(|_| invalid())?;
-        sqlx::query("UPDATE pos_connections SET account_id=$1,livemode=false,charges_enabled=$2,payouts_enabled=$3,card_enabled=$4,promptpay_enabled=$5,requirements_json=$6,state=$7,native_profile_json=$8,native_profile_verified_at=$9,version=version+1 WHERE company_id=$10")
-            .bind(&profile.account_id).bind(profile.charges_enabled).bind(profile.payouts_enabled).bind(profile.card_enabled).bind(profile.promptpay_enabled).bind(serde_json::to_string(&profile.requirements).map_err(|_|invalid())?).bind(if profile.charges_enabled&&profile.card_enabled{"ready"}else{"onboarding"}).bind(&bytes).bind(now).bind(company).execute(&mut *self.connection).await?;
+        sqlx::query("UPDATE pos_connections SET account_id=$1,livemode=$2,charges_enabled=$3,payouts_enabled=$4,card_enabled=$5,promptpay_enabled=$6,requirements_json=$7,state=$8,native_profile_json=$9,native_profile_verified_at=$10,version=version+1 WHERE company_id=$11")
+            .bind(&profile.account_id).bind(mode.live()).bind(profile.charges_enabled).bind(profile.payouts_enabled).bind(profile.card_enabled).bind(profile.promptpay_enabled).bind(serde_json::to_string(&profile.requirements).map_err(|_|invalid())?).bind(if profile.charges_enabled&&profile.card_enabled{"ready"}else{"onboarding"}).bind(&bytes).bind(now).bind(company).execute(&mut *self.connection).await?;
         Ok(())
     }
     pub async fn retry(
@@ -834,19 +869,27 @@ impl PgStripeWorkRepository<'_> {
                 "onboarding_link"
             }
             (StripeWork::Checkout { .. }, "checkout/sessions") => "create_checkout",
+            (StripeWork::PromptPay { .. }, "payment_intents") => "create_promptpay",
             (StripeWork::CancelPayment { .. }, path) if path.ends_with("/expire") => {
                 "expire_checkout"
             }
+            (
+                StripeWork::CancelPayment { .. }
+                | StripeWork::CheckPayment { .. }
+                | StripeWork::PromptPay { .. },
+                path,
+            ) if path.ends_with("/cancel") => "cancel_promptpay",
             (StripeWork::Refund { .. }, "refunds") => "create_refund",
             _ => return Err(invalid().into()),
         };
+        let expected_mode = job.payload.work.mode();
         if candidate.method != StripeHttpMethod::Post
             || candidate
                 .idempotency_key
                 .as_ref()
                 .is_none_or(String::is_empty)
             || !path_allowed(&candidate.path)
-            || candidate.mode != StripeMode::Test
+            || candidate.mode != expected_mode
             || candidate
                 .form
                 .iter()
@@ -907,13 +950,20 @@ impl PgStripeWorkRepository<'_> {
             return Err(invalid().into());
         };
         let payment = job.payload.work.payment().ok_or_else(invalid)?;
-        if !stripe_id(session_id, "cs_")
+        // Card payments record the cs_ provider id; PromptPay records the
+        // pi_ intent itself as provider id (TS pos-stripe.ts:892).
+        let provider_ok = if payment.method == "stripe_promptpay" {
+            stripe_id(session_id, "pi_") && session_id == payment_intent_id
+        } else {
+            stripe_id(session_id, "cs_")
+        };
+        if !provider_ok
             || !stripe_id(payment_intent_id, "pi_")
             || *paid_at < payment.created_at / 1000 * 1000
         {
             return Err(invalid().into());
         }
-        let row=sqlx::query("SELECT p.provider_id,p.provider_received_at FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.method='stripe_card' AND p.stripe_account=$6 AND p.livemode=$7 AND p.amount_minor=$8 FOR UPDATE OF p,s")
+        let row=sqlx::query("SELECT p.provider_id,p.provider_received_at FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.method IN('stripe_card','stripe_promptpay') AND p.stripe_account=$6 AND p.livemode=$7 AND p.amount_minor=$8 FOR UPDATE OF p,s")
             .bind(&payment.payment_id).bind(&payment.sale_id).bind(&payment.company_id).bind(&payment.branch_id).bind(&payment.currency).bind(&payment.account_id).bind(payment.mode.live()).bind(payment.amount_minor).fetch_optional(&mut *self.connection).await?.ok_or_else(invalid)?;
         if row
             .try_get::<Option<String>, _>("provider_id")?
@@ -927,6 +977,7 @@ impl PgStripeWorkRepository<'_> {
         }
         let kind = match &job.payload.work {
             crate::application::stripe::StripeWork::Checkout { .. } => "checkout",
+            crate::application::stripe::StripeWork::PromptPay { .. } => "promptpay",
             crate::application::stripe::StripeWork::CheckPayment { .. } => "payment",
             crate::application::stripe::StripeWork::CancelPayment { .. } => "cancel",
             _ => return Err(invalid().into()),
@@ -973,7 +1024,12 @@ impl PgStripeWorkRepository<'_> {
             .and_then(Value::as_i64)
             .filter(|t| *t >= payment.created_at / 1000 * 1000)
             .ok_or_else(invalid)?;
-        if !stripe_id(&id, "cs_")
+        let provider_ok = if payment.method == "stripe_promptpay" {
+            stripe_id(&id, "pi_") && id == pi
+        } else {
+            stripe_id(&id, "cs_")
+        };
+        if !provider_ok
             || facts.get("amountMinor").and_then(Value::as_i64) != Some(payment.amount_minor)
             || facts.get("currency").and_then(Value::as_str) != Some(payment.currency.as_str())
         {
@@ -1007,7 +1063,7 @@ impl PgStripeWorkRepository<'_> {
         {
             return Err(invalid().into());
         }
-        let row=sqlx::query("SELECT p.state,p.provider_id,p.provider_received_at FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.stripe_account=$6 AND p.livemode=$7 AND p.method='stripe_card' AND p.amount_minor=$8 FOR UPDATE OF p,s")
+        let row=sqlx::query("SELECT p.state,p.provider_id,p.provider_received_at FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.stripe_account=$6 AND p.livemode=$7 AND p.method IN('stripe_card','stripe_promptpay') AND p.amount_minor=$8 FOR UPDATE OF p,s")
             .bind(&payment.payment_id).bind(&payment.sale_id).bind(&payment.company_id).bind(&payment.branch_id).bind(&payment.currency).bind(&payment.account_id).bind(payment.mode.live()).bind(payment.amount_minor).fetch_optional(&mut *self.connection).await?.ok_or_else(invalid)?;
         if row
             .try_get::<Option<String>, _>("provider_id")?
@@ -1064,6 +1120,181 @@ impl PgStripeWorkRepository<'_> {
             self.enqueue(&id, &payment.payment_id, &next, now).await?;
         }
         Ok(true)
+    }
+    /// TS pos-stripe.ts:892: record pi id + QR + 30m expiry, then enqueue
+    /// the check_payment poll for the same payment.
+    pub async fn record_promptpay_open(
+        &mut self,
+        job: &LeasedStripeWork,
+        evidence: &crate::domain::stripe::StripePaymentEvidence,
+        now: i64,
+    ) -> Result<bool, StripeDbError> {
+        self.require_lease(job, now).await?;
+        let crate::domain::stripe::StripePaymentEvidence::PromptPayOpen {
+            payment_intent_id,
+            qr_code,
+            expires_at,
+        } = evidence
+        else {
+            return Err(invalid().into());
+        };
+        let payment = job.payload.work.payment().ok_or_else(invalid)?;
+        if payment.method != "stripe_promptpay"
+            || !stripe_id(payment_intent_id, "pi_")
+            || qr_code.is_empty()
+            || qr_code.len() > 4096
+            || *expires_at <= now
+        {
+            return Err(invalid().into());
+        }
+        let row=sqlx::query("SELECT p.state,p.provider_id,p.provider_received_at FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.stripe_account=$6 AND p.livemode=$7 AND p.method='stripe_promptpay' AND p.amount_minor=$8 FOR UPDATE OF p,s")
+            .bind(&payment.payment_id).bind(&payment.sale_id).bind(&payment.company_id).bind(&payment.branch_id).bind(&payment.currency).bind(&payment.account_id).bind(payment.mode.live()).bind(payment.amount_minor).fetch_optional(&mut *self.connection).await?.ok_or_else(invalid)?;
+        if row
+            .try_get::<Option<String>, _>("provider_id")?
+            .as_deref()
+            .is_some_and(|id| id != payment_intent_id)
+        {
+            return Err(invalid().into());
+        }
+        if row
+            .try_get::<Option<i64>, _>("provider_received_at")?
+            .is_some()
+            || row.try_get::<String, _>("state")? == "succeeded"
+        {
+            return Ok(false);
+        }
+        if !matches!(
+            row.try_get::<String, _>("state")?.as_str(),
+            "requested" | "pending" | "exception"
+        ) {
+            return Err(invalid().into());
+        }
+        sqlx::query("UPDATE pos_payments SET provider_id=$1,qr_data=$2,expires_at=$3,state='pending',updated_at=$4,version=version+1 WHERE id=$5 AND company_id=$6")
+            .bind(payment_intent_id).bind(qr_code).bind(expires_at).bind(now).bind(&payment.payment_id).bind(&payment.company_id).execute(&mut *self.connection).await?;
+        let kind = match &job.payload.work {
+            crate::application::stripe::StripeWork::PromptPay { .. } => "promptpay",
+            crate::application::stripe::StripeWork::CheckPayment { .. } => "payment",
+            crate::application::stripe::StripeWork::CancelPayment { .. } => "cancel",
+            _ => return Err(invalid().into()),
+        };
+        let facts = serde_json::json!({"state":"open","paymentIntentId":payment_intent_id,"qrData":qr_code,"expiresAt":expires_at,"amountMinor":payment.amount_minor,"currency":payment.currency});
+        self.store_result(
+            job,
+            kind,
+            &payment.payment_id,
+            &payment.account_id,
+            payment_intent_id,
+            &facts,
+            now,
+        )
+        .await?;
+        let mut next = job.payload.clone();
+        let mut snapshot = payment.clone();
+        snapshot.provider_id = Some(payment_intent_id.clone());
+        next.work = crate::application::stripe::StripeWork::CheckPayment { payment: snapshot };
+        let existing:Option<String>=sqlx::query_scalar("SELECT payload_json FROM pos_jobs WHERE company_id=$1 AND kind='stripe_native_check_payment' AND record_id=$2 FOR UPDATE").bind(&payment.company_id).bind(&payment.payment_id).fetch_optional(&mut *self.connection).await?;
+        if let Some(existing) = existing {
+            let captured: StripeWorkPayload =
+                serde_json::from_str(&existing).map_err(|_| invalid())?;
+            captured.validate()?;
+            if captured.work != next.work
+                || captured.actor.company_id != next.actor.company_id
+                || captured.actor.holding_id != next.actor.holding_id
+            {
+                return Err(invalid().into());
+            }
+        } else {
+            let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+                .fetch_one(&mut *self.connection)
+                .await?;
+            self.enqueue(&id, &payment.payment_id, &next, now).await?;
+        }
+        Ok(true)
+    }
+    /// TS pos-stripe.ts:532-540: a canceled intent cancels the payment and
+    /// releases unpaid reservations (unless another payment stays active).
+    pub async fn record_cancelled_promptpay(
+        &mut self,
+        job: &LeasedStripeWork,
+        payment_intent_id: &str,
+        now: i64,
+    ) -> Result<bool, StripeDbError> {
+        self.require_lease(job, now).await?;
+        let payment = job.payload.work.payment().ok_or_else(invalid)?;
+        if payment.method != "stripe_promptpay"
+            || !stripe_id(payment_intent_id, "pi_")
+            || payment
+                .provider_id
+                .as_deref()
+                .is_some_and(|id| id != payment_intent_id)
+        {
+            return Err(invalid().into());
+        }
+        let row=sqlx::query("SELECT p.state,p.provider_received_at,p.provider_id FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.stripe_account=$6 AND p.livemode=$7 AND p.method='stripe_promptpay' AND p.amount_minor=$8 FOR UPDATE OF p,s")
+            .bind(&payment.payment_id).bind(&payment.sale_id).bind(&payment.company_id).bind(&payment.branch_id).bind(&payment.currency).bind(&payment.account_id).bind(payment.mode.live()).bind(payment.amount_minor).fetch_optional(&mut *self.connection).await?.ok_or_else(invalid)?;
+        if row
+            .try_get::<Option<i64>, _>("provider_received_at")?
+            .is_some()
+            || row.try_get::<String, _>("state")? == "succeeded"
+        {
+            return Ok(false);
+        }
+        if row
+            .try_get::<Option<String>, _>("provider_id")?
+            .as_deref()
+            .is_some_and(|id| id != payment_intent_id)
+        {
+            return Err(invalid().into());
+        }
+        sqlx::query("UPDATE pos_payments SET state='cancelled',provider_id=COALESCE(provider_id,$1),version=version+1,updated_at=$2 WHERE id=$3 AND company_id=$4")
+            .bind(payment_intent_id).bind(now).bind(&payment.payment_id).bind(&payment.company_id).execute(&mut *self.connection).await?;
+        let active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_payments WHERE sale_id=$1 AND company_id=$2 AND (state IN ('requested','pending','exception') OR (state='succeeded' AND amount_minor>refunded_minor)))")
+            .bind(&payment.sale_id).bind(&payment.company_id).fetch_one(&mut *self.connection).await?;
+        if !active {
+            sqlx::query("DELETE FROM pos_reservations WHERE fulfillment_id IN(SELECT f.id FROM pos_fulfillments f JOIN pos_lines l ON l.fulfillment_id=f.id WHERE l.sale_id=$1 AND f.company_id=$2 AND f.state='draft')").bind(&payment.sale_id).bind(&payment.company_id).execute(&mut *self.connection).await?;
+            sqlx::query("UPDATE pos_fulfillments SET reserved=false WHERE company_id=$2 AND state='draft' AND id IN(SELECT fulfillment_id FROM pos_lines WHERE sale_id=$1)").bind(&payment.sale_id).bind(&payment.company_id).execute(&mut *self.connection).await?;
+            sqlx::query("UPDATE pos_sales SET state='open',version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND state='payment_pending'").bind(now).bind(&payment.sale_id).bind(&payment.company_id).execute(&mut *self.connection).await?;
+        }
+        let kind = match &job.payload.work {
+            crate::application::stripe::StripeWork::PromptPay { .. } => "promptpay",
+            crate::application::stripe::StripeWork::CheckPayment { .. } => "payment",
+            crate::application::stripe::StripeWork::CancelPayment { .. } => "cancel",
+            _ => return Err(invalid().into()),
+        };
+        self.store_result(
+            job,
+            kind,
+            &payment.payment_id,
+            &payment.account_id,
+            payment_intent_id,
+            &serde_json::json!({"state":"cancelled","paymentIntentId":payment_intent_id}),
+            now,
+        )
+        .await?;
+        Ok(true)
+    }
+    /// TS pos-stripe.ts:884-893 (requires_action QR + 30m expiry, enqueue
+    /// check_payment) and :532-540 (canceled PI cancels the payment and
+    /// releases unpaid reservations). Paid PI reuses the Paid evidence arm
+    /// (composition -> record_paid_evidence) and is deliberately not handled.
+    pub async fn record_promptpay_evidence(
+        &mut self,
+        job: &LeasedStripeWork,
+        evidence: &crate::domain::stripe::StripePaymentEvidence,
+        now: i64,
+    ) -> Result<bool, StripeDbError> {
+        match evidence {
+            crate::domain::stripe::StripePaymentEvidence::PromptPayOpen { .. } => {
+                self.record_promptpay_open(job, evidence, now).await
+            }
+            crate::domain::stripe::StripePaymentEvidence::PromptPayCancelled {
+                payment_intent_id,
+            } => {
+                self.record_cancelled_promptpay(job, payment_intent_id, now)
+                    .await
+            }
+            _ => Err(invalid().into()),
+        }
     }
     pub async fn record_expired_checkout(
         &mut self,
@@ -1289,9 +1520,6 @@ impl PgStripeWorkRepository<'_> {
         now: i64,
     ) -> Result<(), StripeDbError> {
         self.ready().await?;
-        if event.mode() != StripeMode::Test {
-            return Err(invalid().into());
-        }
         let bound:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_connections WHERE company_id=$1 AND account_id=$2 AND livemode=$3 AND native_profile_json IS NOT NULL AND native_profile_verified_at IS NOT NULL)").bind(company).bind(event.account_id()).bind(event.mode().live()).fetch_one(&mut *self.connection).await?;
         if !bound {
             return Err(
@@ -1303,12 +1531,16 @@ impl PgStripeWorkRepository<'_> {
             .get("id")
             .and_then(Value::as_str)
             .ok_or_else(invalid)?;
-        let payment_event = matches!(
-            event.event_type(),
-            "checkout.session.completed"
-                | "checkout.session.async_payment_succeeded"
-                | "checkout.session.expired"
-        );
+        // TS pos-stripe.ts:611-638 derives checkPayment for checkout.session.*
+        // and payment_intent.*; the worker re-polls the provider (:524-566).
+        let intent_event = event.event_type().starts_with("payment_intent.");
+        let payment_event = intent_event
+            || matches!(
+                event.event_type(),
+                "checkout.session.completed"
+                    | "checkout.session.async_payment_succeeded"
+                    | "checkout.session.expired"
+            );
         let refund_event = matches!(
             event.event_type(),
             "refund.created" | "refund.updated" | "refund.failed"
@@ -1335,11 +1567,25 @@ impl PgStripeWorkRepository<'_> {
         // intention for this Company+account; the worker revalidates
         // current authority and account metadata before saving.
         let external_account_event = event.event_type().starts_with("account.external_account.");
+        // Native settlement parity (TS pos-stripe.ts:659-663): payout.*
+        // and charge.dispute.* events derive a stripe_native_settlement
+        // job from the earliest connect/refresh intention for this
+        // Company+account (the account arm's actor source); the worker
+        // re-reads the payout/dispute and its balance transactions from
+        // the provider before any settlement row or journal is written.
+        let settlement_event = event.event_type().starts_with("payout.")
+            || event.event_type().starts_with("charge.dispute.");
+        // Native charge parity (TS :665-673): charge.succeeded derives
+        // the same settlement job from the charge id; the worker reads
+        // the charge's balance_transaction and settles that movement.
+        let charge_event = event.event_type() == "charge.succeeded";
         if !payment_event
             && !refund_event
             && !account_event
             && !deauthorized_event
             && !external_account_event
+            && !settlement_event
+            && !charge_event
         {
             return Ok(());
         }
@@ -1351,10 +1597,20 @@ impl PgStripeWorkRepository<'_> {
         } else {
             stripe_id(
                 object_id,
-                if payment_event {
+                if intent_event {
+                    "pi_"
+                } else if payment_event {
                     "cs_"
                 } else if refund_event {
                     "re_"
+                } else if settlement_event {
+                    if event.event_type().starts_with("payout.") {
+                        "po_"
+                    } else {
+                        "dp_"
+                    }
+                } else if charge_event {
+                    "ch_"
                 } else {
                     "acct_"
                 },
@@ -1370,13 +1626,21 @@ impl PgStripeWorkRepository<'_> {
         if !exact {
             return Err(invalid().into());
         }
+        // TS pos-stripe.ts:630-634: metadata.pos_payment_id -> payment row
+        // scoped company/account/livemode; card PI events carry pi_ while
+        // the payment stores cs_, so provider_id alone can never match.
+        let metadata_payment_id = object
+            .get("metadata")
+            .and_then(|m| m.get("pos_payment_id"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let source = if payment_event {
-            Some(sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_payments p ON p.id=j.payload_json::jsonb->'work'->'payment'->>'paymentId' WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_checkout' AND p.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
-   .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?)
+            Some(sqlx::query("SELECT j.payload_json, p.provider_id AS payment_provider_id FROM pos_jobs j JOIN pos_payments p ON p.id=j.payload_json::jsonb->'work'->'payment'->>'paymentId' WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind IN ('stripe_native_checkout','stripe_native_promptpay','stripe_native_check_payment') AND (p.provider_id=$2 OR p.id=$5) AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY (p.provider_id=$2) DESC,j.created_at,j.id LIMIT 1")
+   .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).bind(metadata_payment_id).fetch_optional(&mut *self.connection).await?)
         } else if refund_event {
             Some(sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_refund_payments rp ON rp.id=j.payload_json::jsonb->'work'->>'refund_payment_id' JOIN pos_payments p ON p.id=rp.payment_id WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_refund' AND rp.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
    .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?)
-        } else if account_event || external_account_event {
+        } else if account_event || external_account_event || settlement_event || charge_event {
             Some(sqlx::query("SELECT payload_json FROM pos_jobs WHERE company_id=$1 AND kind IN ('stripe_native_connect','stripe_native_refresh') AND (kind='stripe_native_connect' OR payload_json::jsonb->'work'->>'account_id'=$2) ORDER BY created_at,id LIMIT 1")
    .bind(company).bind(event.account_id()).fetch_optional(&mut *self.connection).await?)
         } else {
@@ -1388,14 +1652,42 @@ impl PgStripeWorkRepository<'_> {
    .bind(company).bind(event.account_id()).bind(event.mode().live()).execute(&mut *self.connection).await?;
         }
         if let Some(source) = source.flatten() {
+            let source_provider_id = if payment_event {
+                source.try_get::<Option<String>, _>("payment_provider_id")?
+            } else {
+                None
+            };
             let mut payload: StripeWorkPayload =
                 serde_json::from_str(&source.try_get::<String, _>("payload_json")?)
                     .map_err(|_| invalid())?;
             payload.validate()?;
             use crate::application::stripe::StripeWork;
             payload.work = match payload.work {
-                StripeWork::Checkout { mut payment, .. } if payment_event => {
-                    payment.provider_id = Some(object_id.into());
+                StripeWork::Checkout { mut payment, .. }
+                | StripeWork::PromptPay { mut payment }
+                | StripeWork::CheckPayment { mut payment }
+                    if payment_event =>
+                {
+                    // TS :524-548 checkPayment polls pi_ only for PromptPay;
+                    // card polls checkout/sessions/<stored cs_>, so a card
+                    // payment_intent.* wake-up must keep cs_, never set pi_.
+                    let session_id: Option<String> = source_provider_id
+                        .as_deref()
+                        .filter(|id| stripe_id(id, "cs_"))
+                        .or_else(|| {
+                            payment
+                                .provider_id
+                                .as_deref()
+                                .filter(|id| stripe_id(id, "cs_"))
+                        })
+                        .map(Into::into);
+                    if intent_event && payment.method != "stripe_promptpay" {
+                        if let Some(cs) = session_id {
+                            payment.provider_id = Some(cs.into());
+                        }
+                    } else {
+                        payment.provider_id = Some(object_id.into());
+                    }
                     StripeWork::CheckPayment { payment }
                 }
                 StripeWork::Refund {
@@ -1423,7 +1715,18 @@ impl PgStripeWorkRepository<'_> {
                     account_id: event.account_id().into(),
                     holding_slug,
                     return_url,
+                    mode: event.mode(),
                 },
+                StripeWork::Connect { .. } | StripeWork::Refresh { .. }
+                    if settlement_event || charge_event =>
+                {
+                    StripeWork::Settlement {
+                        account_id: event.account_id().into(),
+                        mode: event.mode(),
+                        event_type: event.event_type().into(),
+                        object_id: object_id.into(),
+                    }
+                }
                 _ => return Err(invalid().into()),
             };
             let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")

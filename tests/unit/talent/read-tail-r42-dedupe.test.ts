@@ -57,12 +57,13 @@ describe('Talent read-tail r42 source-row select head family', () => {
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
     expect(existsSync(resolve(adapters, 'talent-read-tail-r27-sources.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'talent-read-tail-r36-sources.ts'))).toBe(false);
-    expect(src('talent-read-tail-r37-sources.ts')).toContain('export const selectProjection');
+    expect(existsSync(resolve(adapters, 'talent-read-tail-r37-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(adapters, 'talent-scope-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'talent-read-tail-r41-sources.ts'))).toBe(false);
     expect(src('native_talent_read_sql.rs')).toContain("'ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment");
   });
 
-  test('keeps the talent owner SELECT KPI at 3 (r41 head inlined; r42/r36/r27 TS heads deleted)', () => {
+  test('keeps the talent owner SELECT KPI at 0 (r37 head deleted; r41 inlined; r42/r36/r27 TS heads deleted)', () => {
     const files: string[] = [];
     const walk = (d: string) => {
       for (const e of readdirSync(d, { withFileTypes: true }) as Dirent[]) {
@@ -75,7 +76,7 @@ describe('Talent read-tail r42 source-row select head family', () => {
     for (const re of [/SELECT/g, /\bSELECT\b/g]) {
       let count = 0;
       for (const f of files) count += (readFileSync(f, 'utf8').match(re) ?? []).length;
-      expect(count).toBe(3);
+      expect(count).toBe(0);
       expect(count).toBeLessThan(13);
     }
   });

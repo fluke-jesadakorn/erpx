@@ -722,3 +722,8 @@ required-features = ["existing-business"]
 name = "staff_task_alert_postgres"
 path = "../../tests/integration/operations/rust-staff-task-alert-postgres.test.rs"
 required-features = ["existing-business"]
+
+[[example]]
+name = "staff_task_alert_worker_fixture"
+path = "../../tests/support/operations/rust-staff-task-alert-worker.rs"
+required-features = ["existing-business"]

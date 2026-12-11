@@ -44,5 +44,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const trailing = [visibility.sql, dim, scheduledValue, ...(label !== undefined ? [label] : [])];
     const plan = nativeLegalPlannedStatement(kind, [...values, ...trailing]);
     const raw = (await nativeLegalReadAll<RawMetricRow>(kind, [...values, ...trailing], sourceDb)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await legalMetricReadScope(sourceDb,a,id);return readMetricSources(sourceDb, id, plan.sql, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await legalMetricReadScope(sourceDb,a,id);return readMetricSources(a, id, "legal", kind, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }

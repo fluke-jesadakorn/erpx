@@ -423,18 +423,18 @@ mod tests {
     #[tokio::test]
     async fn exact_target_and_company_are_required() {
         let state = state();
-        let response = state.read(&headers("company-1"), "acme", "resources", None).await;
+        let response = state.read(&headers("company-1"), "acme", "recommendations", None).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response.headers().get(header::CACHE_CONTROL).unwrap(),
             "private, no-store"
         );
-        let wrong_host = state.read(&headers("company-1"), "other", "resources", None).await;
+        let wrong_host = state.read(&headers("company-1"), "other", "recommendations", None).await;
         assert_eq!(wrong_host.status(), StatusCode::NOT_FOUND);
         let mut without_company = headers("company-1");
         without_company.remove(CONTEXT_COMPANY);
         let response = state
-            .read(&without_company, "acme", "resources", None)
+            .read(&without_company, "acme", "recommendations", None)
             .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -544,11 +544,17 @@ mod tests {
             .read(&headers("company-1"), "acme", "executive-bogus", None)
             .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        // Retired lane-36 kinds fail closed; resources/calendar reads are
+        // served by the registered RD plans, not this route.
+        for kind in ["resources", "calendar"] {
+            let response = state.read(&headers("company-1"), "acme", kind, None).await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{kind}");
+        }
         let response = state
             .read(
                 &headers("company-1"),
                 "acme",
-                "resources",
+                "recommendations",
                 Some("branch=x/y"),
             )
             .await;
@@ -557,7 +563,7 @@ mod tests {
             .read(
                 &headers("company-1"),
                 "acme",
-                "resources",
+                "recommendations",
                 Some("branch=b1&company_id=other"),
             )
             .await;
@@ -673,7 +679,7 @@ mod tests {
     }
 
     async fn injected_marker(state: &LaneState, headers: &HeaderMap, slug: &str) -> String {
-        let response = state.read(headers, slug, "resources", None).await;
+        let response = state.read(headers, slug, "recommendations", None).await;
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
             response.into_body(),
@@ -717,7 +723,7 @@ mod tests {
         // A crossed host/slug pair must not fall back to the other Holding's pool.
         assert_eq!(
             state
-                .read(&north, "acme", "resources", None)
+                .read(&north, "acme", "recommendations", None)
                 .await
                 .status(),
             StatusCode::NOT_FOUND

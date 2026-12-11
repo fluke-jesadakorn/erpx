@@ -49,10 +49,10 @@ describe('talent read-tail r27 version-guard family dedupe', () => {
     expect(native).toContain("branch.id=r.branch_id AND branch.company_id=r.company_id AND branch.kind IN ('branch','headquarters')");
   });
 
-  it('lowers the talent owner SELECT KPI strictly below BEFORE=47 to 5', async () => {
+  it('lowers the talent owner SELECT KPI strictly below BEFORE=47 to 0', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(3);
+    expect(count).toBe(0);
     expect(count).toBeLessThan(40);
   });
 });

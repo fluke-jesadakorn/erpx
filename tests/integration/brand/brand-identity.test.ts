@@ -29,12 +29,12 @@ import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-
 import {frontCompanyBrand} from "@erpx/work-projection-server/public/front-app";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
-import {nativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
+import {authorizeWorkspaceBrand} from "@erpx/brand-ui/lib/native-brand-identity";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env,holdingBindingBySlug:async(holdingSlug:string)=>({id:"h001",slug:holdingSlug})}));
 // Native identity owner stub: reads only the seeded fixture state through the
 // same workspace shape the registered Rust identity read port produces.
 vi.mock("@erpx/brand-ui/lib/native-brand-identity",()=>({
- nativeBrandIdentityWorkspace:async(actor:WorkContext,holdingSlug:string)=>{
+ authorizeWorkspaceBrand:async(actor:WorkContext,holdingSlug:string)=>{
   void holdingSlug;
   const companyId=actor.companyId,now=Date.now();
   if(!hasModuleAccess(actor.modules,"brand"))throw Object.assign(new Error("MODULE_FORBIDDEN"),{status:403,code:"MODULE_FORBIDDEN"});
@@ -55,7 +55,7 @@ vi.mock("@erpx/brand-ui/lib/native-brand-identity",()=>({
 }));
 let f:Awaited<ReturnType<typeof expenseFixture>>;
 type Bws={drafts:BrandDraft[];versions:BrandPublished[];locks:BrandCategoryLock[];history:BrandIdentityEvent[];active:ActiveBrandIdentity|null;initial:BrandIdentity;media:{id:string;name:string}[];actorId:string;canManage:boolean;canLock:boolean};
-const bws=async(actor:WorkContext):Promise<Bws>=>{const data=await nativeBrandIdentityWorkspace(actor,actor.holdingSlug);if(!data)throw new Error("native unavailable");return data as unknown as Bws;};
+const bws=async(actor:WorkContext):Promise<Bws>=>{const data=await authorizeWorkspaceBrand(actor,actor.holdingSlug);if(!data)throw new Error("native unavailable");return data as unknown as Bws;};
 // Native Brand storefront projection stub. The Brand owner now serves this read
 // through its native port; this test-local oracle reads the seeded fixture rows
 // and the same published-identity active version from the native identity stub.

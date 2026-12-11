@@ -48,7 +48,7 @@ export interface StaffNotificationPorts {
     collaborationActionDetail(...args: Parameters<typeof import("@erpx/collaboration-server/public/collaboration-work").collaborationActionDetail>): ReturnType<typeof import("@erpx/collaboration-server/public/collaboration-work").collaborationActionDetail>;
     learningAssignmentDetail(...args: Parameters<typeof import("@erpx/platform-workplace/lib/native-learning").nativeLearningDetailPage>): ReturnType<typeof import("@erpx/platform-workplace/lib/native-learning").nativeLearningDetailPage>;
     benefitDetail(...args: Parameters<typeof import("@erpx/benefits-server/public/benefits-native-read").benefitDetail>): ReturnType<typeof import("@erpx/benefits-server/public/benefits-native-read").benefitDetail>;
-    talentDetail(...args: Parameters<typeof import("@erpx/talent-server/public/talent").talentDetail>): ReturnType<typeof import("@erpx/talent-server/public/talent").talentDetail>;
+    talentDetail(...args: Parameters<typeof import("@erpx/talent-server/public/native-talent-detail-page").nativeTalentDetailPage>): ReturnType<typeof import("@erpx/talent-server/public/native-talent-detail-page").nativeTalentDetailPage>;
     marketingDetail(...args: Parameters<typeof import("@erpx/marketing-server/public/marketing").marketingDetail>): ReturnType<typeof import("@erpx/marketing-server/public/marketing").marketingDetail>;
     productionDetail(...args: Parameters<typeof import("@erpx/manufacturing-server/public/production").productionDetail>): ReturnType<typeof import("@erpx/manufacturing-server/public/production").productionDetail>;
     getCRMLead(...args: Parameters<typeof import("@erpx/crm-server/public/crm").getCRMLead>): ReturnType<typeof import("@erpx/crm-server/public/crm").getCRMLead>;

@@ -1,7 +1,9 @@
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { socialActivityEvents, type SocialActivityEvent } from "@erpx/collaboration-server/public/social-activity";
+import { socialPostScope } from "@erpx/collaboration-server/public/social-source-policy";
+import type { SocialActivityEvent } from "@erpx/collaboration-server/domain/social-activity";
+import { nativeOwnerReadAll, nativeOwnerReadFirst } from "./native-owner-read";
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchSocialActivityEvidence(actor: WorkContext, input: {
             filters: {
@@ -19,19 +21,10 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         } | null): Promise<{
             rows: SocialActivityEvent[];
         }> {
-            const source = await socialActivityEvents(actor);
-            const conditions = ["e.at>=?", "e.at<?"];
-            const values: unknown[] = [...source.values, Date.parse(input.filters.from), Date.parse(input.filters.to) + 86400000];
-            if (input.query) {
-                conditions.push("position(lower(?) in lower(concat_ws(' ',e.id,e.source_id,e.source_type,e.title,e.activity_actor,e.thread_id)))>0");
-                values.push(input.query);
-            }
-            if (cursor) {
-                conditions.push("(e.at,e.id)<(?,?)");
-                values.push(cursor.at, cursor.id);
-            }
-            const rows = (await db.prepare(`${source.sql} WHERE ${conditions.join(" AND ")} ORDER BY e.at DESC,e.id DESC LIMIT ?`)
-                .bind(...values, input.limit + 1).all<SocialActivityEvent>()).results;
+            const scope = await socialPostScope(actor);
+            const kind = `social_activity_evidence_search_q${input.query ? 1 : 0}c${cursor ? 1 : 0}`;
+            const values: unknown[] = [...scope.bindings, Date.parse(input.filters.from), Date.parse(input.filters.to) + 86400000, ...(input.query ? [input.query] : []), ...(cursor ? [cursor.at, cursor.id] : []), input.limit + 1];
+            const rows = (await nativeOwnerReadAll<SocialActivityEvent>(db, actor.companyId, kind, values, { runtimePredicate: scope.sql })).results;
             return { rows };
         }, async factsReadSocialActivityEvidence(actor: WorkContext, recordId: string, filters: {
             from: string;
@@ -40,9 +33,8 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }): Promise<{
             row: SocialActivityEvent | null;
         }> {
-            const source = await socialActivityEvents(actor);
-            const row = await db.prepare(`${source.sql} WHERE e.id=? AND e.at>=? AND e.at<? LIMIT 1`)
-                .bind(...source.values, recordId, Date.parse(filters.from), Date.parse(filters.to) + 86400000).first<SocialActivityEvent>();
+            const scope = await socialPostScope(actor);
+            const row = await nativeOwnerReadFirst<SocialActivityEvent>(db, actor.companyId, 'social_activity_evidence_read', [...scope.bindings, recordId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], undefined, { runtimePredicate: scope.sql });
             return { row };
         } };
 }

@@ -1,5 +1,6 @@
 pub use crate::adapters::native_commerce_read_sql::{
-    NativeCommerceReadStatement, RD_CURRENCY_BY_COMPANY, RD_PMS_SETTINGS_EXISTS,
+    NativeCommerceReadStatement, RD_C360_TIMELINE_METRIC_MONTH,
+    RD_C360_TIMELINE_METRIC_SOURCE, RD_CURRENCY_BY_COMPANY, RD_PMS_SETTINGS_EXISTS,
     RD_PMS_WAREHOUSE_ACTIVE, RD_POLICY_COMMERCE_ORDER, RD_POLICY_COMMERCE_ORDER_DELIVERY,
     RD_POLICY_COMMERCE_RETURN, RD_POLICY_FULFILLMENT, RD_POLICY_PRODUCT, RD_POLICY_PURCHASE_ORDER,
     RD_POLICY_PURCHASE_ORDER_DESCRIPTOR, RD_POLICY_PURCHASE_RECEIPT, RD_POLICY_SALES_DELIVERY,
@@ -62,5 +63,15 @@ mod tests {
             assert!(plan.sql.starts_with("SELECT "), "{kind}");
             assert!(!plan.sql.contains(';'), "{kind}");
         }
+    }
+
+    /// Borrowed C360 timeline kinds are named for composition matching but
+    /// must never resolve as static statements (flag-dependent SQL/binds).
+    #[test]
+    fn c360_timeline_kinds_are_named_but_fail_closed() {
+        assert_eq!(RD_C360_TIMELINE_METRIC_MONTH, "c360_rd_timeline_metric_month");
+        assert_eq!(RD_C360_TIMELINE_METRIC_SOURCE, "c360_rd_timeline_metric_source");
+        assert!(read_statement(RD_C360_TIMELINE_METRIC_MONTH).is_none());
+        assert!(read_statement(RD_C360_TIMELINE_METRIC_SOURCE).is_none());
     }
 }

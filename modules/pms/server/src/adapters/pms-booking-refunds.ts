@@ -2,7 +2,7 @@ import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-a
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { type Snapshot } from "@erpx/pms-server/public/rules/pms";
-import { bookingSnapshot, persist, queueMail, bookingEnv, type BookingPaymentRow } from "@erpx/pms-server/public/pms-booking";
+import { bookingSnapshot, persist, bookingEnv, type BookingPaymentRow } from "@erpx/pms-server/public/pms-booking";
 import { effects } from "../public/pms";
 import {stripeCall} from '@erpx/pos-server/public/stripe-provider';
 import { verifiedStripePaymentTime } from "@erpx/pos-server/public/stripe-payment-time";
@@ -11,17 +11,16 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
-import type { BookingEnv } from "@erpx/pms-server/public/pms-booking";
 import { refundRequestContext } from "@erpx/pms-server/adapters/native-refund-context";
+import { nativeRefundSettleCommand } from "@erpx/pms-server/adapters/native-refund-command";
 import { createPmsBookingRefund, type PmsBookingRefundUnit, type PmsBookingRefundRepository, type Request } from "@erpx/pms-server/application/pms-booking-refunds";
 import { holdingResources as resolveResources } from "../../../../../platform/runtime/server/src/public/runtime";
-import { requirePmsPropertyPurchase, requirePmsFinancialRead, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
-import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS, PMS_RD_REFUND_BY_ID, PMS_RD_REFUND_PROPERTY, PMS_RD_REFUND_RECEIPTS, PMS_RD_REFUND_PAYMENT, PMS_RD_REFUND_PENDING, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_LOCK_BOOKING_PAYMENT_PROPERTY, PMS_LOCK_BOOKING_REFUND_REQUEST, PMS_LOCK_BOOKING_PAYMENT_STATUS, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
+import { requirePmsFinancialRead, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS, PMS_RD_REFUND_BY_ID, PMS_RD_REFUND_PROPERTY, PMS_RD_REFUND_RECEIPTS, PMS_LOCK_BOOKING_PAYMENT_PROPERTY, PMS_LOCK_BOOKING_REFUND_REQUEST, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
 function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''): PmsBookingRefundUnit {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     void _whole;
     return {
-        requirePurchase: input => requirePmsPropertyPurchase(db, input),
         authorize: (actor,permission)=>assertPmsProviderAuthority(db,actor,permission),
         readPmsBookingPayments: (facts: {
             paymentId: string;
@@ -95,90 +94,9 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             created_at: number;
             needs_receipt_recovery: boolean;
         }>(PMS_RD_REFUND_RECEIPTS, [facts.companyId], db),
-        readPmsBookingPayments2: (facts: {
-            requestId: string;
-            companyId: string;
-        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_REFUND_PAYMENT, [facts.requestId, facts.companyId], db),
-        readWriteContext2: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
-        readPmsBookingPayments3: (facts: {
-            id: string;
-        }) => nativePmsLockFirst<{
-            status: string;
-        }>(PMS_LOCK_BOOKING_PAYMENT_STATUS, [facts.id], db),
-        updatePmsBookingPayments3: (facts: {
-            succeededAt: number;
-            succeededAt2: number;
-            id: string;
-            now: number;
-            id2: string;
-        }) => write('pms_w013', [facts.succeededAt, facts.succeededAt2, facts.id, facts.now, facts.id2]),
-        readPmsBookingRefundRequests5: (facts: {
-            id: string;
-            id2: string;
-        }) => nativePmsReadAll<Request>(PMS_RD_REFUND_PENDING, [facts.id, facts.id2], db),
-        readPmsBookingPayments4: (facts: {
-            payment_id: string;
-        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.payment_id], db),
-        insertPmsBookingRefundAttempts: (facts: {
-            id: string;
-            generation: number;
-            refundId: string;
-            now: number;
-        }) => write('pms_w014', [facts.id, facts.generation, facts.refundId, facts.now]),
-        updatePmsBookingRefundRequests2: (facts: {
-            refundId: string;
-            now: number;
-            id: string;
-        }) => write('pms_w015', [facts.refundId, facts.now, facts.id]),
-        updatePmsBookingPayments4: (facts: {
-            refundId: string;
-            now: number;
-            id: string;
-        }) => write('pms_w016', [facts.refundId, facts.now, facts.id]),
-        updatePmsBookingRefundRequests3: (facts: {
-            now: number;
-            id: string;
-        }) => write('pms_w017', [facts.now, facts.id]),
-        updatePmsBookingPayments5: (facts: {
-            now: number;
-            id: string;
-        }) => write('pms_w018', [facts.now, facts.id]),
-        updatePmsBookingRefundRequests4: (facts: {
-            state: "requires_action" | "processing";
-            now: number;
-            id: string;
-        }) => write('pms_w019', [facts.state, facts.now, facts.id]),
-        readWriteContext3: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
-        readPmsBookingRefundRequests6: (facts: {
-            id: string;
-        }) => nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db),
-        updatePmsBookingRefundRequests5: (facts: {
-            now: number;
-            id: string;
-        }) => write('pms_w020', [facts.now, facts.id]),
-        updatePmsBookingPayments6: (facts: {
-            now: number;
-            id: string;
-        }) => write('pms_w021', [facts.now, facts.id]),
-        insertPmsBookingRefundAttempts2: (facts: {
-            id: string;
-            generation: number;
-            provider_id: string | null;
-            fact3: number;
-        }) => write('pms_w022', [facts.id, facts.generation, facts.provider_id, facts.fact3]),
-        updatePmsBookingRefundRequests6: (facts: {
-            fact0: string;
-            fact1: number;
-            id: string;
-        }) => write('pms_w023', [facts.fact0, facts.fact1, facts.id]),
-        updatePmsBookingPayments7: (facts: {
-            fact0: number;
-            payment_id: string;
-        }) => write('pms_w024', [facts.fact0, facts.payment_id]),
         persist: (arg0: Snapshot, arg1: Map<string, string>) => persist(db, arg0, arg1),
         bookingSnapshot: (arg0: string, arg1?: undefined, arg2?: true) => bookingSnapshot(db, arg0, arg1, arg2),
         effects: (arg0: WorkContext, arg1: Snapshot, arg2: Effects) => effects(db, arg0, arg1, arg2),
-        queueMail: (arg0: Snapshot, arg1: string, arg2: string, arg3: "refund", arg4: BookingEnv, arg5: number) => queueMail(db, arg0, arg1, arg2, arg3, arg4, arg5)
     };
 }
 function repository(db: TransactionalSqlDatabase, companyId = ''): PmsBookingRefundRepository { return { ...unit(db, db, companyId), transaction: (work, purchase) => withPmsPropertyPurchasedTransaction(db, tx => work(unit(tx, db, companyId)), purchase) }; }
@@ -191,6 +109,4 @@ export function requestBookingRefund(tx: SqlDatabase, s: Snapshot, paymentId: st
 }>, reason: string, requestedBy: string, now = Date.now(), requestId = randomUUID()) { return application.requestBookingRefund(unit(tx, undefined), s, paymentId, wanted, reason, requestedBy, now, requestId); }
 export function approveBookingRefund(db: TransactionalSqlDatabase, actor: WorkContext, id: string) { return application.approveBookingRefund(repository(db, actor.companyId), actor, id); }
 export function bookingRefundsForFinance(actor: WorkContext) { return application.bookingRefundsForFinance(actor); }
-export function recoverBookingReceipt(db: TransactionalSqlDatabase, actor: WorkContext, requestId: string, reason: string) { return application.recoverBookingReceipt(repository(db, actor.companyId), actor, requestId, reason); }
-export function processBookingRefund(db: TransactionalSqlDatabase, id: string, now = Date.now()) { return application.processBookingRefund(repository(db), id, now); }
-export function retryBookingRefund(db: TransactionalSqlDatabase, actor: WorkContext, id: string, reason: string, incoming: Pick<Headers, 'get'>) { return application.retryBookingRefund(repository(db, actor.companyId), actor, id, reason, incoming); }
+export function processBookingRefund(_db: TransactionalSqlDatabase, incoming: Pick<Headers, 'get'>, holdingId: string, id: string, now = Date.now()) { void _db; return nativeRefundSettleCommand(incoming, holdingId, id, now); }

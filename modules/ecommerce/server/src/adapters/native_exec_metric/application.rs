@@ -1,8 +1,8 @@
 //! Native Ecommerce executive metric application: read port and renderer.
 //!
 //! Composition injects the owner reader. The handler owns validation, the
-//! retired statement and the exact reply shape (raw scalar rows plus the
-//! trusted statement and binds) consumed by the retained source drill-down.
+//! retired statement and the exact reply shape (raw scalar rows plus binds)
+//! consumed by the retained source drill-down.
 
 use crate::adapters::native_exec_metric::domain::{
     BindValue, Breakdown, Metric, MetricRow, QuerySpec, Scope, build_query, unavailable,
@@ -51,7 +51,7 @@ pub async fn read_exec_metric(
             BindValue::Int(number) => json!(number),
         })
         .collect::<Vec<Value>>();
-    Ok(json!({ "raw": raw, "sql": spec.sql, "values": values }))
+    Ok(json!({ "raw": raw, "values": values }))
 }
 
 #[cfg(test)]
@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn handler_pins_the_reply_shape_and_the_trusted_statement() {
+    async fn handler_pins_the_reply_shape() {
         let seen = Arc::new(Mutex::new(None));
         let reader = Fake { seen: seen.clone() };
         let value = read_exec_metric(
@@ -94,9 +94,8 @@ mod tests {
         assert_eq!(value["values"][0], json!("c"));
         assert_eq!(value["values"][1], json!("b"));
         assert!(value["values"][3].is_null());
-        assert_eq!(value.as_object().unwrap().len(), 3);
+        assert_eq!(value.as_object().unwrap().len(), 2);
         let spec = seen.lock().unwrap().clone().unwrap();
-        assert_eq!(spec.sql, value["sql"].as_str().unwrap());
         assert_eq!(spec.values.len(), 5);
     }
 

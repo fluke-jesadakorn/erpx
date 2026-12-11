@@ -32,19 +32,8 @@ export function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
                 case "maintenanceWork": return (await import("@erpx/maintenance-server/public/asset-maintenance")).maintenanceWork(actor);
                 case "preventivePlanWork": return (await import("../../../../maintenance/server/src/public/native-preventive-read")).preventivePlanWork(actor);
                 case "projectHandoffWork": return (await import("@erpx/projects-server/public/project-structure")).projectHandoffWork(actor);
-                case "fieldServiceWork": {
-                    const native=await (await import("@erpx/field-service-server/public/native-work")).nativeServiceWork(actor);
-                    if(!native){
-                        // The native Field source is optional in development. An
-                        // absent config means the source is disabled, not that a
-                        // purchased source is degraded; production still fails closed.
-                        if(process.env.NODE_ENV==="production")throw new ApiError(503,"NATIVE_SERVICE_UNAVAILABLE","The native Service work queue is unavailable.");
-                        return [];
-                    }
-                    return native.data;
-                }
-                case "collaborationActionWork": return (await import("@erpx/collaboration-server/public/collaboration-work")).collaborationActionWork(actor,async()=>(await import("@erpx/field-service-server/public/native-work")).nativeFieldCollaborationWork(actor));
-                case "operationsExceptionWork": return (await import("@erpx/operations-server/public/operations-exceptions")).operationsExceptionWork(actor,async()=>(await import("@erpx/field-service-server/public/native-work")).nativeFieldOperationsWork(actor));
+                case "fieldServiceWork": return []; // Rust work_snapshot owns Field work; no TS fallback (see retired-source note below).
+                case "collaborationActionWork": return (await import("@erpx/collaboration-server/public/collaboration-work")).collaborationActionWork(actor);
                 case "learningWork": return (await import("@erpx/learning-server/public/learning")).nativeLearningWork(actor);
                 case "benefitWork": return (await import("@erpx/benefits-server/public/benefits-native-read")).benefitWork(actor);
                 case "talentWork": return (await import("@erpx/talent-server/public/talent")).talentWork(actor);

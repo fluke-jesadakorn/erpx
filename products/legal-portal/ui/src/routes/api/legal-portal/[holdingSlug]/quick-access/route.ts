@@ -1,7 +1,7 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { z } from "zod";
 import { boundedBody } from "@erpx/legal-server/public/legal/body";
-import {legalPortalQuickAccessRequest} from '@erpx/legal-server/public/portal-quick-access-request';
+import {nativeLegalPortalQuickAccess} from '../native-portal';
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 
@@ -13,10 +13,10 @@ const inputSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
 }).strict();
 
-export async function GET(_request: Request, context: Context) {
+export async function GET(request: Request, context: Context) {
   try {
     const { holdingSlug } = await context.params;
-    const preference = await legalPortalQuickAccessRequest(holdingSlug);
+    const preference = await nativeLegalPortalQuickAccess(request, holdingSlug);
     return Response.json(canonicalDestinationLinks({ data: preference }), { headers });
   } catch (error) {
     return errorResponse(error);
@@ -38,7 +38,7 @@ export async function POST(request: Request, context: Context) {
     }
     const { pinnedIds, expectedVersion } = inputSchema.parse(raw);
     const { holdingSlug } = await context.params;
-    const preference = await legalPortalQuickAccessRequest(holdingSlug,{pinnedIds,expectedVersion,requestKey});
+    const preference = await nativeLegalPortalQuickAccess(request,holdingSlug,{pinnedIds,expectedVersion,requestKey});
     return Response.json(canonicalDestinationLinks({ data: preference }), { headers });
   } catch (error) {
     return errorResponse(error);

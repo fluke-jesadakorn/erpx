@@ -26,33 +26,30 @@ const tsFiles = () => {
 // r4 (BEFORE=54, blocked with evidence at e4cc41bc3: 58 distinct literals, no
 // safe family) is closed by the later rounds: every runtime-owned read now
 // composes the native-bound read-tail contract or plans a native control-plane
-// kind. The only SELECT-bearing TypeScript left is two excluded families:
-// the dev-only ezze demo over cross-owner tables, and the dynamic
-// metric-source wrapper over caller-supplied owner SQL (pinned by r18).
+// kind. No SELECT-bearing TypeScript remains: the dev-only ezze demo and
+// the dynamic metric-source drilldown over caller-supplied owner SQL both
+// delegate their reads to the native Executive endpoints and carry no SQL.
 describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () => {
-  test('exactly two files carry SELECT, both recorded exclusions (4 + 4)', () => {
+  test('no file carries SELECT (0)', () => {
     const carriers = tsFiles()
       .map(file => [file.slice(srcRoot.length + 1), selectCount(readFileSync(file, 'utf8'))] as const)
       .filter(([, count]) => count > 0)
       .sort();
-    expect(carriers).toEqual([
-      ['adapters/executive/ezze-demo.ts', 4],
-      ['adapters/executive/metric-sources.ts', 4],
-    ]);
+    expect(carriers).toEqual([]);
   });
 
-  test('ezze-demo is dev-gated and reads only cross-owner tables, read-only', () => {
+  test('ezze-demo is native-only (no local gate) and delegates its reads to the native Executive endpoints', () => {
     const ezze = src('executive/ezze-demo.ts');
-    expect(ezze).toContain('process.env.NODE_ENV === "development"');
-    expect(ezze).toContain('export function canViewEzzeDemo');
+    expect(ezze).not.toContain('canViewEzzeDemo');
+    expect(ezze).not.toContain('EZZE_DEMO_ACCESS_REQUIRED');
+    expect(ezze).not.toContain('hasPermission');
+    expect(ezze).not.toContain('process.env.NODE_ENV');
+    expect(ezze).toContain('nativeEzzeMetrics');
+    expect(ezze).toContain('nativeEzzeDocuments');
+    expect(ezze).toContain('nativeEzzeNarrative');
+    expect(selectCount(ezze)).toBe(0);
     const tables = [...ezze.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/g)].map(m => m[1]).sort();
-    expect([...new Set(tables)]).toEqual([
-      'finance_invoice_line_versions',
-      'finance_invoices',
-      'finance_parties',
-      'hr_engagements',
-      'pos_sales',
-    ]);
+    expect(tables).toEqual([]);
     for (const owned of ['holding_bindings', 'executive_', 'runtime_health', 'erpx_migrations']) {
       expect(ezze).not.toContain(owned);
     }
@@ -60,15 +57,49 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     expect(ezze).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('metric-sources wraps caller-supplied owner SQL and owns no table read', () => {
+  test('ezze consumers delegate access to native Executive reads (no local TS gate)', async () => {
+    const root = resolve(srcRoot, '../../../..');
+    const route = readFileSync(resolve(root, 'products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/executive/[[...path]]/route.ts'), 'utf8');
+    const screen = readFileSync(resolve(root, 'platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/screen.tsx'), 'utf8');
+    for (const consumer of [route, screen]) {
+      expect(consumer).not.toContain('canViewEzzeDemo');
+      expect(consumer).not.toContain('ezze-dev.jesadakorn.com');
+      expect(consumer).not.toContain('EZZE_DEMO_ACCESS_REQUIRED');
+      expect(selectCount(consumer)).toBe(0);
+    }
+    expect(route).not.toContain('process.env.NODE_ENV');
+    expect(route).toContain('readEzzeMetrics(actor');
+    expect(route).toContain('generateEzzeNarrative(actor');
+    expect(screen).toContain('readEzzeMetrics(actor, host)');
+    // Single shared read: screen probe result is passed to both presenters
+    // (like EzzeReport initial={metrics}); ezze-demo.tsx reads no metrics.
+    const presenter = readFileSync(resolve(root, 'platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/ezze-demo.tsx'), 'utf8');
+    expect(presenter).not.toContain('readEzzeMetrics');
+    expect(presenter).toContain('EzzeFeedRail({ metrics }');
+    expect(presenter).toContain('EzzeExecutivePage({ metrics }');
+    expect(screen).toContain('<EzzeExecutivePage metrics={metrics}');
+    expect(screen).toContain('<EzzeFeedRail metrics={metrics}');
+    // Native deny arrives as coded Error (native-reads fail(code)); http.ts maps it to 403, not 500.
+    const http = src('http.ts');
+    expect(http).toContain('message === "EZZE_DEMO_ACCESS_REQUIRED"');
+    expect(http).toContain('new ApiError(403, "EZZE_DEMO_ACCESS_REQUIRED", "Select the Ezze Demo Owner work role.")');
+    const { errorResponse } = await import('@erpx/platform-runtime-server/adapters/http');
+    const denied = errorResponse(new Error('EZZE_DEMO_ACCESS_REQUIRED'));
+    expect(denied.status).toBe(403);
+    expect((await denied.json()).error).toMatchObject({ code: 'EZZE_DEMO_ACCESS_REQUIRED', message: 'Select the Ezze Demo Owner work role.' });
+  });
+
+  test('metric-sources delegates caller-supplied owner SQL to the native endpoint and owns no table read', () => {
     const metric = src('executive/metric-sources.ts');
     // Field-service trio is dispatched to readFieldExecutiveMetric (native
     // report sources) in adapters/executive/metrics.ts, never to
     // readMetricSources; its projection entry was unreachable and is deleted.
     for (const dead of ['open-service-orders', 'service-billing-releases', 'field-visit-completion', 'field_service'])
       expect(metric).not.toContain(dead);
-    expect(metric).toContain('export function metricSourceQuery(metric:MetricId,sql:string');
-    expect(metric).toContain('FROM (${query}) sources');
+    expect(metric).toContain('export async function readMetricSources(actor: WorkContext');
+    expect(metric).toContain('nativeMetricSources(actor');
+    expect(metric).not.toContain('metricSourceQuery');
+    expect(selectCount(metric)).toBe(0);
     expect(metric).not.toMatch(writePattern);
     for (const owned of ['holding_bindings', 'executive_generation_jobs', 'runtime_health']) {
       expect(metric).not.toContain(owned);
@@ -103,10 +134,12 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
   // Retention audit (deletion trial at c9f2af6d9): moving both carriers out
   // of src made runtime tsc exit 1 with 33 TS2307 errors (32 public +
   // 1 domain metric-sources). Restored byte-identical (sha256 verified).
-  // Retained only because: no runtime Rust successor exists, live consumers
-  // sit outside this slice's claimed paths, and the package exports that
-  // expose them live outside platform/runtime/server/src/**.
-  test('retention audit: no Rust successor and live out-of-scope consumers block deletion', () => {
+  // The Rust successor (adapters/executive_reads.rs + public facade) is now
+  // exposed over composition HTTP (`executive_reads_ezze_router` mounted
+  // beside `executive_reads_router`) with a TS native client in
+  // native-reads.ts; the ezze and metric-source carriers delegate to it
+  // and carry no SQL.
+  test('retention audit: Rust successor exists; live consumers block deletion pending TS transport', () => {
     const root = resolve(srcRoot, '../../../..');
     const walkFiles = (dir: string, exts: string[]) => {
       const found: string[] = [];
@@ -121,21 +154,22 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
       walk(dir);
       return found;
     };
-    const symbols = ['canViewEzzeDemo', 'readEzzeMetrics', 'generateEzzeNarrative',
+    const symbols = ['readEzzeMetrics', 'generateEzzeNarrative',
       'readEzzeExampleDocuments', 'metricSourceQuery', 'readMetricSources', 'metricSourceSelection',
       'can_view_ezze_demo', 'read_ezze_metrics', 'generate_ezze_narrative',
       'read_ezze_example_documents', 'metric_source_query', 'read_metric_sources',
       'metric_source_selection', 'EzzeDemo', 'EzzeMetrics'];
-    for (const file of walkFiles(srcRoot, ['.rs'])) {
-      for (const s of symbols) expect(readFileSync(file, 'utf8'), `${file} ${s}`).not.toContain(s);
-    }
+    const successor = readFileSync(resolve(srcRoot, 'adapters/executive_reads.rs'), 'utf8');
+    for (const s of symbols.filter(s => s.includes('_'))) expect(successor, s).toContain(s);
+    expect(readFileSync(resolve(srcRoot, 'public/executive_reads.rs'), 'utf8'))
+      .toContain('read_metric_sources');
     const ezzeConsumers = [...walkFiles(resolve(root, 'platform/workplace/src'), ['.ts', '.tsx']),
       ...walkFiles(resolve(root, 'products/apps/ui/src'), ['.ts', '.tsx'])]
       .filter(f => readFileSync(f, 'utf8').includes('public/executive/ezze-demo'));
     expect(ezzeConsumers.length).toBe(4);
     const metricConsumers = walkFiles(resolve(root, 'modules'), ['.ts'])
       .filter(f => readFileSync(f, 'utf8').includes('public/executive/metric-sources'));
-    expect(metricConsumers.length).toBe(31);
+    expect(metricConsumers.length).toBe(30);
     const pkg = JSON.parse(readFileSync(
       resolve(root, 'platform/runtime/server/package.json'), 'utf8')) as { exports: Record<string, string> };
     for (const key of ['./adapters/executive/metric-sources', './domain/executive/metric-sources',
@@ -144,10 +178,10 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     }
   }, 30_000);
 
-  test('retirement:ts-statements records BEFORE=54 strictly lower to 8', () => {
+  test('retirement:ts-statements records BEFORE=54 strictly lower to 0', () => {
     let total = 0;
     for (const file of tsFiles()) total += selectCount(readFileSync(file, 'utf8'));
-    expect(total).toBe(8);
+    expect(total).toBe(0);
     expect(total).toBeLessThan(54);
   });
 });

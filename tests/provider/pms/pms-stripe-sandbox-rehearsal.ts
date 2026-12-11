@@ -75,7 +75,7 @@ try{
    // PromptPay refunds require an explicitly supplied controlled email. No instructions are sent to a guessed recipient.
    if(item.name.startsWith('card-')||process.env.ERPX_PMS_SANDBOX_EMAIL){
     let refundId='';await db.transaction(async tx=>{const current=await bookingSnapshot(tx,propertyId,undefined,true);const request=await requestBookingRefund(tx,current,payment.id,[{stayId:st.id,amount:Math.floor(Number(payment.amount_minor)/2)}],'Real sandbox partial refund',owner.userId);refundId=request.id;});
-    await approveBookingRefund(db,operationalReviewer,refundId);await processBookingRefund(db,refundId);await processBookingRefund(db,refundId);
+    await approveBookingRefund(db,operationalReviewer,refundId);await processBookingRefund(db,new Headers(),'h001',refundId);await processBookingRefund(db,new Headers(),'h001',refundId);
     const refund=await db.prepare('SELECT state,provider_id FROM pms_booking_refund_requests WHERE id=?').bind(refundId).first<{state:string;provider_id:string}>();item.refund=refund?.state;proof.assertions.push(`${item.name}: independently approved 50% refund ${refund?.state}; provider id ${refund?.provider_id}`);
    }
    console.log(item.name+': '+item.state+(item.refund?' / refund '+item.refund:''));await save();

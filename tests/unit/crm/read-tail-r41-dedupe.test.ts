@@ -75,7 +75,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
 
     const l = src('leads.ts');
     expect(l.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
-    expect(l).toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
+    expect(l).not.toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
     expect(l).not.toContain('`SELECT f.id,f.status,f.due_date,f.order_id');
 
     const a = src('analytics.ts');
@@ -95,7 +95,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const l = src('leads.ts'), a = src('analytics.ts'), r = src('record-purchases.ts');
-    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
+    expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
     expect(a).toContain('[...marketing.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,start,end]');
     expect(a).toContain('[...marketing.args,a.companyId,...crm.args]');
     expect(r).toContain('[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(\',\'),...visible.args]');

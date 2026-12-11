@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -79,7 +80,7 @@ describe('legal read-tail r34 id+key point-read family', () => {
       'legal-read-tail-r31-sources.ts',
       'legal-read-tail-r32-sources.ts',
       'legal-read-tail-r33-sources.ts',
-      'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts', 'legal/destruction-worker.ts',
+      'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',
     ];
     const texts = await Promise.all(names.map(src));
     const symbols = [
@@ -111,7 +112,9 @@ describe('legal read-tail r34 id+key point-read family', () => {
     expect(texts[19]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(texts[20]).toContain('export function legalCitation');
     expect(texts[21]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
-    expect(texts[22]).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=236', async () => {

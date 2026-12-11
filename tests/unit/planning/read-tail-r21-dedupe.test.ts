@@ -1,45 +1,33 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningAttachmentTargetVersionExists } from '../../../modules/planning/server/src/adapters/planning-attachment-target-sql';
-import { planningCommandExistsGuard } from '../../../modules/planning/server/src/adapters/planning-command-guard-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-r21 renderings from HEAD, evaluated for the planning_scenario
 // target. Byte-identity oracles only, never live query sources: the thin
 // wrapper must emit these exactly after folding into the generalized guard.
 const VERSION_NO_EXTRA = 'EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)';
-const VERSION_WITH_EXTRA = 'EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=? AND branch_id=?)';
 
 const readOnly = (sql: string) => {
   expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 };
 
 describe('Planning read-tail r21 attachment-target version guard dedupe', () => {
-  test('thin wrapper reproduces both pre-r21 guards byte-identically', () => {
-    const noExtra = planningAttachmentTargetVersionExists('planning_scenarios');
-    const withExtra = planningAttachmentTargetVersionExists('planning_scenarios', 'branch_id=?');
+  test('registered guard reproduces the pre-r21 guard byte-identically', () => {
+    const noExtra = registrySql('SQL_GUARD_ATTACHMENT_SCENARIO_VERSION');
     expect(noExtra).toBe(VERSION_NO_EXTRA);
-    expect(withExtra).toBe(VERSION_WITH_EXTRA);
-    [noExtra, withExtra].forEach(readOnly);
-    expect(noExtra).toBe(planningCommandExistsGuard('planning_scenarios', 'id=? AND company_id=? AND version=?'));
-    expect(withExtra).toBe(planningCommandExistsGuard('planning_scenarios', 'id=? AND company_id=? AND version=? AND branch_id=?'));
+    readOnly(noExtra);
   });
 
-  test('wrapper delegates and the generalized builder owns the single read literal', () => {
-    const shared = src('planning-attachment-target-sql.ts');
-    expect(selectCount(shared)).toBe(0); // r29: the target-row literal folded into the generalized fact builder
-    expect(shared).toContain('planningCommandExistsGuard(table,');
-    expect(shared).not.toContain('SELECT 1 FROM');
-    expect(shared).not.toContain('EXISTS(');
-    expect(shared.match(/export const planningAttachmentTargetVersionExists =/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('export const planningAttachmentTargetRow =');
-    const guard = src('planning-command-guard-sql.ts');
-    expect(selectCount(guard)).toBe(0); // r30: EXISTS head folded into the generalized fact builder
-    expect(guard).toContain("`EXISTS(${planningPackageFactRows('1', table, predicate)})`");
+  test('wrapper modules are deleted; the registered guard owns the statement', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(registrySql('SQL_GUARD_ATTACHMENT_SCENARIO_VERSION')).toBe(VERSION_NO_EXTRA);
   });
 
   test('the closed target callers now select fixed native guard kinds', () => {
@@ -58,8 +46,8 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
   });
 
   test('r1-r20 helpers, the single lock statement and native readers stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     let locks = 0;
@@ -100,7 +88,7 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(17);
   });
 });

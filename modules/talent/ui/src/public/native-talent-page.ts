@@ -9,14 +9,16 @@ import {
   NativeTalentError,
   type NativeTalentPageContext,
   type NativeTalentReadInput,
+  type NativeTalentEntityReceipt,
   type NativeTalentReceipt,
   type NativeTalentWorkspace,
 } from './native-talent-requisition';
 import { createNextNativeTalentReader } from '../adapters/server/next-native-talent';
 
-export { nativeTalentAvailable };
+export { nativeTalentAvailable, nativeTalentAvailable as nativeTalentLifecycleAvailable };
 export type {
   NativeTalentDetail,
+  NativeTalentEntityReceipt,
   NativeTalentPageContext,
   NativeTalentReceipt,
   NativeTalentWorkspace,
@@ -232,6 +234,158 @@ export async function nativeTalentRequisitionCommand(
     const failure = nativeTalentFailure(error);
     if (failure) throw new ApiError(failure.status, failure.code, failure.message);
     throw error;
+  }
+}
+
+const lifecycleCapabilities: Record<string, string | undefined> = {
+  candidate: 'recruit.candidates',
+  application: 'recruit.applications',
+  proposal: 'recruit.applications',
+  offer: 'recruit.offers',
+};
+const lifecycleSettleActions = new Set([
+  'withdraw',
+  'decline',
+  'reject',
+  'reject-proposal',
+  'close',
+  'cancel',
+  'reassign',
+  'accept-offer',
+]);
+
+async function lifecyclePurchasePreflight(
+  actor: WorkContext,
+  entity: string,
+  action: string | undefined,
+): Promise<void> {
+  const capability = lifecycleCapabilities[entity];
+  if (!capability) return;
+  const purchases = await talentPurchaseControls(actor);
+  if (!purchases) return;
+  const allowed =
+    action && lifecycleSettleActions.has(action)
+      ? purchases[capability]?.settleExisting
+      : purchases[capability]?.newWork;
+  if (!allowed)
+    throw new ApiError(
+      403,
+      'TALENT_PURCHASE_REQUIRED',
+      'Your current Company package does not include this Recruitment command.',
+    );
+}
+
+function lifecycleFailure(error: unknown): never {
+  if (error instanceof ApiError) throw error;
+  if (
+    error instanceof NativeTalentError &&
+    error.code === 'TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT'
+  )
+    throw new ApiError(
+      409,
+      'IDEMPOTENCY_CONFLICT',
+      'This command key belongs to a different request.',
+    );
+  const failure = nativeTalentFailure(error);
+  if (failure) throw new ApiError(failure.status, failure.code, failure.message);
+  throw error;
+}
+
+export async function nativeCandidatePrivacyCommand(
+  request: Request,
+  actor: WorkContext,
+  id: string,
+  input: Readonly<{
+    action: 'hold' | 'release' | 'withdraw' | 'erase';
+    expectedVersion: number;
+    reason: string;
+  }>,
+  key: string,
+): Promise<NativeTalentEntityReceipt> {
+  const native = client();
+  if (!native)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
+  const context = nativeTalentPageContext(actor);
+  try {
+    return await native.command(
+      request.headers,
+      context,
+      'candidate-privacy',
+      id,
+      JSON.stringify(input),
+      key,
+      readInput(context),
+    );
+  } catch (error) {
+    return lifecycleFailure(error);
+  }
+}
+
+export async function nativeTalentLifecycleCommand(
+  request: Request,
+  actor: WorkContext,
+  holdingSlug: string,
+  input: Record<string, unknown>,
+  key: string,
+): Promise<NativeTalentEntityReceipt | undefined> {
+  const entity = input.entity;
+  const id = typeof input.id === 'string' && input.id.length > 0 ? input.id : null;
+  if (entity === 'candidate-privacy') {
+    if (!id) return undefined;
+    const { entity: _entity, id: _id, ...body } = input;
+    void _entity;
+    void _id;
+    return nativeCandidatePrivacyCommand(
+      request,
+      actor,
+      id,
+      body as Readonly<{
+        action: 'hold' | 'release' | 'withdraw' | 'erase';
+        expectedVersion: number;
+        reason: string;
+      }>,
+      key,
+    );
+  }
+  if (
+    entity !== 'candidate' &&
+    entity !== 'application' &&
+    entity !== 'proposal' &&
+    entity !== 'offer'
+  )
+    return undefined;
+  if (holdingSlug !== actor.holdingSlug)
+    throw new ApiError(
+      409,
+      'WORK_CONTEXT_CHANGED',
+      'Your work role changed. Reload and review before retrying.',
+    );
+  if (!actor.authority)
+    throw new ApiError(
+      409,
+      'WORK_CONTEXT_CHANGED',
+      'Your work role changed. Reload and review before retrying.',
+    );
+  const native = client();
+  if (!native) return undefined;
+  const action = typeof input.action === 'string' ? input.action : undefined;
+  await lifecyclePurchasePreflight(actor, entity, action);
+  const { entity: _entity, id: _id, ...body } = input;
+  void _entity;
+  void _id;
+  const context = nativeTalentPageContext(actor);
+  try {
+    return await native.command(
+      request.headers,
+      context,
+      entity,
+      id,
+      JSON.stringify(body),
+      key,
+      readInput(context),
+    );
+  } catch (error) {
+    return lifecycleFailure(error);
   }
 }
 

@@ -55,23 +55,19 @@ test('employee request version guard binds retained owner row facts without a wr
 });
 test('domain drawers refuse an absent record rather than showing another owner record',async()=>{const app=createRecordDomainDetailsApplication(strict<RecordDomainDetailsPorts<string>>({learningWorkspace:async()=>({courses:[],assignments:[],people:[],canWrite:false,canReview:false,actorId:actor.userId})}));await expect(app.recordDomainData(actor,'learning_course','missing')).rejects.toMatchObject({code:'RECORD_NOT_FOUND'});});
 
-test('Field source cutover never falls back or replaces same-unit guards with HTTP',async()=>{
- const {ApiError}=await import('@erpx/platform-runtime-server/public/http');
- const row={id:'source',company_id:'company',branch_id:null,department_id:null,version:3,title:'Service visit',status:'scheduled'}, native=vi.fn(async()=>row as typeof row|undefined);
+test('Field source cutover requires the native Records transaction and never falls back to legacy SQL or HTTP',async()=>{
  const prepare=vi.fn(()=>{throw Error('Legacy Field SQL must not execute');});
  const database={prepare} as unknown as import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase;
- vi.doMock('@erpx/field-service-server/public/native-source-record',()=>({nativeSourceRecord:native}));
  vi.doMock('@erpx/identity-access-server/public/iam-permissions',()=>({requirePermission:()=>{}}));
  vi.doMock('../../../platform/runtime/server/src/public/runtime',()=>({holdingResources:async()=>({write:database})}));
  try{
   const policy=await import('../../../modules/records/server/src/adapters/source-record-policy');
-  const source=await policy.readSourceRecord(actor,{kind:'field_service_order',id:'source',version:3});expect(source).toMatchObject({id:'source',version:3,title:'Service visit',href:'/field-service/source'});expect(native).toHaveBeenCalledWith(actor,'source',3);expect(prepare).not.toHaveBeenCalled();
-  native.mockClear();await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source'},database)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(native).not.toHaveBeenCalled();expect(prepare).not.toHaveBeenCalled();
-  await expect(policy.sourceRecordGuards(database,actor,'key',source)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(native).not.toHaveBeenCalled();expect(prepare).not.toHaveBeenCalled();
-  for(const status of [403,404]){native.mockRejectedValueOnce(new ApiError(status,'DENIED','unavailable'));expect(await policy.visibleSourceRecord(actor,{kind:'field_service_order',id:'source'})).toBeNull();}
-  for(const status of [409,503]){native.mockRejectedValueOnce(new ApiError(status,'UNAVAILABLE','unavailable'));await expect(policy.visibleSourceRecord(actor,{kind:'field_service_order',id:'source'})).rejects.toMatchObject({status});}
-  native.mockResolvedValueOnce(undefined);await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source'})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE'});expect(prepare).not.toHaveBeenCalled();
- }finally{vi.doUnmock('@erpx/field-service-server/public/native-source-record');vi.doUnmock('@erpx/identity-access-server/public/iam-permissions');vi.doUnmock('../../../platform/runtime/server/src/public/runtime');vi.resetModules();}
+  const source={kind:'field_service_order',id:'source',version:3,title:'Service visit',href:'/field-service/source',label:'Service visit',companyId:'company',branchId:null,departmentId:null,status:'scheduled'} as const;
+  await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source',version:3})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+  await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source'},database)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+  await expect(policy.visibleSourceRecord(actor,{kind:'field_service_order',id:'source'})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+  await expect(policy.sourceRecordGuards(database,actor,'key',source)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+ }finally{vi.doUnmock('@erpx/identity-access-server/public/iam-permissions');vi.doUnmock('../../../platform/runtime/server/src/public/runtime');vi.resetModules();}
 });
 
 test('workspace-record detail is native-only and fails closed without configuration',async()=>{

@@ -1,17 +1,24 @@
 //! Concrete retained-destruction bridge and one-shot worker.
 //!
-//! Byte deletion stays fail-closed: no Rust `FileStore::destroyPreserved`
-//! port exists yet (`LocalOriginalStore`/`MinioOriginalStore` are read-only),
-//! so `destroy` returns `LEGAL_DESTRUCTION_STORE_UNAVAILABLE` until a Files
-//! owner delete primitive lands. Registration awaits that primitive.
+//! Byte deletion goes through the Files destruction port
+//! (`MinioDestructionStore::from_env` with a `LocalOriginalStore` fallback,
+//! or the local store alone when MinIO is not configured) over the exact
+//! manifest keys, fail-closed on any store or configuration error.
 use crate::legal_owner_bridge::LegalWorkerIdentifiers;
 use crate::legal_owner_policy::{ActualExternalPolicy, LegalOwnerConfiguration, scope_error};
 use erpx_commercial_server::public::purchases::current_package_catalogue;
+use erpx_files_server::public::canonical_original::{LocalOriginalStore, MinioDestructionStore};
 use erpx_files_server::public::files_wave1b::sql as files_sql;
+use erpx_legal_server::public::legal_read_plan::{
+    LEGAL_RD_RUNTIME_PRESERVATION, plan_legal_read,
+};
 use erpx_legal_server::public::{
-    DestructionLedgerEntry, LegalDestructionExecution, LegalDestructionManifest,
-    LockedDestructionSource, PgIndependentReview, PgLegalDestructionBridge, execute_with_sources,
-    legal_destruction_candidate, read_legal_queued_authority, record_policy::*,
+    CurrentDestructionSource, DestructionLedgerEntry, LEGAL_RD_DESTRUCTION_MANIFEST,
+    LegalDestructionExecution, LegalDestructionManifest, LegalRetentionUnit,
+    LockedDestructionSource, PgIndependentReview, PgLegalDestructionBridge,
+    PgLegalDestructionManifestBridge, PgLegalDestructionValidate, RuntimePreservationDestruction,
+    assert_destruction, execute_with_sources, legal_destruction_candidate,
+    read_legal_destruction_manifest, read_legal_queued_authority, record_policy::*,
     require_independent_review,
 };
 use erpx_platform_administration_server::public::legal_release::current_legal_release_catalogue;
@@ -25,7 +32,7 @@ use sqlx::{Connection, PgConnection, Row};
 use std::{
     fs,
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -48,6 +55,7 @@ async fn files_query(kind: &str) -> Result<&'static str, Error> {
 pub struct ConcreteLegalDestructionBridge {
     configuration: LegalOwnerConfiguration,
     now: i64,
+    files_root: Option<PathBuf>,
 }
 
 impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
@@ -224,56 +232,372 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
 
     async fn destroy(
         &mut self,
-        _c: &mut PgConnection,
-        _company: &str,
-        _destruction: &str,
-        _manifest: &LegalDestructionManifest,
-    ) -> Result<(), Error> {
-        Err(unavailable())
-    }
-
-    async fn seal(
-        &mut self,
         c: &mut PgConnection,
         company: &str,
         destruction: &str,
         manifest: &LegalDestructionManifest,
+    ) -> Result<(), Error> {
+        // Re-verify authority immediately before deleting (bridge trait
+        // contract); the caller already validated the manifest in this unit.
+        self.assert_current(c, company, destruction).await?;
+        if manifest.keys.is_empty() {
+            return Ok(());
+        }
+        let configured = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+        // Local fallback: the validated runtime `filesRoot` when threaded
+        // through, else the same derived root as `HoldingOriginalStore`.
+        let local: Option<Arc<LocalOriginalStore>> = match &self.files_root {
+            Some(root) => Some(Arc::new(
+                LocalOriginalStore::open(root, 8).map_err(|_| unavailable())?,
+            )),
+            None => {
+                let holding = self.configuration.holding_id.as_str();
+                if holding.is_empty()
+                    || holding == "."
+                    || holding == ".."
+                    || holding.contains('/')
+                    || holding.contains('\\')
+                    || holding.contains('\0')
+                {
+                    return Err(unavailable());
+                }
+                let data = std::env::var_os("ERPX_DATA_DIR")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| PathBuf::from(".runtime/local"));
+                std::env::current_dir().ok().and_then(|cwd| {
+                    LocalOriginalStore::open(&cwd.join(data).join("files").join(holding), 8)
+                        .ok()
+                }).map(Arc::new)
+            }
+        };
+        if configured("ERPX_MINIO_ENDPOINT").is_none() {
+            // Local-only deployment (mirrors `HoldingOriginalStore`): any
+            // partial MinIO configuration fails closed instead of deleting
+            // only some copies.
+            if ["ERPX_MINIO_BUCKET", "ERPX_MINIO_ACCESS_KEY", "ERPX_MINIO_SECRET_KEY"]
+                .iter()
+                .any(|name| configured(name).is_some())
+            {
+                return Err(unavailable());
+            }
+            let local = local.ok_or_else(unavailable)?;
+            local.destroy_preserved(&manifest.keys).await?;
+            return Ok(());
+        }
+        let environment = match self.configuration.release_mode {
+            ScheduledReleaseMode::Production => "production".to_owned(),
+            ScheduledReleaseMode::Development => {
+                std::env::var("ERPX_ENVIRONMENT").unwrap_or_else(|_| "local".to_owned())
+            }
+        };
+        let store = MinioDestructionStore::from_env(
+            &environment,
+            &self.configuration.holding_id,
+            local,
+        )?;
+        store.destroy_preserved(&manifest.keys).await?;
+        Ok(())
+    }
+
+    // No `seal` override: the in-crate trait default (w152) drives the
+    // application seal over these three Files primitives, preserving exact
+    // TS sequencing, event ids and details.
+    async fn retire_source(
+        &mut self,
+        c: &mut PgConnection,
+        company: &str,
+        source: &str,
         now: i64,
     ) -> Result<(), Error> {
-        for source in &manifest.canonical_sources {
-            sqlx::query(
-                "UPDATE attachments SET source_state='destroyed',destroyed_at=$1 WHERE id=$2 AND company_id=$3 AND source_state='available' AND legal_hold=0",
-            )
-            .bind(now)
-            .bind(&source.id)
-            .bind(company)
-            .execute(&mut *c)
-            .await?;
-            sqlx::query(
-                "UPDATE attachment_storage_ledger SET state='destroyed',destroyed_at=$1 WHERE attachment_id=$2 AND state='stored'",
-            )
-            .bind(now)
-            .bind(&source.id)
-            .execute(&mut *c)
-            .await?;
-            for action in ["source.destroyed", "source.bytes_deleted"] {
-                sqlx::query(
-                    "INSERT INTO attachment_events(id,company_id,attachment_id,actor_id,action,details_json,created_at) VALUES($1,$2,$3,'system:legal',$4,$5::jsonb,$6) ON CONFLICT(id) DO NOTHING",
-                )
-                .bind(format!(
-                    "legal-destruction-{destruction}-{}-{action}",
-                    source.id
-                ))
-                .bind(company)
-                .bind(&source.id)
-                .bind(action)
-                .bind(serde_json::json!({"destructionId": destruction, "checksum": source.checksum}).to_string())
-                .bind(now)
-                .execute(&mut *c)
-                .await?;
-            }
-        }
+        sqlx::query(
+            "UPDATE attachments SET source_state='destroyed',destroyed_at=$1 WHERE id=$2 AND company_id=$3 AND source_state='available' AND legal_hold=0",
+        )
+        .bind(now)
+        .bind(source)
+        .bind(company)
+        .execute(&mut *c)
+        .await?;
         Ok(())
+    }
+
+    async fn retire_ledger(
+        &mut self,
+        c: &mut PgConnection,
+        _company: &str,
+        source: &str,
+        now: i64,
+    ) -> Result<(), Error> {
+        sqlx::query(
+            "UPDATE attachment_storage_ledger SET state='destroyed',destroyed_at=$1 WHERE attachment_id=$2 AND state='stored'",
+        )
+        .bind(now)
+        .bind(source)
+        .execute(&mut *c)
+        .await?;
+        Ok(())
+    }
+
+    async fn record_retirement(
+        &mut self,
+        c: &mut PgConnection,
+        company: &str,
+        source: &str,
+        action: &str,
+        event_id: &str,
+        details: &str,
+        now: i64,
+    ) -> Result<(), Error> {
+        sqlx::query(
+            "INSERT INTO attachment_events(id,company_id,attachment_id,actor_id,action,details_json,created_at) VALUES($1,$2,$3,'system:legal',$4,$5::jsonb,$6) ON CONFLICT(id) DO NOTHING",
+        )
+        .bind(event_id)
+        .bind(company)
+        .bind(source)
+        .bind(action)
+        .bind(details)
+        .bind(now)
+        .execute(&mut *c)
+        .await?;
+        Ok(())
+    }
+}
+
+impl PgLegalDestructionManifestBridge for ConcreteLegalDestructionBridge {
+    async fn prepare_manifest(
+        &mut self,
+        c: &mut PgConnection,
+        company: &str,
+        _item: &str,
+    ) -> Result<(), Error> {
+        if company != self.configuration.company_id.as_str() {
+            return Err(scope_error().into());
+        }
+        self.configuration.lock_sources(c).await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('legal-files',0))")
+            .execute(&mut *c)
+            .await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+            .bind(format!("legal:{company}"))
+            .execute(&mut *c)
+            .await?;
+        Ok(())
+    }
+
+    async fn canonical_source(
+        &mut self,
+        c: &mut PgConnection,
+        company: &str,
+        item: &str,
+        source: &str,
+    ) -> Result<Option<CurrentDestructionSource>, Error> {
+        let statement = files_query("RD_FILES_LEGAL_CANONICAL_SOURCE").await?;
+        let row = sqlx::query(statement)
+            .bind(source)
+            .bind(company)
+            .bind(item)
+            .fetch_optional(&mut *c)
+            .await?;
+        row.map(|row| {
+            Ok(CurrentDestructionSource {
+                object_key: row.try_get("object_key")?,
+                checksum: row.try_get("checksum_sha256")?,
+                state: row.try_get("source_state")?,
+                legal_hold: row.try_get::<i64, _>("legal_hold")? != 0,
+            })
+        })
+        .transpose()
+    }
+
+    async fn stored_ledger(
+        &mut self,
+        c: &mut PgConnection,
+        source: &str,
+    ) -> Result<Vec<DestructionLedgerEntry>, Error> {
+        let statement = files_query("RD_FILES_LEGAL_STORED_LEDGER").await?;
+        let rows = sqlx::query(statement)
+            .bind(source)
+            .fetch_all(&mut *c)
+            .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(DestructionLedgerEntry {
+                    id: row.try_get("id")?,
+                    object_key: row.try_get("object_key")?,
+                    bytes: row.try_get("bytes")?,
+                    variant: row.try_get("variant")?,
+                })
+            })
+            .collect()
+    }
+}
+
+/// Dispatch kinds registered by this worker: the composite manifest read
+/// (`read_legal_destruction_manifest`, w101) and the runtime-preservation
+/// validate/assert read (`legal_rd_runtime_preservation`, w154).
+pub const LEGAL_DESTRUCTION_DISPATCH_KINDS: [&str; 2] =
+    [LEGAL_RD_DESTRUCTION_MANIFEST, LEGAL_RD_RUNTIME_PRESERVATION];
+
+fn invalid_kind() -> Error {
+    BusinessError::invalid(
+        "LEGAL_READ_PLAN_INVALID",
+        "Use one bounded native Legal read plan.",
+    )
+    .into()
+}
+
+/// `?` -> `$n` renumber for planned Legal read statements (sibling pattern:
+/// `work_probe::renumber`).
+fn renumber(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 16);
+    let mut index = 0usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Native `legal_rd_runtime_preservation` row read on the caller's unit:
+/// executing, approved, hold-free destruction -> parsed manifest row.
+async fn runtime_preservation_row(
+    c: &mut PgConnection,
+    destruction: &str,
+) -> Result<Option<RuntimePreservationDestruction>, Error> {
+    let planned = plan_legal_read(
+        LEGAL_RD_RUNTIME_PRESERVATION,
+        &[serde_json::Value::String(destruction.to_owned())],
+    )
+    .map_err(PgTransactionError::Business)?;
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(&planned.sql)));
+    for value in &planned.values {
+        query = match value {
+            serde_json::Value::Null => query.bind(Option::<String>::None),
+            serde_json::Value::Bool(flag) => query.bind(flag),
+            serde_json::Value::Number(number) => match number.as_i64() {
+                Some(int) => query.bind(int),
+                None => return Err(invalid_kind()),
+            },
+            serde_json::Value::String(text) => query.bind(text.clone()),
+            _ => return Err(invalid_kind()),
+        };
+    }
+    let row = query.fetch_optional(&mut *c).await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let manifest: LegalDestructionManifest =
+        serde_json::from_value(row.try_get::<serde_json::Value, _>("manifest")?).map_err(|_| {
+            BusinessError::new(
+                FailureKind::Conflict,
+                "LEGAL_DESTRUCTION_MANIFEST",
+                "The destruction manifest is unavailable.",
+            )
+        })?;
+    Ok(Some(RuntimePreservationDestruction {
+        manifest,
+        item_id: row.try_get("item_id")?,
+        company_id: row.try_get("company_id")?,
+    }))
+}
+
+/// Read dispatch (`legal_rd_destruction_manifest`): serializable unit +
+/// manifest bridge -> `read_legal_destruction_manifest` JSON value.
+pub async fn dispatch_legal_destruction_read(
+    pool: &DatabasePool,
+    configuration: LegalOwnerConfiguration,
+    kind: &str,
+    company: &str,
+    item: &str,
+    now: i64,
+) -> Result<serde_json::Value, Error> {
+    if kind != LEGAL_RD_DESTRUCTION_MANIFEST {
+        return Err(invalid_kind());
+    }
+    if company != configuration.company_id.as_str() {
+        return Err(scope_error().into());
+    }
+    let mut connection = pool.raw().acquire().await?;
+    let mut transaction = connection
+        .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+        .await?;
+    let mut bridge = ConcreteLegalDestructionBridge {
+        configuration,
+        now,
+        files_root: None,
+    };
+    let result = read_legal_destruction_manifest(&mut transaction, &mut bridge, company, item).await;
+    match result {
+        Ok(value) => {
+            transaction.commit().await?;
+            Ok(value)
+        }
+        Err(error) => {
+            let _ = transaction.rollback().await;
+            Err(error)
+        }
+    }
+}
+
+/// Validate/assert dispatch (`legal_rd_runtime_preservation`): in one
+/// serializable unit, fence sources, take the retention lease
+/// (`LegalRetentionUnit` + `require_current`, the Rust
+/// `requireLegalRetentionDeletion` lease/`assertCurrent`), supply the row
+/// via the native read, then `assert_destruction` over
+/// `PgLegalDestructionValidate` (row -> scope -> in-crate validate).
+pub async fn dispatch_legal_destruction_validate(
+    pool: &DatabasePool,
+    configuration: LegalOwnerConfiguration,
+    kind: &str,
+    company: &str,
+    destruction: &str,
+    keys: &[String],
+    now: i64,
+) -> Result<(), Error> {
+    if kind != LEGAL_RD_RUNTIME_PRESERVATION {
+        return Err(invalid_kind());
+    }
+    if company != configuration.company_id.as_str() {
+        return Err(scope_error().into());
+    }
+    let mut connection = pool.raw().acquire().await?;
+    let mut transaction = connection
+        .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+        .await?;
+    let mut bridge = ConcreteLegalDestructionBridge {
+        configuration,
+        now,
+        files_root: None,
+    };
+    let result: Result<(), Error> = async {
+        bridge.prepare(&mut transaction, company, destruction).await?;
+        let unit = LegalRetentionUnit::read(&mut transaction, company, destruction).await?;
+        unit.require_current(&mut transaction).await?;
+        let row = runtime_preservation_row(&mut transaction, destruction).await?;
+        if row
+            .as_ref()
+            .is_some_and(|row| row.company_id != company)
+        {
+            return Err(scope_error().into());
+        }
+        let mut facts = PgLegalDestructionValidate::new(&mut transaction, &mut bridge);
+        assert_destruction(&mut facts, keys, row.as_ref()).await?;
+        Ok(())
+    }
+    .await;
+    match result {
+        Ok(()) => {
+            transaction.commit().await?;
+            Ok(())
+        }
+        Err(error) => {
+            let _ = transaction.rollback().await;
+            Err(error)
+        }
     }
 }
 
@@ -284,6 +608,16 @@ pub async fn run_once(
     configuration: LegalOwnerConfiguration,
     company: &str,
     now: i64,
+) -> Result<LegalDestructionExecution, Error> {
+    run_once_with_files_root(pool, configuration, company, now, None).await
+}
+
+async fn run_once_with_files_root(
+    pool: &DatabasePool,
+    configuration: LegalOwnerConfiguration,
+    company: &str,
+    now: i64,
+    files_root: Option<PathBuf>,
 ) -> Result<LegalDestructionExecution, Error> {
     if company != configuration.company_id.as_str() {
         return Err(scope_error().into());
@@ -297,7 +631,11 @@ pub async fn run_once(
     let Some(destruction) = candidate else {
         return Ok(LegalDestructionExecution::NoCandidate);
     };
-    let bridge = ConcreteLegalDestructionBridge { configuration, now };
+    let bridge = ConcreteLegalDestructionBridge {
+        configuration,
+        now,
+        files_root,
+    };
     let mut identifiers = LegalWorkerIdentifiers;
     execute_with_sources(pool, bridge, company, &destruction, now, &mut identifiers).await
 }
@@ -315,6 +653,7 @@ struct DestructionRuntimeHolding {
     holding_id: String,
     company_id: String,
     database_url: String,
+    files_root: PathBuf,
 }
 
 fn error_code(error: Error) -> &'static str {
@@ -327,8 +666,8 @@ fn error_code(error: Error) -> &'static str {
 /// One bounded destruction drain over every configured Holding (or one exact
 /// Holding), mirroring `legal_runtime_worker::run_once_file`. The runtime
 /// configuration has no public entry accessor, so the validated file is
-/// re-read here only to extract each Holding's database/company scope; byte
-/// deletion stays fail-closed in `destroy` above.
+/// re-read here only to extract each Holding's database/company scope and
+/// validated `filesRoot` for the local destruction fallback.
 pub async fn run_once_file(
     path: &Path,
     only: Option<&str>,
@@ -407,7 +746,14 @@ pub async fn run_once_file(
                 .as_millis(),
         )
         .unwrap_or(i64::MAX);
-        let outcome = run_once(&pool, configuration, &holding.company_id, now).await;
+        let outcome = run_once_with_files_root(
+            &pool,
+            configuration,
+            &holding.company_id,
+            now,
+            Some(holding.files_root.clone()),
+        )
+        .await;
         pool.close().await;
         match outcome {
             Ok(execution) => results.push(serde_json::json!({
@@ -421,6 +767,143 @@ pub async fn run_once_file(
     Ok(serde_json::json!({
         "acceptance": false,
         "mode": "runtime-destruction",
+        "holdings": results,
+    }))
+}
+
+/// Private file entry for both w165 dispatch fns, mirroring `run_once_file`
+/// above exactly: same validated private runtime configuration load
+/// (absolute, no-follow, owner-only, bounded), per-Holding pool and
+/// `LegalOwnerConfiguration`, and `now`. Selects the Holding whose company
+/// matches the request (plus the optional exact-Holding filter) and routes
+/// `kind` to `dispatch_legal_destruction_read` /
+/// `dispatch_legal_destruction_validate`, which re-check kind and scope.
+/// The lead mounts this entry (CLI in `main.rs` or the private API); TS
+/// retention rewire follows once mounted.
+pub async fn dispatch_once_file(
+    path: &Path,
+    only: Option<&str>,
+    kind: &str,
+    company: &str,
+    item: &str,
+    destruction: &str,
+    keys: &[String],
+) -> Result<serde_json::Value, &'static str> {
+    crate::legal_runtime_worker::RuntimeLegalWorkerConfiguration::load(path)?;
+    if !path.is_absolute() {
+        return Err("PRIVATE_ABSOLUTE_WORKER_CONFIGURATION_REQUIRED");
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits());
+    }
+    let file = options
+        .open(path)
+        .map_err(|_| "PRIVATE_WORKER_CONFIGURATION_REQUIRED")?;
+    let metadata = file
+        .metadata()
+        .map_err(|_| "PRIVATE_WORKER_CONFIGURATION_REQUIRED")?;
+    if !metadata.is_file() || metadata.len() > 32 * 1024 {
+        return Err("PRIVATE_WORKER_CONFIGURATION_REQUIRED");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return Err("PRIVATE_WORKER_CONFIGURATION_REQUIRED");
+        }
+    }
+    let mut json = String::new();
+    file.take(32 * 1024 + 1)
+        .read_to_string(&mut json)
+        .map_err(|_| "LEGAL_RUNTIME_CONFIGURATION_INVALID")?;
+    let document: DestructionRuntimeDocument =
+        serde_json::from_str(&json).map_err(|_| "LEGAL_RUNTIME_CONFIGURATION_INVALID")?;
+    let limits = PoolLimits {
+        max_connections: 2,
+        acquire_timeout: Duration::from_secs(5),
+    };
+    let mut results = Vec::new();
+    for holding in &document.holdings {
+        if only.is_some_and(|id| id != holding.holding_id) {
+            continue;
+        }
+        if holding.company_id.as_str() != company {
+            continue;
+        }
+        let database = DatabaseConfig::from_url(&holding.database_url)
+            .map_err(|_| "LEGAL_RUNTIME_DATABASE_INVALID")?;
+        let pool = connect_pool(&database, limits)
+            .await
+            .map_err(|_| "LEGAL_RUNTIME_DATABASE_UNAVAILABLE")?;
+        let configuration = LegalOwnerConfiguration {
+            holding_id: HoldingId::new(&holding.holding_id)
+                .map_err(|_| "LEGAL_RUNTIME_HOLDING_INVALID")?,
+            company_id: CompanyId::new(&holding.company_id)
+                .map_err(|_| "LEGAL_RUNTIME_HOLDING_INVALID")?,
+            release_mode: if document.environment == "production" {
+                ScheduledReleaseMode::Production
+            } else {
+                ScheduledReleaseMode::Development
+            },
+            commercial_mode: LegalCommercialMode::Enforced,
+            artifact_version: "unbuilt".into(),
+            release_catalogue: Arc::new(
+                current_legal_release_catalogue().map_err(|_| "LEGAL_RELEASE_CATALOGUE_INVALID")?,
+            ),
+            purchase_catalogue: Arc::new(
+                current_package_catalogue().map_err(|_| "LEGAL_PURCHASE_CATALOGUE_INVALID")?,
+            ),
+            engineering: None,
+        };
+        let now = i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis(),
+        )
+        .unwrap_or(i64::MAX);
+        let outcome = match kind {
+            LEGAL_RD_DESTRUCTION_MANIFEST => {
+                dispatch_legal_destruction_read(&pool, configuration, kind, company, item, now)
+                    .await
+                    .map(|value| serde_json::json!({ "result": value }))
+            }
+            LEGAL_RD_RUNTIME_PRESERVATION => {
+                dispatch_legal_destruction_validate(
+                    &pool,
+                    configuration,
+                    kind,
+                    company,
+                    destruction,
+                    keys,
+                    now,
+                )
+                .await
+                .map(|_| serde_json::json!({ "validated": true }))
+            }
+            _ => Err(invalid_kind()),
+        };
+        pool.close().await;
+        match outcome {
+            Ok(result) => results.push(serde_json::json!({
+                "holdingId": holding.holding_id,
+                "companyId": holding.company_id,
+                "kind": kind,
+                "result": result,
+            })),
+            Err(error) => return Err(error_code(error)),
+        }
+    }
+    if results.is_empty() {
+        return Err("LEGAL_OWNER_SCOPE_CHANGED");
+    }
+    Ok(serde_json::json!({
+        "acceptance": false,
+        "mode": "runtime-destruction-dispatch",
         "holdings": results,
     }))
 }

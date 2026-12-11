@@ -3,9 +3,8 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { OPERATIONS_SELECT_1_FROM } from '../../../modules/operations/server/src/adapters/read-tail-r56-sources';
-import { projectSourceProbe } from '../../../modules/operations/server/src/adapters/record-purchases';
-import { OPERATIONS_VIEWER_CLOCK_SQL } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
+/** Byte oracle for the retired r56 head, now owned by Rust. */
+const OPERATIONS_SELECT_1_FROM = (source: string) => `SELECT 1 FROM ${source}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -16,12 +15,11 @@ const binds = (sql: string) => (sql.match(/\?/g) ?? []).length;
 const retired = {
   head: 'SELECT 1 FROM routine_templates t WHERE',
   routineRead: 'SELECT 1 FROM routine_templates t WHERE t.id=? AND t.company_id=? AND t.published=1',
-  routineProbe: 'SELECT 1 FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NOT NULL AND SCOPE LIMIT 1',
+  routineProbe: 'SELECT 1 FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NOT NULL AND TRUE LIMIT 1',
 };
 const oracle = {
   head: 'e44d7525b2bef1f2430b66b64744421f111b55fe53d0bf2382ddf510857030f3',
   routineRead: '1ccadf6ef904673ffdd6ae294c9a5f3b2432c17242072588dcb1ed80de0828fe',
-  routineProbe: '972cfe98ba3994d53ac5f6e33a28218825222ffb1489820bd3f5e418f1c76f7b',
 };
 
 describe('operations read-tail r60 routine point-read head retirement', () => {
@@ -33,47 +31,42 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
     expect(OPERATIONS_SELECT_1_FROM('x')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM/i);
   });
 
-  it('renders the shared routine read and project source probe byte-identically', () => {
+  it('renders the shared routine read byte-identically and leaves the project probe native-owned', async () => {
     const read = OPERATIONS_SELECT_1_FROM('routine_templates t WHERE t.id=? AND t.company_id=? AND t.published=1');
-    const probe = projectSourceProbe('routine_templates', 'SCOPE');
     expect(read).toBe(retired.routineRead);
     expect(sha(read)).toBe(oracle.routineRead);
-    expect(probe).toBe(retired.routineProbe);
-    expect(sha(probe)).toBe(oracle.routineProbe);
-    for (const sql of [read, probe]) {
-      expect(sql.startsWith(retired.head + ' ')).toBe(true);
-      expect(sql.match(/SELECT /g)).toHaveLength(1);
-      expect(sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    }
+    expect(read.startsWith(retired.head + ' ')).toBe(true);
+    expect(read.match(/SELECT /g)).toHaveLength(1);
+    expect(read).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     expect(binds(read)).toBe(2);
-    expect(binds(probe)).toBe(1);
+    const nativeSql = await readFile(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs', import.meta.url), 'utf8');
+    expect(nativeSql).toContain(retired.routineProbe);
+    expect(await src('record-purchases.ts')).not.toContain('projectSourceProbe');
   });
 
-  it('keeps one head definition and routes the retained project source probe through it', async () => {
-    const [helper, purchases] = await Promise.all([
-      src('read-tail-r56-sources.ts'), src('record-purchases.ts'),
-    ]);
-    expect(helper.match(/export const OPERATIONS_SELECT_1_FROM/g)).toHaveLength(1);
-    expect(helper).toContain('`SELECT 1 FROM ${source}`');
-    expect(purchases.match(/OPERATIONS_SELECT_1_FROM\(/g)).toHaveLength(1);
+  it('retires the r56 head definition and its project source probe caller', async () => {
+    // TS splicer file is deleted outright; Rust kinds own the fragment.
+    await expect(src('read-tail-r56-sources.ts')).rejects.toThrow();
+    const purchases = await src('record-purchases.ts');
+    expect(purchases).not.toContain('OPERATIONS_SELECT_1_FROM(');
+    expect(purchases).toContain('OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
+    expect(purchases).toContain('nativeOperationsReadFirst(routineKind');
   });
 
-  it('leaves viewer clock, native reads, locks and prior r53-r59 helpers untouched', async () => {
-    const [scope, native, alert, locks, r53, r55, r57, r58, alias] = await Promise.all([
+  it('retires prior r53/viewer-clock helpers and leaves native reads, locks and r55/r58/r59 untouched', async () => {
+    const [scope, native, locks, r55, r58, alias] = await Promise.all([
       src('workforce-actor-scope-source.ts'), src('native-operations-read.ts'),
-      src('work-task-alert-purchases.ts'), src('project-source-locks.ts'),
-      src('read-tail-r53-sources.ts'), src('read-tail-r55-sources.ts'),
-      src('read-tail-r57-sources.ts'), src('read-tail-r58-sources.ts'),
+      src('project-source-locks.ts'),
+      src('read-tail-r55-sources.ts'),
+      src('read-tail-r58-sources.ts'),
       src('operations-alias-select-all.ts'),
     ]);
-    expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
-    expect(OPERATIONS_VIEWER_CLOCK_SQL).toContain('clock_timestamp()');
+    // TS splicer files are deleted outright; Rust kinds own the fragments.
+    await expect(src('read-tail-r53-sources.ts')).rejects.toThrow();
+    expect(scope).toContain('operationsPurchasedActorScopeClockExists');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
-    expect(r53).toContain('OPERATIONS_STAFF_TASK_HEAD');
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
-    expect(r57).toContain('OPERATIONS_OWNER_PROJECTION_ID_HEAD');
     expect(r58).toContain('wrapped = true');
     expect(alias).toContain('OPERATIONS_PROJECTION_FROM_SOURCE(');
     expect(alias).not.toContain('SELECT ');
@@ -89,7 +82,7 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(64);
   });
 });

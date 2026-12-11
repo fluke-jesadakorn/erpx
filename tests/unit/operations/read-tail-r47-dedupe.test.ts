@@ -1,9 +1,11 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { finalRootOwnerProjectionSources as collaborationProjectionSources } from '@erpx/collaboration-server/public/final-root-owner-projection-sources';
 import { projectHandoverSourceSql } from '@erpx/projects-server/public/project-read-projections';
+import { finalRootOwnerProjectionSources as organizationProjectionSources } from '@erpx/organization-server/public/final-root-owner-projection-sources';
 import { operationsProjectSourceExists } from '../../../modules/operations/server/src/adapters/project-source-exists';
 import { operationsJoinSourceExists } from '../../../modules/operations/server/src/adapters/join-source-exists';
 import { operationsActiveDelegationSql } from '../../../modules/operations/server/src/adapters/task-delegation-source';
@@ -57,10 +59,12 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
     expect(handoverSourcesReadableSql('hp', 'hu')).toBe(expected);
   });
 
-  it('renders the three JOIN probes byte-identically', () => {
-    // (B1) executive cohort: origins joined to posts with a newline before WHERE.
-    expect(operationsJoinSourceExists('§origins', 'o', '§posts', 'p', 'p.id=o.post_id', 'o.task_id=t.id AND <POSTS>', ' ', '\n          '))
-      .toBe('EXISTS(SELECT 1 FROM (§origins) o JOIN (§posts) p ON p.id=o.post_id\n          WHERE o.task_id=t.id AND <POSTS>)');
+  it('renders the three JOIN probes byte-identically', async () => {
+    // (B1) executive cohort visibility bytes are fenced in the Rust successor.
+    const rust = await src('native_operations_read_sql.rs');
+    expect(rust).toContain('RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE');
+    expect(rust).toContain('FROM social_task_origins) o JOIN');
+    expect(rust).toContain('o.task_id=t.id');
     // (B2) staff-policy department-head authority.
     expect(operationsJoinSourceExists('§department_heads', 'h', '§organization_nodes', 'n', 'n.id=h.department_id', "h.department_id=? AND h.company_id=? AND h.version=? AND n.status='active'"))
       .toBe("EXISTS(SELECT 1 FROM (§department_heads) h JOIN (§organization_nodes) n ON n.id=h.department_id WHERE h.department_id=? AND h.company_id=? AND h.version=? AND n.status='active')");
@@ -70,7 +74,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
     expect(operationsJoinSourceExists('§a', 'a', '§b', 'b', 'x', 'y').match(/SELECT /g)).toHaveLength(1);
   });
 
-  it('delegates the handover active-delegation window byte-identically and preserves all prior callers', () => {
+  it('delegates the handover active-delegation window byte-identically and preserves all prior callers', async () => {
     // (C) exact retired multi-line literal from handoverTaskAccessSql.
     const expected = `SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
       AND hd.company_id=ht.company_id AND hd.status='active'
@@ -79,36 +83,39 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       AND iam_same_person(hd.delegate_user_id,hu,ht.company_id)`;
     expect(operationsActiveDelegationSql('1', 'hd', 'ht.id', 'ht.company_id', clock, `\n      AND iam_same_person(hd.delegate_user_id,hu,ht.company_id)`, ' ', '\n      AND ')).toBe(expected);
     expect(handoverTaskAccessSql('ht', 'hu')).toContain(`OR EXISTS(${expected})`);
-    // Default `pad` leaves the four pre-existing callers unchanged.
-    expect(operationsActiveDelegationSql('sd.delegate_user_id', 'sd', 't.id', 't.company_id', '?', '\n      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1', '\n      '))
-      .toBe("SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id\n      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?\n      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1");
+    // Cohort `sd` delegation bytes are fenced in the Rust successor.
+    const rust = await src('native_operations_read_sql.rs');
+    expect(rust).toContain('SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id');
+    expect(rust).toContain('ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1');
     expect(operationsActiveDelegationSql('1', 'delegation', 'work_task_file_source.id', 'work_task_file_source.company_id', '${viewer}.now_ms', ' AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)'))
       .toBe("SELECT 1 FROM staff_task_delegations delegation WHERE delegation.task_id=work_task_file_source.id AND delegation.company_id=work_task_file_source.company_id AND delegation.status='active' AND delegation.starts_at<=${viewer}.now_ms AND delegation.expires_at>${viewer}.now_ms AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)");
   });
 
   it('keeps one definition per family and removes every inline copy from the callers', async () => {
-    const [obligations, policy, routine, handover, social, cohort, alert] = await Promise.all([
-      src('work-package-obligations.ts'), src('staff-policy.ts'), src('routine-source-read.ts'),
+    const [obligations, policy, handover, social] = await Promise.all([
+      src('work-package-obligations.ts'), src('staff-policy.ts'),
       src('handover-policy.ts'), src('social-task-origin-exists.ts'),
-      src('executive-task-cohort.ts'), src('work-task-alert-purchases.ts'),
     ]);
     expect(obligations.match(/operationsProjectSourceExists\(/g) ?? []).toHaveLength(0);
     expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
     expect(policy.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
-    expect(routine.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
+    // The routine-source TS fragment producer is deleted; Rust RD kinds own it.
+    expect(existsSync(new URL('../../../modules/operations/server/src/adapters/routine-source-read.ts', import.meta.url))).toBe(false);
     expect(handover.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
     expect(social.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
-    for (const text of [obligations, policy, routine, social]) {
+    for (const text of [obligations, policy, social]) {
       expect(text).not.toMatch(/EXISTS\(SELECT 1 FROM \(\$\{[^}]+\}\)(?:\s|\))/);
     }
     expect(handover).not.toContain('NOT EXISTS(\n    SELECT 1 FROM (${collaborationProjectionSources.social_post_sources}) hs');
     expect(handover).not.toContain('EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE');
-    expect(cohort.match(/operationsJoinSourceExists\(/g)).toHaveLength(1);
+    // Cohort project/approver visibility bytes are fenced in the Rust successor.
+    const rust = await src('native_operations_read_sql.rs');
+    expect(rust).toContain('FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id');
+    expect(rust).toContain('FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?');
+    expect(rust).toContain('EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)');
+    expect(rust).toContain('EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)');
     expect(policy.match(/operationsJoinSourceExists\(/g)).toHaveLength(1);
-    expect(alert.match(/operationsJoinSourceExists\(/g)).toHaveLength(1);
-    expect(cohort).not.toContain('EXISTS(SELECT 1 FROM (${collaborationProjectionSources.social_task_origins}) o JOIN');
     expect(policy).not.toContain('EXISTS(SELECT 1 FROM (${organizationProjectionSources.department_heads}) h JOIN');
-    expect(alert).not.toContain('EXISTS(SELECT 1 FROM (${approval.instances}) pending_instance JOIN');
     expect((await src('project-source-exists.ts')).match(/operationsProjectSourceExists/g)).toHaveLength(1);
     expect((await src('join-source-exists.ts')).match(/operationsJoinSourceExists/g)).toHaveLength(1);
   });
@@ -117,7 +124,6 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
     expect(await src('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(await src('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(await src('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(await src('work-task-alert-purchases.ts')).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
   });
 
   it('adds zero new binds and keeps every fragment read-only', () => {
@@ -142,7 +148,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(105);
   });
 });

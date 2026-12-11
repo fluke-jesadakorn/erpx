@@ -21,5 +21,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     const planned = await nativeOrgSql(a.companyId, kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, { sql: planned.query, values: planned.args })).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned.query, [...planned.args], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "organization", kind, [...planned.args], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

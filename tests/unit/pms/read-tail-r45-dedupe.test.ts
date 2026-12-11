@@ -161,11 +161,11 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     expect(mev).toContain('PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH');
 
     const emp = await src('adapters/executive-metric-projections.ts');
-    expect(calls(emp, 'pmsRecordPropertyJoinSql')).toBe(1);
-    expect(calls(emp, 'pmsRecordPropertyAnchorSql')).toBe(1);
+    expect(calls(emp, 'pmsRecordPropertyJoinSql')).toBe(0);
+    expect(calls(emp, 'pmsRecordPropertyAnchorSql')).toBe(0);
     expect(emp.split(HEAD.joinRoomCount).length - 1).toBe(0);
     expect(emp.split(HEAD.anchorRP).length - 1).toBe(0);
-    expect(emp).toContain('values = [a.companyId, a.branchId, a.branchId, f.from, f.to]');
+    expect(emp).toContain('return [a.companyId, a.branchId, a.branchId, f.from, f.to]');
 
     for (const [name, kind] of [
       ['adapters/pms/source-query.ts', 'sourceIdentity'],
@@ -200,16 +200,16 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       p += calls(text, 'pmsChosenKindPointSql');
       j += calls(text, 'pmsRecordPropertyJoinSql');
     }
-    expect([a, p, j]).toEqual([0, 0, 3]);
+    expect([a, p, j]).toEqual([0, 0, 2]);
   });
 
   it('leaves locks, feature availability, native reads and r18-r44 helpers untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(3);
+    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(1);
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db)').length - 1).toBe(2);
+    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db)').length - 1).toBe(1);
     expect(refunds).not.toContain("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'");
     const rust = await src('adapters/native_read_sql.rs');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
@@ -230,8 +230,8 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(121);
-    expect(bare).toBe(122);
+    expect(spaced).toBe(116);
+    expect(bare).toBe(117);
     expect(spaced).toBeLessThan(292);
     expect(bare).toBeLessThan(294);
   });

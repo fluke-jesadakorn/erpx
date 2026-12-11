@@ -13,10 +13,11 @@ const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), '
 describe('manufacturing read-tail r16 parameterized family dedupe', () => {
   it('retires the r16 helper to the native purchase-record RD plans', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r16-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/record-purchases.ts'))).toBe(false); // deleted: point-read require inlined in Records records.ts (native plan below)
     for (const [name, plan] of [
       ['purchases.ts', 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS'],
       ['attachment-purchases.ts', 'MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD'],
-      ['record-purchases.ts', 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD'],
+      ['native-manufacturing-read.ts', 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD'],
     ] as const) {
       const text = src(name);
       expect(text.split('manufacturingPurchaseRecordSelect(').length - 1).toBe(0);
@@ -45,7 +46,7 @@ describe('manufacturing read-tail r16 parameterized family dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(20); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(94);
   });
 });

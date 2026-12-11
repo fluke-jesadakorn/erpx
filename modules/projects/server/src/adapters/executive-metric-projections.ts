@@ -83,5 +83,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const planned=dispatch?await nativeProjectReadPlan(dispatch.kind,dispatch.scheduled?[...planValues,dispatch.scheduled]:planValues):null;
     if(!planned)throw new ApiError(503,'PROJECTS_NATIVE_READ_UNAVAILABLE','The native Projects read service is unavailable.');
     const raw=(await executeNativeAll<RawMetricRow>(sourceDb,planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await projectMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, planned.sql, ageBand?[...planned.values.slice(0,-2)]:[...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await projectMetricSource(sourceDb,a,id);return readMetricSources(a, id, "projects", dispatch?.kind ?? '', ageBand?[...planned.values.slice(0,-2)]:[...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }

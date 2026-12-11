@@ -8,9 +8,20 @@ import {
   key,
 } from "../../support/helpers/expense-fixture";
 import {saveMaster} from '@erpx/commerce-server/public/commerce';
-import {changeManufacturingOrderForTest as changeManufacturingOrder} from "../../support/manufacturing/legacy-production";
-import { productionDetail } from "@erpx/manufacturing-server/public/production";
-import { nativeManufacturingProfile } from "@erpx/manufacturing-server/adapters/native-accounting-profile";
+import { changeManufacturingOrder, productionDetail } from "@erpx/manufacturing-server/public/production";
+import { nativeAccountingProfileCommand, nativeManufacturingWave3Available } from "@erpx/manufacturing-ui/adapters/server/native-manufacturing-wave3";
+// Wave-3 repoint of the retired TS accounting-profile client: same call shape
+// as the deleted `nativeManufacturingProfile`, delegating to the UI wave-3
+// transport with the prod routes' fail-closed unavailable semantics. Fixture
+// actors carry loaded IAM but no session authority, so supply the unit-suite
+// precedent's authority evidence when absent.
+async function nativeManufacturingProfile(kind: "create" | "review", profileId: string | null, body: unknown, commandKey: string, actor: WorkContext) {
+  const unavailable = () => Object.assign(new Error("The native Manufacturing accounting command is unavailable."), { status: 503, code: "NATIVE_MANUFACTURING_UNAVAILABLE" });
+  if (!nativeManufacturingWave3Available()) throw unavailable();
+  const result = await nativeAccountingProfileCommand(new Headers(), actor.authority ? actor : { ...actor, authority: { sessionId: "native-test-session", revision: 1, assignmentVersion: 1 } }, actor.holdingSlug, kind === "create" ? { create: true } : { review: String(profileId) }, body as Record<string, unknown>, commandKey);
+  if (!result) throw unavailable();
+  return result;
+}
 import {
   createPlanningScenario,
   cancelPlanningScenario,

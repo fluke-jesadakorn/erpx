@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { productionResourcesExists, planningAllocatedMinutes } from '../../../modules/planning/server/src/adapters/planning-guard-sql';
-import { planningCommandExistsGuard } from '../../../modules/planning/server/src/adapters/planning-command-guard-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+const registry = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const registrySql = (name: string) => { const start = registry.indexOf(`const ${name}: &str`); const body = registry.slice(start, registry.indexOf(';', start)); return (body.match(/"([^"]*)"/g) ?? []).map(p => p.slice(1, -1)).join(''); };
 
 // Verbatim pre-dedupe literals from the r19 BEFORE=19 source. Byte-identity
 // oracles only, never live query sources: each generated guard must equal its
@@ -18,37 +18,26 @@ const oracle = [
   "EXISTS(SELECT 1 FROM production_resources WHERE id=? AND company_id=? AND version=? AND status='active')",
   "EXISTS(SELECT 1 FROM production_resources WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?))",
 ];
-const predicates = [
-  'branch_id=? AND version=?',
-  "status='active' AND version=? AND (?::text IS NULL OR branch_id=?)",
-  'version=? AND status=\'active\'',
-  "status='active' AND (?::text IS NULL OR branch_id=?)",
-];
-const generated = predicates.map(productionResourcesExists);
+const generated = [registrySql('SQL_GUARD_RESOURCE_VERSION'), registrySql('SQL_GUARD_ACTIVE_RESOURCE_VERSION'), registrySql('SQL_GUARD_ALLOCATED_RESOURCE_VERSION'), registrySql('SQL_GUARD_ROUTING_RESOURCE')];
 
 describe('Planning read-tail r20 production-resources EXISTS head dedupe', () => {
   test('thin wrapper reproduces every pre-dedupe guard byte-identically', () => {
     expect(generated).toEqual(oracle);
-    generated.forEach((sql, i) => {
-      expect(sql).toBe(planningCommandExistsGuard('production_resources', `id=? AND company_id=? AND ${predicates[i]}`));
+    generated.forEach((sql) => {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     });
   });
 
-  test('wrapper and generalized builder each keep a single read literal', () => {
-    const guard = src('planning-guard-sql.ts');
-    expect(selectCount(guard)).toBe(0); // r31: COALESCE(sum) head folded into the fact builder
-    expect(guard).toContain('planningCommandExistsGuard("production_resources"');
-    expect(guard.match(/export const productionResourcesExists =/g) ?? []).toHaveLength(1);
-    expect(guard.match(/export const planningAllocatedMinutes =/g) ?? []).toHaveLength(1);
-    expect(selectCount(src('planning-command-guard-sql.ts'))).toBe(0); // r30: EXISTS head folded into the fact builder
-    expect(planningAllocatedMinutes).toBe('COALESCE((SELECT sum(minutes) FROM planning_resource_allocations WHERE resource_id=? AND work_date=? AND released_at IS NULL),0)');
+  test('wrapper modules are deleted; registered guards keep a single read literal', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(registrySql('SQL_GUARD_RELEASED_CAPACITY')).toBe('COALESCE((SELECT sum(minutes) FROM planning_resource_allocations WHERE resource_id=? AND work_date=? AND released_at IS NULL),0)<=?');
   });
 
   test('r1-r19 helpers, locks and native reads stay untouched', () => {
-    expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
-    expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
-    expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
+    expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
@@ -79,7 +68,7 @@ describe('Planning read-tail r20 production-resources EXISTS head dedupe', () =>
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(1);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(19);
   });
 });

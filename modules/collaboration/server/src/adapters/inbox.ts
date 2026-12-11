@@ -7,8 +7,10 @@ import {followupSourceReadScope} from "@erpx/sales-server/public/followup-purcha
 import {crmSourceReadScope} from "@erpx/crm-server/public/record-purchases";
 import {marketingSourceReadScope} from "@erpx/marketing-server/public/record-purchases";
 import {legalSourceReadScope} from "@erpx/legal-server/public/record-purchases";
-import {talentSourceReadScope} from "@erpx/talent-server/public/record-purchases";
-import {manufacturingSourceReadScope} from "@erpx/manufacturing-server/public/record-purchases";
+import {talentPackageEnforcementMode,readPurchasedAccesses,manufacturingPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {nativeRecordsTalentSourceFragment,nativeRecordsManufacturingSourceFragment,RECORDS_FRAG_TALENT_SOURCE_INBOX,RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED,RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX} from "@erpx/records-server/public/native-records-read";
+import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
+import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import {landedCostSourceReadScope} from "@erpx/inventory-server/public/landed-cost-record-purchases";
 import {assetSourceReadScope} from "@erpx/assets-server/public/record-purchases";
 import {learningSourceReadScope} from "@erpx/learning-server/public/record-purchases";
@@ -30,12 +32,32 @@ import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { visibleNotifications } from '@erpx/collaboration-server/public/staff-notifications';
 import { createInboxApplication, createInboxNoticeApplication, type InboxFailedScope, type InboxRepository } from '@erpx/collaboration-server/application/inbox';
-import { collaborationInboxSources as owner0 } from '@erpx/work-projection-server/public/collaboration-inbox-sources';
+import { nativeWorkFirst, WP_RD_COLLABORATION_CALENDAR_APPOINTMENT, WP_RD_COLLABORATION_CALENDAR_RECIPIENT } from '@erpx/work-projection-server/adapters/native-work-plan';
 import { collaborationInboxSources as owner1 } from '@erpx/identity-access-server/public/collaboration-inbox-sources';
 import { collaborationInboxSources as owner2 } from '@erpx/organization-server/public/collaboration-inbox-sources';
 import { collaborationInboxSources as owner3 } from '@erpx/workflow-server/public/collaboration-inbox-sources';
 import {nativeOwnerReadAll} from './native-owner-read';
 import { notificationChunkedRead, type NotificationScope } from './notification-chunks';
+const talentCaps = ["recruit.positions", "recruit.candidates", "recruit.applications", "recruit.offers"] as const;
+/** Mode-preserving inbox-surface Talent scope: disabled/shadow answers stay
+ * caller-side (shadow keeps the purchased-access telemetry read); enforced
+ * delegates the fragment to the Rust plan route. Mirrors the retired
+ * Talent inbox-surface scope exactly. */
+async function talentScope(database: SqlDatabase, actor: WorkContext) {
+    const mode = await talentPackageEnforcementMode();
+    if (mode !== "enforced") { if (mode === "shadow") await readPurchasedAccesses(database, mode, actor.companyId, talentCaps); return { where: "TRUE", args: [] as (string | number | null)[] }; }
+    const permitted = hasModuleAccess(actor.modules, "talent") && hasPermission(actor, "records.read") && hasPermission(actor, "records.review");
+    return nativeRecordsTalentSourceFragment(permitted ? RECORDS_FRAG_TALENT_SOURCE_INBOX : RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED, [actor.companyId, actor.branchId, actor.departmentId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, actor.userId, actor.role], actor.companyId);
+}
+/** Mode-preserving inbox-surface Manufacturing scope: disabled/shadow answers stay
+ * caller-side (shadow keeps the purchased-access telemetry read); enforced
+ * delegates the fragment to the Rust plan route. Mirrors the retired
+ * Manufacturing inbox-surface scope exactly (8 enforced binds). */
+async function manufacturingScope(database: SqlDatabase, actor: WorkContext) {
+    const mode = await manufacturingPackageEnforcementMode();
+    if (mode !== "enforced") { if (mode === "shadow") await readPurchasedAccess(database, mode, { companyId: actor.companyId, capability: "manufacturing.execution" }); return { where: "TRUE", args: [] as (string | number | null)[] }; }
+    return nativeRecordsManufacturingSourceFragment(RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX, [actor.departmentId, actor.branchId, actor.branchId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, JSON.stringify(actor.modules)], actor.companyId);
+}
 async function inward<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -107,7 +129,7 @@ function application(db: SqlDatabase, failedScope?: InboxFailedScope) {
             return (await nativeInboxStatements(db, SYSTEM_COMPANY).unresolvedMetrics(types)).first<{
                 count: number;
             }>();
-        }, ...owner0(db), ...owner1(db), ...owner2(db), ...owner3(db, failedScope
+        }, ...{async calendarAppointment(source_id:string,companyId:string){return nativeWorkFirst<{id:string;version:number}>(WP_RD_COLLABORATION_CALENDAR_APPOINTMENT,[source_id,companyId],db);},async calendarRecipient(source_id:string,companyId:string,userId:string,source_id2:string,companyId2:string,userId2:string){return nativeWorkFirst(WP_RD_COLLABORATION_CALENDAR_RECIPIENT,[source_id,companyId,userId,source_id2,companyId2,userId2],db);}}, ...owner1(db), ...owner2(db), ...owner3(db, failedScope
             ? { holdingId: failedScope.holdingId, holdingSlug: failedScope.holdingSlug }
             : undefined) };
     return createInboxApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, visibleNotifications: (...args) => inward(() => visibleNotifications(db, ...args)), async candidates(actor, view, category, search, cursor) {
@@ -115,7 +137,7 @@ function application(db: SqlDatabase, failedScope?: InboxFailedScope) {
             // Keep the validated native projection outside the SQL adapter, whose JSONB
             // compatibility contract returns JSON text. PostgreSQL owns ordering only.
             const nativeItems=new Map(native.map(row=>[row.id,row.native_field_item]));
-            const scope=await financeNotificationReadScope(db,actor,"inbox"),basePeople=await peopleSourceReadScope(db,actor,"inbox"),commerce=await commerceSourceReadScope(db,actor,"inbox"),payroll=await payrollSourceReadScope(db,actor,"inbox"),count=await countSourceReadScope(db,actor,"inbox"),procurement=await procurementSourceReadScope(db,actor,"inbox"),transfer=await transferSourceReadScope(db,actor,"inbox"),projects=await projectSourceReadScope(db,actor,"inbox"),quality=await qualitySourceReadScope(db,actor,"inbox"),learning=await learningSourceReadScope(db,actor,"inbox"),assets=await assetSourceReadScope(db,actor,"inbox"),landedCost=await landedCostSourceReadScope(db,actor,"inbox"),manufacturing=await manufacturingSourceReadScope(db,actor,"inbox"),talent=await talentSourceReadScope(db,actor,"inbox"),legal=await legalSourceReadScope(db,actor,"inbox"),crm=await crmSourceReadScope(db,actor,"inbox"),marketing=await marketingSourceReadScope(db,actor,"inbox"),followups=await followupSourceReadScope(db,actor,"inbox"),workforce=await workforceSourceReadScope(db,actor,"inbox"),benefits=await benefitSourceReadScope(db,actor,"inbox"),work=await workSourceReadScope(db,actor,"inbox");
+            const scope=await financeNotificationReadScope(db,actor,"inbox"),basePeople=await peopleSourceReadScope(db,actor,"inbox"),commerce=await commerceSourceReadScope(db,actor,"inbox"),payroll=await payrollSourceReadScope(db,actor,"inbox"),count=await countSourceReadScope(db,actor,"inbox"),procurement=await procurementSourceReadScope(db,actor,"inbox"),transfer=await transferSourceReadScope(db,actor,"inbox"),projects=await projectSourceReadScope(db,actor,"inbox"),quality=await qualitySourceReadScope(db,actor,"inbox"),learning=await learningSourceReadScope(db,actor,"inbox"),assets=await assetSourceReadScope(db,actor,"inbox"),landedCost=await landedCostSourceReadScope(db,actor,"inbox"),manufacturing=await manufacturingScope(db,actor),talent=await talentScope(db,actor),legal=await legalSourceReadScope(db,actor,"inbox"),crm=await crmSourceReadScope(db,actor,"inbox"),marketing=await marketingSourceReadScope(db,actor,"inbox"),followups=await followupSourceReadScope(db,actor,"inbox"),workforce=await workforceSourceReadScope(db,actor,"inbox"),benefits=await benefitSourceReadScope(db,actor,"inbox"),work=await workSourceReadScope(db,actor,"inbox");
             // The inbox candidates CTE/union/tail is rendered by the native
             // Collaboration owner (inbox_candidates_* kinds); this adapter
             // passes only the finance clock and ordered scope predicates

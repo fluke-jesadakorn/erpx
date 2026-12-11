@@ -128,7 +128,6 @@ beforeEach(() => {
       host: 'acme.jesadakorn.com',
       holdingId: 'h001',
       holdingSlug: 'acme',
-      companyId: 'company-acme',
     }],
   });
   nativeRequestMock.request.mockReset();

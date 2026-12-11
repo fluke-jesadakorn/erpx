@@ -407,6 +407,7 @@ pub struct PaymentCreateInput {
     pub amount_minor: i64,
     pub tendered_minor: i64,
     pub reference: String,
+    pub payer_email: Option<String>,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaymentVerifyTransferInput {
@@ -424,6 +425,39 @@ pub struct PaymentCancelTransferInput {
 pub struct SaleVersionInput {
     pub id: String,
     pub expected_version: i64,
+}
+/// payment.retry/cancel only (TS pos-core.ts:1444-1456): a PromptPay retry
+/// may supply the missing payer email; card actions must not.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StripePaymentActionInput {
+    pub id: String,
+    pub expected_version: i64,
+    pub payer_email: Option<String>,
+}
+fn valid_email(email: &str) -> bool {
+    // TS pos-core.ts:1445 z.email() shape.
+    email.len() <= 254
+        && !email.bytes().any(|b| b <= 0x20)
+        && email.matches('@').count() == 1
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+        })
+}
+fn payer_email(value: &serde_json::Value) -> Result<Option<String>, BusinessError> {
+    match value.get("payerEmail") {
+        None => Ok(None),
+        Some(v) => match v.as_str() {
+            Some("") => Ok(None),
+            Some(email) if valid_email(email) => Ok(Some(email.to_owned())),
+            _ => Err(request_invalid(
+                "POS_COMMAND_INVALID",
+                "Review the payer email.",
+            )),
+        },
+    }
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RefundLineInput {
@@ -564,8 +598,8 @@ pub struct PosFulfillmentReservation {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PosCommandInput {
-    StripeConnection { legacy_job_id: Option<String> },
-    StripePaymentAction(SaleVersionInput),
+    StripeConnection { livemode: bool, legacy_job_id: Option<String> },
+    StripePaymentAction(StripePaymentActionInput),
     Kitchen(KitchenInput),
     ShiftOpen(ShiftOpenInput),
     ShiftClose(ShiftCloseInput),
@@ -1137,6 +1171,7 @@ pub struct PosPaymentInsert {
     pub amount_minor: i64,
     pub tendered_minor: i64,
     pub reference: String,
+    pub payer_email: Option<String>,
     pub created_by: String,
     pub now: TimestampMillis,
 }
@@ -2009,12 +2044,11 @@ impl PosCommand {
                 }
                 if value
                     .get("livemode")
-                    .is_some_and(|v| v.as_bool() != Some(false))
+                    .is_some_and(|v| v.as_bool().is_none())
                 {
-                    return Err(BusinessError::new(
-                        FailureKind::Forbidden,
-                        "POS_STRIPE_LIVE_DISABLED",
-                        "This native provider is configured for sandbox payments.",
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the Stripe mode.",
                     ));
                 }
                 let legacy_job_id = value
@@ -2027,14 +2061,22 @@ impl PosCommand {
                     })
                     .transpose()?
                     .map(str::to_owned);
+                let livemode = if value.get("livemode").is_some() {
+                    boolean(value, "livemode")?
+                } else {
+                    false
+                };
                 let canonical_input = match &legacy_job_id {
                     Some(id) => canonical(&[
-                        ("livemode", "false".into()),
+                        ("livemode", livemode.to_string()),
                         ("legacyJobId", json_string(id)),
                     ]),
-                    None => "{\"livemode\":false}".into(),
+                    None => canonical(&[("livemode", livemode.to_string())]),
                 };
-                (PosCommandInput::StripeConnection { legacy_job_id }, canonical_input)
+                (
+                    PosCommandInput::StripeConnection { livemode, legacy_job_id },
+                    canonical_input,
+                )
             }
             PosOperation::PaymentRetry | PosOperation::PaymentCancel => {
                 object(
@@ -2047,23 +2089,23 @@ impl PosCommand {
                 if expected_version >= 9_007_199_254_740_991 {
                     return Err(version_conflict());
                 }
-                if value
-                    .get("payerEmail")
-                    .is_some_and(|v| v.as_str() != Some(""))
-                {
-                    return Err(request_invalid(
-                        "POS_TENDER_UNAVAILABLE",
-                        "Update card details on the provider Checkout page.",
-                    ));
-                }
-                let bytes = canonical(&[
+                // TS pos-core.ts:1452-1455 gates *use* of the email (retry +
+                // PromptPay + no provider/payer + exception job) in the
+                // application/adapter, not parsing.
+                let payer_email = payer_email(value)?;
+                let mut pairs = vec![
                     ("id", json_string(&id)),
                     ("expectedVersion", expected_version.to_string()),
-                ]);
+                ];
+                if let Some(email) = &payer_email {
+                    pairs.push(("payerEmail", json_string(email)));
+                }
+                let bytes = canonical(&pairs);
                 (
-                    PosCommandInput::StripePaymentAction(SaleVersionInput {
+                    PosCommandInput::StripePaymentAction(StripePaymentActionInput {
                         id,
                         expected_version,
+                        payer_email,
                     }),
                     bytes,
                 )
@@ -2691,23 +2733,29 @@ impl PosCommand {
                     .filter(|value| value.len() <= 150)
                     .unwrap_or("")
                     .to_owned();
+                let payer_email = payer_email(value)?;
+                let mut pairs = vec![
+                    ("id", json_string(&id)),
+                    ("expectedVersion", expected_version.to_string()),
+                    ("method", json_string(&method)),
+                    ("amountMinor", amount_minor.to_string()),
+                    ("tenderedMinor", tendered_minor.to_string()),
+                    ("reference", json_string(&reference)),
+                ];
+                if let Some(email) = &payer_email {
+                    pairs.push(("payerEmail", json_string(email)));
+                }
                 (
                     PosCommandInput::PaymentCreate(PaymentCreateInput {
-                        id: id.clone(),
+                        id,
                         expected_version,
-                        method: method.clone(),
+                        method,
                         amount_minor,
                         tendered_minor,
-                        reference: reference.clone(),
+                        reference,
+                        payer_email,
                     }),
-                    canonical(&[
-                        ("id", json_string(&id)),
-                        ("expectedVersion", expected_version.to_string()),
-                        ("method", json_string(&method)),
-                        ("amountMinor", amount_minor.to_string()),
-                        ("tenderedMinor", tendered_minor.to_string()),
-                        ("reference", json_string(&reference)),
-                    ]),
+                    canonical(&pairs),
                 )
             }
             PosOperation::PaymentVerifyTransfer => {

@@ -28,6 +28,8 @@ export function errorResponse(error: unknown) {
     ? new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.")
     : message === "FORBIDDEN"
       ? new ApiError(403, "FORBIDDEN", "This action is unavailable in your current role.")
+      : message === "EZZE_DEMO_ACCESS_REQUIRED"
+        ? new ApiError(403, "EZZE_DEMO_ACCESS_REQUIRED", "Select the Ezze Demo Owner work role.")
       : ["HOLDING_NOT_FOUND", "WORKSPACE_NOT_FOUND", "INVALID_ORGANIZATION_LINEAGE"].includes(message)
         ? new ApiError(404, "NOT_FOUND", "Workspace not found.")
         : message === "COMPANY_REQUIRED"

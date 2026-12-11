@@ -2,6 +2,7 @@ import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-regist
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { pmsPresentationQueries } from "@erpx/pms-server/public/presentation-queries";
+import { nativeResolveDocumentBrand } from "@erpx/brand-server/public/branding";
 import {recordCanonicalHref} from "@erpx/records-ui/lib/record-drawer";
 import { ActionLink as UiActionLink } from "@erpx/platform-ui/components/foundation";
 import { Table, TableFrame } from "@erpx/platform-ui/components/foundation";
@@ -46,7 +47,7 @@ export default async function PmsDocument({
     businessDate: string;
     openingJournalId?: string;
   };
-  const brand = await presentation.resolveDocumentBrand(actor, {
+  const brand = await nativeResolveDocumentBrand(actor, {
     branchId: s.property.branchId,
   });
   const titles: Record<string, string> = {

@@ -140,16 +140,44 @@ async function acquire(id: string, startupAttempt = 0): Promise<RunningApp> {
   const bundler = developmentApplicationBundler(id, config.bundlers[id] ?? config.defaultBundler, environment);
   const log = createWriteStream(resolve(logs, `${id}.log`), { flags: "a", mode: 0o600 });
   const childEnvironment={...environment};
-  if (id === 'portal' && holdingRoutingEnabled(environment) && !environment.ERPX_NATIVE_SUPPORT_TICKET_PORTAL_CONFIG) {
+  if (id === 'portal' && holdingRoutingEnabled(environment)) {
     const base = nativeApiBase(environment);
     if (base && base.hostname === '127.0.0.1' && base.port && !base.username && !base.password) {
-      childEnvironment.ERPX_NATIVE_SUPPORT_TICKET_PORTAL_CONFIG = JSON.stringify({
-        privateBaseUrl: base.origin,
-        timeoutMs: 5000,
-        holdings: activeHoldingHosts(originProfile()).map(({ hostname, holdingSlug, holdingId }) => ({
-          origin: `https://${hostname}`, holdingSlug, holdingId,
-        })),
-      });
+      const activeHoldings = activeHoldingHosts(originProfile());
+      const holdings = activeHoldings.map(({ hostname, holdingSlug, holdingId }) => ({
+        origin: `https://${hostname}`, holdingSlug, holdingId,
+      }));
+      if (!environment.ERPX_NATIVE_SUPPORT_TICKET_PORTAL_CONFIG) {
+        childEnvironment.ERPX_NATIVE_SUPPORT_TICKET_PORTAL_CONFIG = JSON.stringify({
+          privateBaseUrl: base.origin,
+          timeoutMs: 5000,
+          holdings,
+        });
+      }
+      const firstHolding = activeHoldings[0];
+      if (!environment.ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG && firstHolding) {
+        childEnvironment.ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG = JSON.stringify({
+          privateBaseUrl: base.origin,
+          host: firstHolding.hostname,
+          holdingSlug: firstHolding.holdingSlug,
+          timeoutMs: 5000,
+          holdings,
+        });
+      }
+      if (!environment.ERPX_NATIVE_PORTAL_ENROLLMENT_CONFIG) {
+        childEnvironment.ERPX_NATIVE_PORTAL_ENROLLMENT_CONFIG = JSON.stringify({
+          privateBaseUrl: base.origin,
+          accountOrigin: accountDevelopmentOrigin(originProfile()),
+          timeoutMs: 5000,
+        });
+      }
+      if (!environment.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG) {
+        childEnvironment.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG = JSON.stringify({
+          privateBaseUrl: base.origin,
+          timeoutMs: 5000,
+          holdings,
+        });
+      }
     }
   }
   const contributor=environment.NODE_ENV==='development'&&environment.NEXT_PUBLIC_ERPX_DEV_ORIGIN_PROFILE==='container-localhost';

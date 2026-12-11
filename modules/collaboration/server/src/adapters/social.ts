@@ -19,7 +19,7 @@ catch (error) {
         throw new ApiError(error.status, error.code, error.message);
     throw error;
 } }
-function scopeSql(context: WorkContext, alias = "p") {
+async function scopeSql(context: WorkContext, alias = "p") {
     return socialPostScope(context, alias);
 }
 function filterSql(filter: FeedFilter, topicExists: string = "") {
@@ -36,12 +36,11 @@ function filterSql(filter: FeedFilter, topicExists: string = "") {
 }
 function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSocialReadScope>>={prefix:'',where:'TRUE',args:[]}) {
     return createSocialApplication({ async feed(context, filter) {
-            const scope = scopeSql(context);
+            const scope = await scopeSql(context);
             const followingBindings = filter === "following" ? [context.userId, context.userId, context.userId] : [];
-            const [topicExists, commentsByPost, storiesHead] = await Promise.all([
+            const [topicExists, commentsByPost] = await Promise.all([
                 filter === "following" ? nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists') : Promise.resolve(""),
                 nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post'),
-                nativeInboxSqlFragment(context.companyId, 'social_stories_head'),
             ]);
             const response = await nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}`});
             const rows = response.results;
@@ -49,11 +48,8 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
             const comments = commentStatements.length ? await db.batch(commentStatements) : [];
             return { rows, comments };
         }, async stories(context) {
-            const scope = scopeSql(context, "social_stories");
-            const [storiesHead] = await Promise.all([nativeInboxSqlFragment(context.companyId, 'social_stories_head')]);
-            const result = await db.prepare(`${purchase.prefix}${storiesHead}${scope.sql} AND ${purchase.where} ORDER BY created_at DESC LIMIT 20`)
-                .bind(...purchase.args,...scope.bindings).all<Record<string, unknown>>();
-            return result;
+            const scope = await scopeSql(context, "social_stories");
+            return nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_stories',[...purchase.args,...scope.bindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql} AND ${purchase.where}`});
         } });
 }
 export function listFeed(holdingId: string, context: WorkContext, filter: FeedFilter = "all") { return holdingResources(holdingId).then(async({ write: db }) => exposed(() => workSocialReadScope(db,context).then(scope=>application(db,scope).listFeed(holdingId, context, filter)))); }

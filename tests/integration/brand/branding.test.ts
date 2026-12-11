@@ -134,12 +134,14 @@ it("allows the Holding owner to manage brands and rejects ordinary staff", async
 it("retires every TypeScript Branding writer from the public entrypoint", () => {
   for (const writer of ["completeBrandUpload", "completeStorefrontBrandUpload", "updateStorefrontAppBrand", "updateBrandProfile"])
     expect(Object.hasOwn(brandingPublic, writer)).toBe(false);
-  for (const read of ["resolveWorkspaceBrand", "resolveDocumentBrand", "readBrandProfileEvidence", "nativeListBrandProfiles"])
+  for (const read of ["readBrandProfileEvidence", "nativeListBrandProfiles"])
     expect(typeof (brandingPublic as unknown as Record<string, unknown>)[read]).toBe("function");
   expect(Object.hasOwn(brandingPublic, "nativeReadStorefrontAppBrand")).toBe(false);
   expect(Object.hasOwn(brandingPublic, "normalizeBrandImage")).toBe(false);
-  for (const retired of ["createNativeBrandPresentationClient", "nativeBrandProfileEvidence", "nativeBrandRecordBranch", "nativeResolveDocumentBrand", "nativeResolveWorkspaceBrand"])
+  for (const retired of ["createNativeBrandPresentationClient", "nativeBrandProfileEvidence", "resolveWorkspaceBrand", "resolveDocumentBrand"])
     expect(Object.hasOwn(brandingPublic, retired)).toBe(false);
+  for (const native of ["nativeBrandRecordBranch", "nativeResolveDocumentBrand", "nativeResolveWorkspaceBrand"])
+    expect(typeof (brandingPublic as unknown as Record<string, unknown>)[native]).toBe("function");
 });
 
 describe("native Brand presentation reads", () => {

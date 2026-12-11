@@ -286,6 +286,8 @@ mod tests {
                         session_id: "s1".into(),
                     },
                     context_key: "holding-1".into(),
+                    audience: None,
+                    environment: None,
                 })
             })
         }
@@ -296,6 +298,7 @@ mod tests {
         fn shares<'a>(
             &'a self,
             _: &'a PortalActor,
+            _: &'a str,
             _: &'a str,
         ) -> PortalFuture<'a, Vec<PortalShareWire>> {
             Box::pin(async move {

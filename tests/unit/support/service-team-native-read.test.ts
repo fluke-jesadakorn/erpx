@@ -601,7 +601,7 @@ describe('support service-team coverage native read', () => {
       });
       await snapshot.source({ label: 'triage', page: 1 });
       expect(metricSourceMock).toHaveBeenCalledWith(
-        db, 'open-support-tickets', plannedSql, expect.any(Array),
+        actor, 'open-support-tickets', 'support', 'support_rd_exec_ticket_metric', expect.any(Array),
         { label: 'triage', page: 1 }, snapshot.raw, expect.any(String), undefined,
       );
     } finally {

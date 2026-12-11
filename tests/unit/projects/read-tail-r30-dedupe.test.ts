@@ -46,8 +46,8 @@ describe('Projects read-tail r30 visible project rows retired to native Rust', (
     const chains = src('executive-evidence-chains.ts');
     expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
     expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=l.project_id AND p.company_id=l.company_id');
-    expect(src('social-purchase-sources.ts')).toContain(
-      "export const membersJsonSql=`'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id)`;");
+    expect(src('social-purchase-sources.ts')).not.toContain('membersJsonSql');
+    expect(src('social-purchase-sources.ts')).toContain('OPERATIONS_RD_PROJECT_SOCIAL_PURCHASE_SOURCES');
     expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
     expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
@@ -70,14 +70,12 @@ describe('Projects read-tail r30 visible project rows retired to native Rust', (
     walk(srcRoot);
     expect(total).toBeLessThan(88);
     // r30 visible-row head retired to native Rust (-1): 67 -> 66.
-    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
   });
 });
 
 function untouchedInvariants(): boolean {
   const alert = src('scheduled-tasks.ts');
-  return alert.includes("projectPurchaseSourceHead('project_alert_clock','project_alert_source','1')")
-    && !alert.includes('SELECT 1 FROM staff_projects project_alert_source CROSS JOIN project_alert_clock')
-    && !alert.includes('WITH project_alert_clock AS MATERIALIZED (SELECT')
-    && alert.includes("purchasedCapabilityPredicate('project_alert_source.company_id',capability,'settle-existing','project_alert_clock.now_ms')");
+  return !alert.includes('project_alert_clock')
+    && alert.includes('PROJECTS_RD_TASK_ALERT_AUTHORITY');
 }

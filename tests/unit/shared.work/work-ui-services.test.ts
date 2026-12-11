@@ -10,16 +10,12 @@ import {createStorefrontIconService} from "@erpx/work-projection-server/applicat
 import {createPageLayoutService,type PageLayoutUnit} from "@erpx/work-projection-server/application/page-layouts";
 import {createFlowSettingsHubQuery,type FlowSettingsHubPorts} from "@erpx/work-projection-server/application/flow-settings-hub";
 import {createRequestAdministrationQuery,type RequestAdministrationPorts} from "@erpx/records-server/application/request-administration";
-import {businessDocumentBrand} from "@erpx/brand-server/public/business-document";
 import type {WorkContext,AccountAccessContext} from "@erpx/identity-access-server/public/authorization";
 import type {ActiveWorkSelection} from "@erpx/work-projection-server/domain/work-role-store";
 import type {WorkspaceHoldingChoice} from "@erpx/work-projection-ui/lib/workspace-choice";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {nativeSocialPageDataSSR} from "@erpx/collaboration-server/public/native-social-page";
 import * as nativeHttp from "@erpx/platform-runtime-server/public/native-http";
-const brandMocks=vi.hoisted(()=>({recordBranch:vi.fn(),document:vi.fn()}));
-vi.mock("@erpx/brand-server/public/branding",async importOriginal=>{const actual=await importOriginal<typeof import("@erpx/brand-server/public/branding")>();return {...actual,resolveDocumentBrand:brandMocks.document};});
-vi.mock("../../../modules/brand/server/src/adapters/native-brand-presentation",async importOriginal=>{const actual=await importOriginal<typeof import("../../../modules/brand/server/src/adapters/native-brand-presentation")>();return {...actual,nativeBrandRecordBranch:brandMocks.recordBranch};});
 function only<T>(values:Partial<T>):T {return new Proxy(values,{get(target,name){if(name==="then")return undefined;if(name in target)return Reflect.get(target,name);throw Error(`Unexpected port ${String(name)}`);}}) as T;}
 const actor={userId:"user",sessionId:"session",companyId:"company",holdingId:"holding",holdingSlug:"acme",role:"owner",assignmentId:"assignment",scope:{kind:"holding",holdingSlug:"acme"}} as unknown as WorkContext;
 const error=(status:number,code:string,message:string)=>new ApiError(status,code,message);
@@ -189,16 +185,6 @@ it("recovers Home personal-summary failure without hiding either feed stream", a
   } finally { request.mockRestore(); vi.unstubAllEnvs(); }
 });
 
-it("resolves the document's recorded Branch before applying requested print mode", async () => {
-  const { recordBranch, document } = brandMocks;
-  recordBranch.mockResolvedValue("recorded-branch");
-  document.mockResolvedValue({ mode: "both" });
-  await businessDocumentBrand(actor, { kind: "invoice", recordId: "invoice", branchId: "ambient-branch", requestedMode: "both" });
-  expect(recordBranch).toHaveBeenCalledExactlyOnceWith(actor, "invoice", "invoice");
-  expect(document).toHaveBeenLastCalledWith(actor, { branchId: "recorded-branch", requestedMode: "both" });
-  await businessDocumentBrand(actor, { branchId: "provided-branch" });
-  expect(recordBranch).toHaveBeenCalledTimes(1); expect(document).toHaveBeenLastCalledWith(actor, { branchId: "provided-branch", requestedMode: undefined });
-});
 it("filters inactive request routing and loads resource candidates only for blocked equipment work", async () => {
   type Request = Awaited<ReturnType<RequestAdministrationPorts["list"]>>[number];
   type Detail = Awaited<ReturnType<RequestAdministrationPorts["detail"]>>;

@@ -1339,16 +1339,92 @@ mod destruction {
             self.deletes.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }
+        async fn retire_source(
+            &mut self,
+            c: &mut PgConnection,
+            company: &str,
+            source: &str,
+            now: i64,
+        ) -> Result<(), Error> {
+            sqlx::query(
+                "UPDATE attachments SET source_state='destroyed',destroyed_at=$1 WHERE id=$2 AND company_id=$3 AND source_state='available' AND legal_hold=0",
+            )
+            .bind(now)
+            .bind(source)
+            .bind(company)
+            .execute(&mut *c)
+            .await?;
+            Ok(())
+        }
+        async fn retire_ledger(
+            &mut self,
+            c: &mut PgConnection,
+            _: &str,
+            source: &str,
+            now: i64,
+        ) -> Result<(), Error> {
+            sqlx::query(
+                "UPDATE attachment_storage_ledger SET state='destroyed',destroyed_at=$1 WHERE attachment_id=$2 AND state='stored'",
+            )
+            .bind(now)
+            .bind(source)
+            .execute(&mut *c)
+            .await?;
+            Ok(())
+        }
+        async fn record_retirement(
+            &mut self,
+            c: &mut PgConnection,
+            company: &str,
+            source: &str,
+            action: &str,
+            event_id: &str,
+            details: &str,
+            now: i64,
+        ) -> Result<(), Error> {
+            sqlx::query(
+                "INSERT INTO attachment_events(id,company_id,attachment_id,actor_id,action,details_json,created_at) VALUES($1,$2,$3,'system:legal',$4,$5::jsonb,$6) ON CONFLICT(id) DO NOTHING",
+            )
+            .bind(event_id)
+            .bind(company)
+            .bind(source)
+            .bind(action)
+            .bind(details)
+            .bind(now)
+            .execute(&mut *c)
+            .await?;
+            Ok(())
+        }
         async fn seal(
             &mut self,
-            _: &mut PgConnection,
-            _: &str,
-            _: &str,
-            _: &LegalDestructionManifest,
-            _: i64,
+            c: &mut PgConnection,
+            company: &str,
+            destruction: &str,
+            manifest: &LegalDestructionManifest,
+            now: i64,
         ) -> Result<(), Error> {
+            // Failure injection precedes any write (empty-manifest retry
+            // oracle); otherwise drive the primitives in application-seal
+            // order: retire source, retire ledger, then both events.
             if self.fail_seal.load(Ordering::SeqCst) {
                 return Err(PersistenceError::new("TEST_FAILURE_AFTER_BYTES").into());
+            }
+            for source in &manifest.canonical_sources {
+                self.retire_source(c, company, &source.id, now).await?;
+                self.retire_ledger(c, company, &source.id, now).await?;
+                for action in ["source.destroyed", "source.bytes_deleted"] {
+                    self.record_retirement(
+                        c,
+                        company,
+                        &source.id,
+                        action,
+                        &format!("legal-destruction-{destruction}-{}-{action}", source.id),
+                        &serde_json::json!({"destructionId": destruction, "checksum": source.checksum})
+                            .to_string(),
+                        now,
+                    )
+                    .await?;
+                }
             }
             Ok(())
         }

@@ -41,10 +41,10 @@ describe('talent read-tail r35 application-projection head family dedupe', () =>
     expect(text).toContain('talent_rd_recruiter_references');
   });
 
-  it('lowers the talent owner SELECT KPI strictly below BEFORE=46 to 5', async () => {
+  it('lowers the talent owner SELECT KPI strictly below BEFORE=46 to 0', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(3);
+    expect(count).toBe(0);
     expect(count).toBeLessThan(40);
   });
 });

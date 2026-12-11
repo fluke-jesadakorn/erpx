@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -21,14 +22,14 @@ describe('legal hold-active point read family (r23)', () => {
   });
 
   it('keeps one generator definition and no inline hold-active literals in callers', async () => {
-    const [shared, worker, retention] = await Promise.all([
+    const [shared, retention] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/legal-read-tail-r23-sources.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../../../modules/legal/server/src/adapters/legal/destruction-worker.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/retention-execution.ts', import.meta.url), 'utf8'),
     ]);
     expect(shared.match(/export const legalHoldActiveSql/g) ?? []).toHaveLength(1);
-    expect(worker).not.toContain('SELECT 1 FROM legal_hold_targets');
-    expect(worker).toContain("legalHoldActiveSql('!=')");
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(retention).not.toContain('SELECT 1 FROM legal_hold_targets');
     expect(retention).toContain("legalHoldActiveSql('<>')");
   });

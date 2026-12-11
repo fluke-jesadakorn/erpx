@@ -1,6 +1,5 @@
 import {learningWorkerStartupEntry} from "@erpx/people-payroll-server/public/rules/learning-worker-startup-entry";
 import {projectWorkerStartupEntry} from "@erpx/people-payroll-server/public/rules/project-worker-startup-entry";
-import {servicePartsSetupEntry} from "@erpx/field-service-server/public/rules/parts-entry";
 import {serviceInitialPhysicalStockCountEntry} from "@erpx/inventory-server/public/rules/service-initial-physical-stock-count";
 import {socialPostSourceEntry} from '@erpx/collaboration-server/public/rules/product-entry';
 import {assetsFinancialEntry} from '@erpx/finance-server/public/rules/assets-financial-entry';
@@ -40,7 +39,7 @@ export function productDestinationAvailable(id: ProductId, path: string, input: 
   if (id === "assets" && assetsFinancialEntry(path)) return false;
   if (id === "learn" && learningWorkerStartupEntry(path)) return false;
   if (id === "projects" && projectWorkerStartupEntry(path)) return false;
-  if (id === "service" && (servicePartsSetupEntry(path) || serviceInitialPhysicalStockCountEntry(path))) return false;
+  if (id === "service" && (path === "services/field-service/settings/parts" || serviceInitialPhysicalStockCountEntry(path))) return false;
   const capability = productEntryCapability(id, path);
   if (!capability || !input.commercialAdmissionDeferred && !input.capabilities.includes(capability)) return false;
   // Standalone Routines are Operations-owned Company work, including the

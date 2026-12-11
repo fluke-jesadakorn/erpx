@@ -41,5 +41,5 @@ pub use crate::adapters::native_plan_sql::{
     LEARNING_RD_PURCHASE_TARGET_COURSE, LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT,
     LEARNING_RD_SENSITIVE_LEARNING_COURSE, LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION,
     LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION, bind_count, guard_statement, kinds,
-    lock_statement, read_statement, statement, write_statement,
+    lock_statement, plan_learning_scheduled_compiled, read_statement, statement, write_statement,
 };

@@ -58,6 +58,18 @@ pub struct PmsHttpRefundRequest<'a> {
     pub command: serde_json::Value,
 }
 
+/// One unauthenticated public-booking quote request. Transport facts only:
+/// the registered Holding target, the bounded `propertyId` and the `rooms`
+/// value forwarded untouched for the backend pricing owner. The router checks
+/// the browser origin; no Account session or staff permission is minted here.
+pub struct PmsHttpPublicQuoteRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub property_id: &'a str,
+    pub raw: serde_json::Value,
+}
+
 #[derive(Clone, Debug)]
 pub struct PmsHttpResponse {
     /// Owner read data. The backend adds the validated current context.
@@ -121,6 +133,21 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_REFUND_UNAVAILABLE",
                 "The native booking refund is unavailable.",
+            ))
+        })
+    }
+    /// Public-booking quote issuance. Composition opts in explicitly by
+    /// binding the owner unit and the booking-mail config; the default fails
+    /// closed until a backend does so.
+    fn public_quote<'a>(
+        &'a self,
+        _request: PmsHttpPublicQuoteRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_QUOTE_UNAVAILABLE",
+                "The native public booking quote is unavailable.",
             ))
         })
     }
@@ -498,6 +525,41 @@ pub fn parse_refund_command(bytes: &[u8]) -> Result<(String, serde_json::Value),
     Ok((action.to_owned(), value))
 }
 
+fn public_quote_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_QUOTE_REQUEST_INVALID",
+        "Use one bounded public quote request.",
+    )
+}
+
+/// Bounded transport parser for the public-booking quote ingress, mirroring
+/// the retained `{propertyId, rooms}` shape: `propertyId` is capped at 128
+/// scalars and `rooms` must be an array of 1..=10 entries (the owner pricing
+/// rules still gate each entry). Authority and pricing stay backend-owned.
+pub fn parse_public_quote_command(
+    bytes: &[u8],
+) -> Result<(String, serde_json::Value), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(public_quote_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| public_quote_malformed())?;
+    let property_id = value
+        .get("propertyId")
+        .and_then(serde_json::Value::as_str)
+        .filter(|property_id| !property_id.is_empty() && cp_len(property_id) <= 128)
+        .ok_or_else(public_quote_malformed)?;
+    let rooms = value
+        .get("rooms")
+        .cloned()
+        .ok_or_else(public_quote_malformed)?;
+    match rooms.as_array() {
+        Some(rooms) if (1..=10).contains(&rooms.len()) => {}
+        _ => return Err(public_quote_malformed()),
+    }
+    Ok((property_id.to_owned(), rooms))
+}
+
 fn front_desk_selection(request: &Request) -> Result<PmsFrontDeskSelection, BusinessError> {
     let Some(query) = request.uri().query() else {
         return Ok(PmsFrontDeskSelection::default());
@@ -691,6 +753,10 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
             post(refund_command),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/quote",
+            post(public_quote_command),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/pms/command-plan",
             post(plan_read),
         )
@@ -824,6 +890,50 @@ async fn refund_command(
                 headers: &headers,
                 action: &action,
                 command,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn public_quote_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        if unique_header(request.headers(), header::ORIGIN)? != Some(target.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        if !unique_header(request.headers(), header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(public_quote_malformed());
+        }
+        if request.uri().query().is_some() {
+            return Err(public_quote_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_quote_malformed())?;
+        let (property_id, raw) = parse_public_quote_command(&bytes)?;
+        target
+            .backend
+            .public_quote(PmsHttpPublicQuoteRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                property_id: &property_id,
+                raw,
             })
             .await
     }

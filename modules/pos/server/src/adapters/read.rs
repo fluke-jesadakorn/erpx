@@ -631,13 +631,20 @@ impl PgPosWorkspaceRead<'_> {
                     .and_then(|sale| sale.get("currency"))
                     .and_then(Value::as_str)
                     .unwrap_or(&company_currency);
-                // The mounted native provider is sandbox card Checkout. Do not
-                // offer legacy flags or unimplemented PromptPay as a tender.
+                // The mounted native provider is sandbox. Offer only tenders
+                // the verified profile supports for this currency; PromptPay
+                // additionally requires TH/THB/active capability (domain).
                 if !live
                     && profile.account_id == account
                     && profile.require_tender(currency, "stripe_card").is_ok()
                 {
                     source.available_tender_methods.push("stripe_card".into());
+                }
+                if !live
+                    && profile.account_id == account
+                    && profile.require_tender(currency, "stripe_promptpay").is_ok()
+                {
+                    source.available_tender_methods.push("stripe_promptpay".into());
                 }
                 let _ = allow_live_provider;
             }

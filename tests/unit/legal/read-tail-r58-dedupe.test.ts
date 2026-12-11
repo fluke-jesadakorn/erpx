@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
@@ -42,17 +43,19 @@ describe('legal read-tail r58 destruction manifest documents head reuse', () => 
   });
 
   it('removes the inline holder and leaves protected and excluded reads intact', async () => {
-    const [destruction, citations, worker, r39, r44, r49] = await Promise.all([
-      src('legal/destruction-sources.ts'), src('legal/citations.ts'), src('legal/destruction-worker.ts'),
+    const [nativeReads, citations, r39, r44, r49] = await Promise.all([
+      src('native-legal-read.ts'), src('legal/citations.ts'),
       src('legal-read-tail-r39-sources.ts'), src('legal-read-tail-r44-sources.ts'), src('legal-read-tail-r49-sources.ts'),
     ]);
-    expect(destruction).not.toContain(documentsSql);
-    expect(destruction).not.toContain(`SELECT ${columns} FROM legal_documents WHERE item_id=?`);
-    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).toContain('LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT');
+    expect(nativeReads).not.toContain(documentsSql);
+    expect(nativeReads).not.toContain(`SELECT ${columns} FROM legal_documents WHERE item_id=?`);
+    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT');
     // Destruction reads are native-owned; retired TS SQL heads are gone from this adapter.
-    expect(destruction).not.toMatch(/legalItemKeyHeadSql|legalDisposedGuardSql|legalExternalUploadShareJoinHead|legalCleanDocumentGuardHead/);
+    expect(nativeReads).not.toMatch(/legalItemKeyHeadSql|legalDisposedGuardSql|legalExternalUploadShareJoinHead|legalCleanDocumentGuardHead/);
     expect(citations).toContain('export function legalCitation');
-    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
+    const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
+    expect(nativeDestruction).toContain('mod destruction');
     expect(r39).toContain('export const legalDisposedGuardSql');
     expect(r44).toContain('export const legalExternalUploadShareJoinHead');
     expect(r49).toContain('export const legalCleanDocumentGuardHead');

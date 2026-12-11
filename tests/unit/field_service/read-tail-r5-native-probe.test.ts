@@ -1,17 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
-
-vi.mock('server-only', () => ({}));
-
-import {
-  requireServiceWorkspaceRecordRead,
-  serviceSourceReadScope,
-} from '../../../modules/field-service/server/src/adapters/record-purchases';
+import { describe, expect, test } from 'vitest';
 
 const srcRoot = resolve(__dirname, '../../../modules/field-service/server/src');
+const repo = resolve(srcRoot, '../../../..');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
+const readRepo = (path: string) => readFileSync(resolve(repo, path), 'utf8');
+const exists = (path: string) => existsSync(resolve(srcRoot, path));
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const probes = JSON.parse(read('adapters/record-probe-sources.json')) as {
   sourceReadScopeProbe: string;
@@ -22,57 +18,34 @@ const probes = JSON.parse(read('adapters/record-probe-sources.json')) as {
 const IDS = 'SELECT id FROM field_service_agreements UNION SELECT id FROM field_service_orders';
 const GUARD = `SELECT 1 FROM (${IDS}) native_field_record WHERE id=?`;
 
-const mockDatabase = (row: unknown) => {
-  const prepared: string[] = [];
-  const bound: unknown[][] = [];
-  const database = {
-    prepare(sql: string) {
-      prepared.push(sql);
-      return {
-        bind(...args: unknown[]) {
-          bound.push(args);
-          return { first: async () => row };
-        },
-      };
-    },
-  };
-  return { database, prepared, bound };
-};
+// Post-deletion truth (w345/w351): adapters/record-purchases.ts is deleted
+// with every .ts under field-service/server/src. The JSON probe contract and
+// its Rust binding remain; the records-owned successor guard/scope execute
+// no generic-image probe (partition identity only, fail-closed for
+// field_service), pinned by successor text below.
+const RECORDS = 'modules/records/server/src/adapters/records.ts';
 
 describe('field_service read-tail r5 native guard cutover', () => {
-  test('the fail-closed guard executes the byte-identical owner probe through the platform native-plan transport', async () => {
-    const { database, prepared, bound } = mockDatabase(null);
-    await expect(requireServiceWorkspaceRecordRead(database as never, {} as never, 'projects', 'missing')).resolves.toBeUndefined();
-    expect(prepared).toEqual([GUARD]);
-    expect(prepared[0]).toBe(probes.workspaceRecordProbe);
-    expect(bound).toEqual([['missing']]);
+  test('retired TS adapter stays deleted; no owner TS execution site remains', () => {
+    expect(exists('adapters/record-purchases.ts')).toBe(false);
+    expect(exists('public/record-purchases.ts')).toBe(false);
   });
 
-  test('a generic image matching a native id still fails closed with 503', async () => {
-    const { database } = mockDatabase({ 1: 1 });
-    await expect(requireServiceWorkspaceRecordRead(database as never, {} as never, 'projects', 'native')).rejects.toMatchObject({ status: 503, code: 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED' });
+  test('records successor guard fails closed for the field_service partition only', () => {
+    const records = readRepo(RECORDS);
+    expect(records).toContain('function requireFieldServiceWorkspaceRecordRead(');
+    expect(records).toContain('if (moduleId === "field_service")');
+    expect(records).toContain('FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED');
+    // The retired generic-image probe is no longer executed by any TS guard.
+    expect(records).not.toContain('native_field_record');
+    expect(records).not.toContain('probes.workspaceRecordProbe');
   });
 
-  test('the field_service partition short-circuit never executes SQL', async () => {
-    const { database, prepared } = mockDatabase(null);
-    await expect(requireServiceWorkspaceRecordRead(database as never, {} as never, 'field_service', 'x')).rejects.toMatchObject({ status: 503, code: 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED' });
-    expect(prepared).toEqual([]);
-  });
-
-  test('the adapter carries no direct execution call site and no SQL literal', () => {
-    const adapter = read('adapters/record-purchases.ts');
-    expect(adapter).not.toContain('database.prepare');
-    expect(adapter).not.toMatch(/\.query\(|\.execute\(/);
-    expect(adapter).toContain('executeNativeFirst(database,{sql:probes.workspaceRecordProbe,values:[id]})');
-    expect(adapter).not.toContain('SELECT ');
-  });
-
-  test('the retained cross-owner scope builder stays byte-identical and executes nothing', async () => {
-    const { database, prepared } = mockDatabase(null);
-    const scope = await serviceSourceReadScope(database as never, {} as never, 'records');
-    expect(scope.where).toBe(`(workspace_records.module_id<>'field_service' AND NOT EXISTS(${probes.sourceReadScopeProbe}))`);
-    expect(scope.args).toEqual([]);
-    expect(prepared).toEqual([]);
+  test('records successor scope builder stays partition-only and executes nothing', () => {
+    const records = readRepo(RECORDS);
+    expect(records).toContain('function fieldServiceSourceReadScope(');
+    expect(records).toContain(`"(workspace_records.module_id<>'field_service')"`);
+    expect(records).not.toContain('NOT EXISTS(SELECT 1 FROM (SELECT id FROM field_service_agreements');
   });
 
   test('the owner JSON contract and its Rust binding stay byte-identical', () => {

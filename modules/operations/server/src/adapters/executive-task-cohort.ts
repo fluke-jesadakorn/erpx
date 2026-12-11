@@ -35,8 +35,8 @@ export type OperationsMetricId = (typeof operationsMetrics)[number];
  * related to the task, and a conversation-derived task also requires access to
  * its source post. Executive never receives descriptions or task notes.
  */
-export function operationsTaskVisibility(actor: WorkContext, referenceAt = Date.now()) {
-  const posts = socialPostScope(actor, "p");
+export async function operationsTaskVisibility(actor: WorkContext, referenceAt = Date.now()) {
+  const posts = await socialPostScope(actor, "p");
   const access = `(
     iam_same_person(t.creator_user_id,?,t.company_id)
     OR iam_same_person(t.assignee_user_id,?,t.company_id)

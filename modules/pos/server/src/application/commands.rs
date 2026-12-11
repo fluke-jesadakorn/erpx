@@ -20,6 +20,7 @@ use crate::domain::commands::{
     SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
     SaleMergeInput, SaleMoveTableInput, SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput,
     SaleVersionInput, SettingsOperationsInput, SettingsSaveInput, SettingsSchedulesInput,
+    StripePaymentActionInput,
     ShiftCloseInput, ShiftOpenInput, ShiftReviewInput, TableCreateInput,
     accounting_review_required, conflict, day_closed, idempotency_conflict, independent_review,
     not_found, parse_receipt_result, period_closed, request_invalid, setup_required,
@@ -48,15 +49,16 @@ pub trait PosCommandRepository: Send {
         actor: &'a PosActor,
         operation: PosOperation,
         legacy_job_id: Option<&'a str>,
+        livemode: bool,
         now: TimestampMillis,
     ) -> PosFuture<'a, String, Self::Error> {
-        let _ = (actor, operation, legacy_job_id, now);
+        let _ = (actor, operation, legacy_job_id, livemode, now);
         Box::pin(async { Err(source_invalid().into()) })
     }
     fn queue_stripe_action<'a>(
         &'a mut self,
         actor: &'a PosActor,
-        input: &'a SaleVersionInput,
+        input: &'a StripePaymentActionInput,
         operation: PosOperation,
         now: TimestampMillis,
     ) -> PosFuture<'a, (), Self::Error> {
@@ -1334,9 +1336,9 @@ where
         return Ok(result);
     }
     let result = match &command.input {
-        PosCommandInput::StripeConnection { legacy_job_id } => {
+        PosCommandInput::StripeConnection { livemode, legacy_job_id } => {
             let id = repository
-                .queue_stripe_connection(actor, command.operation, legacy_job_id.as_deref(), now)
+                .queue_stripe_connection(actor, command.operation, legacy_job_id.as_deref(), *livemode, now)
                 .await?;
             if !valid_uuid(&id) {
                 return Err(source_invalid().into());
@@ -1356,10 +1358,23 @@ where
                 .ok_or_else(not_found)?;
             scope_sale(actor, &sale)?;
             version_matches(payment.version, input.expected_version)?;
-            if payment.method != "stripe_card" {
+            if !matches!(payment.method.as_str(), "stripe_card" | "stripe_promptpay") {
                 return Err(request_invalid(
                     "POS_TENDER_UNAVAILABLE",
                     "Use the native tender-specific payment command.",
+                )
+                .into());
+            }
+            // TS pos-core.ts:1452-1455: a payer email may only be supplied
+            // on a PromptPay retry; adapter enforces no-provider/no-payer/
+            // exception-job against the stored payment and original job.
+            if input.payer_email.is_some()
+                && (command.operation != PosOperation::PaymentRetry
+                    || payment.method != "stripe_promptpay")
+            {
+                return Err(conflict(
+                    "POS_PAYMENT_LOCKED",
+                    "Review the original payment before changing the payer details.",
                 )
                 .into());
             }
@@ -3815,7 +3830,7 @@ where
     R: PosCommandRepository,
     F: PosFinancePort,
 {
-    let provider = input.method == "stripe_card";
+    let provider = matches!(input.method.as_str(), "stripe_card" | "stripe_promptpay");
     if provider && !repository.native_stripe_enabled() {
         return Err(BusinessError::new(
             FailureKind::Unavailable,
@@ -3824,11 +3839,21 @@ where
         )
         .into());
     }
-    if !["cash", "transfer", "edc", "stripe_card"].contains(&input.method.as_str()) {
+    if !["cash", "transfer", "edc", "stripe_card", "stripe_promptpay"]
+        .contains(&input.method.as_str())
+    {
         return Err(BusinessError::new(
             erpx_platform_shared_server::public::FailureKind::Unavailable,
             "POS_TENDER_UNAVAILABLE",
             "This tender needs a provider that is not mounted yet.",
+        )
+        .into());
+    }
+    // TS pos-stripe.ts:884-886: PromptPay cannot start without a payer email.
+    if input.method == "stripe_promptpay" && input.payer_email.is_none() {
+        return Err(request_invalid(
+            "POS_PROMPTPAY_EMAIL_REQUIRED",
+            "Enter the payer email for PromptPay.",
         )
         .into());
     }
@@ -4006,6 +4031,7 @@ where
             amount_minor: input.amount_minor,
             tendered_minor: input.tendered_minor,
             reference: input.reference.trim().to_owned(),
+            payer_email: input.payer_email.clone(),
             created_by: actor.user_id.as_str().to_owned(),
             now,
         })
@@ -5129,7 +5155,9 @@ where
             continue;
         }
         if payment.method.starts_with("stripe_") {
-            if payment.method != "stripe_card" || !repository.native_stripe_enabled() {
+            if !matches!(payment.method.as_str(), "stripe_card" | "stripe_promptpay")
+                || !repository.native_stripe_enabled()
+            {
                 return Err(BusinessError::new(
                     FailureKind::Unavailable,
                     "POS_REFUND_PROVIDER_UNAVAILABLE",

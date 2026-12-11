@@ -3,12 +3,6 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
-  operationsChildJsonSql,
-  operationsChildJsonByBoundId,
-  OPERATIONS_TASK_TEMPLATE_SOURCE_SQL,
-  OPERATIONS_TASK_SCHEDULE_SOURCE_SQL,
-} from '../../../modules/operations/server/src/adapters/task-delegation-source';
-import {
   operationsTableExists,
   operationsOwnerVersionExists,
 } from '../../../modules/operations/server/src/adapters/identity-policy-version-guard';
@@ -17,18 +11,18 @@ const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
 describe('operations read-tail r50 closed-head retirement', () => {
-  it('child-JSON helper pair renders every retired literal byte-identically', () => {
-    // Exact retired literals from before the two helpers were merged.
+  it('native task-image plans own every retired child-JSON literal byte-identically', async () => {
+    // Exact retired literals; the native plans in SQL_WORK_TASK_IMAGE and
+    // SQL_WORK_TASK_REFERENCES_IMAGE now own these bytes.
     const template = '(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=t.template_id AND template.company_id=t.company_id)';
     const schedule = '(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=t.schedule_id AND schedule.company_id=t.company_id)';
     const boundTemplate = '(SELECT to_jsonb(t) FROM routine_templates t WHERE t.id=? AND t.company_id=?)';
     const boundSchedule = '(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=? AND s.company_id=?)';
-    expect(operationsChildJsonSql('routine_templates', 'template', 'template_id', 't')).toBe(template);
-    expect(operationsChildJsonSql('routine_schedules', 'schedule', 'schedule_id', 't')).toBe(schedule);
-    expect(OPERATIONS_TASK_TEMPLATE_SOURCE_SQL).toBe(template);
-    expect(OPERATIONS_TASK_SCHEDULE_SOURCE_SQL).toBe(schedule);
-    expect(operationsChildJsonByBoundId('routine_templates', 't')).toBe(boundTemplate);
-    expect(operationsChildJsonByBoundId('routine_schedules', 's')).toBe(boundSchedule);
+    const native = await src('native_operations_read_sql.rs');
+    expect(native).toContain(template);
+    expect(native).toContain(schedule);
+    expect(native).toContain(boundTemplate);
+    expect(native).toContain(boundSchedule);
     // No bind changed: only the outer-row form carries a column reference.
     expect(boundTemplate).toContain('id=? AND t.company_id=?');
     expect(template).toContain('id=t.template_id AND template.company_id=t.company_id');
@@ -37,15 +31,16 @@ describe('operations read-tail r50 closed-head retirement', () => {
     }
   });
 
-  it('both exported helpers delegate to one child-JSON renderer', async () => {
+  it('the TS child-JSON helpers are retired from task-delegation-source', async () => {
     const source = await src('task-delegation-source.ts');
-    expect(source.match(/\(SELECT to_jsonb\(/g)).toHaveLength(1);
-    expect(source.match(/export const operationsChildJsonSql/g)).toHaveLength(1);
-    expect(source.match(/export const operationsChildJsonByBoundId/g)).toHaveLength(1);
-    expect(source).toContain('childJsonSql(table,alias,`${outer}.${fk}`,`${outer}.company_id`)');
-    expect(source).toContain("childJsonSql(table,alias,'?','?')");
-    // Neither exported helper defines its own SELECT literal any more.
-    expect(source).not.toContain('export const operationsChildJsonByBoundId = (table:string,alias:string) => `(SELECT');
+    expect(source).not.toContain('operationsChildJsonSql');
+    expect(source).not.toContain('operationsChildJsonByBoundId');
+    expect(source).not.toContain('operationsChildAggJsonSql');
+    expect(source).not.toContain('childJsonSql');
+    expect(source).not.toContain('(SELECT to_jsonb(');
+    expect(source).not.toContain('(SELECT jsonb_agg(to_jsonb(');
+    // The active-delegation window remains the file's retained TS projection.
+    expect(source).toContain('operationsActiveDelegationSql');
   });
 
   it('the spare iam_roles probe renders byte-identically through operationsTableExists', () => {
@@ -60,21 +55,16 @@ describe('operations read-tail r50 closed-head retirement', () => {
   });
 
   it('retires the inline spare probe and leaves LOCK / native reads untouched', async () => {
-    const [alert, guard, purchases, source] = await Promise.all([
-      src('work-task-alert-purchases.ts'),
+    const [guard, purchases, source] = await Promise.all([
       src('identity-policy-version-guard.ts'),
       src('work-task-purchases.ts'),
       src('task-delegation-source.ts'),
     ]);
-    expect(alert.match(/operationsTableExists\(/g)).toHaveLength(1);
-    expect(alert).not.toContain('EXISTS(SELECT 1 FROM iam_roles role');
     expect(guard.match(/export const operationsTableExists/g)).toHaveLength(1);
     expect(guard.match(/export const operationsOwnerVersionExists/g)).toHaveLength(1);
-    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
-    expect(alert).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
     expect(purchases).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
     expect(purchases).not.toContain('operationsChildJsonByBoundId');
-    expect(source.match(/\(SELECT to_jsonb\(/g)).toHaveLength(1);
+    expect(source).not.toContain('(SELECT to_jsonb(');
   });
 
   it('retirement:ts-statements lowers the operations SELECT KPI from 84 to 75', async () => {
@@ -87,7 +77,7 @@ describe('operations read-tail r50 closed-head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(28);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(84);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
@@ -17,7 +17,9 @@ describe('Planning r26 scenarios-list native cutover', () => {
     const caller = src('production-command-sources-read.ts');
     expect(caller).toContain('nativePlanningReadAll<Row>(PLANNING_RD_SCENARIOS,[companyId,branchId,branchId2],db)');
     expect(caller).not.toContain('nativeScenarios(');
-    expect(caller.match(/planningScopedBranchList\(/g) ?? []).toHaveLength(0);
+    expect(caller).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)'); // singular scenario is RD-transport native-owned
+    expect(caller).not.toContain('nativeScenario(');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(caller).not.toContain('p.*,s.name specification_name');
     expect(caller).not.toMatch(/prepare\(`?\s*SELECT p\.\*/);
   });
@@ -26,6 +28,8 @@ describe('Planning r26 scenarios-list native cutover', () => {
     const read = src('native-planning-read.ts');
     expect(read).toContain("export const PLANNING_RD_SCENARIOS = 'command-sources.scenarios';");
     expect(read).toContain('PLANNING_RD_SCENARIOS,');
+    expect(read).toContain("export const PLANNING_RD_SCENARIO = 'command-sources.scenario';");
+    expect(read).toContain('PLANNING_RD_SCENARIO,');
     const client = src('native-lane-36/client.ts');
     expect(client).not.toContain('nativeScenarios');
     expect(client).not.toContain("| 'scenarios'");
@@ -51,7 +55,7 @@ describe('Planning r26 scenarios-list native cutover', () => {
     expect(registry).toContain('native_binds(entry.sql)');
   });
 
-  test('retirement:ts-statements drops to 12 after r27', () => {
+  test('retirement:ts-statements drops to 0', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -61,9 +65,9 @@ describe('Planning r26 scenarios-list native cutover', () => {
       }
     };
     walk(srcRoot);
-    // r27 retired the shared planning-select-from-sql.ts head; the remaining
-    // single-line builder still serves the transaction-bound calendar tail.
-    expect(total).toBe(1);
+    // The final single-line TS SELECT builder was deleted with the
+    // package-fact/guard/calendar/attachment wrappers; no TS SQL remains.
+    expect(total).toBe(0);
     expect(total).toBeLessThan(13);
   });
 });

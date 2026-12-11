@@ -3,12 +3,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { z } from "zod";
-import {
-  changeTalentRecord,
-  createTalentOffer,
-} from "@erpx/talent-server/public/talent";
-import {nativeTalentRequisitionCommand} from "@erpx/talent-ui/public/native-talent-page";
-import {nativeCandidatePrivacyCommand,nativeTalentLifecycleAvailable,nativeTalentLifecycleCommand} from "@erpx/talent-server/public/native-talent-lifecycle-page";
+import {nativeCandidatePrivacyCommand,nativeTalentLifecycleAvailable,nativeTalentLifecycleCommand,nativeTalentRequisitionCommand} from "@erpx/talent-ui/public/native-talent-page";
 import { candidatePrivacySchema } from "@erpx/people-payroll-server/public/people-handoffs";
 type C = { params: Promise<{ holdingSlug: string }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -75,7 +70,11 @@ export async function POST(r: Request, c: C) {
           "TALENT_ENTITY_REQUIRED",
           "Choose a registered Recruitment record type.",
         );
-      data = await changeTalentRecord(a, i.entity, i.id, i, key);
+      throw new ApiError(
+        503,
+        "NATIVE_TALENT_LIFECYCLE_UNAVAILABLE",
+        "The native Talent lifecycle command is unavailable.",
+      );
     }
     else if (i.entity === "requisition")
       throw new ApiError(
@@ -86,14 +85,14 @@ export async function POST(r: Request, c: C) {
     else if (
       i.entity === "candidate" ||
       i.entity === "application" ||
-      i.entity === "proposal"
+      i.entity === "proposal" ||
+      i.entity === "offer"
     )
       throw new ApiError(
         503,
         "NATIVE_TALENT_LIFECYCLE_UNAVAILABLE",
         "The native Talent lifecycle command is unavailable.",
       );
-    else if(i.entity==="offer")data = await createTalentOffer(a, i, key);
     else throw new ApiError(422,"TALENT_ENTITY_REQUIRED","Choose a registered Recruitment record type.");
     return Response.json(canonicalDestinationLinks({ data }), { headers });
   } catch (e) {

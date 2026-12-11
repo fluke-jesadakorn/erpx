@@ -1,5 +1,8 @@
 import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/application/ports";
-import type {LegalDestructionManifest} from "@erpx/legal-server/domain/destruction-sources";
+export type DestructionDocument={id:string;checksum:string;object_key:string|null;attachment_source_id:string|null;attachment_link_id:string|null};
+export type DestructionUpload={id:string;checksum:string;object_key:string;attachment_source_id:string|null;attachment_link_id:string|null};
+export type CanonicalSource={id:string;objectKey:string;checksum:string;linkIds:string[];ledger:{id:string;objectKey:string;bytes:number;variant:string}[]};
+export type LegalDestructionManifest={documents:DestructionDocument[];uploads:DestructionUpload[];keys:string[];canonicalSources:CanonicalSource[]};
 import {z} from "zod";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {LegalItem} from "@erpx/legal-server/domain/model";

@@ -31669,8 +31669,6 @@
         "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/field-service/[id]/screen.tsx",
         "products/service/ui/src/routes/holdings/[holdingSlug]/@record/services/field-service/[id]/page.tsx",
         "products/service/ui/src/routes/holdings/[holdingSlug]/@record/services/field-service/[id]/[recordSection]/page.tsx",
-        "modules/field-service/server/src/adapters/native-work.ts",
-        "modules/field-service/server/src/public/native-work.ts",
         "platform/contracts/src/field-service-initial-count.generated.ts",
         "modules/inventory/server/src/domain/initial-physical-stock-count.ts",
         "tests/support/field_service/legacy-service-parts-posting-schemas.ts",
@@ -89880,6 +89878,92 @@
         "@erpx/records-ui",
         "@erpx/sales-server",
         "@erpx/sales-ui",
+        "@erpx/support-server",
+        "@erpx/talent-server",
+        "@erpx/work-projection-server",
+        "@erpx/work-projection-ui",
+        "@erpx/workflow-server"
+      ],
+      "postgres": {
+        "mode": "raw",
+        "slots": [
+          "CONTROL_DB",
+          "CONTROL_READ_DB",
+          "H001_DB",
+          "H001_READ_DB",
+          "H002_DB",
+          "H002_READ_DB",
+          "H003_DB",
+          "H003_READ_DB"
+        ],
+        "migratedSlots": []
+      }
+    },
+    {
+      "id": "operations.rust-staff-task-alert-postgres.integration",
+      "lane": "integration",
+      "owner": "operations",
+      "modules": [
+        "operations"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Native staff task alert sweep over PostgreSQL must retain the Operations rollout gate and project-owner lookup without fabricating alerts."
+      },
+      "files": [
+        "tests/integration/operations/rust-staff-task-alert-postgres.test.rs"
+      ],
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-platform-composition",
+        "targets": [
+          "staff_task_alert_postgres"
+        ],
+        "features": [
+          "existing-business"
+        ]
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "platform/composition/Cargo.toml"
+      ],
+      "apps": [
+        "apps"
+      ],
+      "packages": [
+        "@erpx/collaboration-server",
+        "@erpx/commerce-server",
+        "@erpx/commercial-server",
+        "@erpx/field-service-ui",
+        "@erpx/files-server",
+        "@erpx/finance-server",
+        "@erpx/identity-access-server",
+        "@erpx/identity-access-ui",
+        "@erpx/inventory-server",
+        "@erpx/legal-server",
+        "@erpx/manage-erpx-server",
+        "@erpx/organization-server",
+        "@erpx/organization-ui",
+        "@erpx/people-payroll-server",
+        "@erpx/platform-administration-server",
+        "@erpx/platform-catalogue",
+        "@erpx/platform-contracts",
+        "@erpx/platform-native-sdk",
+        "@erpx/platform-runtime-server",
+        "@erpx/platform-runtime-ui",
+        "@erpx/platform-shared-server",
+        "@erpx/platform-shared-ui",
+        "@erpx/platform-ui",
+        "@erpx/pms-server",
+        "@erpx/pos-server",
+        "@erpx/records-ui",
         "@erpx/support-server",
         "@erpx/talent-server",
         "@erpx/work-projection-server",
@@ -154768,7 +154852,6 @@
         "tests/unit/shared.work/work-attention.test.ts",
         "tests/unit/shared.work/navigation-streaming.test.ts",
         "tests/unit/shared.work/navigation-snapshot.test.ts",
-        "tests/unit/shared.work/native-work-snapshot.test.ts",
         "tests/unit/shared.work/home-cache.test.ts",
         "tests/unit/shared.work/home-lazy-loading.test.ts"
       ],
@@ -156490,7 +156573,6 @@
       "verificationInputs": [
         "modules/work-projection/server/src/adapters/work-items.ts",
         "modules/work-projection/server/src/application/work-items.ts",
-        "modules/field-service/server/src/adapters/native-work.ts",
         "platform/contracts/src/field-service-reserve.generated.ts"
       ]
     },
@@ -168697,7 +168779,6 @@
       "verificationInputs": [
         "modules/workflow/server/src/adapters/flow-work.ts",
         "modules/workflow/server/src/application/flow-work.ts",
-        "modules/field-service/server/src/adapters/native-work.ts",
         "platform/contracts/src/field-service-reserve.generated.ts"
       ]
     },
