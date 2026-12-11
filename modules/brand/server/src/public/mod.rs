@@ -4,6 +4,7 @@ pub mod branding;
 pub mod attachment_scope_head;
 pub mod identity;
 pub mod branding_http;
+pub mod brand_identity_http;
 pub mod brand_read_ports;
 pub mod native_brand_metric;
 pub mod native_lane_39;

@@ -72,6 +72,7 @@ pub mod native_lane_23;
 pub mod native_lane_24;
 pub mod native_draft_read;
 pub mod native_acceptance_read;
+pub mod native_spending_template;
 
 pub use crate::adapters::native_holding_address_http::{
     HoldingAddressTarget, holding_address_router,
