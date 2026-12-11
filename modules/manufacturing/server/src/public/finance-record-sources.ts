@@ -1,1 +1,1 @@
-export {manufacturingFinanceRecordSources,manufacturingFinanceSourceReadLocks,manufacturingFinanceJournalSourceStatement} from "@erpx/manufacturing-server/adapters/finance-record-sources";
+export {manufacturingFinanceSourceReadLocks,manufacturingFinanceJournalSourceStatement} from "@erpx/manufacturing-server/adapters/finance-record-sources";
