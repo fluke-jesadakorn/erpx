@@ -1,6 +1,6 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {manufacturingLockStatement} from './native-manufacturing-read';
+import {manufacturingLockStatement,nativeManufacturingPlan} from './native-manufacturing-read';
 const manufacturingSumSelect=(column:string,tail:string)=>`(SELECT sum(${column})${tail})`;
 /** Text-only full owner posting select for the immutable posting identity.
  * The former accounting-profile (`posting`) variant had no prod consumer
@@ -22,6 +22,15 @@ const manufacturingJournalSelect=(columns:string)=>`SELECT ${columns} FROM manuf
  AND ${manufacturingSumSelect("amount_minor"," FROM manufacturing_cost_movements movement WHERE movement.company_id=posting.company_id AND movement.order_id=production.id AND movement.source_type='production_event' AND movement.source_id=event.id AND movement.journal_id=journal.id")}=posting.amount_minor`;
 const journal=manufacturingJournalSelect("posting.company_id,posting.journal_id id");
 export const manufacturingFinanceRecordSources={journal} as const;
+/** Native-plan successor of the retained `journal` text above: planned by
+ * the owner registry (kind `finance-journal-sources`, zero binds) and
+ * executed/spliced by the Finance consumer on its own unit. Retained until
+ * the Finance document-purchases consumer repoints to it (lead-owned,
+ * `retire.manufacturing`); then `manufacturingFinanceRecordSources` and the
+ * two private emitters above are deletable. */
+export function manufacturingFinanceJournalSourceStatement(){
+ return nativeManufacturingPlan("finance-journal-sources");
+}
 /** Named relation leases precede the first source snapshot in the complete
  * Finance/Files transaction, including an initially absent posting relation. */
 export function manufacturingFinanceSourceReadLocks(database:SqlDatabase){return [manufacturingLockStatement("manufacturing_lock_planning_sources",[],database),manufacturingLockStatement("manufacturing_lock_sources",[],database)];}

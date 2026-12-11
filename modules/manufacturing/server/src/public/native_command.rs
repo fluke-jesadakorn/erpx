@@ -129,6 +129,7 @@ pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY: &str = "attachment-actor-curren
 pub const RD_ATTACHMENT_ACTOR_CURRENT_HR: &str = "attachment-actor-current-hr";
 pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: &str = "attachment-actor-current-authority-hr";
 pub const RD_POSTING_SETUP_ENTRY_ENG: &str = "posting-setup-entry-eng";
+pub const RD_FINANCE_JOURNAL_SOURCES: &str = "finance-journal-sources";
 
 // Closed caller-unit guard kinds. A guard plans one exact read-only condition
 // that the Workflow assertion writer records and executes on the caller's unit.
@@ -2000,6 +2001,40 @@ pub const PLAN_POSTING_SETUP_ENTRY_ENG: ReadPlan = ReadPlan {
     cross_owner: &["FROM assignments g WHERE g.id=?", "company_package_grants", "company_package_history_rights"],
 };
 
+/// Exact live SQL for the retained TS `manufacturingFinanceRecordSources.journal`
+/// owner source (zero binds; byte-identical to
+/// `crate::adapters::finance_record_sources::JOURNAL_SQL` and to the TS
+/// `manufacturingJournalSelect("posting.company_id,posting.journal_id id")`
+/// render). The Finance consumer splices this text under
+/// `rootOwnerExistsSql(roots, journal, 'owner_source')`; planned through the
+/// owner read-plan route it needs no TypeScript SQL text.
+pub const PLAN_FINANCE_JOURNAL_SOURCES: ReadPlan = ReadPlan {
+    kind: RD_FINANCE_JOURNAL_SOURCES,
+    caller: "finance.document-purchases",
+    sql: crate::adapters::finance_record_sources::JOURNAL_SQL,
+    binds: &[],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: Authority {
+        permission: "finance.read",
+        module: "manufacturing",
+        source: "finance.production-costing",
+    },
+    cross_owner: &[
+        "JOIN planning_recommendations recommendation",
+        "JOIN planning_scenarios scenario",
+        "JOIN command_receipts receipt",
+        "JOIN finance_journals journal",
+        "FROM finance_journal_lines",
+        "FROM manufacturing_cost_movements movement",
+    ],
+};
+
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
     PLAN_SPECIFICATION_VERSION,
@@ -2086,6 +2121,7 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_ATTACHMENT_ACTOR_CURRENT_HR,
     PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
     PLAN_POSTING_SETUP_ENTRY_ENG,
+    PLAN_FINANCE_JOURNAL_SOURCES,
 ];
 
 /// Exact assertion condition for the attachment order version witness.
@@ -2291,8 +2327,8 @@ mod tests {
 
     #[test]
     fn closed_registry_of_caller_unit_reads_and_guards() {
-        assert_eq!(PLANS.len(), 85);
-        assert_eq!(kinds().count(), 85);
+        assert_eq!(PLANS.len(), 86);
+        assert_eq!(kinds().count(), 86);
         assert_eq!(GUARDS.len(), 10);
         assert_eq!(guard_kinds().count(), 10);
         assert_eq!(LOCKS.len(), 8);
@@ -2311,7 +2347,7 @@ mod tests {
         }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            85,
+            86,
             "read kinds must be unique"
         );
         assert_eq!(
@@ -2872,5 +2908,21 @@ mod tests {
         assert_eq!(entry.binds[0], BindField::CompanyId);
         assert_eq!(entry.binds[4], BindField::Version);
         assert_eq!(entry.binds[13], BindField::Role);
+    }
+
+    #[test]
+    fn finance_journal_sources_plan_is_the_zero_bind_journal_sql() {
+        let entry = plan(RD_FINANCE_JOURNAL_SOURCES).unwrap();
+        assert_eq!(
+            entry.sql,
+            crate::adapters::finance_record_sources::JOURNAL_SQL
+        );
+        assert_eq!(entry.sql.len(), 2685);
+        assert_eq!(entry.binds.len(), 0);
+        assert_eq!(entry.sql.matches('?').count(), 0);
+        assert!(entry
+            .sql
+            .starts_with("SELECT posting.company_id,posting.journal_id id FROM manufacturing_order_postings posting"));
+        assert_eq!(entry.sql.matches("(SELECT sum(").count(), 3);
     }
 }

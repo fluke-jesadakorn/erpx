@@ -167,6 +167,7 @@ const KINDS = new Set<string>([
   'attachment-actor-current-authority',
   'attachment-actor-current-hr',
   'attachment-actor-current-authority-hr',
+  'finance-journal-sources',
 ]);
 
 const GUARDS = new Set<string>([
