@@ -268,7 +268,9 @@ fn validate_native_binding(binding: &QueuedWorkBinding, now: i64) -> Result<(), 
         || binding.selection_revision < 0
         || binding.role.is_empty()
         || binding.expires_at <= now
-        || binding.hr_appointment_version.is_some_and(|version| version < 1)
+        || binding
+            .hr_appointment_version
+            .is_some_and(|version| version < 1)
         || binding.department_slug.is_some() && binding.department_id.is_none()
         || binding.branch_slug.is_some() && binding.branch_id.is_none()
     {
@@ -326,7 +328,10 @@ fn legacy_optional_text(value: &Value, field: &str) -> Result<Option<String>, Er
     }
 }
 
-fn legacy_int_field(object: &serde_json::Map<String, Value>, field: &str) -> Result<Option<i64>, Error> {
+fn legacy_int_field(
+    object: &serde_json::Map<String, Value>,
+    field: &str,
+) -> Result<Option<i64>, Error> {
     // Present-but-null is not absent in TS (`!== undefined`): the sentinel
     // -1 mismatches every real current version, so it fails closed.
     match object.get(field) {
@@ -495,11 +500,14 @@ impl LegalDestructionIamPort for PgLegalDestructionIamPort {
             }
             LegalQueuedIdentity::LegacyWorkContext(value) => {
                 let inputs = legacy_iam_inputs(&value)?;
-                let work = inputs.authority.as_ref().map(|captured| QueuedWorkAuthority {
-                    session_id: &captured.session_id,
-                    revision: captured.revision,
-                    assignment_version: captured.assignment_version,
-                });
+                let work = inputs
+                    .authority
+                    .as_ref()
+                    .map(|captured| QueuedWorkAuthority {
+                        session_id: &captured.session_id,
+                        revision: captured.revision,
+                        assignment_version: captured.assignment_version,
+                    });
                 require_queued_permission_authority_pre_version(
                     c,
                     &QueuedPermissionAuthority {
@@ -519,12 +527,8 @@ impl LegalDestructionIamPort for PgLegalDestructionIamPort {
                 let scope_kind = match &inputs.scope_hint {
                     Some(kind) => Some(kind.clone()),
                     None => {
-                        assignment_scope_kind(
-                            c,
-                            authority.assignment_id(),
-                            &inputs.company_id,
-                        )
-                        .await?
+                        assignment_scope_kind(c, authority.assignment_id(), &inputs.company_id)
+                            .await?
                     }
                 };
                 require_queued_iam_authority(
@@ -941,9 +945,7 @@ struct PurchaseHistoryRow {
 /// Fail-closed requirement validation: bounded, and only the five Legal
 /// capabilities this reader's censused catalogue can decide. An unknown
 /// capability is unavailable, never a guessed denial or grant.
-fn validate_purchase_requirements(
-    requirements: &[LegalPurchaseRequirement],
-) -> Result<(), Error> {
+fn validate_purchase_requirements(requirements: &[LegalPurchaseRequirement]) -> Result<(), Error> {
     if requirements.is_empty()
         || requirements.len() > 256
         || requirements.iter().any(|requirement| {
@@ -1528,9 +1530,7 @@ mod tests {
         }
     }
 
-    fn engineering_attestation(
-        identity: LegalEngineeringIdentity,
-    ) -> LegalEngineeringAttestation {
+    fn engineering_attestation(identity: LegalEngineeringIdentity) -> LegalEngineeringAttestation {
         LegalEngineeringAttestation {
             run: "0123456789ab".to_owned(),
             source_fingerprint: "a".repeat(64),
@@ -1579,10 +1579,7 @@ mod tests {
         assert!(eng_sql.contains("engineering_verification_contexts engineering"));
         assert!(eng_sql.contains("engineering.run_id=$3"));
         for ((production, stamp, attestation), label) in [
-            (
-                (true, Some("unbuilt".to_owned()), None),
-                "unbuilt stamp",
-            ),
+            ((true, Some("unbuilt".to_owned()), None), "unbuilt stamp"),
             (
                 (true, Some("release-XYZ".to_owned()), None),
                 "hostile stamp",
@@ -1609,41 +1606,39 @@ mod tests {
         let roster = PgScheduledLegalReader::new(
             true,
             None,
-            Some(engineering_attestation(LegalEngineeringIdentity::NativeRoster {
-                postmaster_started_ms: 1750000000000,
-                entries: vec![
-                    LegalRosterEntry {
-                        token: "1".repeat(32),
-                        oid: 16384,
-                    },
-                    LegalRosterEntry {
-                        token: "2".repeat(32),
-                        oid: 16385,
-                    },
-                    LegalRosterEntry {
-                        token: "3".repeat(32),
-                        oid: 16386,
-                    },
-                ],
-            })),
+            Some(engineering_attestation(
+                LegalEngineeringIdentity::NativeRoster {
+                    postmaster_started_ms: 1750000000000,
+                    entries: vec![
+                        LegalRosterEntry {
+                            token: "1".repeat(32),
+                            oid: 16384,
+                        },
+                        LegalRosterEntry {
+                            token: "2".repeat(32),
+                            oid: 16385,
+                        },
+                        LegalRosterEntry {
+                            token: "3".repeat(32),
+                            oid: 16386,
+                        },
+                    ],
+                },
+            )),
         )
         .unwrap();
-        assert!(roster
-            .probe_sql()
-            .contains("/*erpx-native-engineering-fence*/"));
+        assert!(
+            roster
+                .probe_sql()
+                .contains("/*erpx-native-engineering-fence*/")
+        );
         assert!(roster.probe_sql().contains("d.oid=16384::oid"));
     }
 
     #[test]
     fn scheduled_development_revision_is_deterministic_and_company_scoped() {
-        assert_eq!(
-            development_revision("co1"),
-            development_revision("co1")
-        );
-        assert_ne!(
-            development_revision("co1"),
-            development_revision("co2")
-        );
+        assert_eq!(development_revision("co1"), development_revision("co1"));
+        assert_ne!(development_revision("co1"), development_revision("co2"));
         assert_eq!(development_revision("co1").len(), 64);
         let reader = PgScheduledLegalReader::development();
         assert_eq!(reader.kind(), "prod");
@@ -1800,12 +1795,9 @@ mod tests {
             PgCompanyPurchaseReader,
         );
         assert!(format!("{fence:?}").contains("PgScheduledLegalReader"));
-        let built = PgScheduledLegalReader::new(
-            true,
-            Some(format!("release-{}", "f".repeat(64))),
-            None,
-        )
-        .unwrap();
+        let built =
+            PgScheduledLegalReader::new(true, Some(format!("release-{}", "f".repeat(64))), None)
+                .unwrap();
         assert_eq!(built.kind(), "built");
         assert_eq!(PgScheduledLegalReader::production_unbuilt().kind(), "prod");
     }
@@ -1819,19 +1811,20 @@ mod tests {
         assert!(validate_purchase_requirements(&[]).is_err());
         assert_eq!(
             business_code(
-                &validate_purchase_requirements(&[requirement("finance.accounting")])
-                    .unwrap_err()
+                &validate_purchase_requirements(&[requirement("finance.accounting")]).unwrap_err()
             ),
             (
                 "LEGAL_DESTRUCTION_PURCHASE_UNAVAILABLE",
                 FailureKind::Unavailable
             )
         );
-        assert!(validate_purchase_requirements(&[
-            requirement("legal.contracts"),
-            requirement("legal.documents"),
-        ])
-        .is_ok());
+        assert!(
+            validate_purchase_requirements(&[
+                requirement("legal.contracts"),
+                requirement("legal.documents"),
+            ])
+            .is_ok()
+        );
         assert!(mode_permits(LegalCommercialMode::Disabled, false));
         assert!(mode_permits(LegalCommercialMode::Shadow, false));
         assert!(!mode_permits(LegalCommercialMode::Enforced, false));
