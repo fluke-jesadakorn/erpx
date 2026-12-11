@@ -97,3 +97,7 @@ path = "../../../tests/unit/procurement/rust-supplier-bill-policy-http.test.rs"
 [[test]]
 name = "supplier_bill_id_http"
 path = "tests/rust-supplier-bill-id-http.test.rs"
+
+[[test]]
+name = "rfq_http"
+path = "tests/rust-rfq-http.test.rs"
