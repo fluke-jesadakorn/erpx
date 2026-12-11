@@ -17,6 +17,8 @@ const root = resolve(__dirname, "../../../");
 const srcRoot = resolve(root, "modules/brand/server/src");
 const adapters = resolve(srcRoot, "adapters");
 const read = (name: string) => readFileSync(resolve(adapters, name), "utf8");
+const uiAdapters = resolve(root, "modules/brand/ui/src/adapters/server");
+const readUi = (name: string) => readFileSync(resolve(uiAdapters, name), "utf8");
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 
 const envKey = LANE39_CONFIG_ENV;
@@ -117,14 +119,18 @@ describe("Brand management guard native cutover (lane 40)", () => {
   });
 
   test("the switched consumer and native transports author no statement text", () => {
-    const branding = read("branding.ts");
-    expect(branding).not.toMatch(/\bSELECT\s/);
-    expect(branding).not.toContain("organizationProjectionSources");
-    expect(branding).not.toContain("read-tail-r1");
-    expect(branding).toContain('from "./native-brand-management"');
-    expect(branding).toContain("nativeBrandManagementBranch(db,actor,id)");
-    expect(branding).toContain("nativeBrandManagementCompanyExists(db,actor,id)");
-    expect(branding).toContain("BRAND_MANAGEMENT_FORBIDDEN");
+    // W98: the server adapters/branding.ts consumer and public/branding.ts
+    // barrel are retired; the guards remain on native-brand-management.ts
+    // and the forbidden outcome is owned by the Rust branding adapter.
+    expect(existsSync(resolve(adapters, "branding.ts"))).toBe(false);
+    expect(existsSync(resolve(srcRoot, "public/branding.ts"))).toBe(false);
+    const management = read("native-brand-management.ts");
+    expect(management).not.toMatch(/\bSELECT\s/);
+    expect(management).not.toContain("organizationProjectionSources");
+    expect(management).not.toContain("read-tail-r1");
+    expect(management).toContain("export async function nativeBrandManagementBranch(");
+    expect(management).toContain("export async function nativeBrandManagementCompanyExists(");
+    expect(read("branding.rs")).toContain("BRAND_MANAGEMENT_FORBIDDEN");
     expect(existsSync(resolve(adapters, "read-tail-r1.ts"))).toBe(false);
     for (const name of ["native-brand-management.ts", "native-brand-read-ports.ts"])
       expect(read(name)).not.toMatch(/\bSELECT\s/);
@@ -137,12 +143,15 @@ describe("Brand management guard native cutover (lane 40)", () => {
   });
 
   test("every live presentation consumer delegates to the mounted native owner", () => {
-    const branding = read("branding.ts");
+    // W98: adapters/branding.ts is retired; its evidence delegate is now
+    // the @erpx/brand-ui presentation successor export itself.
+    expect(existsSync(resolve(adapters, "branding.ts"))).toBe(false);
+    const branding = readUi("native-brand-presentation.ts");
     expect(branding).not.toMatch(/\bSELECT\s/);
     expect(branding).not.toContain("db.prepare");
     expect(branding).not.toContain("function resolveWorkspaceBrand");
     expect(branding).not.toContain("function resolveDocumentBrand");
-    expect(branding).toContain("nativeBrandProfileEvidence(a,branchId)");
+    expect(branding).toContain("export async function nativeBrandProfileEvidence(");
     expect(existsSync(resolve(adapters, "business-document.ts"))).toBe(false);
     const documentUi = readFileSync(resolve(root, "modules/brand/ui/src/components/business-document.tsx"), "utf8");
     expect(documentUi).toContain("const resolvedBranchId = kind && recordId ? await nativeBrandRecordBranch(actor, kind, recordId) : branchId ?? null;");
@@ -172,13 +181,14 @@ describe("Brand management guard native cutover (lane 40)", () => {
     expect(consumer).not.toContain("storefrontBrandJoin");
     expect(consumer).toContain("nativeOrgUnboundOne");
     expect(consumer).toContain("'front_company_brand_by_slug'");
-    const publicBranding = readFileSync(resolve(srcRoot, "public/branding.ts"), "utf8");
-    expect(publicBranding).not.toContain("nativeReadStorefrontAppBrand");
-    expect(read("native-brand-presentation.ts")).not.toContain("nativeReadStorefrontAppBrand");
-    expect(read("native-brand-presentation.ts")).not.toContain("async storefront(actor: WorkContext");
+    expect(existsSync(resolve(srcRoot, "public/branding.ts"))).toBe(false);
+    const types = readFileSync(resolve(srcRoot, "domain/branding.ts"), "utf8");
+    expect(types).not.toContain("nativeReadStorefrontAppBrand");
+    expect(readUi("native-brand-presentation.ts")).not.toContain("nativeReadStorefrontAppBrand");
+    expect(readUi("native-brand-presentation.ts")).not.toContain("async storefront(actor: WorkContext");
     // The three native consumer switches stay explicit; an unset switch fails
     // closed rather than falling back to a TypeScript statement.
-    expect(read("native-brand-presentation.ts")).toContain(
+    expect(readUi("native-brand-presentation.ts")).toContain(
       'const CONFIG_ENV = "ERPX_NATIVE_BRANDING_CONFIG"',
     );
     expect(read("native-brand-read-ports.ts")).toContain(
@@ -202,6 +212,7 @@ describe("Brand management guard native cutover (lane 40)", () => {
     // r1/r2 removed the TypeScript guard literals; lane 40 keeps the owner at 0.
     expect(total).toBe(0);
     expect(total).toBeLessThan(1);
-    expect(count(read("branding.ts"), "SELECT ")).toBe(0);
+    expect(existsSync(resolve(adapters, "branding.ts"))).toBe(false);
+    expect(count(readUi("native-brand-presentation.ts"), "SELECT ")).toBe(0);
   });
 });
