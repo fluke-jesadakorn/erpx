@@ -19,7 +19,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { readPurchasedAccesses, posPackageEnforcementMode, type PurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { requirePosReportingPurchase } from "@erpx/pos-server/adapters/purchase-boundary";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { posCustomers } from "@erpx/pos-server/public/pos-daily";
+import { posCustomers } from "@erpx/pos-server/adapters/pos-daily";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { createPosRead, type PosReadUnit, type PosExecutiveEvidenceMetric } from "@erpx/pos-server/application/pos";
 import { createHash, randomUUID } from "node:crypto";

@@ -28,16 +28,13 @@ import { StaffTasksPeoplePayrollFacts } from '@erpx/people-payroll-server/public
 export { taskFieldsSchema } from '@erpx/operations-server/domain/staff-tasks';
 export { taskSchema } from '@erpx/operations-server/domain/staff-tasks';
 export { projectSchema } from '@erpx/operations-server/domain/staff-tasks';
-export { taskActionSchema } from '@erpx/operations-server/domain/staff-tasks';
-export { taskDelegationSchema } from '@erpx/operations-server/domain/staff-tasks';
-export { taskDelegationRevokeSchema } from '@erpx/operations-server/domain/staff-tasks';
 export type { TaskRow } from '@erpx/operations-server/domain/staff-tasks';
 export type { TaskDetail } from '@erpx/operations-server/domain/staff-tasks';
 export type { ProjectRow } from '@erpx/operations-server/domain/staff-tasks';
 export type { TaskWorkState } from '@erpx/operations-server/domain/staff-tasks';
 
 import {projectTaskPurchaseAccess,projectTaskReadScope,projectTaskWorkState} from '@erpx/projects-server/public/task-purchases';
-import {workTaskPurchaseAccess,workTaskReadScope,workTaskWorkState,withWorkTaskPurchasedCommand} from '@erpx/operations-server/adapters/work-task-purchases';
+import {workTaskPurchaseAccess,workTaskReadScope,workTaskWorkState} from '@erpx/operations-server/adapters/work-task-purchases';
 const TASK_REVISION_STATES=['draft','start_approval','ready','in_progress','completion_approval','rework'] as const;
 function listTaskFragmentKind(fragment: string, args: readonly unknown[]) {
     if (!fragment || fragment.includes(';')) return '';

@@ -36,6 +36,10 @@ pub type RfqHttpFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessEr
 pub struct RfqHttpRequest<'a> {
     pub host: &'a str,
     pub holding_slug: &'a str,
+    /// Raw inbound headers, so composition can resolve the Account session
+    /// and selected work context (the sibling `FlowHttpActorOf` pattern).
+    /// The router never mints authority from them; it only forwards them.
+    pub headers: &'a HeaderMap,
 }
 
 /// The retained route returns only `{data}` (plus `Cache-Control`); no
@@ -234,7 +238,11 @@ async fn workspace(
         let target = target(&state, request.headers(), &slug)?;
         target
             .backend
-            .workspace(RfqHttpRequest { host: &target.host, holding_slug: &target.holding_slug })
+            .workspace(RfqHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: request.headers(),
+            })
             .await
     }
     .await;
@@ -256,12 +264,13 @@ async fn create(
         };
         check_origin(request.headers(), &origin)?;
         let key = require_key(request.headers())?;
+        let headers = request.headers().clone();
         let body = input(request).await?;
         let backend = state.targets.get(&(host.clone(), slug.clone())).ok_or_else(missing)?;
         backend
             .backend
             .create(
-                RfqHttpRequest { host: &host, holding_slug: &backend.holding_slug },
+                RfqHttpRequest { host: &host, holding_slug: &backend.holding_slug, headers: &headers },
                 body,
                 &key,
             )
@@ -287,7 +296,11 @@ async fn detail(
         target
             .backend
             .detail(
-                RfqHttpRequest { host: &target.host, holding_slug: &target.holding_slug },
+                RfqHttpRequest {
+                    host: &target.host,
+                    holding_slug: &target.holding_slug,
+                    headers: request.headers(),
+                },
                 &id,
             )
             .await
@@ -314,12 +327,13 @@ async fn act(
         };
         check_origin(request.headers(), &origin)?;
         let key = require_key(request.headers())?;
+        let headers = request.headers().clone();
         let body = input(request).await?;
         let backend = state.targets.get(&(host.clone(), slug.clone())).ok_or_else(missing)?;
         backend
             .backend
             .act(
-                RfqHttpRequest { host: &host, holding_slug: &backend.holding_slug },
+                RfqHttpRequest { host: &host, holding_slug: &backend.holding_slug, headers: &headers },
                 &id,
                 body,
                 &key,

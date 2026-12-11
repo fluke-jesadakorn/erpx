@@ -29,7 +29,8 @@ import { defaultConfig,pmsAccountKeys } from "@erpx/pms-server/public/rules/pms"
 import {drainPos,posStripeWebhook,verifyPosStripeSignature} from '@erpx/pos-server/public/pos-stripe';
 import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {posCustomers,posDayReport} from "@erpx/pos-server/public/pos-daily";
+import {posCustomers} from "@erpx/pos-server/adapters/pos-daily";
+import {posDayReport} from "@erpx/pos-server/public/pos-daily";
 import { attachmentBindingState,enableAttachmentV2ForTest,seedAttachmentSet } from "../../support/helpers/attachment-v2";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",async()=>{const {env}=await import("../../support/runtime-env");return {runtimeEnv:async()=>env,holdingResources:async()=>({write:env.H001_DB})};});
 const db=env.H001_DB;

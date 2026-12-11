@@ -43,10 +43,6 @@ function configuration(): NativeStaffWorkConfiguration {
   return value;
 }
 
-export function nativeStaffWorkAvailable(): boolean {
-  return process.env.ERPX_NATIVE_OPERATIONS_CONFIG !== undefined;
-}
-
 function forwarded(request: Request, json: boolean): Headers {
   const headers = new Headers(json ? { accept: 'application/json', 'content-type': 'application/json' } : { accept: 'application/json' });
   const cookie = request.headers.get('cookie');
