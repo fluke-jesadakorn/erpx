@@ -45,6 +45,14 @@ name = "crm_leads"
 path = "../../../tests/unit/crm/rust-crm-leads.test.rs"
 
 [[test]]
+name = "crm_calendar_lead_facts"
+path = "../../../tests/unit/crm/rust-crm-calendar-lead-facts.test.rs"
+
+[[test]]
+name = "crm_sales_projection"
+path = "../../../tests/unit/crm/rust-crm-sales-projection.test.rs"
+
+[[test]]
 name = "crm_pipeline_http"
 path = "../../../tests/integration/crm/rust-crm-pipeline-http.test.rs"
 
