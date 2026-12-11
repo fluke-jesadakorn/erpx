@@ -1265,6 +1265,12 @@ mod tests {
         ) -> PortalFuture<'a, ()> {
             Box::pin(async move { Ok(()) })
         }
+        fn record_denied<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalDownloadDeniedFacts,
+        ) -> PortalFuture<'a, ()> {
+            Box::pin(async move { Ok(()) })
+        }
     }
 
     struct ActionCommandStore;

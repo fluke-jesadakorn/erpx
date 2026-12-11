@@ -583,15 +583,32 @@ pub trait PortalDownloadSource: Send + Sync {
     ) -> PortalFuture<'a, Option<PortalDocumentWire>>;
 }
 
-/// The canonical attachment byte read (`portalAttachmentBytes`): the Files
-/// owner verifies the readable source and checksum and writes its allowed /
-/// denied access audit. Composition supplies it; this crate owns no object
-/// storage and never reads a stored object directly.
+/// The canonical attachment byte read (`portalAttachmentBytes`): the
+/// readable-source row, verified bytes and the allowed access audit run in
+/// the legal-owned `PgPortalFileBytes` (`postgres.rs`) on the verified
+/// Holding's pool (`PortalFileReadFacts.context_key`) with the
+/// composition-supplied byte store; the denied audit for a retained refusal
+/// is recorded by `portal_download` through `PortalDownloadAudit`, exactly
+/// like the TS original-read retention. This crate owns no object storage.
 pub trait PortalFileBytes: Send + Sync {
     fn read_canonical<'a>(
         &'a self,
         facts: &'a PortalFileReadFacts,
     ) -> PortalFuture<'a, PortalFileBytesWire>;
+}
+
+/// Verified object-byte read supplied by composition (the Files verified
+/// original store behind a boxed-future adapter): bytes come back only when
+/// size and SHA-256 match the readable-source row, exactly like the TS
+/// `FileStore.get` plus checksum check in `portalAttachmentBytes`.
+pub trait PortalByteStore: Send + Sync {
+    fn read_verified<'a>(
+        &'a self,
+        key: &'a str,
+        size: usize,
+        checksum: &'a str,
+        limit: usize,
+    ) -> PortalFuture<'a, Vec<u8>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -600,6 +617,10 @@ pub struct PortalFileReadFacts {
     pub item_id: String,
     pub link_id: String,
     pub actor_id: String,
+    /// The verified Holding binding id: the readable-source read and the
+    /// allowed audit run on that Holding's own database, like every other
+    /// portal read.
+    pub context_key: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -609,9 +630,33 @@ pub struct PortalFileBytesWire {
 }
 
 /// The `portal.download` access-event write, exactly like the detail view
-/// audit port. Download fails closed when no audit port is mounted.
+/// audit port. Download fails closed when no audit port is mounted. The
+/// denied method records the one Files `original` denial the TS byte read
+/// wrote before rethrowing; `portal_download` calls it only for the retained
+/// refusals (`FILE_UNAVAILABLE`, `LEGAL_INTEGRITY`) and treats the write as
+/// best-effort, exactly like the TS original-read retention.
 pub trait PortalDownloadAudit: Send + Sync {
     fn record_download<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()>;
+    fn record_denied<'a>(
+        &'a self,
+        facts: &'a PortalDownloadDeniedFacts,
+    ) -> PortalFuture<'a, ()>;
+}
+
+/// Facts handed to the denied-audit port for a retained download refusal.
+/// `context_key` is the verified Holding binding id: the write dispatches to
+/// that Holding's own database, exactly like every other portal read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalDownloadDeniedFacts {
+    pub company_id: String,
+    pub item_id: String,
+    pub document_id: String,
+    pub link_id: String,
+    pub actor_id: String,
+    pub context_key: String,
+    /// The refused read's error code: the denied row's `reason`, exactly
+    /// like the TS `deniedRead` fact.
+    pub reason: String,
 }
 
 /// Fresh identifiers for the event/audit/outbox rows a continuation writes,
@@ -633,6 +678,13 @@ pub struct PortalDownloadResult {
     pub bytes: Vec<u8>,
     pub media_type: String,
     pub filename: String,
+}
+
+/// The TS original-read retention predicate (`denied(error)` plus the
+/// integrity conflict): only these byte-read refusals carry a denied audit.
+fn is_retained_download_denial(error: &BusinessError) -> bool {
+    (error.kind == FailureKind::Unavailable && error.code == "FILE_UNAVAILABLE")
+        || (error.kind == FailureKind::Conflict && error.code == "LEGAL_INTEGRITY")
 }
 
 fn document_unavailable() -> BusinessError {
@@ -716,14 +768,40 @@ pub async fn portal_download<
         .attachment_link_id
         .clone()
         .ok_or_else(attachment_link_required)?;
-    let canonical = files
+    let canonical = match files
         .read_canonical(&PortalFileReadFacts {
             company_id: share.company_id.clone(),
             item_id: share.item_id.clone(),
-            link_id,
+            link_id: link_id.clone(),
             actor_id: verified.actor.user_id.clone(),
+            context_key: verified.context_key.clone(),
         })
-        .await?;
+        .await
+    {
+        Ok(canonical) => canonical,
+        Err(error) => {
+            // TS `withLegalPortalOriginalRead` retains only the one Files
+            // denial (503 `FILE_UNAVAILABLE` or 409 `LEGAL_INTEGRITY`) for
+            // the original attachment read; every other refusal wrote no
+            // audit. The denied write is best-effort, exactly like the TS
+            // `deniedRead(...).catch(() => {})`, and the original refusal
+            // propagates unchanged.
+            if is_retained_download_denial(&error) {
+                let _ = audit
+                    .record_denied(&PortalDownloadDeniedFacts {
+                        company_id: share.company_id.clone(),
+                        item_id: share.item_id.clone(),
+                        document_id: share.document_id.clone(),
+                        link_id: link_id.clone(),
+                        actor_id: verified.actor.user_id.clone(),
+                        context_key: verified.context_key.clone(),
+                        reason: error.code.to_owned(),
+                    })
+                    .await;
+            }
+            return Err(error);
+        }
+    };
     share_full(source, &verified, predicate, request.share_id).await?;
     audit
         .record_download(&PortalViewFacts {
@@ -2010,11 +2088,35 @@ mod tests {
     #[derive(Default)]
     struct DownloadAudit {
         seen: Mutex<Vec<PortalViewFacts>>,
+        denied: Mutex<Vec<PortalDownloadDeniedFacts>>,
     }
     impl PortalDownloadAudit for DownloadAudit {
         fn record_download<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()> {
             self.seen.lock().unwrap().push(facts.clone());
             Box::pin(async move { Ok(()) })
+        }
+        fn record_denied<'a>(
+            &'a self,
+            facts: &'a PortalDownloadDeniedFacts,
+        ) -> PortalFuture<'a, ()> {
+            self.denied.lock().unwrap().push(facts.clone());
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    struct FailingFiles {
+        kind: FailureKind,
+        code: &'static str,
+        message: &'static str,
+    }
+    impl PortalFileBytes for FailingFiles {
+        fn read_canonical<'a>(
+            &'a self,
+            _: &'a PortalFileReadFacts,
+        ) -> PortalFuture<'a, PortalFileBytesWire> {
+            Box::pin(async move {
+                Err(BusinessError::new(self.kind, self.code, self.message))
+            })
         }
     }
 
@@ -2063,6 +2165,7 @@ mod tests {
         );
         assert_eq!(audit.seen.lock().unwrap().len(), 1);
         assert_eq!(audit.seen.lock().unwrap()[0].company_id, "c1");
+        assert!(audit.denied.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -2104,6 +2207,66 @@ mod tests {
                 code
             );
             assert!(audit.seen.lock().unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn download_records_denied_audit_only_for_retained_file_denials() {
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
+        let headers = HeaderMap::new();
+        for (kind, code, retained) in [
+            (FailureKind::Unavailable, "FILE_UNAVAILABLE", true),
+            (FailureKind::Conflict, "LEGAL_INTEGRITY", true),
+            (
+                FailureKind::NotFound,
+                "ATTACHMENT_LINK_NOT_FOUND",
+                false,
+            ),
+        ] {
+            let source = DownloadSource {
+                share: Some(full_share()),
+                document: Some(PortalDocumentWire {
+                    id: "d1".into(),
+                    name: "Draft v1.pdf".into(),
+                    object_key: Some("k".into()),
+                    attachment_link_id: Some("link-1".into()),
+                }),
+                calls: Mutex::new(Vec::new()),
+            };
+            let audit = DownloadAudit::default();
+            let files = FailingFiles {
+                kind,
+                code,
+                message: "refused",
+            };
+            assert_eq!(
+                portal_download(&authority, &source, &files, &audit, "TRUE", download_request(&headers))
+                    .await
+                    .unwrap_err()
+                    .code,
+                code
+            );
+            // No share re-read and no success audit after a refused read.
+            assert_eq!(
+                source.calls.lock().unwrap().as_slice(),
+                ["share", "frozen", "document"]
+            );
+            assert!(audit.seen.lock().unwrap().is_empty());
+            let denied = audit.denied.lock().unwrap();
+            if retained {
+                assert_eq!(denied.len(), 1, "{code}");
+                assert_eq!(denied[0].reason, code);
+                assert_eq!(denied[0].link_id, "link-1");
+                assert_eq!(denied[0].company_id, "c1");
+                assert_eq!(denied[0].item_id, "i1");
+                assert_eq!(denied[0].document_id, "d1");
+                assert_eq!(denied[0].actor_id, "user-1");
+                assert_eq!(denied[0].context_key, "holding-1");
+            } else {
+                assert!(denied.is_empty(), "{code}");
+            }
         }
     }
 

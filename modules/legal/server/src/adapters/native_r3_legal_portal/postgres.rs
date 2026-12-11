@@ -9,6 +9,7 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
+use erpx_files_server::public::canonical_original::ORIGINAL_LIMIT;
 use erpx_identity_access_server::public::private_session_preferences::{
     SessionPreferenceActor, assert_session_preference_authority,
 };
@@ -19,10 +20,12 @@ use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use super::application::{
-    PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailAudit, PortalDetailSource,
-    PortalDownloadSource, PortalFuture, PortalIdentifiers, PortalPreferences, PortalReceipt,
-    PortalRecoveryReceipt, PortalRecoveryStageFacts, PortalSaveInput, PortalSource,
-    PortalUploadInput, PortalUploadRecoverySource, PortalUploadStore, PortalViewFacts,
+    PortalActor, PortalByteStore, PortalCommandInput, PortalCommandStore, PortalDetailAudit,
+    PortalDetailSource, PortalDownloadAudit, PortalDownloadDeniedFacts, PortalDownloadSource,
+    PortalFileBytes, PortalFileBytesWire, PortalFileReadFacts, PortalFuture, PortalIdentifiers,
+    PortalPreferences, PortalReceipt, PortalRecoveryReceipt, PortalRecoveryStageFacts,
+    PortalSaveInput, PortalSource, PortalUploadInput, PortalUploadRecoverySource,
+    PortalUploadStore, PortalViewFacts,
 };
 use super::domain::{
     PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalRecoveryStageWire, PortalShareFactsWire,
@@ -982,6 +985,248 @@ impl PortalDownloadSource for PgPortalDownloadSource {
     }
 }
 
+/// The readable canonical source (`RD_FILES_LEGAL_PORTAL_READABLE` plus the
+/// attachment byte length the verified byte store needs): a bound
+/// `legal_document` link to an available attachment on the verified item.
+pub const FILE_READABLE_SQL: &str = concat!(
+    "SELECT l.id AS link_id,l.attachment_id,a.object_key,a.media_type,a.checksum_sha256,a.bytes ",
+    "FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id ",
+    "JOIN attachments a ON a.id=l.attachment_id ",
+    "WHERE l.id=$1 AND l.state='bound' AND s.company_id=$2 AND s.target_type='legal_item' ",
+    "AND s.target_id=$3 AND s.purpose_key=$4 AND a.source_state='available'"
+);
+/// The Files allowed original read (`legal_access_allowed`): variant
+/// `original`, outcome `allowed`, no reason.
+pub const FILE_ALLOWED_SQL: &str = concat!(
+    "INSERT INTO attachment_access_events(id,company_id,attachment_id,link_id,actor_id,variant,outcome,created_at) ",
+    "VALUES($1,$2,$3,$4,$5,'original','allowed',$6)"
+);
+/// The Files denied original read (`legal_access_denied`), with the refused
+/// read's error code in `reason`.
+pub const FILE_DENIED_SQL: &str = concat!(
+    "INSERT INTO attachment_access_events(id,company_id,attachment_id,link_id,actor_id,variant,outcome,reason,created_at) ",
+    "VALUES($1,$2,$3,$4,$5,'original','denied',$6,$7)"
+);
+/// The attachment behind a bound `legal_document` link, resolved for the
+/// denied row (the handler knows the link, never the attachment id).
+pub const FILE_DENIED_ATTACHMENT_SQL: &str = concat!(
+    "SELECT l.attachment_id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id ",
+    "WHERE l.id=$1 AND l.state='bound' AND s.company_id=$2 AND s.target_type='legal_item' ",
+    "AND s.target_id=$3 AND s.purpose_key=$4"
+);
+
+fn file_link_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "ATTACHMENT_LINK_NOT_FOUND",
+        "File link not found.",
+    )
+}
+
+fn file_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "FILE_UNAVAILABLE",
+        "The private file is temporarily unavailable.",
+    )
+}
+
+/// Per-Holding canonical byte reader (`portalAttachmentBytes`): readable
+/// source and allowed audit on the verified Holding's pool, verified bytes
+/// from that Holding's composition-supplied byte store. A missing readable
+/// source refuses with `ATTACHMENT_LINK_NOT_FOUND` and writes no audit,
+/// exactly like the TS read; a store refusal surfaces as the TS missing-
+/// object denial (`FILE_UNAVAILABLE`) because the verified store does not
+/// distinguish a missing object from corrupt bytes, and the handler records
+/// the denied audit for it.
+pub struct PgPortalFileBytes {
+    pools: BTreeMap<String, DatabasePool>,
+    stores: BTreeMap<String, Arc<dyn PortalByteStore>>,
+    clock: Arc<dyn Clock + Send + Sync>,
+    identifiers: Arc<dyn PortalIdentifiers>,
+}
+
+impl PgPortalFileBytes {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool, Arc<dyn PortalByteStore>)>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        identifiers: Arc<dyn PortalIdentifiers>,
+    ) -> Result<Self, BusinessError> {
+        let mut pools = BTreeMap::new();
+        let mut stores = BTreeMap::new();
+        for (holding_id, pool, store) in entries {
+            if holding_id.is_empty()
+                || pools.insert(holding_id.clone(), pool).is_some()
+                || stores.insert(holding_id, store).is_some()
+            {
+                return Err(BusinessError::invalid(
+                    "LEGAL_PORTAL_CONFIG_INVALID",
+                    "Use exact distinct per-Holding portal pools.",
+                ));
+            }
+        }
+        if pools.is_empty() {
+            return Err(BusinessError::invalid(
+                "LEGAL_PORTAL_CONFIG_INVALID",
+                "Use exact distinct per-Holding portal pools.",
+            ));
+        }
+        Ok(Self {
+            pools,
+            stores,
+            clock,
+            identifiers,
+        })
+    }
+}
+
+impl PortalFileBytes for PgPortalFileBytes {
+    fn read_canonical<'a>(
+        &'a self,
+        facts: &'a PortalFileReadFacts,
+    ) -> PortalFuture<'a, PortalFileBytesWire> {
+        let pool = detail_pool(&self.pools, &facts.context_key);
+        let store = self.stores.get(&facts.context_key).cloned();
+        let clock = self.clock.clone();
+        let identifiers = self.identifiers.clone();
+        let facts = facts.clone();
+        Box::pin(async move {
+            let pool = pool?;
+            let store = store.ok_or_else(unavailable)?;
+            let row = sqlx::query(FILE_READABLE_SQL)
+                .bind(facts.link_id.clone())
+                .bind(facts.company_id.clone())
+                .bind(facts.item_id.clone())
+                .bind("legal_document")
+                .fetch_optional(pool.raw())
+                .await
+                .map_err(|_| unavailable())?
+                .ok_or_else(file_link_not_found)?;
+            let attachment_id: String = row.try_get("attachment_id").map_err(|_| corrupt())?;
+            let object_key: String = row.try_get("object_key").map_err(|_| corrupt())?;
+            let media_type: String = row.try_get("media_type").map_err(|_| corrupt())?;
+            let checksum: String = row.try_get("checksum_sha256").map_err(|_| corrupt())?;
+            let stored_bytes: i64 = row.try_get("bytes").map_err(|_| corrupt())?;
+            let Ok(size) = usize::try_from(stored_bytes) else {
+                return Err(file_unavailable());
+            };
+            if size == 0 || size > ORIGINAL_LIMIT {
+                return Err(file_unavailable());
+            }
+            let bytes = store
+                .read_verified(&object_key, size, &checksum, ORIGINAL_LIMIT)
+                .await
+                .map_err(|_| file_unavailable())?;
+            sqlx::query(FILE_ALLOWED_SQL)
+                .bind(format!("attachment-access-{}", identifiers.next()))
+                .bind(facts.company_id.clone())
+                .bind(attachment_id)
+                .bind(facts.link_id.clone())
+                .bind(facts.actor_id.clone())
+                .bind(clock.now().get())
+                .execute(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            Ok(PortalFileBytesWire { bytes, media_type })
+        })
+    }
+}
+
+/// The `portal.download` audit row: the retired TS `downloadRead` executed
+/// the collaboration `legal_portal_access_event` statement
+/// (`INSERT INTO legal_access_events VALUES(?,?,?,?,?,?)`, binds identifier,
+/// item, document, actor, `portal.download`, now) on the Holding unit. The
+/// named-column form below is that same insert on `legal_access_events`.
+pub const DOWNLOAD_SQL: &str = concat!(
+    "INSERT INTO legal_access_events(id,item_id,document_id,actor_id,action,created_at) ",
+    "VALUES($1,$2,$3,$4,'portal.download',$5)"
+);
+
+/// Per-Holding download audit writer, dispatched exactly like
+/// `PgPortalDetailAudit`: both rows land on the verified Holding's own
+/// database (`context_key`), never another Holding's, and a missing pool
+/// fails closed instead of skipping the audit. `record_denied` resolves the
+/// attachment behind the bound link before inserting the denied original
+/// read; the handler treats that write as best-effort, exactly like the TS.
+pub struct PgPortalDownloadAudit {
+    pools: BTreeMap<String, DatabasePool>,
+    clock: Arc<dyn Clock + Send + Sync>,
+    identifiers: Arc<dyn PortalIdentifiers>,
+}
+
+impl PgPortalDownloadAudit {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        identifiers: Arc<dyn PortalIdentifiers>,
+    ) -> Result<Self, BusinessError> {
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+            clock,
+            identifiers,
+        })
+    }
+}
+
+impl PortalDownloadAudit for PgPortalDownloadAudit {
+    fn record_download<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()> {
+        let pool = detail_pool(&self.pools, &facts.context_key);
+        let clock = self.clock.clone();
+        let identifiers = self.identifiers.clone();
+        let facts = facts.clone();
+        Box::pin(async move {
+            let pool = pool?;
+            sqlx::query(DOWNLOAD_SQL)
+                .bind(identifiers.next())
+                .bind(facts.item_id)
+                .bind(facts.document_id)
+                .bind(facts.actor_id)
+                .bind(clock.now().get())
+                .execute(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            Ok(())
+        })
+    }
+
+    fn record_denied<'a>(
+        &'a self,
+        facts: &'a PortalDownloadDeniedFacts,
+    ) -> PortalFuture<'a, ()> {
+        let pool = detail_pool(&self.pools, &facts.context_key);
+        let clock = self.clock.clone();
+        let identifiers = self.identifiers.clone();
+        let facts = facts.clone();
+        Box::pin(async move {
+            let pool = pool?;
+            let attachment_id: String =
+                sqlx::query(FILE_DENIED_ATTACHMENT_SQL)
+                    .bind(facts.link_id.clone())
+                    .bind(facts.company_id.clone())
+                    .bind(facts.item_id.clone())
+                    .bind("legal_document")
+                    .fetch_optional(pool.raw())
+                    .await
+                    .map_err(|_| unavailable())?
+                    .map(|r| r.try_get("attachment_id").map_err(|_| corrupt()))
+                    .transpose()?
+                    .ok_or_else(unavailable)?;
+            sqlx::query(FILE_DENIED_SQL)
+                .bind(format!("attachment-access-{}", identifiers.next()))
+                .bind(facts.company_id)
+                .bind(attachment_id)
+                .bind(facts.link_id)
+                .bind(facts.actor_id)
+                .bind(facts.reason)
+                .bind(clock.now().get())
+                .execute(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            Ok(())
+        })
+    }
+}
+
 fn store_business(error: PgTransactionError<BusinessError>) -> BusinessError {
     match error {
         PgTransactionError::Business(error) => error,
@@ -1578,6 +1823,58 @@ mod tests {
     #[test]
     fn detail_audit_for_holdings_rejects_an_empty_dispatch_table() {
         let result = PgPortalDetailAudit::for_holdings(
+            Vec::new(),
+            Arc::new(FixedClock(7)),
+            Arc::new(FixedIdentifiers),
+        );
+        assert!(matches!(result, Err(error) if error.code == "LEGAL_PORTAL_CONFIG_INVALID"));
+    }
+
+    #[test]
+    fn download_statements_are_fixed_with_exact_binds() {
+        assert_eq!(
+            DOWNLOAD_SQL,
+            concat!(
+                "INSERT INTO legal_access_events(id,item_id,document_id,actor_id,action,created_at) ",
+                "VALUES($1,$2,$3,$4,'portal.download',$5)"
+            )
+        );
+        assert_eq!(DOWNLOAD_SQL.matches('$').count(), 5);
+        assert!(FILE_READABLE_SQL.contains("l.id=$1 AND l.state='bound'"));
+        assert!(FILE_READABLE_SQL.contains("s.company_id=$2 AND s.target_type='legal_item'"));
+        assert!(FILE_READABLE_SQL.contains("s.target_id=$3 AND s.purpose_key=$4"));
+        assert!(FILE_READABLE_SQL.contains("a.source_state='available'"));
+        assert!(FILE_READABLE_SQL.contains("l.attachment_id"));
+        assert!(FILE_READABLE_SQL.contains("a.object_key"));
+        assert!(FILE_READABLE_SQL.contains("a.checksum_sha256"));
+        assert_eq!(FILE_READABLE_SQL.matches('$').count(), 4);
+        for (sql, binds) in [
+            (FILE_ALLOWED_SQL, 6),
+            (FILE_DENIED_SQL, 7),
+            (FILE_DENIED_ATTACHMENT_SQL, 4),
+        ] {
+            assert_eq!(sql.matches('$').count(), binds, "{sql}");
+        }
+        assert!(FILE_ALLOWED_SQL.contains("'original','allowed'"));
+        assert!(FILE_DENIED_SQL.contains("'original','denied'"));
+        assert!(FILE_DENIED_SQL.contains("outcome,reason,created_at"));
+        assert!(FILE_DENIED_ATTACHMENT_SQL.contains("l.attachment_id"));
+        assert!(!FILE_DENIED_ATTACHMENT_SQL.contains("source_state"));
+    }
+
+    #[test]
+    fn download_audit_for_holdings_rejects_an_empty_dispatch_table() {
+        let result = PgPortalDownloadAudit::for_holdings(
+            Vec::new(),
+            Arc::new(FixedClock(7)),
+            Arc::new(FixedIdentifiers),
+        );
+        assert!(matches!(result, Err(error) if error.code == "LEGAL_PORTAL_CONFIG_INVALID"));
+    }
+
+    #[test]
+    fn file_bytes_for_holdings_rejects_an_empty_dispatch_table() {
+        let result = PgPortalFileBytes::for_holdings(
             Vec::new(),
             Arc::new(FixedClock(7)),
             Arc::new(FixedIdentifiers),
