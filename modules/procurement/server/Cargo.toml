@@ -105,3 +105,7 @@ path = "tests/rust-rfq-http.test.rs"
 [[test]]
 name = "rfq_write_parity"
 path = "tests/rust-rfq-write-parity.test.rs"
+
+[[test]]
+name = "supplier_bill_workspace_http"
+path = "tests/rust-supplier-bill-workspace-http.test.rs"
