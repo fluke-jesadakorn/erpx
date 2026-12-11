@@ -18,11 +18,10 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
-import { marketingCampaigns, marketingCostSources } from "@erpx/marketing-server/public/marketing-campaigns";
+import { marketingCampaigns, marketingCostSources } from "@erpx/marketing-server/adapters/campaigns";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {marketingFormReadiness,marketingPresentationAssertions} from "@erpx/marketing-server/adapters/public-form";

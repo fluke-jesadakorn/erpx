@@ -9,7 +9,7 @@ import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createAssetApplication, type AssetPorts} from "@erpx/marketing-server/application/asset";
-import {marketingPresentationReferences} from "@erpx/marketing-server/public/marketing-public-form";
+import {marketingPresentationReferences} from "@erpx/marketing-server/adapters/public-form";
 import {assetSchema} from "@erpx/marketing-server/domain/asset";
 import {withMarketingPurchasedCommand} from "@erpx/marketing-server/adapters/purchases";
 async function create(a:WorkContext,raw:unknown,key:string,provided?:SqlDatabase){

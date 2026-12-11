@@ -1,1 +1,1 @@
-export { marketingCampaigns, marketingCostSources, changeMarketingCampaign } from "@erpx/marketing-server/adapters/campaigns";
+export { changeMarketingCampaign } from "@erpx/marketing-server/adapters/campaigns";
