@@ -7966,7 +7966,9 @@
       ],
       "id": "collaboration.read-tail-r16-dedupe.unit",
       "files": [
-        "tests/unit/collaboration/read-tail-r16-dedupe.test.ts"
+        "tests/unit/collaboration/read-tail-r16-dedupe.test.ts",
+        "tests/unit/collaboration/apps-messaging-route-gone.test.ts",
+        "tests/unit/collaboration/apps-posts-route-gone.test.ts"
       ],
       "framework": "vitest"
     },
@@ -14613,7 +14615,8 @@
       "files": [
         "tests/unit/commerce/native-commerce-employee-request-order.test.ts",
         "tests/unit/commerce/native-commerce-orders-transport.test.ts",
-        "tests/unit/commerce/native-commerce-return-lines.test.ts"
+        "tests/unit/commerce/native-commerce-return-lines.test.ts",
+        "tests/unit/commerce/commerce-route-branches.test.ts"
       ],
       "fixture": "none",
       "requires": {
@@ -98323,7 +98326,8 @@
       ],
       "id": "people_payroll.native-lane-6.unit",
       "files": [
-        "tests/unit/people_payroll/native-lane-6.test.ts"
+        "tests/unit/people_payroll/native-lane-6.test.ts",
+        "tests/unit/people_payroll/people-route-branches.test.ts"
       ],
       "framework": "vitest"
     },

@@ -16,7 +16,6 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
 import {organizationOverview} from '@erpx/organization-server/public/organization';
 import { nativeOrganizationAcceptance, nativeOrganizationChange, nativeOrganizationFailure, nativeOrganizationOverview, nativeOrganizationPositionMoveCommand, nativeOrganizationPositionMoveList, nativeOrganizationPositionSave, nativeOrganizationWorkspace } from "@erpx/organization-ui/lib/native-organization";
-import { ownedPeoplePayrollRun, ownedPeoplePayrollRuns, ownedPeoplePayrollSummary } from "@erpx/people-payroll-ui/public/native-payroll-summary-owned";
 import { nativePeoplePayrollCommand, nativePeoplePayrollFailure, peoplePayrollPageContext } from "@erpx/people-payroll-ui/public/native-payroll-summary-page";
 import { createNativeWorkforceClient, nativeWorkforceConfigured, nativeWorkforceConfiguration, nativeWorkforceFailure } from "@erpx/people-payroll-ui/public/native/native-workforce";
 import { companyAcceptanceSubmitSchema, companyAcceptanceDecisionSchema, companyAcceptanceRevokeSchema, submitCompanyBusinessAcceptance, decideCompanyBusinessAcceptance, revokeCompanyBusinessAcceptance } from "@erpx/finance-server/public/company-business-acceptance";
@@ -24,7 +23,6 @@ import { grantSchema,grantPersonAccess,revokePersonAccess,invitePerson,retryInvi
 import { directorySchema, directoryUpdateSchema, directoryStatusSchema, saveDirectoryPerson, setDirectoryStatus } from "@erpx/people-payroll-server/public/people-directory";
 import { z } from "zod";
 import {getPayslip,getPayslipExport,listPayslips,issuePostedPayslips,issuePayslipSchema} from "@erpx/people-payroll-server/public/payroll-payslips";
-import { payrollCancelSchema } from "@erpx/people-payroll-server/public/payroll-cancellation";
 import { createPayrollAdjustment, editPayrollAdjustment, payrollAdjustmentCreateSchema, payrollAdjustmentEditSchema } from "@erpx/people-payroll-server/public/payroll-adjustments";
 import {requestPayrollRecovery,consentPayrollRecovery,reviewPayrollRecovery,recognizePayrollRecovery,payrollRecoveryPage,payrollRecoveryAgreement,payrollRecoveryRequestSchema,payrollRecoveryConsentSchema,payrollRecoveryReviewSchema,payrollRecoveryRecognizeSchema} from "@erpx/people-payroll-server/public/payroll-recoveries";
 import { thaiPayrollConfiguration,createThaiPayrollProfile,decideThaiPayrollProfile,thaiPayrollProfileSchema,thaiPayrollProfileDecisionSchema } from "@erpx/people-payroll-server/public/payroll-statutory";
@@ -56,7 +54,6 @@ import {
   exportPaymentBatch,
   getPerson,
   peopleSummary,
-  payrollRunSchema,
   payGroupSchema,
   paymentBatchSchema,
   paymentConfirmationSchema,
@@ -147,10 +144,8 @@ export async function GET(request: Request, context: Context) {
       if(p.length===4&&p[3]==="export"){const issued=await getPayslipExport(actor,p[2]);return new Response(issued.html,{headers:{"Content-Type":"text/html; charset=utf-8","Content-Disposition":`attachment; filename="${p[2]}.html"`,"Cache-Control":"private, no-store","ETag":issued.checksum,"Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"}});}
     }
     if(p[0]==="payroll"&&p[1]==="runs"&&p[2]&&p[3]==="payslips"&&p.length===4)return Response.json(canonicalDestinationLinks({data:await listPayslips(actor,{runId:p[2],ownOnly:false})}),{headers:{"Cache-Control":"private, no-store"}});
-    if (p[0] === "payroll" && p[1] === "summary" && p.length === 2) { const data=await ownedPeoplePayrollSummary(actor,holdingSlug,new URL(request.url).searchParams.get("payMonth")??undefined); if(data===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll reader is unavailable."); return Response.json(canonicalDestinationLinks({data}),{headers:{"Cache-Control":"private, no-store"}}); }
     if (p[0] === "country-packs") return Response.json(canonicalDestinationLinks({ data: await listCountryPacks(actor) }));
     if (p[0] === "payroll" && p[1] === "thai-configuration") return Response.json(canonicalDestinationLinks({data:await thaiPayrollConfiguration(actor,new URL(request.url).searchParams.get("engagementId")??undefined)}),{headers:{"Cache-Control":"private, no-store"}});
-    if (p[0] === "payroll" && p[1] === "runs" && p.length === 2) { const data=await ownedPeoplePayrollRuns(actor,holdingSlug); if(data===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll reader is unavailable."); return Response.json(canonicalDestinationLinks({data}),{headers:{"Cache-Control":"private, no-store"}}); }
     if (p[0] === "payroll" && p[1] === "posting-options" && p.length === 2) return Response.json(canonicalDestinationLinks({data:await payrollPostingOptions(actor)}),{headers:{"Cache-Control":"private, no-store"}});
     if (p[0] === "payroll" && p[1] === "cost-assignments" && p[2] && p.length === 3) return Response.json(canonicalDestinationLinks({data:await payrollCostAssignments(actor,p[2])}),{headers:{"Cache-Control":"private, no-store"}});
     if (p[0] === "payroll" && p[1] === "advances" && p.length === 2) return Response.json(canonicalDestinationLinks({ data: await payrollAdvancePage(actor) }));
@@ -168,7 +163,6 @@ export async function GET(request: Request, context: Context) {
       throw new ApiError(404,'NOT_FOUND','Payroll remittance resource not found.');
     }
     if (p[0] === "payroll" && p[1] === "runs" && p[2] && p[3] === "liabilities") return Response.json(canonicalDestinationLinks({data:await getPayrollLiabilities(actor,p[2])}),{headers:{"Cache-Control":"private, no-store"}});
-    if (p[0] === "payroll" && p[1] === "runs" && p[2]) { const data=await ownedPeoplePayrollRun(actor,holdingSlug,p[2]); if(data===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll reader is unavailable."); return Response.json(canonicalDestinationLinks({ data })); }
     if (p[0] === "payments" && p[1] === "batches" && p[3] === "file") { const result=await getPaymentFile(actor,p[2]); const headers=new Headers({"Content-Type":"text/csv","Content-Disposition":`attachment; filename="${p[2]}.csv"`,"Cache-Control":"private, no-store"}); if(result.checksum)headers.set("ETag",result.checksum); return new Response(result.object.body,{status:200,headers}); }
     throw new ApiError(404,"NOT_FOUND","People resource not found.");
   } catch (error) { return errorResponse(error); }
@@ -262,12 +256,9 @@ export async function POST(request: Request, context: Context) {
     if (p[0] === "time-entries" && p.length === 2) return Response.json(canonicalDestinationLinks({data:await updateTimeEntry(actor,p[1],parsed(timeEntryUpdateSchema.safeParse(input)),id)}));
     if (p[0] === "time-entries" && p[2] === "reject") return Response.json(canonicalDestinationLinks({data:await rejectTimeEntry(actor,p[1],parsed(timeEntryReviewSchema.safeParse(input)),id)}));
     if (p[0] === "time-entries" && p[2] === "approve") { const data=parsed(z.object({expectedVersion:z.number().int().positive()}).safeParse(input)); return Response.json(canonicalDestinationLinks({data:await approveTimeEntry(actor,p[1],data.expectedVersion,id)})); }
-    if (p[0] === "payroll" && p[1] === "runs" && p.length === 2) { const data=parsed(payrollRunSchema.safeParse(input)); const native=await payrollCommand(request.headers,peoplePayrollPageContext(actor),holdingSlug,"runs",data,id,origin??undefined); if(native===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll command service is unavailable."); return Response.json(canonicalDestinationLinks({data:native}),{status:201}); }
     if (p[0] === "payroll" && p[1] === "pay-groups" && p[2] && p[3] === "account-mappings") return Response.json(canonicalDestinationLinks({data:await savePayrollAccountMapping(actor,p[2],parsed(payrollAccountMappingSchema.safeParse(input)),id)}));
     if (p[0] === "payroll" && p[1] === "cost-assignments" && p[2] && p[3] === "verify") return Response.json(canonicalDestinationLinks({data:await verifyPayrollCostAssignment(actor,p[2],parsed(payrollCostVerificationSchema.safeParse(input)),id)}));
     if (p[0] === "payroll" && p[1] === "account-mappings" && p[2] && p[3] === "approve") { const data=parsed(z.object({expectedVersion:z.number().int().positive()}).safeParse(input)); return Response.json(canonicalDestinationLinks({data:await approvePayrollAccountMapping(actor,p[2],data.expectedVersion,id)})); }
-    if (p[0] === "payroll" && p[1] === "runs" && p[3] === "calculate") { const native=await payrollCommand(request.headers,peoplePayrollPageContext(actor),holdingSlug,`runs/${p[2]}/calculate`,{},id,origin??undefined); if(native===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll command service is unavailable."); return Response.json(canonicalDestinationLinks({data:native})); }
-    if (p[0] === "payroll" && p[1] === "runs" && p[3] === "cancel" && p.length === 4) { const data=parsed(payrollCancelSchema.safeParse(input)); const native=await payrollCommand(request.headers,peoplePayrollPageContext(actor),holdingSlug,`runs/${p[2]}/cancel`,data,id,origin??undefined); if(native===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll command service is unavailable."); return Response.json(canonicalDestinationLinks({data:native})); }
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "adjustments" && p.length === 4) return Response.json(canonicalDestinationLinks({data:await createPayrollAdjustment(actor,p[2],parsed(payrollAdjustmentCreateSchema.safeParse(input)),id)}),{status:201});
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "adjustment-edit" && p.length === 4) return Response.json(canonicalDestinationLinks({data:await editPayrollAdjustment(actor,p[2],parsed(payrollAdjustmentEditSchema.safeParse(input)),id)}));
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "recoveries" && p.length === 4) return Response.json(canonicalDestinationLinks({data:await requestPayrollRecovery(actor,p[2],parsed(payrollRecoveryRequestSchema.safeParse(input)),id)}),{status:201});
@@ -287,7 +278,6 @@ export async function POST(request: Request, context: Context) {
     if (p[0] === "payroll" && p[1] === "corrections" && p[2] && p[3] === "decide") return Response.json(canonicalDestinationLinks({data:await decidePayrollCorrection(actor,p[2],parsed(payrollCorrectionDecisionSchema.safeParse(input)),id)}));
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "export-review") return Response.json(canonicalDestinationLinks({data:await exportPayrollReview(actor,p[2],id)}));
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "accounting-preview") return Response.json(canonicalDestinationLinks({data:await previewPayrollAccounting(actor,p[2],parsed(payrollPostSchema.safeParse(input)))}));
-    if (p[0] === "payroll" && p[1] === "runs" && p[3] === "post") { const data=parsed(payrollPostSchema.safeParse(input)); const native=await payrollCommand(request.headers,peoplePayrollPageContext(actor),holdingSlug,`runs/${p[2]}/post`,data,id,origin??undefined); if(native===undefined)throw new ApiError(503,"NATIVE_PEOPLE_PAYROLL_UNAVAILABLE","The native People Payroll command service is unavailable."); return Response.json(canonicalDestinationLinks({data:native})); }
     if (p[0] === "payroll" && p[1] === "advances" && p.length === 2) return Response.json(canonicalDestinationLinks({data:await requestPayrollAdvance(actor,parsed(payrollAdvanceRequestSchema.safeParse(input)),id)}),{status:201});
     if (p[0] === "payroll" && p[1] === "advances" && p[2] && p[3] === "decide") return Response.json(canonicalDestinationLinks({data:await decidePayrollAdvance(actor,p[2],parsed(payrollAdvanceDecisionSchema.safeParse(input)),id)}));
     if (p[0] === "payments" && p[1] === "batches" && p.length === 2) { const data=parsed(paymentBatchSchema.safeParse(input)); return Response.json(canonicalDestinationLinks({data:await createPaymentBatch(actor,data,id)}),{status:201}); }
