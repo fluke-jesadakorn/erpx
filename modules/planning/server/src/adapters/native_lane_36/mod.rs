@@ -1,7 +1,7 @@
 //! Native migration lane 36 for planning.
 //!
 //! Owner-local successor of the three scoped workspace list reads in
-//! `adapters/production-command-sources-read.ts`. The axum router owns the SQL,
+//! `adapters/scenarios.ts` (W304; former production-command-sources-read.ts). The axum router owns the SQL,
 //! the projection and the Company/branch scope; the retained TS consumer only
 //! transports bounded scope facts. There is no TypeScript SQL fallback.
 

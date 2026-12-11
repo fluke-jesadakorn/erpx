@@ -8,9 +8,10 @@
 //! executed by the owner-native lane-36 route and their TypeScript SQL is
 //! deleted; the registry keeps their statement as the cutover oracle.
 //!
-//! Two retained readers are covered:
-//!   - `adapters/production-command-sources-read.ts` (16 SELECT tokens);
-//!   - `adapters/resources-read.ts` (7 SELECT tokens).
+//! Two retained readers are covered (W304 cutover; TS helpers deleted,
+//! slices inlined in `adapters/scenarios.ts`, guards in `adapters/resources.rs`):
+//!   - command-sources reads (16 SELECT tokens);
+//!   - resources guards (7 SELECT tokens).
 //!
 //! The 23 tokens map to 22 registered plans: each executive projection folds
 //! its lateral shortage SELECT into the one statement the caller executes,
@@ -32,7 +33,7 @@ pub const OWNER_READ_OPERATION: &str = "planning.read-source-port.v1";
 pub const CATEGORY_COMMAND_SOURCES: &str = "planning.command-sources";
 pub const CATEGORY_RESOURCES: &str = "planning.resources";
 
-// -- production-command-sources-read.ts reads --------------------------------
+// -- command-sources reads (inlined in adapters/scenarios.ts, W304) ---------
 
 pub const RD_SCENARIOS: &str = "command-sources.scenarios";
 pub const RD_RECOMMENDATIONS: &str = "command-sources.recommendations";
@@ -45,7 +46,7 @@ pub const RD_GUARD_INDEPENDENT_RECOMMENDATION: &str =
     "command-sources.guard-independent-recommendation";
 pub const RD_GUARD_CAPACITY_RESERVATION: &str = "command-sources.guard-capacity-reservation";
 
-// -- resources-read.ts reads -------------------------------------------------
+// -- resources guards (native adapters/resources.rs, W304) -------------------
 
 pub const RD_GUARD_RESOURCE_VERSION: &str = "resources.guard-resource-version";
 pub const RD_GUARD_NO_ACTIVE_ALLOCATION: &str = "resources.guard-no-active-allocation";
@@ -2246,8 +2247,11 @@ pub fn placeholder_count(sql: &str) -> usize {
 mod tests {
     use super::*;
 
-    const TS_COMMANDS: &str = include_str!("../adapters/production-command-sources-read.ts");
-    const TS_RESOURCES: &str = include_str!("../adapters/resources-read.ts");
+    // W304: the retained TS helpers were deleted; their lane-36 call sites
+    // and guard kinds now live inline in adapters/scenarios.ts.
+    const TS_COMMANDS: &str = include_str!("../adapters/scenarios.ts");
+    const TS_RESOURCES: &str = include_str!("../adapters/scenarios.ts");
+    const NATIVE_RESOURCES: &str = include_str!("../adapters/resources.rs");
     const TS_MFG_PROJECTION: &str = r##"/** Owner-native joined facts retain the caller's single SQL snapshot and transaction. */export const productionReadProjection={
   "scenarioSpecification": "JOIN manufacturing_specifications s ON s.id=p.specification_id",
   "executiveSpecification": "LEFT JOIN manufacturing_specifications spec ON spec.id=s.specification_id AND spec.company_id=s.company_id",
@@ -2568,6 +2572,27 @@ mod tests {
             } else {
                 ts.clone()
             };
+            if entry.category == CATEGORY_RESOURCES {
+                // W304: save-path guards are native in adapters/resources.rs;
+                // the allocated guards retained in scenarios.ts fall through
+                // to the folded TS needle below when absent there. Native
+                // sites use line-continuation backslashes, `SELECT EXISTS`
+                // for `NOT EXISTS` (negated in Rust code) and compare a
+                // COALESCE version in Rust instead of `=?` in SQL.
+                let haystack = norm(NATIVE_RESOURCES).replace('\\', "");
+                let native = norm(&native_binds(entry.sql));
+                let folded = native.strip_prefix("NOT").unwrap_or(&native);
+                let compared = match folded.rsplit_once('=') {
+                    Some((head, tail)) if tail.starts_with('$') => head,
+                    _ => folded,
+                };
+                if haystack.contains(&native)
+                    || haystack.contains(folded)
+                    || haystack.contains(compared)
+                {
+                    continue;
+                }
+            }
             if matches!(entry.kind, RD_SCENARIOS | RD_RESOURCES | RD_CALENDAR) {
                 // These statements are written literally in the native
                 // adapter and must carry the registered SQL exactly.
