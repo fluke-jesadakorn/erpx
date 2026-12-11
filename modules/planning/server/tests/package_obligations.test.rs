@@ -6,12 +6,15 @@
 //! executor and owner HTTP ingress were missing. These tests pin the Rust
 //! successors against the TS contract.
 use erpx_planning_server::public::package_obligations::{
-    PackageObligationFact, PackageObligationFuture, PackageObligationInput,
-    PackageObligationRepository, PlanningPackageObligationsBackend,
-    PlanningPackageObligationsFuture, PlanningPackageObligationsRequest,
-    PlanningPackageObligationsResponse, PlanningPackageObligationsState,
-    PlanningPackageObligationsTarget, obligation_revision, planning_package_obligations_router,
-    read_package_obligations, source_required,
+    DenyPlanningPackageObligationsSession, PackageObligationFact, PackageObligationFuture,
+    PackageObligationInput, PackageObligationReport, PackageObligationRepository,
+    PgPlanningPackageObligationsBackend, PlanningPackageObligationsActor,
+    PlanningPackageObligationsBackend, PlanningPackageObligationsFuture,
+    PlanningPackageObligationsRequest, PlanningPackageObligationsResponse,
+    PlanningPackageObligationsSession, PlanningPackageObligationsState,
+    PlanningPackageObligationsTarget, PlanningPackageObligationsTx, build_report,
+    obligation_revision, planning_package_obligations_router, read_package_obligations,
+    source_required,
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, StatusCode, header, serde_json, serve,
@@ -488,4 +491,103 @@ async fn state_fails_closed_without_host_on_duplicate_headers_and_oversized_body
         .obligations(&full_headers(), "acme", None, &oversized)
         .await;
     assert_eq!(reply.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+struct StubSession;
+
+impl PlanningPackageObligationsSession for StubSession {
+    fn resolve<'a>(
+        &'a self,
+        _request: PlanningPackageObligationsRequest<'a>,
+    ) -> PlanningPackageObligationsFuture<'a, PlanningPackageObligationsActor> {
+        Box::pin(async move {
+            Ok(PlanningPackageObligationsActor {
+                user_id: "planner".into(),
+                company_id: COMPANY.into(),
+            })
+        })
+    }
+}
+
+struct StubTx;
+
+impl PlanningPackageObligationsTx for StubTx {
+    fn obligations<'a>(
+        &'a self,
+        input: PackageObligationInput,
+    ) -> PlanningPackageObligationsFuture<'a, PackageObligationReport> {
+        Box::pin(async move {
+            build_report(
+                &input,
+                &[PackageObligationFact {
+                    kind: "scenario".into(),
+                    id: "s1".into(),
+                    fact: "{}".into(),
+                }],
+            )
+        })
+    }
+}
+
+struct SourceTx;
+
+impl PlanningPackageObligationsTx for SourceTx {
+    fn obligations<'a>(
+        &'a self,
+        _input: PackageObligationInput,
+    ) -> PlanningPackageObligationsFuture<'a, PackageObligationReport> {
+        Box::pin(async move { Err(source_required()) })
+    }
+}
+
+#[tokio::test]
+async fn pg_backend_shape_serves_through_the_router_and_fails_closed() {
+    let path = "/api/v1/holdings/acme/planning/package-obligations";
+    let body = r#"{"packageId":"manufacturing","packageVersion":1,"now":1800000000000}"#;
+    let backend = Arc::new(PgPlanningPackageObligationsBackend::with_tx(
+        Arc::new(StubTx),
+        Arc::new(StubSession),
+    ));
+    let (addr, abort) = serve_with(backend).await;
+    let (status, reply, _) = http(addr, post(path, body, COMPANY)).await;
+    assert_eq!(status, 200);
+    assert_eq!(reply["data"]["outstanding"], 1);
+    assert_eq!(reply["context"]["userId"], "planner");
+    let (status, reply, _) = http(
+        addr,
+        post(path, r#"{"packageId":"finance","packageVersion":1,"now":1}"#, COMPANY),
+    )
+    .await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        reply["error"]["code"],
+        "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SCOPE_REQUIRED"
+    );
+    abort.abort();
+
+    let denied = Arc::new(PgPlanningPackageObligationsBackend::with_tx(
+        Arc::new(StubTx),
+        Arc::new(DenyPlanningPackageObligationsSession),
+    ));
+    let (addr, abort) = serve_with(denied).await;
+    let (status, reply, _) = http(addr, post(path, body, COMPANY)).await;
+    assert_eq!(status, 401);
+    assert_eq!(
+        reply["error"]["code"],
+        "PLANNING_PACKAGE_OBLIGATIONS_SESSION_REQUIRED"
+    );
+    abort.abort();
+
+    let sourced = Arc::new(PgPlanningPackageObligationsBackend::with_tx(
+        Arc::new(SourceTx),
+        Arc::new(StubSession),
+    ));
+    let (addr, abort) = serve_with(sourced).await;
+    let (status, reply, _) = http(addr, post(path, body, COMPANY)).await;
+    assert_eq!(status, 503);
+    assert_eq!(
+        reply["error"]["code"],
+        "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SOURCE_REQUIRED"
+    );
+    abort.abort();
 }
