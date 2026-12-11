@@ -146,6 +146,90 @@
     {
       "method": "GET",
       "path": "leave/summary"
+    },
+    {
+      "method": "POST",
+      "path": "supplier-promises/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "supplier-bills/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "supplier-bills/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "people/payroll/summary"
+    },
+    {
+      "method": "GET",
+      "path": "people/payroll/runs"
+    },
+    {
+      "method": "POST",
+      "path": "people/payroll/runs"
+    },
+    {
+      "method": "GET",
+      "path": "people/payroll/runs/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "people/payroll/runs/{id}/calculate"
+    },
+    {
+      "method": "POST",
+      "path": "people/payroll/runs/{id}/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "people/payroll/runs/{id}/post"
+    },
+    {
+      "method": "GET",
+      "path": "messaging/people"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/rooms"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/rooms/{id}/read"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/files/{id}/discard"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/teams/{id}/channels"
+    },
+    {
+      "method": "GET",
+      "path": "iam/assignments"
+    },
+    {
+      "method": "POST",
+      "path": "iam/assignments/{id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "iam/connections"
+    },
+    {
+      "method": "POST",
+      "path": "iam/connections/{id}/test"
+    },
+    {
+      "method": "POST",
+      "path": "iam/connections/{id}/activate"
+    },
+    {
+      "method": "POST",
+      "path": "iam/connections/{id}/disable"
     }
   ],
   "platform": [
