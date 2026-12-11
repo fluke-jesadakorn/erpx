@@ -313,3 +313,7 @@ required-features = ["position-gpo-connector"]
 [[test]]
 name = "rfq_request_membership_postgres"
 path = "../../../tests/integration/identity_access/rust-rfq-request-membership-postgres.test.rs"
+
+[[test]]
+name = "iam_console"
+path = "tests/iam_console.rs"

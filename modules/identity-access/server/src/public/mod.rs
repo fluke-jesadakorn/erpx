@@ -82,6 +82,8 @@ pub mod account_security_http;
 
 pub mod assignment;
 pub mod assignment_http;
+pub mod user_access;
+pub mod user_access_http;
 
 pub mod account_holding_bindings;
 pub mod account_inbound_http;
@@ -124,7 +126,9 @@ pub mod staff_notifications;
 pub mod directory_runtime;
 pub mod iam_mutation_guards;
 pub mod iam_roles;
-pub mod iam_roles_http;
+pub mod iam_roles_http;pub mod iam_console;
+pub mod iam_console_http;
+
 
 pub mod staff_facts;
 

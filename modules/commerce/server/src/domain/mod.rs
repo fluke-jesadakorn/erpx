@@ -9,3 +9,7 @@ pub(crate) mod service_stock_masters;
 pub(crate) mod wave2;
 pub(crate) mod owner_write;
 pub(crate) mod sales_service_products;
+pub(crate) mod posting_setup;
+pub(crate) mod commerce_masters;
+pub(crate) mod commerce_returns;
+pub(crate) mod commerce_invoicing;

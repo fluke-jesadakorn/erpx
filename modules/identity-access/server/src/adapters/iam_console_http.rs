@@ -1,0 +1,427 @@
+//! Native IAM console HTTP ingress (overview, my-access, audit,
+//! inspector, matrix export, assignment grant, directory mapping,
+//! migration prepare, emergency proposal, evidence binding).
+//!
+//! Transport facts only: registered Host/Holding targets, bounded
+//! paths/queries/bodies, strict Idempotency-Key and origin checks,
+//! and business-error mapping. Account session resolution, selected
+//! Company scope, current IAM authority, fresh-MFA proof and the
+//! serializable owner unit remain composition responsibilities
+//! behind [`IamConsoleHttpBackend`]; this router never mints an
+//! actor. The retained catch-all `iamApi` mounting stays in
+//! composition and is deliberately not reproduced here.
+use crate::domain::iam_console::{export_selection_required, input_invalid, validate_export_selection};
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+const BODY_LIMIT: usize = 128 * 1024;
+const KEY_LIMIT: usize = 180;
+
+pub type IamConsoleHttpFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+
+#[derive(Clone, Debug)]
+pub enum IamConsoleHttpCommand {
+    Overview,
+    MyAccess,
+    Audit { search: String, cursor: Option<String> },
+    Inspector { input: Value },
+    MatrixExport { assignment_ids: Vec<String> },
+    Grant { input: Value, idempotency_key: String },
+    Mapping { input: Value, idempotency_key: String },
+    Migration { input: Value, idempotency_key: String },
+    Emergency { input: Value, idempotency_key: String },
+    ReviewEvidence { review_id: String, input: Value, idempotency_key: String },
+    MigrationEvidence { migration_id: String, input: Value, idempotency_key: String },
+}
+
+pub struct IamConsoleHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub command: IamConsoleHttpCommand,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct IamConsoleHttpResponse {
+    pub data: Value,
+    pub context: Value,
+    /// CSV body for matrix export; JSON `data` is unused then.
+    pub csv: Option<String>,
+}
+
+impl IamConsoleHttpResponse {
+    pub fn value(self) -> Value {
+        serde_json::json!({"data": self.data, "context": self.context})
+    }
+    pub fn json(data: Value) -> Self {
+        Self { data, context: Value::Null, csv: None }
+    }
+    pub fn csv(body: String) -> Self {
+        Self { data: Value::Null, context: Value::Null, csv: Some(body) }
+    }
+}
+
+/// Composition-owned session/scope/authority/owner-unit adapter.
+pub trait IamConsoleHttpBackend: Send + Sync {
+    fn execute<'a>(&'a self, request: IamConsoleHttpRequest<'a>) -> IamConsoleHttpFuture<'a, IamConsoleHttpResponse>;
+}
+
+pub struct IamConsoleHttpTarget {
+    pub host: String,
+    pub holding_slug: String,
+    pub origin: String,
+    pub backend: Arc<dyn IamConsoleHttpBackend>,
+}
+
+struct IamConsoleHttpState {
+    targets: BTreeMap<(String, String), IamConsoleHttpTarget>,
+}
+
+fn missing() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+fn malformed() -> BusinessError {
+    input_invalid("IAM_CONSOLE_INPUT_INVALID", "Invalid IAM console request.")
+}
+fn key_required() -> BusinessError {
+    BusinessError::new(FailureKind::InvalidInput, "COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")
+}
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.")
+}
+fn configuration_invalid() -> BusinessError {
+    BusinessError::invalid("IAM_CONSOLE_CONFIGURATION_INVALID", "Use exact distinct registered Holding targets.")
+}
+fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty() && slug.len() <= 128
+        && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
+}
+fn valid_origin(origin: &str) -> bool {
+    origin.strip_prefix("https://").is_some_and(|rest| {
+        let (host, port) = match rest.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (rest, None),
+        };
+        !host.is_empty()
+            && !host.bytes().any(|b| matches!(b, b'/' | b'?' | b'#' | b'@' | b':'))
+            && port.is_none_or(|port| {
+                (1..=5).contains(&port.len())
+                    && port.bytes().all(|b| b.is_ascii_digit())
+                    && port.parse::<u16>().is_ok_and(|value| value > 0)
+            })
+    })
+}
+fn valid_key(key: &str) -> bool {
+    (8..=KEY_LIMIT).contains(&key.len())
+        && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'.' | b'-'))
+}
+fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Result<Option<&'a str>, BusinessError> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() { return Err(malformed()); }
+    first.map(|value| value.to_str().map_err(|_| malformed())).transpose()
+}
+fn status(kind: FailureKind) -> StatusCode {
+    match kind {
+        FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
+        FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
+        FailureKind::Forbidden => StatusCode::FORBIDDEN,
+        FailureKind::NotFound => StatusCode::NOT_FOUND,
+        FailureKind::Conflict => StatusCode::CONFLICT,
+        FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+fn error_response(error: BusinessError) -> Response {
+    (status(error.kind), Json(serde_json::json!({"error": {"code": error.code, "message": error.message}}))).into_response()
+}
+fn bounded_headers(response: &mut Response) {
+    for (name, value) in [
+        (header::CACHE_CONTROL, "private, no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response.headers_mut().insert(name, HeaderValue::from_static(value));
+    }
+}
+fn respond(result: Result<IamConsoleHttpResponse, BusinessError>) -> Response {
+    match result {
+        Ok(response) => {
+            if let Some(csv) = response.csv {
+                let mut out = (
+                    StatusCode::OK,
+                    [
+                        (header::CONTENT_TYPE, HeaderValue::from_static("text/csv; charset=utf-8")),
+                        (header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment; filename=\"erpx-access.csv\"")),
+                    ],
+                    csv,
+                ).into_response();
+                bounded_headers(&mut out);
+                out
+            } else {
+                let mut out = (StatusCode::OK, Json(response.value())).into_response();
+                bounded_headers(&mut out);
+                out
+            }
+        }
+        Err(error) => error_response(error),
+    }
+}
+fn target<'a>(state: &'a IamConsoleHttpState, headers: &HeaderMap, slug: &str) -> Result<&'a IamConsoleHttpTarget, BusinessError> {
+    let host = unique_header(headers, header::HOST)?.filter(|value| !value.is_empty()).ok_or_else(missing)?;
+    state.targets.get(&(host.to_owned(), slug.to_owned())).ok_or_else(missing)
+}
+fn require_origin(target: &IamConsoleHttpTarget, headers: &HeaderMap) -> Result<(), BusinessError> {
+    if unique_header(headers, header::ORIGIN)?.is_some_and(|value| value != target.origin) {
+        return Err(origin_forbidden());
+    }
+    Ok(())
+}
+fn query_pairs(request: &Request) -> Result<Vec<(String, String)>, BusinessError> {
+    let query = request.uri().query().unwrap_or_default();
+    if query.is_empty() { return Ok(Vec::new()); }
+    let mut pairs = Vec::new();
+    for part in query.split('&') {
+        if part.is_empty() { continue; }
+        let (key, value) = match part.split_once('=') {
+            Some((k, v)) => (percent_decode(k)?, percent_decode(v)?),
+            None => (percent_decode(part)?, String::new()),
+        };
+        pairs.push((key, value));
+    }
+    Ok(pairs)
+}
+fn percent_decode(value: &str) -> Result<String, BusinessError> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' => {
+                if index + 2 >= bytes.len() { return Err(malformed()); }
+                let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).map_err(|_| malformed())?;
+                let byte = u8::from_str_radix(hex, 16).map_err(|_| malformed())?;
+                out.push(byte);
+                index += 3;
+            }
+            b'+' => { out.push(b' '); index += 1; }
+            byte => { out.push(byte); index += 1; }
+        }
+    }
+    String::from_utf8(out).map_err(|_| malformed())
+}
+fn single_query(pairs: &[(String, String)], key: &str) -> Result<Option<String>, BusinessError> {
+    let mut found: Option<&String> = None;
+    for (k, v) in pairs {
+        if k == key {
+            if found.is_some() { return Err(malformed()); }
+            found = Some(v);
+        }
+    }
+    Ok(found.cloned())
+}
+fn host_of(headers: &HeaderMap) -> Result<&str, BusinessError> {
+    unique_header(headers, header::HOST)?.ok_or_else(missing)
+}
+
+async fn run(
+    state: &IamConsoleHttpState,
+    slug: &str,
+    headers: &HeaderMap,
+    command: IamConsoleHttpCommand,
+) -> Result<IamConsoleHttpResponse, BusinessError> {
+    let found = target(state, headers, slug)?;
+    require_origin(found, headers)?;
+    let host = host_of(headers)?.to_owned();
+    found.backend.execute(IamConsoleHttpRequest {
+        host: &host,
+        holding_slug: slug,
+        headers,
+        command,
+    }).await
+}
+
+async fn overview(State(state): State<Arc<IamConsoleHttpState>>, Path(slug): Path<String>, request: Request) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        if !query_pairs(&request)?.is_empty() { return Err(malformed()); }
+        run(&state, &slug, &headers, IamConsoleHttpCommand::Overview).await
+    }.await;
+    respond(result)
+}
+
+async fn my_access(State(state): State<Arc<IamConsoleHttpState>>, Path(slug): Path<String>, request: Request) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        if !query_pairs(&request)?.is_empty() { return Err(malformed()); }
+        run(&state, &slug, &headers, IamConsoleHttpCommand::MyAccess).await
+    }.await;
+    respond(result)
+}
+
+async fn audit(State(state): State<Arc<IamConsoleHttpState>>, Path(slug): Path<String>, request: Request) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        let pairs = query_pairs(&request)?;
+        let search = single_query(&pairs, "search")?.unwrap_or_default();
+        let cursor = single_query(&pairs, "cursor")?;
+        run(&state, &slug, &headers, IamConsoleHttpCommand::Audit { search, cursor }).await
+    }.await;
+    respond(result)
+}
+
+async fn inspector(State(state): State<Arc<IamConsoleHttpState>>, Path(slug): Path<String>, request: Request) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        let pairs = query_pairs(&request)?;
+        let mut object = serde_json::Map::new();
+        for (key, value) in &pairs {
+            if object.contains_key(key) { return Err(malformed()); }
+            if value.is_empty() { continue; }
+            object.insert(key.clone(), Value::String(value.clone()));
+        }
+        run(&state, &slug, &headers, IamConsoleHttpCommand::Inspector { input: Value::Object(object) }).await
+    }.await;
+    respond(result)
+}
+
+async fn matrix_export(State(state): State<Arc<IamConsoleHttpState>>, Path(slug): Path<String>, request: Request) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        let pairs = query_pairs(&request)?;
+        let assignment_ids: Vec<String> = pairs.iter()
+            .filter(|(key, _)| key == "assignment")
+            .map(|(_, value)| value.clone())
+            .collect();
+        validate_export_selection(&assignment_ids).map_err(|_| export_selection_required())?;
+        run(&state, &slug, &headers, IamConsoleHttpCommand::MatrixExport { assignment_ids }).await
+    }.await;
+    respond(result)
+}
+
+async fn command_body(request: Request) -> Result<(HeaderMap, String, Value), Response> {
+    let headers = request.headers().clone();
+    let body = match to_bytes(request.into_body(), BODY_LIMIT).await {
+        Ok(body) => body,
+        Err(_) => return Err(error_response(malformed())),
+    };
+    let key = match unique_header(&headers, HeaderName::from_static("idempotency-key")) {
+        Ok(Some(key)) if valid_key(key) => key.to_owned(),
+        _ => return Err(error_response(key_required())),
+    };
+    match unique_header(&headers, header::CONTENT_TYPE) {
+        Ok(Some(value)) if value.starts_with("application/json") => {}
+        _ => return Err(error_response(malformed())),
+    }
+    let value: Value = match serde_json::from_slice::<Value>(&body) {
+        Ok(value) if value.is_object() => value,
+        _ => return Err(error_response(malformed())),
+    };
+    Ok((headers, key, value))
+}
+
+macro_rules! post_command {
+    ($name:ident, $build:expr) => {
+        async fn $name(
+            State(state): State<Arc<IamConsoleHttpState>>,
+            Path(slug): Path<String>,
+            request: Request,
+        ) -> Response {
+            let (headers, key, value) = match command_body(request).await {
+                Ok(parts) => parts,
+                Err(response) => return response,
+            };
+            let build: fn(Value, String) -> IamConsoleHttpCommand = $build;
+            match run(&state, &slug, &headers, build(value, key)).await {
+                Ok(response) => respond(Ok(response)),
+                Err(error) => respond(Err(error)),
+            }
+        }
+    };
+}
+
+post_command!(grant, |input, key| IamConsoleHttpCommand::Grant { input, idempotency_key: key });
+post_command!(mapping, |input, key| IamConsoleHttpCommand::Mapping { input, idempotency_key: key });
+post_command!(migration, |input, key| IamConsoleHttpCommand::Migration { input, idempotency_key: key });
+post_command!(emergency, |input, key| IamConsoleHttpCommand::Emergency { input, idempotency_key: key });
+
+async fn review_evidence(
+    State(state): State<Arc<IamConsoleHttpState>>,
+    Path((slug, review_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let (headers, key, value) = match command_body(request).await {
+        Ok(parts) => parts,
+        Err(response) => return response,
+    };
+    respond(run(&state, &slug, &headers, IamConsoleHttpCommand::ReviewEvidence {
+        review_id, input: value, idempotency_key: key,
+    }).await)
+}
+
+async fn migration_evidence(
+    State(state): State<Arc<IamConsoleHttpState>>,
+    Path((slug, migration_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let (headers, key, value) = match command_body(request).await {
+        Ok(parts) => parts,
+        Err(response) => return response,
+    };
+    respond(run(&state, &slug, &headers, IamConsoleHttpCommand::MigrationEvidence {
+        migration_id, input: value, idempotency_key: key,
+    }).await)
+}
+
+pub fn iam_console_http_router(targets: Vec<IamConsoleHttpTarget>) -> Result<Router, BusinessError> {
+    let mut map = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || !valid_origin(&target.origin)
+            || map.insert((target.host.clone(), target.holding_slug.clone()), target).is_some()
+        {
+            return Err(configuration_invalid());
+        }
+    }
+    if map.is_empty() { return Err(configuration_invalid()); }
+    let state = Arc::new(IamConsoleHttpState { targets: map });
+    Ok(Router::new()
+        .route("/api/v1/holdings/{holding_slug}/iam/overview", get(overview))
+        .route("/api/v1/holdings/{holding_slug}/iam/my-access", get(my_access))
+        .route("/api/v1/holdings/{holding_slug}/iam/audit", get(audit))
+        .route("/api/v1/holdings/{holding_slug}/iam/inspector", get(inspector))
+        .route("/api/v1/holdings/{holding_slug}/iam/matrix/export", get(matrix_export))
+        .route("/api/v1/holdings/{holding_slug}/iam/assignments", post(grant))
+        .route("/api/v1/holdings/{holding_slug}/iam/mappings", post(mapping))
+        .route("/api/v1/holdings/{holding_slug}/iam/migrations", post(migration))
+        .route("/api/v1/holdings/{holding_slug}/iam/emergency", post(emergency))
+        .route("/api/v1/holdings/{holding_slug}/iam/reviews/{review_id}/evidence", post(review_evidence))
+        .route("/api/v1/holdings/{holding_slug}/iam/migrations/{migration_id}/evidence", post(migration_evidence))
+        .with_state(state))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ingress_helpers_validate_contract() {
+        assert!(valid_slug("acme"));
+        assert!(!valid_slug("Acme"));
+        assert!(valid_origin("https://acme.example.test"));
+        assert!(!valid_origin("http://acme.example.test/path"));
+        assert!(valid_key("12345678"));
+        assert!(!valid_key("short"));
+        assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(percent_decode("a+b%20c").unwrap(), "a b c");
+        assert!(percent_decode("%zz").is_err());
+    }
+}

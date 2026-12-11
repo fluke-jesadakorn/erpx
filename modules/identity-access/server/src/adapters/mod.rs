@@ -61,6 +61,8 @@ pub(crate) mod recovery_postgres;
 
 pub(crate) mod assignment_http;
 pub(crate) mod assignment_postgres;
+pub(crate) mod user_access_http;
+pub(crate) mod user_access_postgres;
 
 pub(crate) mod account_holding_bindings;
 pub(crate) mod account_inbound_http;
@@ -151,7 +153,9 @@ pub(crate) mod staff_notifications;
 
 pub(crate) mod iam_mutation_guards;
 pub(crate) mod iam_roles_http;
-pub(crate) mod iam_roles_postgres;
+pub(crate) mod iam_roles_postgres;pub(crate) mod iam_console_http;
+pub(crate) mod iam_console_postgres;
+
 
 pub(crate) mod staff_facts;
 

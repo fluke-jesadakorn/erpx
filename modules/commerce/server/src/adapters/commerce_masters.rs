@@ -1,0 +1,318 @@
+//! Native Commerce product/party masters (owner-local successor of TS
+//! `saveMaster('products'|'parties', …)` in `application/commerce.ts`).
+//!
+//! Same owner writes the TS path reaches: `product.create` /
+//! `product.update` over `commerce_products` and the
+//! `prepareFinanceParties2/3` writes over `finance_parties`, each plus its
+//! `commerce.<kind>.create|update` command receipt. Money-snapshot,
+//! permission and purchased-capability gates stay with the composition
+//! backend (see the HTTP transport); this adapter runs only on the
+//! caller's serializable unit.
+use crate::domain::commerce_masters::{
+    PartyInput, ProductInput, master_id, parse_party, parse_product,
+};
+use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::{Connection, PgConnection};
+
+type Error = PgTransactionError<BusinessError>;
+
+fn unavailable() -> Error {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "COMMERCE_MASTER_UNAVAILABLE",
+        "The Commerce master catalogue is unavailable.",
+    )
+    .into()
+}
+fn changed() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "MASTER_SOURCE_CHANGED",
+        "The original master record changed before completion.",
+    )
+    .into()
+}
+fn version_conflict() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "VERSION_CONFLICT",
+        "The master record changed. Refresh and try again.",
+    )
+    .into()
+}
+
+async fn serializable(c: &mut PgConnection) -> Result<(), Error> {
+    if !c.is_in_transaction() {
+        return Err(PersistenceError::new("COMMERCE_MASTER_TRANSACTION_REQUIRED").into());
+    }
+    let isolation: String = sqlx::query_scalar("SHOW transaction_isolation")
+        .fetch_one(&mut *c)
+        .await?;
+    if isolation != "serializable" {
+        return Err(PersistenceError::new("COMMERCE_MASTER_SERIALIZABLE_REQUIRED").into());
+    }
+    Ok(())
+}
+
+fn hash(value: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(value.as_bytes());
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn receipt(
+    c: &mut PgConnection,
+    key: &str,
+    operation: &str,
+    record_id: &str,
+    actor_id: &str,
+    company_id: &str,
+) -> Result<Option<Value>, Error> {
+    let text: Option<String> = sqlx::query_scalar(
+        "SELECT to_jsonb(r)::text FROM command_receipts r WHERE command_id=$1 AND operation=$2 \
+         AND record_id=$3 AND actor_id=$4 AND authority_json::jsonb->>'companyId'=$5",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(record_id)
+    .bind(actor_id)
+    .bind(company_id)
+    .fetch_optional(&mut *c)
+    .await?;
+    match text {
+        Some(t) => Ok(serde_json::from_str(&t).ok()),
+        None => Ok(None),
+    }
+}
+
+fn receipt_matches(r: &Value, request_hash: &str, id: &str, version: i64) -> bool {
+    r.get("request_hash").and_then(Value::as_str) == Some(request_hash)
+        && r.get("result_json").and_then(Value::as_str).is_some_and(|s| {
+            serde_json::from_str::<Value>(s).ok().is_some_and(|j| {
+                j.get("id").and_then(Value::as_str) == Some(id)
+                    && j.get("version").and_then(Value::as_i64) == Some(version)
+            })
+        })
+}
+
+async fn write_receipt(
+    c: &mut PgConnection,
+    key: &str,
+    operation: &str,
+    actor_id: &str,
+    company_id: &str,
+    record_id: &str,
+    request_hash: &str,
+    result: &Value,
+    now: i64,
+) -> Result<(), Error> {
+    let authority = json!({"companyId": company_id});
+    let rows = sqlx::query(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO NOTHING",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(actor_id)
+    .bind(request_hash)
+    .bind(record_id)
+    .bind(result)
+    .bind(&authority)
+    .bind(now)
+    .execute(&mut *c)
+    .await
+    .map_err(|_| unavailable())?
+    .rows_affected();
+    if rows != 1 {
+        return Err(changed());
+    }
+    Ok(())
+}
+
+fn product_canonical(i: &ProductInput) -> Value {
+    json!({"itemType":i.item_type,"sku":i.sku,"name":i.name,"unit":i.unit,"trackingMode":i.tracking_mode,"priceMinor":i.price_minor,"taxBps":i.tax_bps,"status":i.status,"expectedVersion":i.expected_version})
+}
+
+/// Create or update one product (`saveMaster('products', id, …)`).
+pub async fn save_product_master(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+    now: i64,
+) -> Result<Value, Error> {
+    let input: ProductInput = parse_product(raw).map_err(Error::from)?;
+    serializable(c).await?;
+    let record = id.map(str::to_owned).unwrap_or_else(|| master_id("products", key));
+    let version = if id.is_some() {
+        input.expected_version.unwrap_or(0) + 1
+    } else {
+        1
+    };
+    let operation = format!("commerce.products.{}", if id.is_some() { "update" } else { "create" });
+    let request_hash = hash(&product_canonical(&input).to_string());
+    let result = json!({"id": record, "version": version});
+    if let Some(r) = receipt(c, key, &operation, &record, actor_id, company_id).await? {
+        if !receipt_matches(&r, &request_hash, &record, version) {
+            return Err(changed());
+        }
+        return Ok(result);
+    }
+    if let Some(existing_id) = id {
+        let expected = input.expected_version.unwrap_or(0);
+        let rows = sqlx::query(
+            "UPDATE commerce_products SET sku=$1,name=$2,unit=$3,tracking_mode=$4,item_type=$5, \
+             price_minor=$6,tax_bps=$7,status=$8,version=version+1 \
+             WHERE id=$9 AND company_id=$10 AND version=$11",
+        )
+        .bind(&input.sku)
+        .bind(&input.name)
+        .bind(&input.unit)
+        .bind(&input.tracking_mode)
+        .bind(&input.item_type)
+        .bind(input.price_minor)
+        .bind(input.tax_bps)
+        .bind(&input.status)
+        .bind(existing_id)
+        .bind(company_id)
+        .bind(expected)
+        .execute(&mut *c)
+        .await
+        .map_err(|_| unavailable())?
+        .rows_affected();
+        if rows != 1 {
+            return Err(version_conflict());
+        }
+    } else {
+        let rows = sqlx::query(
+            "INSERT INTO commerce_products(id,company_id,sku,name,unit,tracking_mode,item_type,price_minor,tax_bps,status) \
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING",
+        )
+        .bind(&record)
+        .bind(company_id)
+        .bind(&input.sku)
+        .bind(&input.name)
+        .bind(&input.unit)
+        .bind(&input.tracking_mode)
+        .bind(&input.item_type)
+        .bind(input.price_minor)
+        .bind(input.tax_bps)
+        .bind(&input.status)
+        .execute(&mut *c)
+        .await
+        .map_err(|_| unavailable())?
+        .rows_affected();
+        if rows != 1 {
+            return Err(changed());
+        }
+    }
+    write_receipt(c, key, &operation, actor_id, company_id, &record, &request_hash, &result, now).await?;
+    Ok(result)
+}
+
+fn party_canonical(i: &PartyInput) -> Value {
+    json!({"kind":i.kind,"code":i.code,"name":i.name,"paymentTermsDays":i.payment_terms_days,"creditLimitMinor":i.credit_limit_minor,"status":i.status,"notificationEmail":i.notification_email,"notificationConsent":i.notification_consent,"expectedVersion":i.expected_version})
+}
+
+/// Create or update one party (`saveMaster('parties', id, …)`).
+/// `currency` is the Company posting currency supplied by the backend.
+pub async fn save_party_master(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    currency: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+    now: i64,
+) -> Result<Value, Error> {
+    let input: PartyInput = parse_party(raw).map_err(Error::from)?;
+    serializable(c).await?;
+    let record = id.map(str::to_owned).unwrap_or_else(|| master_id("parties", key));
+    let version = if id.is_some() {
+        input.expected_version.unwrap_or(0) + 1
+    } else {
+        1
+    };
+    let operation = format!("commerce.parties.{}", if id.is_some() { "update" } else { "create" });
+    let request_hash = hash(&party_canonical(&input).to_string());
+    let result = json!({"id": record, "version": version});
+    if let Some(r) = receipt(c, key, &operation, &record, actor_id, company_id).await? {
+        if !receipt_matches(&r, &request_hash, &record, version) {
+            return Err(changed());
+        }
+        return Ok(result);
+    }
+    // TS: notification facts only persist for customers.
+    let (email, consent): (Option<String>, &str) = if input.kind == "customer" {
+        (
+            if input.notification_email.is_empty() {
+                None
+            } else {
+                Some(input.notification_email.clone())
+            },
+            input.notification_consent.as_str(),
+        )
+    } else {
+        (None, "unknown")
+    };
+    if let Some(existing_id) = id {
+        let expected = input.expected_version.unwrap_or(0);
+        let rows = sqlx::query(
+            "UPDATE finance_parties SET code=$1,name=$2,payment_terms_days=$3,credit_limit_minor=$4, \
+             status=$5,notification_email=$6,notification_consent=$7,version=version+1,updated_at=$8 \
+             WHERE id=$9 AND company_id=$10 AND kind=$11 AND version=$12",
+        )
+        .bind(&input.code)
+        .bind(&input.name)
+        .bind(input.payment_terms_days)
+        .bind(input.credit_limit_minor)
+        .bind(&input.status)
+        .bind(&email)
+        .bind(consent)
+        .bind(now)
+        .bind(existing_id)
+        .bind(company_id)
+        .bind(&input.kind)
+        .bind(expected)
+        .execute(&mut *c)
+        .await
+        .map_err(|_| unavailable())?
+        .rows_affected();
+        if rows != 1 {
+            return Err(version_conflict());
+        }
+    } else {
+        let rows = sqlx::query(
+            "INSERT INTO finance_parties(id,company_id,kind,code,name,currency,payment_terms_days,credit_limit_minor,status,notification_email,notification_consent,created_at,updated_at) \
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(id) DO NOTHING",
+        )
+        .bind(&record)
+        .bind(company_id)
+        .bind(&input.kind)
+        .bind(&input.code)
+        .bind(&input.name)
+        .bind(currency)
+        .bind(input.payment_terms_days)
+        .bind(input.credit_limit_minor)
+        .bind(&input.status)
+        .bind(&email)
+        .bind(consent)
+        .bind(now)
+        .bind(now)
+        .execute(&mut *c)
+        .await
+        .map_err(|_| unavailable())?
+        .rows_affected();
+        if rows != 1 {
+            return Err(changed());
+        }
+    }
+    write_receipt(c, key, &operation, actor_id, company_id, &record, &request_hash, &result, now).await?;
+    Ok(result)
+}

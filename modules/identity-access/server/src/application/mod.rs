@@ -17,6 +17,7 @@ pub(crate) mod command_metadata;
 pub(crate) mod recovery;
 
 pub(crate) mod assignment;
+pub(crate) mod user_access;
 
 pub(crate) mod directory;
 
@@ -27,7 +28,8 @@ pub(crate) mod directory_source_admin;
 
 pub(crate) mod selected_command_authority;
 
-pub(crate) mod iam_roles;
+pub(crate) mod iam_roles;pub(crate) mod iam_console;
+
 
 pub(crate) mod position_gpo;
 pub(crate) mod private_file_denial;
