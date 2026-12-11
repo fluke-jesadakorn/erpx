@@ -281,7 +281,13 @@ mod tests {
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
         stream.write_all(raw.as_bytes()).await.unwrap();
         let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).await.unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            stream.read_to_end(&mut bytes),
+        )
+        .await
+        .expect("native spending-template response timed out")
+        .unwrap();
         let text = String::from_utf8_lossy(&bytes);
         let status = text
             .lines()
@@ -307,10 +313,12 @@ mod tests {
 
     fn request(host: &str, key: Option<&str>) -> String {
         let body = r#"{"expectedVersion":1,"reason":"Company default routing","exceptions":[{"positionId":"pos-1","requestKind":null,"action":"skip_supervisor","supervisorUserId":null,"reason":"No supervisor needed"}]}"#;
+        let key_header = key
+            .map(|value| format!("idempotency-key: {value}\r\n"))
+            .unwrap_or_default();
         format!(
-            "POST /api/v1/holdings/acme/people/organization/spending-template HTTP/1.1\r\nHost: {host}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: user-1\r\nx-erpx-context-assignment: assignment-1\r\nx-erpx-context-permissions: organization.manage\r\nx-erpx-context-scope: holding\r\n{}\r\nConnection: close\r\n\r\n{body}",
-            body.len(),
-            key.map(|value| format!("idempotency-key: {value}\r\n")).unwrap_or_default()
+            "POST /api/v1/holdings/acme/people/organization/spending-template HTTP/1.1\r\nHost: {host}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: user-1\r\nx-erpx-context-assignment: assignment-1\r\nx-erpx-context-permissions: organization.manage\r\nx-erpx-context-scope: holding\r\n{key_header}Connection: close\r\n\r\n{body}",
+            body.len()
         )
     }
 

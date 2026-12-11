@@ -31,6 +31,7 @@ pub mod field_service_workspace;
 pub mod pms_source_branch;
 
 pub mod organization_nodes;
+pub mod organization_work;
 
 pub mod organization_setup;
 pub mod organization_setup_http;

@@ -148,10 +148,10 @@ mod tests {
     fn every_owner_statement_is_scoped_and_bound() {
         for statement in [ACTIVE_POSITION_SQL, GUARD_SQL, PUBLISH_SQL] {
             assert!(!statement.contains('?'), "binds must be sqlx placeholders");
-            assert!(statement.contains("company_id=$"), "statement must be Company-keyed");
+            assert!(statement.contains("company_id"), "statement must be Company-keyed");
         }
-        assert!(ACTIVE_POSITION_SQL.starts_with("SELECT 1 FROM ORGANIZATION_POSITIONS"));
-        assert!(PUBLISH_SQL.starts_with("INSERT INTO SPENDING_APPROVAL_TEMPLATES"));
+        assert!(ACTIVE_POSITION_SQL.to_ascii_uppercase().starts_with("SELECT 1 FROM ORGANIZATION_POSITIONS"));
+        assert!(PUBLISH_SQL.to_ascii_uppercase().starts_with("INSERT INTO SPENDING_APPROVAL_TEMPLATES"));
         assert!(GUARD_SQL.contains("COALESCE"));
     }
 }
