@@ -3265,3 +3265,76 @@ impl<C: Clock + Send + Sync + 'static>
         })
     }
 }
+
+pub struct FinanceReportBackend<C> {
+    policy: Arc<AccountPolicy>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    service: Arc<FinanceJournalDetailService<C>>,
+}
+
+impl<C: Clock + Send + Sync + 'static> FinanceReportBackend<C> {
+    pub fn new(
+        policy: Arc<AccountPolicy>,
+        scopes: Arc<dyn BusinessScopeSlugs>,
+        service: Arc<FinanceJournalDetailService<C>>,
+    ) -> Self {
+        Self {
+            policy,
+            scopes,
+            service,
+        }
+    }
+
+    fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
+        match error {
+            PgTransactionError::Business(error) => error,
+            PgTransactionError::Persistence(_) => BusinessError::new(
+                FailureKind::Unavailable,
+                "FINANCE_REPORT_UNAVAILABLE",
+                "The Finance report service is unavailable.",
+            ),
+        }
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> erpx_finance_server::public::finance_report_http::FinanceReportHttpBackend
+    for FinanceReportBackend<C>
+{
+    fn financial_report<'a>(
+        &'a self,
+        request: erpx_finance_server::public::finance_report_http::FinanceReportHttpRequest<'a>,
+    ) -> erpx_finance_server::public::finance_report_http::FinanceReportHttpFuture<
+        'a,
+        erpx_finance_server::public::finance_reports::FinancialReport,
+    > {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(missing());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = HoldingWorkspaceRequest {
+                company_id: self.service.company_id().clone(),
+                branch_slug: branch,
+                department_slug: department,
+                expected: None,
+                mutation: false,
+            };
+            let query = request.query.clone();
+            let response = self
+                .service
+                .finance_report(
+                    request.host,
+                    inbound.into_proof(),
+                    move || Ok(selection),
+                    query.chart_id.clone(),
+                    query.period_id.clone(),
+                    query.start_date.clone(),
+                    query.end_date.clone(),
+                )
+                .await
+                .map_err(Self::business)?;
+            Ok(response.data)
+        })
+    }
+}

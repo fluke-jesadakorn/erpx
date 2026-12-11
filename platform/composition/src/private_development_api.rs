@@ -4817,6 +4817,7 @@ async fn assemble_checked(
             .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
         let mut targets = Vec::new();
         let mut revenue_targets = Vec::new();
+        let mut finance_report_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut brand_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -4849,6 +4850,8 @@ async fn assemble_checked(
         let mut billing_targets = Vec::new();
         let mut billing_forecast_targets = Vec::new();
         let mut billing_holding_target_targets = Vec::new();
+        let mut billing_admin_targets = Vec::new();
+        let mut billing_enrollment_targets = Vec::new();
         let mut billing_invoice_targets = Vec::new();
         let mut billing_rollout_targets = Vec::new();
         let mut billing_provider_targets = Vec::new();
@@ -7770,6 +7773,30 @@ async fn assemble_checked(
                         )),
                     },
                 );
+                billing_admin_targets.push(
+                    erpx_billing_server::public::admin_command_http::BillingAdminCommandHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(crate::billing::BillingAdminBackend::new(
+                            config.policy.clone(),
+                            Arc::new(FinanceJournalReadScopeHeaders),
+                            billing_service.clone(),
+                        )),
+                    },
+                );
+                billing_enrollment_targets.push(
+                    erpx_billing_server::public::enrollment_command_http::BillingEnrollmentCommandHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(crate::billing::BillingEnrollmentBackend::new(
+                            config.policy.clone(),
+                            Arc::new(FinanceJournalReadScopeHeaders),
+                            billing_service.clone(),
+                        )),
+                    },
+                );
                 billing_forecast_targets.push(
                     erpx_billing_server::public::forecast_http::BillingForecastHttpTarget {
                         host: holding.host.clone(),
@@ -8659,6 +8686,20 @@ async fn assemble_checked(
                     holding_slug: holding.registration.slug.clone(),
                     service: journal_service.clone(),
                 });
+                finance_report_targets.push(
+                    erpx_finance_server::public::finance_report_http::FinanceReportHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(
+                            crate::finance_journal_detail_http::FinanceReportBackend::new(
+                                config.policy.clone(),
+                                Arc::new(FinanceJournalReadScopeHeaders),
+                                journal_service.clone(),
+                            ),
+                        ),
+                    },
+                );
                 revenue_targets.push(
                     erpx_finance_server::public::revenue_recognition::RevenueRecognitionHttpTarget {
                         host: holding.host.clone(),
@@ -8811,6 +8852,20 @@ async fn assemble_checked(
                     revenue_targets,
                 )
                 .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !finance_report_targets.is_empty() {
+            let origin_policy = if config.environment == "development" {
+                erpx_finance_server::public::finance_report_http::FinanceReportOriginPolicy::NonProduction
+            } else {
+                erpx_finance_server::public::finance_report_http::FinanceReportOriginPolicy::Production
+            };
+            router = router.merge(
+                erpx_finance_server::public::finance_report_http::finance_report_http_router_with_origin_policy(
+                    finance_report_targets,
+                    origin_policy,
+                )
+                .map_err(|_| "PRIVATE_API_FINANCE_REPORT_CONFIGURATION_INVALID")?,
             );
         }
         if !generic_payment_targets.is_empty() {
@@ -9038,6 +9093,22 @@ async fn assemble_checked(
                     billing_holding_target_targets,
                 )
                 .map_err(|_| "PRIVATE_API_BILLING_TARGET_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !billing_admin_targets.is_empty() {
+            router = router.merge(
+                erpx_billing_server::public::admin_command_http::billing_admin_command_router(
+                    billing_admin_targets,
+                )
+                .map_err(|_| "PRIVATE_API_BILLING_ADMIN_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !billing_enrollment_targets.is_empty() {
+            router = router.merge(
+                erpx_billing_server::public::enrollment_command_http::billing_enrollment_command_router(
+                    billing_enrollment_targets,
+                )
+                .map_err(|_| "PRIVATE_API_BILLING_ENROLLMENT_CONFIGURATION_INVALID")?,
             );
         }
         if !billing_invoice_targets.is_empty() {

@@ -3,7 +3,7 @@ import {nativeJournalList} from '@erpx/finance-ui/lib/native-journal-list';
 import {nativeServicePaymentReadback,nativeServiceInvoiceReadback} from '@erpx/finance-ui/public/server';
 import {nativeFinanceBankCommand} from '@erpx/finance-ui/lib/native-finance-bank';
 import {nativeFinanceBankHttpGet} from '@erpx/finance-ui/lib/native-finance-bank-read';
-import {nativeFinanceReport,NativeFinanceReadError} from '@erpx/finance-ui/public/server';
+import {NativeFinanceReadError} from '@erpx/finance-ui/public/server';
 import {isNativeServicePaymentRequest,nativeServicePaymentCommand} from '@erpx/finance-ui/public/server';
 import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalBatch, nativeJournalEdit, nativeJournalEditReadback, nativeJournalCreate, nativeJournalCreateReadback, nativeJournalPost, nativeJournalPostReadback, nativeJournalReverse, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillCreate, nativeSupplierBillEdit, nativeSupplierBillPost, nativeSupplierBillDetail, nativeSupplierBillVoid, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeOpeningBalance, nativeRevenueRecognition } from "@erpx/finance-ui/public/server";
 import {expensePostingPrerequisites,createExpensePostingChart,createExpensePostingAccount,createExpensePostingPeriod,confirmExpensePostingRate,expensePostingPrerequisiteConfirmation,expensePostingChartSchema,expensePostingAccountSchema,expensePostingPeriodSchema,expensePostingRateSchema,expensePostingPrerequisiteConfirmationSchema} from '@erpx/finance-server/public/expense-posting-prerequisites';
@@ -31,7 +31,7 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {createFinanceStarter,financeStarterSchema} from "@erpx/finance-server/public/finance-starter";
-import {createInvoice,voidDraftInvoice,createParty,createPayment,approvePayment,releasePayment,confirmPayment,confirmPaymentSchema,reversePayment,reversePaymentSchema,allocatePayment,exportPaymentFile,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,listAccounts,financeChartListNative,listInvoices,listPayments,getPayment,postInvoice,invoicePostingSchema,journalBatchSchema,reportDateSchema,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
+import {createInvoice,voidDraftInvoice,createParty,createPayment,approvePayment,releasePayment,confirmPayment,confirmPaymentSchema,reversePayment,reversePaymentSchema,allocatePayment,exportPaymentFile,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,listAccounts,financeChartListNative,listInvoices,listPayments,getPayment,postInvoice,invoicePostingSchema,journalBatchSchema,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
 import {getInvoice,nativeFinanceAging} from '@erpx/finance-server/public/finance-invoice-read';
 import { z } from "zod";
 import {financeDueWorkspace,financeDueDraftSchema,financeDueDecisionSchema,nativeFinanceDueDraftSchedule,nativeFinanceDueDraftDecide} from "@erpx/finance-server/public/finance-due-drafts";
@@ -247,12 +247,6 @@ export async function GET(request: Request, context: FinanceRouteContext) {
     if (parts[0] === "payments") {
       if(parts[1]){const native=await nativeServicePaymentReadback(request,actor,holdingSlug,parts[1]);if(native)return native;return Response.json(canonicalDestinationLinks({data:await getPayment(actor,parts[1])}));}
       return Response.json(canonicalDestinationLinks({data:await listPayments(actor)}));
-    }
-    if (parts[0] === "trial-balance" || parts[0] === "statements") {
-      const dates = reportDateSchema.parse({startDate:search.get("startDate")??undefined,endDate:search.get("endDate")??undefined});
-      const report = await nativeFinanceReport(nativeActor(actor, holdingSlug), holdingSlug, {periodId: search.get("periodId") ?? undefined, chartId: search.get("chartId") ?? undefined, startDate: dates.startDate, endDate: dates.endDate});
-      if (!report) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance report service is unavailable.");
-      return Response.json(canonicalDestinationLinks({ data: parts[0] === "trial-balance" ? report.trialBalance : report }));
     }
     if (parts[0] === "aging") { const kind = search.get("kind"); if (kind !== "payable" && kind !== "receivable") throw new ApiError(422, "INVALID_AGING_KIND", "kind must be payable or receivable."); const rows = await nativeFinanceAging(actor, kind, search.get("asOf") ?? new Date().toISOString().slice(0, 10), search.get("chartId") ?? undefined); if (!rows) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance aging service is unavailable."); return Response.json(canonicalDestinationLinks({ data: rows })); }
     if(parts[0]==="engines")return Response.json(canonicalDestinationLinks({data:await financeEngineWorkspace(actor)}));

@@ -310,6 +310,34 @@
     {
       "method": "GET",
       "path": "commerce/reorder-policies"
+    },
+    {
+      "method": "POST",
+      "path": "billing/plans/revise"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/assign"
+    },
+    {
+      "method": "GET",
+      "path": "finance/trial-balance"
+    },
+    {
+      "method": "GET",
+      "path": "finance/statements"
+    },
+    {
+      "method": "POST",
+      "path": "billing/plans/change"
+    },
+    {
+      "method": "POST",
+      "path": "billing/hosted/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "billing/hosted/withdraw"
     }
   ],
   "platform": [
