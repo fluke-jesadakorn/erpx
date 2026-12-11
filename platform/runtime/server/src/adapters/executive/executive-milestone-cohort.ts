@@ -1,8 +1,7 @@
 import "server-only";
 import type { Filters } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { projectOwnerOrMemberColumnSql, projectOwnerOrMemberSql } from "@erpx/projects-server/adapters/project-read-projections";
-import { projectDependencyRowsHead } from './read-tail-r43';
+import { projectDependencyRowsHead, projectOwnerOrMemberColumnSql, projectOwnerOrMemberSql } from './read-tail-r43';
 
 /** Shared current membership and due-time cohort for metric, search, and detail reads. */
 export function projectMilestoneOverdueCohort(actor: WorkContext, filters: Filters, referenceAt: number, milestone = "m", project = "p") {

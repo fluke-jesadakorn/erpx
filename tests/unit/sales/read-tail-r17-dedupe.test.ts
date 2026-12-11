@@ -61,7 +61,7 @@ describe('Sales read-tail r17 followupExists generator family (lane 904: Rust-ow
   test('the TS generator is retired and the owner kinds cross the wire instead', () => {
     expect(src).not.toContain('const followupExists=');
     expect(src).not.toContain('SELECT 1 FROM customer_followups');
-    expect(src.match(/nativeSalesPlan\(/g) ?? []).toHaveLength(2);
+    expect(src.match(/nativeSalesPlan\(/g) ?? []).toHaveLength(1);
     for (const surface of ['records', 'staff', 'inbox']) {
       for (const perm of ['read', 'deny']) {
         expect(src).toContain(`'sales_rd_followup_source_scope_${surface}_${perm}'`);

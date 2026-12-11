@@ -42,8 +42,8 @@ describe('native Sales followup purchase projection', () => {
 
   test('TS selects the owner kind by alias and permission with unchanged binds', () => {
     for (const kind of families) expect(transport).not.toContain(`export const ${kind[1].replace('SQL_', 'SALES_RD_')}`);
-    expect(purchases).toContain("const read=hasPermission(actor,'commerce.read');");
-    expect(purchases).toContain("alias==='c'\n  ? (read?'sales_rd_purchase_projection_c_read':'sales_rd_purchase_projection_c_deny')\n  : (read?'sales_rd_purchase_projection_fp_read':'sales_rd_purchase_projection_fp_deny');");
+    expect(purchases).not.toContain("const read=hasPermission(actor,'commerce.read');");
+    expect(purchases).not.toContain("alias==='c'");
     expect(purchases).toContain('const where=(await nativeSalesPlan(kind,[])).sql;');
     expect(purchases).toContain('args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role]');
     expect(purchases).not.toContain('WITH followup_clock AS MATERIALIZED');

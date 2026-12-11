@@ -27,16 +27,12 @@ export async function followupPurchasedAccess(database:SqlDatabase,actor:WorkCon
  const mode=await commercePackageEnforcementMode();if(mode==='disabled')return undefined;const actual=target?await source(database,actor,target):undefined;await authority(database,actor,['commerce.read'],actual);const values=Object.values(await readPurchasedAccesses(database,mode,actor.companyId,actual?[capability(actual.order_kind)]:['sales.quotes','sales.orders']));return {newWork:values.some(value=>value.newWork),settleExisting:values.some(value=>value.settleExisting),history:values.some(value=>value.history),revision:values.map(value=>value.revision).join(':')};
 }
 export async function requireFollowupPurchasedRead(database:SqlDatabase,actor:WorkContext,target?:FollowupPurchaseTarget){const flags=await followupPurchasedAccess(database,actor,target);if(flags&&target&&!flags.history)throw new ApiError(403,'PACKAGE_REQUIRED','The actual quotation or Sales package history is required.');return flags;}
-/** The caller's original predicates remain; this fixed source clause runs
- * before grouping, pagination or limits. Ordinary CRM module access is not added. */
-export async function followupProjectionScope(database:SqlDatabase,actor:WorkContext,alias:'c'|'followup_projection'){
- const mode=await commercePackageEnforcementMode();if(mode!=='enforced'){if(mode==='shadow')await readPurchasedAccesses(database,mode,actor.companyId,['sales.quotes','sales.orders']);return {where:'TRUE',args:[] as unknown[]};}
- const read=hasPermission(actor,'commerce.read');
- const kind=alias==='c'
-  ? (read?'sales_rd_purchase_projection_c_read':'sales_rd_purchase_projection_c_deny')
-  : (read?'sales_rd_purchase_projection_fp_read':'sales_rd_purchase_projection_fp_deny');
- const where=(await nativeSalesPlan(kind,[])).sql;
- return {where,args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role]};
+/** Enforced-mode projection binds for the native registry kinds (the fixed
+ * source clause is inlined in Rust); non-enforced modes return no binds.
+ * Ordinary CRM module access is not added. */
+export async function followupProjectionScope(database:SqlDatabase,actor:WorkContext,_alias:'c'|'followup_projection'){
+ const mode=await commercePackageEnforcementMode();if(mode!=='enforced'){if(mode==='shadow')await readPurchasedAccesses(database,mode,actor.companyId,['sales.quotes','sales.orders']);return {args:[] as unknown[]};}
+ return {args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role]};
 }
 /** Owner-local source-read scope: the axum `command-plan` registry owns the
  * exact composed clause for each surface/permission variant, with the

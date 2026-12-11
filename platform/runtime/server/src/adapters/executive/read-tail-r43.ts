@@ -1,7 +1,9 @@
-import contract from '../../../../../modules/projects/server/src/adapters/project-read-projections.json' with {type:'json'};
-/** Byte-identical dependency-projection head shared by the Projects executive
- * milestone search probe and owner cohort. Only the caller's alias and trailing
- * predicate vary; the relation, gap and bind order stay exactly as before.
- * The frozen head is the Rust-owned read-projection contract (r19); nothing
- * is cached, prepared or executed here. */
-export const projectDependencyRowsHead = contract.dependencyRowsHead;
+/** Frozen Projects read-projection fragments owned by the native contract
+ * (`project_read_projections.rs`, r19; member-exists head r38). Inlined so
+ * executive collection never reaches across packages for the Projects JSON
+ * contract. Only closed aliases and binds vary; nothing is executed here. */
+export const projectDependencyRowsHead = 'SELECT 1 FROM staff_project_milestone_dependencies ';
+export const projectOwnerOrMemberSql = (alias: string) =>
+  `(iam_same_person(${alias}.owner_user_id,?,${alias}.company_id) OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=${alias}.id AND iam_same_person(member.user_id,?,${alias}.company_id)))`;
+export const projectOwnerOrMemberColumnSql = (project: string, user: string, member: string, id = 'id') =>
+  `(${project}.owner_user_id=${user} OR EXISTS(SELECT 1 FROM staff_project_members ${member} WHERE ${member}.project_id=${project}.${id} AND ${member}.user_id=${user}))`;

@@ -20,7 +20,7 @@ import { customerFollowupWorkspace, customerFollowupWork } from "@erpx/sales-ser
 import {nativeSalesReadAll} from './native-sales-read';
 
 import { nativeCustomerNotes } from "@erpx/customer-360-server/public/customer-notes";
-import { customerNotesForCustomer } from "@erpx/sales-server/public/customer-notes";
+import { customerNotesForCustomer } from "@erpx/sales-server/adapters/notes";
 import { headers } from "next/headers";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 

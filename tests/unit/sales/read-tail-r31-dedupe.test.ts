@@ -231,7 +231,7 @@ describe('Sales read-tail r31 retirement check', () => {
     expect(native).not.toContain('SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
     expect(native).not.toContain('SALES_RD_NOTIFICATION_ATTEMPT');
     expect(native).not.toContain('SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(54);
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(71);
   });
 
   test('retirement:ts-statements drops from 50 to 14', () => {
@@ -249,7 +249,7 @@ describe('Sales read-tail r31 retirement check', () => {
     // r34: pointRead delegates to the shared tableRead generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
     // lane400: tableRead composer retired with sales commercial projection (-1).
-    expect(total).toBe(1);
+    expect(total).toBe(0);
     expect(total).toBeLessThan(50);
   });
 });
