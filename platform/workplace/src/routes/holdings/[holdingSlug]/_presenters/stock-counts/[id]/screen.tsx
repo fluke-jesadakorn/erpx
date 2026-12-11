@@ -25,9 +25,9 @@ import {
   canEditCount,
   canPrepareCounts,
   canReviewCount,
-  countDetail,
-  countOptions,
+  type CountRow,
 } from "@erpx/inventory-server/public/inventory-counts";
+import { nativeCountDetail, nativeCountList } from "@erpx/inventory-server/public/native-count-read";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { Card } from "@erpx/platform-ui/components/foundation";
@@ -41,12 +41,13 @@ export default async function Count({
     actor = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(actor));
   const serviceOwned=await serviceCountWriterOwner(actor,id).catch((e)=>pageError(e,holdingSlug));
-  const requestHeaders=serviceOwned==='service'?await headers():null;
+  const requestHeaders=await headers();
+  const nativeRequest=new Request(`http://erp.invalid/api/v1/holdings/${encodeURIComponent(holdingSlug)}/stock-counts/${encodeURIComponent(id)}`,{headers:requestHeaders});
   const purchase=await countPurchaseControls(actor,id);
   const [detail, options] = await Promise.all([
-    (serviceOwned==='service'?serviceCountRead(requestHeaders!,actor,holdingSlug,{kind:'generic-detail',id}):countDetail(actor,id)).catch((e) => pageError(e, holdingSlug)),
+    (serviceOwned==='service'?serviceCountRead(requestHeaders,actor,holdingSlug,{kind:'generic-detail',id}):nativeCountDetail(nativeRequest,holdingSlug,id) as unknown as Promise<{count:CountRow;lines:CountRow[];lotLines:CountRow[];history:CountRow[];decisions:CountRow[]}>).catch((e) => pageError(e, holdingSlug)),
     canPrepareCounts(actor) && purchase?.newWork!==false
-      ? countOptions(actor).catch((e) => pageError(e, holdingSlug))
+      ? nativeCountList(nativeRequest,holdingSlug).then((r)=>r.options as unknown as {warehouses:CountRow[];products:CountRow[];stock:CountRow[];lots:CountRow[];currency:string}).catch((e) => pageError(e, holdingSlug))
       : Promise.resolve({ warehouses: [], products: [], stock: [], lots: [], currency: "" }),
   ]);
   const { count, lines, lotLines, history, decisions } = detail;
@@ -54,7 +55,7 @@ export default async function Count({
     stale =
       lines.some((l) => Number(l.current_version) !== Number(l.snapshot_version)) ||
       lotLines.some((l) => Number(l.current_version) !== Number(l.snapshot_version));
-  const flow = serviceOwned==='service'?await serviceCountRead(requestHeaders!,actor,holdingSlug,{kind:'flow',id}).catch((e)=>pageError(e,holdingSlug)):await documentFlow(actor, "stock_count", id);
+  const flow = serviceOwned==='service'?await serviceCountRead(requestHeaders,actor,holdingSlug,{kind:'flow',id}).catch((e)=>pageError(e,holdingSlug)):await documentFlow(actor, "stock_count", id);
   return (
     <CountEnvironment purchase={purchase}><FeaturePage className="ui-page-content" data-source="live">
       <WorkReturn base={base} />

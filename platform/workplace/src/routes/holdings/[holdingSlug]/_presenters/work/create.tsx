@@ -17,7 +17,8 @@ import { RequestEditor } from "@erpx/platform-workplace/components/lazy-request-
 import { TransferEditor } from "@erpx/inventory-ui/components/lazy-transfer-editor";
 
 import {expenseOptions} from '@erpx/people-payroll-server/public/expenses';
-import { countOptions } from "@erpx/inventory-server/public/inventory-counts";
+import type { CountRow } from "@erpx/inventory-server/public/inventory-counts";
+import { nativeCountList } from "@erpx/inventory-server/public/native-count-read";
 import { transferOptions } from "@erpx/inventory-server/public/inventory-transfers";
 
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
@@ -86,7 +87,7 @@ export async function CreateWork({actor,base,newKind,current,query}:{actor:WorkC
         {newKind === "stock_count" && (
           <CountEnvironment purchase={await countPurchaseControls(actor)}><FeatureWidget appearance="standard" id="work-stock-count" title="Stock count"><CountEditor
             base={base}
-            options={await countOptions(actor)}
+            options={await nativeCountList(new Request(`http://erp.invalid/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/stock-counts`,{headers:await headers()}),actor.holdingSlug).then((r)=>r.options as unknown as {warehouses:CountRow[];products:CountRow[];stock:CountRow[];lots:CountRow[];currency:string})}
             initialOpen
           /></FeatureWidget></CountEnvironment>
         )}

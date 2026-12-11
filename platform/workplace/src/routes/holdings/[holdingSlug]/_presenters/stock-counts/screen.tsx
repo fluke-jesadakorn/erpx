@@ -15,7 +15,9 @@ import { CountEditor } from "@erpx/inventory-ui/components/lazy-count-editor";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import { canPrepareCounts, countOptions, countsPage } from "@erpx/inventory-server/public/inventory-counts";
+import { headers } from "next/headers";
+import { canPrepareCounts, countsPage, type CountRow } from "@erpx/inventory-server/public/inventory-counts";
+import { nativeCountList } from "@erpx/inventory-server/public/native-count-read";
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { FilterBar } from "@erpx/platform-ui/components/foundation";
@@ -34,7 +36,7 @@ export default async function Counts({
   const [page, options, purchase] = await Promise.all([
     countsPage(actor, search).catch((error) => pageError(error, holdingSlug)),
     search.new === "1" && canPrepareCounts(actor)
-      ? countOptions(actor).catch((error) => pageError(error, holdingSlug))
+      ? nativeCountList(new Request(`http://erp.invalid/api/v1/holdings/${encodeURIComponent(holdingSlug)}/stock-counts`, { headers: await headers() }), holdingSlug).then((r) => r.options as unknown as { warehouses: CountRow[]; products: CountRow[]; stock: CountRow[]; lots: CountRow[]; currency: string }).catch((error) => pageError(error, holdingSlug))
       : null,
     countPurchaseControls(actor),
   ]);
