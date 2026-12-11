@@ -33,6 +33,14 @@
     },
     {
       "method": "GET",
+      "path": "pos/checkout/return"
+    },
+    {
+      "method": "GET",
+      "path": "pos/startup/facts"
+    },
+    {
+      "method": "GET",
       "path": "billing/target"
     },
     {

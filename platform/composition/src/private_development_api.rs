@@ -4864,6 +4864,8 @@ async fn assemble_checked(
         let mut provider_context_public_targets: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
         let mut pms_import_targets = Vec::new();
         let mut pos_day_close_targets = Vec::new();
+        let mut pos_startup_facts_targets = Vec::new();
+        let mut pos_checkout_return_targets = Vec::new();
         let mut member_profile_targets = Vec::new();
         let mut wf1a7_targets: Vec<(String, String, String)> = Vec::new();
         let mut runtime_native_targets = Vec::new();
@@ -5898,6 +5900,19 @@ async fn assemble_checked(
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
                         backend: Arc::new(crate::commercial_owner_read::CommercialOwnerReadBackend),
+                    },
+                );
+                pos_startup_facts_targets.push((
+                    erpx_pos_server::public::startup_facts::FactsTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                    },
+                    pools[i + 1].clone(),
+                ));
+                pos_checkout_return_targets.push(
+                    erpx_pos_server::public::native_checkout_return::CheckoutReturnTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
                     },
                 );
                 pos_native_targets.push(
@@ -10129,6 +10144,22 @@ async fn assemble_checked(
                     organization_native_targets,
                 )
                 .map_err(|_| "PRIVATE_API_ORGANIZATION_OWNER_WRITE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !pos_startup_facts_targets.is_empty() {
+            router = router.merge(
+                erpx_pos_server::public::startup_facts::router_for_holdings(
+                    pos_startup_facts_targets,
+                )
+                .map_err(|_| "PRIVATE_API_POS_STARTUP_FACTS_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !pos_checkout_return_targets.is_empty() {
+            router = router.merge(
+                erpx_pos_server::public::native_checkout_return::checkout_return_router(
+                    pos_checkout_return_targets,
+                )
+                .map_err(|_| "PRIVATE_API_POS_CHECKOUT_RETURN_CONFIGURATION_INVALID")?,
             );
         }
         if !pos_native_targets.is_empty() {
