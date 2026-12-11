@@ -147,8 +147,8 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
         }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_record_detail', [facts.propertyId, facts.id, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord))
     };
 }
-export function readAllPmsRecords(db: SqlDatabase, propertyId: string) { return application.readAllPmsRecords(repository(db), propertyId); }
-export function readPmsConfiguration(db: SqlDatabase, propertyId: string) { return application.readPmsConfiguration(repository(db), propertyId); }
+export function readAllPmsRecords(db: SqlDatabase, propertyId: string) { return repository(db).allRecords({ propertyId }); }
+export function readPmsConfiguration(db: SqlDatabase, propertyId: string) { return repository(db).configuration({ propertyId, propertyId2: propertyId }); }
 export function readPmsOperationsList(db: SqlDatabase, propertyId: string, businessDate: string, selection: Extract<PmsReadSelection, {
     view: 'list';
 }>) { return application.readPmsOperationsList(repository(db), propertyId, businessDate, selection); }
@@ -159,10 +159,10 @@ export async function readPmsChoices(db:SqlDatabase,propertyId:string,selection:
   [propertyId,selection.kind,selection.q,selection.q,propertyId,selection.kind,selection.selectedId??''], db);
  return rows.results.map(decodePmsRecord);
 }
-export function readPmsSetupFacts(db: SqlDatabase, actor: LaneActor, propertyId: string) { return application.readPmsSetupFacts(repository(db, actor), propertyId); }
+export async function readPmsSetupFacts(db: SqlDatabase, actor: LaneActor, propertyId: string) { return (await repository(db, actor).setupFacts({ propertyId, propertyId2: propertyId, propertyId3: propertyId }))!; }
 export function readPmsDashboard(db: SqlDatabase, actor: LaneActor, propertyId: string, date: string) { return application.readPmsDashboard(repository(db, actor), propertyId, date); }
-export function readPmsCalendar(db: SqlDatabase, propertyId: string, from: string, to: string) { return application.readPmsCalendar(repository(db), propertyId, from, to); }
-export function readPmsDetail(db: SqlDatabase, propertyId: string, id: string) { return application.readPmsDetail(repository(db), propertyId, id); }
+export function readPmsCalendar(db: SqlDatabase, propertyId: string, from: string, to: string) { return repository(db).calendar({ propertyId, to, from, to2: to, from2: from, to3: to, from3: from }); }
+export function readPmsDetail(db: SqlDatabase, propertyId: string, id: string) { return repository(db).detail({ propertyId, id, propertyId2: propertyId }); }
 
 /** Authoritative configuration command facts; the caller owns Property scope/version/lock.
  * The owner plans this exact statement in Rust; no TypeScript SQL remains. */

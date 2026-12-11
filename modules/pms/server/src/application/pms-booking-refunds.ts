@@ -3,7 +3,7 @@ import type { Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms } from "@erpx/pms-ui/lib/pms-engine";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { BookingPaymentRow } from "@erpx/pms-server/public/pms-booking";
-export type PmsProviderRows<Row> = {
+type PmsProviderRows<Row> = {
     results: Row[];
 };
 export type PmsBookingRefundUnit = {
@@ -50,7 +50,7 @@ type PmsBookingRefundPorts = {
     uuid(): `${string}-${string}-${string}-${string}-${string}`;
     error(status: number, code: string, message: string): Error;
 };
-export type Part = {
+type Part = {
     stayId: string;
     guestAccountId: string;
     entryId: string;

@@ -118,12 +118,6 @@ export type PmsReadRepository = {
         propertyId2: string;
     }): Promise<PmsRecord[]>;
 };
-export function readAllPmsRecords(db: PmsReadRepository, propertyId: string) {
-    return db.allRecords({ propertyId: propertyId });
-}
-export function readPmsConfiguration(db: PmsReadRepository, propertyId: string) {
-    return db.configuration({ propertyId: propertyId, propertyId2: propertyId });
-}
 export async function readPmsOperationsList(db: PmsReadRepository, propertyId: string, businessDate: string, selection: Extract<PmsReadSelection, {
     view: 'list';
 }>) {
@@ -153,20 +147,10 @@ async function readPmsSectionList(db: PmsReadRepository, propertyId: string, bus
     const roomSummary = roomView ? await db.roomSummary({propertyId,businessDate,status:selection.status,q:selection.q,building:(selection.building??""),floor:(selection.floor??""),typeId:selection.typeId??""}) : undefined;
     return { records, listMeta: {roomSummary:roomSummary??undefined, section, kind, ids, from, to, page: selection.page, q: selection.q, status: selection.status, building: (selection.building??""), floor: (selection.floor??""), typeId: (selection.typeId??""), hasNext: selected.length > 50, selectedId: selection.selectedId } };
 }
-/** Setup readiness describes the property, independently of a bounded view. */
-export async function readPmsSetupFacts(db: PmsReadRepository, propertyId: string): Promise<PmsSetupFacts> {
-    return (await db.setupFacts({ propertyId: propertyId, propertyId2: propertyId, propertyId3: propertyId }))!;
-}
 // These readers are query models only. Commands must always load the complete,
 // authoritative property state while holding its transaction lock.
 export async function readPmsDashboard(db: PmsReadRepository, propertyId: string, date: string) {
     const records = await db.dashboard({ propertyId: propertyId, date: date, date2: date, propertyId2: propertyId, date3: date, date4: date });
     const exists = await db.hasStays({ propertyId: propertyId });
     return { records, hasStays: exists?.present ?? false };
-}
-export function readPmsCalendar(db: PmsReadRepository, propertyId: string, from: string, to: string) {
-    return db.calendar({ propertyId: propertyId, to: to, from: from, to2: to, from2: from, to3: to, from3: from });
-}
-export function readPmsDetail(db: PmsReadRepository, propertyId: string, id: string) {
-    return db.detail({ propertyId: propertyId, id: id, propertyId2: propertyId });
 }

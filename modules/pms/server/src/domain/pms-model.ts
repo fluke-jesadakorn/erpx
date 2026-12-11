@@ -346,7 +346,7 @@ type Shift = {
         at: number;
     }>;
 };
-export type Refund = {
+type Refund = {
     guestAccountId: string;
     amount: number;
     pocket: "advance" | "deposit";

@@ -20,10 +20,13 @@ describe('PMS /pms route branches (retention pin, base 8daf41628b)', () => {
       expect(read(`apps/${app}/src/app/api/v1/holdings/[holdingSlug]/pms/route.ts`)).toContain(
         'export { GET, POST } from "@erpx/platform-workplace/routes/api/v1/holdings/[holdingSlug]/pms/route"',
       );
-    // No exact native route and no gateway entry for the bare /pms path.
+    // Exact native route is registered but fails closed until composition
+    // opts in, and no gateway entry exists for the bare /pms path.
     const http = read('modules/pms/server/src/adapters/pms_http.rs');
-    expect(http).not.toContain('"/api/v1/holdings/{holding_slug}/pms",');
-    expect(http).not.toContain('"/api/v1/holdings/{holding_slug}/pms"');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/pms"');
+    expect(http).toContain('get(read_workspace).post(workspace_command)');
+    expect(http).toContain('"PMS_WORKSPACE_UNAVAILABLE"');
+    expect(http).toContain('"PMS_WORKSPACE_COMMAND_UNAVAILABLE"');
     const gateway = JSON.parse(read('scripts/local/native-api-paths.json')) as {
       holdingPrefixes: string[];
       holdingPaths: Array<{ method: string; path: string }>;

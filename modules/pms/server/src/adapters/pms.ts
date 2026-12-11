@@ -3,9 +3,6 @@ import { roomChargeReversalWork } from "@erpx/pos-server/public/room-charge-reve
 import { withPmsPurchasedCommand } from "@erpx/pms-server/adapters/purchase-boundary";
 import { readPurchasedAccesses, pmsPackageEnforcementMode, type PurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { lastAuditOwnerProjectionSources as financeLastAuditProjectionSources } from "@erpx/finance-server/public/last-audit-owner-projection-sources";
-import { hospitalityOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/hospitality-owner-projection-sources";
-import { hospitalityOwnerProjectionSources as marketingProjectionSources } from "@erpx/marketing-server/public/hospitality-owner-projection-sources";
 import "server-only";
 import { preparePmsAccounting } from "@erpx/finance-server/public/hospitality-accounting";
 import { createHash, randomUUID } from "node:crypto";
