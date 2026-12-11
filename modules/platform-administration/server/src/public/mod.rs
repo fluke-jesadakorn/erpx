@@ -26,3 +26,4 @@ pub mod native_lane_33;
 pub mod native_platform_usage;
 pub mod native_release_acceptance_read;
 pub mod native_system_evidence;
+pub mod native_release_acceptance_write;

@@ -75,3 +75,7 @@ path = "../../../tests/unit/platform_administration/rust-native-platform-usage.t
 [[test]]
 name = "native_system_evidence"
 path = "tests/native_system_evidence.rs"
+
+[[test]]
+name = "native_release_acceptance_write"
+path = "tests/native_release_acceptance_write.rs"
