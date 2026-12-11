@@ -93,7 +93,7 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
     expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(153);
     // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
     expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
@@ -106,7 +106,7 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
     expect(await src('adapters/pms-read-tail-r29-sql.ts')).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
     // The guest-id sibling family retired to the native registry.
     expect(rust).toContain('SELECT data->>\'guestId\' FROM stays UNION SELECT data->>\'guestId\' FROM chosen');
-    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49, 50, 53]) {
+    for (const n of [20, 22, 27, 29, 31, 39, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -118,8 +118,8 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(242);
     expect(bare).toBeLessThan(244);
   });

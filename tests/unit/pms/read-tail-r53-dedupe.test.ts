@@ -96,7 +96,7 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
     expect(r20).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT \\"id\\",\\"company_id\\",');
     expect(r29).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(153);
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     expect(rust).toContain('pub const PMS_RD_STAY_COMMAND: &str = "pms_rd_stay_command";');
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
@@ -119,7 +119,7 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
     expect(rust).toContain('FOR UPDATE OF p');
     expect(rust).toContain('FOR SHARE');
     expect(rust).toContain('LOCK TABLE');
-    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49, 50, 53]) {
+    for (const n of [20, 22, 27, 29, 31, 39, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -131,8 +131,8 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(246);
     expect(bare).toBeLessThan(248);
   });
