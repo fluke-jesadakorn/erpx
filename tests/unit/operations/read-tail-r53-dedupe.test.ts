@@ -102,12 +102,13 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
 
   it('retires every inline head and keeps one definition per family', async () => {
     const [handover, evidence, structure, purchases] = await Promise.all([
-      src('handover.ts'), src('executive-main-evidence-sources.ts'), src('project-structure-sources.ts'), src('record-purchases.ts'),
+      src('handover.ts'), src('executive-main-evidence-sources.ts'), src('native_operations_read_sql.rs'), src('record-purchases.ts'),
     ]);
     // TS splicer files are deleted outright; Rust kinds own the fragments.
     await expect(src('read-tail-r53-sources.ts')).rejects.toThrow();
     await expect(src('operations-staff-task-exists.ts')).rejects.toThrow();
     await expect(src('project-task-record-policy.ts')).rejects.toThrow();
+    await expect(src('project-structure-sources.ts')).rejects.toThrow();
     expect(handover.match(/operations_rd_publish_handover_accessible/g)).toHaveLength(1);
     expect(evidence).not.toContain('OPERATIONS_TASK_LIST_HEAD');
     expect(structure).toContain('operations_rd_project_structure_tasks');

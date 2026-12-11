@@ -346,7 +346,6 @@ describe('native Operations caller-unit plans',()=>{
     }
     expect(adapter('staff-policy.ts')).toContain('operations_rd_staff_people');
     expect(adapter('staff-policy.ts')).toContain('operations_rd_roster_staff_people');
-    expect(adapter('project-structure-sources.ts')).toContain('operations_rd_project_structure_tasks');
     expect(adapter('handover.ts')).toContain('operations_rd_publish_handover_accessible');
     expect(adapter('task-attachment-read.ts')).toContain('operations_rd_task_attachment_image');
     expect(adapter('work-task-purchases.ts')).not.toContain('operations_rd_work_task_references_image');
