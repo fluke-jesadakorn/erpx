@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { socialTaskOriginGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -37,8 +38,12 @@ describe('Collaboration read-tail r34 parameterized families', () => {
   });
 
   test('the r14 socialTaskOriginPostExists helper stays retained and unchanged', () => {
-    expect(shared).toContain('export const socialTaskOriginPostExists=`EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)`;');
-    expect(purchase.match(/socialTaskOriginPostExists/g) ?? []).toHaveLength(5);
+    // W283 retired the helper: the fragment is planned by the native
+    // social_task_origin_post_exists kind with identical bytes.
+    expect(shared).not.toContain('socialTaskOriginPostExists');
+    expect(planSql('social_task_origin_post_exists')).toBe('EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)');
+    expect(purchase.match(/socialTaskOriginPostExists/g) ?? []).toHaveLength(0);
+    expect(purchase).toContain("'social_task_origin_post_exists'");
   });
 });
 
@@ -83,7 +88,7 @@ describe('Collaboration read-tail r34 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(375);
   });
 });

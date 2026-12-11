@@ -7,7 +7,7 @@ import type { StaffActor } from '@erpx/operations-server/public/staff-policy';
 import type { PostRow } from '@erpx/collaboration-server/domain/social-source';
 import { postDraftSchema, type PostDraft, type PostSource, type CommentRow, type PostPurpose, type PostContent } from '@erpx/collaboration-server/domain/social-home';
 import type { Mention } from '@erpx/collaboration-server/domain/social-text';
-import { readListPage } from '@erpx/work-projection-server/public/list-page';
+import { readListPageRows } from '@erpx/work-projection-server/public/list-page';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
@@ -33,12 +33,7 @@ import { collaborationHomeSources as operations } from '@erpx/operations-server/
 import {handoverAcknowledgements} from '@erpx/operations-server/public/handover-acknowledgement-read';
 import {workSocialReadScope,workSocialPresentation} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {withWorkSocialCommand} from '@erpx/collaboration-server/adapters/work-social-purchases';
-import {socialCommentHead} from './read-tail-sql';
 import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
-// One column list drives both the qualified comment head and the UNION-arm
-// projections; the head renderer adds the `c.` alias, the projection does not.
-const commentCols='id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id';
-const commentColsQ=commentCols.split(',').map(c=>`c.${c}`).join(',');
 async function inward<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -206,12 +201,9 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, moderate(now: number, id: string) {
             return nativeOwnerWriteDescriptor(db, 'social_home_post_moderate', [now, id]);
         }, ...pms(db), ...organization(db), ...projects(db), ...identity_access(db), ...files(db), ...agent(db), ...operations(db),...(audienceProjects?{projects:async()=>({results:audienceProjects})}:{}) };
-    return createSocialHomeApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, commentsPage: (actor, id, cursor) => readListPage<CommentRow & {
+    return createSocialHomeApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, commentsPage: (actor, id, cursor) => readListPageRows<CommentRow & {
             page_key: string;
-        }>(db, {
-            sql: `${socialCommentHead(commentColsQ)}parent.author_name AS parent_author_name,c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id WHERE c.post_id=? AND c.state='published'`,
-            args: [id], scope: [actor.companyId, actor.userId, id], cursor, limit: 20, descending: true,
-        }), getTask: (...args) => inward(() => getTask(db, ...args)), getProject: (...args) => inward(() => getProject(db, ...args)), readablePmsSource: (...args) => inward(() => readablePmsSource(db, ...args)), pmsSourceLink, readablePost: (...args) => inward(() => readablePost(db, ...args)), sourceGuard: (...args) => sourceGuard(db, ...args), notification: async (...args) => await notification(db, ...args), authorityGuard: (...args) => authorityGuard(db, ...args), requireCompanyAuthority: (...args) => inward(() => requireCompanyAuthority(db, ...args)), validateMentions: (...args) => inward(() => validateMentions(db, ...args)), textStatements: (...args) => textStatements(db, ...args) });
+        }>({ scope: [actor.companyId, actor.userId, id], cursor, limit: 20, descending: true }, async ({ cursor: pageCursor, limit }) => (await nativeOwnerReadAll<CommentRow & { page_key: string }>(db, 'system', pageCursor ? 'social_home_comments_page_cursor' : 'social_home_comments_page', pageCursor ? [id, pageCursor.key, pageCursor.id, limit] : [id, limit])).results), getTask: (...args) => inward(() => getTask(db, ...args)), getProject: (...args) => inward(() => getProject(db, ...args)), readablePmsSource: (...args) => inward(() => readablePmsSource(db, ...args)), pmsSourceLink, readablePost: (...args) => inward(() => readablePost(db, ...args)), sourceGuard: (...args) => sourceGuard(db, ...args), notification: async (...args) => await notification(db, ...args), authorityGuard: (...args) => authorityGuard(db, ...args), requireCompanyAuthority: (...args) => inward(() => requireCompanyAuthority(db, ...args)), validateMentions: (...args) => inward(() => validateMentions(db, ...args)), textStatements: (...args) => textStatements(db, ...args) });
 }
 export async function socialAudienceOptions(db: SqlDatabase, actor: Actor) {
   // Reauthorize actual Project rows before a cache hit; the exact current

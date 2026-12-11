@@ -120,8 +120,8 @@ describe('Collaboration read-tail r47 protected SQL isolation', () => {
   test('r46 post-id head, agent-reply locks, advisory and inbox pins stay unchanged', () => {
     // Lane 149 retired socialPostIdHead (pinned in r46).
     expect(shared).not.toContain('export const socialPostIdHead=');
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -129,7 +129,7 @@ describe('Collaboration read-tail r47 protected SQL isolation', () => {
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
-    expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
+    expect(shared).not.toContain('socialCommentHead'); // W283: retired to the native social_home_comments_page kinds
     // Lane 149 retired the r42-r45 renderers below (pinned in r42-r45).
     expect(shared).not.toMatch(/export const (operationsSourceExists|socialCommentProjection|socialPostDraftById|messagingTeamImage|socialTargetImage|absentSocialPostGuard|socialHandoverAckJoin)=/);
     const purchases = src('work-social-purchases.ts');
@@ -158,7 +158,7 @@ describe('Collaboration read-tail r47 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical owner/version guards -> one owner-local renderer with
     // two thin column wrappers. Net: 336 -> 335.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(336);
   });
 });

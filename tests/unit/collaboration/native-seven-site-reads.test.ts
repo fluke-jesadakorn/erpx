@@ -107,7 +107,7 @@ describe('seven-site native reads registry', () => {
 
   it('routes feed, released and attachment guard through the new kinds', () => {
     const feed = src('social.ts');
-    expect(feed).toContain("'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}`}");
+    expect(feed).toContain("'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists, followFragments)} AND ${purchase.where}`}");
     expect(feed).not.toContain('${purchase.prefix}${head}');
     expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_head')");
     const purchases = src('messaging-purchases.ts');
@@ -180,7 +180,7 @@ describe('handover receipts native read', () => {
     const { db, calls } = fakeDb(null, [row]);
     await expect(readableHandoverReceipts(db, selectedActor as never, ['post-1'])).resolves.toEqual([row]);
     expect(bodies[0]).toMatchObject({ kind: 'readable_handover_receipts', ctePrefix: '', runtimePredicate: 'TRUE' });
-    expect(sha(calls.sql ?? '')).toBe('ab10d44ad7f43d9a905e87339bb19107559685369b204d79eda0d13819499108');
+    expect(sha(calls.sql ?? '')).toBe('504f1ba1e4d3798cfdb06cbec74c1a176d671d410b4a80c485ff194e408e7e87');
     expect(planner).toContain('recipient = "EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)"');
     expect(planner).toContain('ack_one = "SELECT 1 FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND ack.user_id=? AND recipient.user_id<>p.author_id"');
     expect(planner).toContain('ack_count = "SELECT count(*)::int FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND recipient.user_id<>p.author_id"');

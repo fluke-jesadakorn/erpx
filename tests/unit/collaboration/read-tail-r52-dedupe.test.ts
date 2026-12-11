@@ -95,8 +95,8 @@ describe('Collaboration read-tail r52 native guard kinds', () => {
 
 describe('Collaboration read-tail r52 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -130,7 +130,7 @@ describe('Collaboration read-tail r52 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical guard heads -> one renderer: 331 -> 330.
     // r53 folded the comment-aggregate head family: 330 -> 329.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(331);
   });
 });

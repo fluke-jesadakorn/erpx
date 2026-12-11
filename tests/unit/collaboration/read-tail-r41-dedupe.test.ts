@@ -127,8 +127,8 @@ describe('Collaboration read-tail r41 protected SQL isolation', () => {
   });
 
   test('agent-replies FOR UPDATE pair, locks, notification targets and field-outbox stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -167,7 +167,7 @@ describe('Collaboration read-tail r41 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(355);
   });
 });

@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialFollowPostExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// W283 retired socialFollowPostExists: the follow fragments are planned by
+// the native social_following_post_exists / social_following_person_exists
+// kinds; this local literal pins the retired rendering against the plan.
+const socialFollowPostExists = (targetType: string, targetId: string) => `EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type=${targetType} AND f.target_id=${targetId})`;
 import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
@@ -68,12 +71,16 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(messaging).not.toContain('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=${team?');
   });
 
-  test('socialFollowPostExists is generalized without changing renderings', () => {
+  test('socialFollowPostExists is retired to the native follow-fragment kinds', () => {
     expect(socialFollowPostExists("'post'", 'p.id')).toBe("EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='post' AND f.target_id=p.id)");
     expect(socialFollowPostExists("'person'", 'p.author_id')).toBe("EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='person' AND f.target_id=p.author_id)");
-    expect(shared.match(/export const socialFollowPostExists=/g) ?? []).toHaveLength(1);
-    expect(social).toContain('${socialFollowPostExists("\'person\'",\'p.author_id\')}');
-    expect(socialHome).not.toContain('${socialFollowPostExists("\'post\'",\'p.id\')}');
+    expect(planSql('social_following_post_exists')).toBe(socialFollowPostExists("'post'", 'p.id'));
+    expect(planSql('social_following_person_exists')).toBe(socialFollowPostExists("'person'", 'p.author_id'));
+    expect(shared.match(/socialFollowPostExists/g) ?? []).toHaveLength(0);
+    expect(social).toContain("'social_following_post_exists'");
+    expect(social).toContain("'social_following_person_exists'");
+    expect(social).not.toContain('socialFollowPostExists');
+    expect(socialHome).not.toContain('socialFollowPostExists');
     expect(socialHome).toContain("'social_home_feed_ids'");
     expect(social).not.toContain("EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='person'");
   });

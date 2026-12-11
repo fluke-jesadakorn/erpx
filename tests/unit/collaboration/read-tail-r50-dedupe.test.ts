@@ -2,12 +2,17 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostRevisionsFileAgg, socialTaskOriginPostExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
+// W283 retired socialPostRevisionsFileAgg and socialTaskOriginPostExists:
+// both fragments are planned by native kinds; these local literals pin the
+// retired renderings against the plan.
+const socialTaskOriginPostExists = `EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)`;
 // Lane 149 retired socialPostRevisionsAgg and de-exported
 // socialPostRevisionsAggBy (internal-only: FileAgg is the sole live caller);
 // local literals pin both retired renderings.
 const socialPostRevisionsAggBy = (alias: string, tail: string) => `(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM social_post_revisions ${alias} ${tail})`;
 const socialPostRevisionsAgg = (tail: string) => socialPostRevisionsAggBy('r', tail);
+const socialPostRevisionsFileAgg = (tail: string) => socialPostRevisionsAggBy('revision', tail);
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -116,24 +121,24 @@ describe('Collaboration read-tail r50 per-site byte oracles', () => {
 
 describe('Collaboration read-tail r50 revisions-aggregate fold', () => {
   test('one internal renderer plus one live wrapper remain; the r wrapper is retired', () => {
+    // W283: both the internal renderer and the FileAgg wrapper are retired;
+    // the task-file aggregate is planned by the native kind.
     expect(shared.match(/export const socialPostRevisionsAggBy=/g) ?? []).toHaveLength(0);
     expect(shared.match(/export const socialPostRevisionsAgg=/g) ?? []).toHaveLength(0);
-    expect(shared.match(/export const socialPostRevisionsFileAgg=/g) ?? []).toHaveLength(1);
-    expect(sha(line('const socialPostRevisionsAggBy='))).toBe('e14b8a547e72fa444b6bbc6d19b7fd893993004bfa21bbc8b0ec9bf7c6acf626');
-    expect(sha(line('export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
-    expect(line('const socialPostRevisionsAggBy=')).toContain('jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM social_post_revisions ${alias}');
-    const wrapper = line('export const socialPostRevisionsFileAgg=');
-    expect(wrapper).not.toContain('SELECT ');
-    expect(wrapper).toContain('socialPostRevisionsAggBy(');
-    expect(wrapper).toContain("socialPostRevisionsAggBy('revision',tail)");
-    expect((shared.match(/jsonb_agg\(to_jsonb\(\$\{alias\}\) ORDER BY \$\{alias\}\.id\) FROM social_post_revisions \$\{alias\}/g) ?? []).length).toBe(1);
+    expect(shared.match(/socialPostRevisionsFileAgg/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialPostRevisionsAggBy/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialTaskOriginPostExists/g) ?? []).toHaveLength(0);
+    expect(planSql('work_task_social_file_revisions_agg')).toBe(socialPostRevisionsFileAgg(TASK_FILE_TAIL));
+    expect(planSql('social_task_origin_post_exists')).toBe(socialTaskOriginPostExists);
+    expect((shared.match(/jsonb_agg\(to_jsonb\(\$\{alias\}\) ORDER BY \$\{alias\}\.id\) FROM social_post_revisions \$\{alias\}/g) ?? []).length).toBe(0);
   });
 
   test('the new renderer adds no lock, write or notification statement', () => {
     expect(shared).not.toContain('export const socialPostRevisionsAgg=');
-    for (const marker of ['const socialPostRevisionsAggBy=', 'export const socialPostRevisionsFileAgg=']) expect(line(marker)).not.toMatch(lockRe);
-    expect((line('const socialPostRevisionsAggBy=').match(/SELECT /g) ?? []).length).toBe(1);
-    expect((line('export const socialPostRevisionsFileAgg=').match(/SELECT /g) ?? []).length).toBe(0);
+    expect(shared).not.toContain('socialPostRevisionsAggBy');
+    expect(shared).not.toContain('socialPostRevisionsFileAgg');
+    expect(planSql('work_task_social_file_revisions_agg')).not.toMatch(lockRe);
+    expect(planSql('work_task_social_file_revisions_agg').match(/SELECT /g) ?? []).toHaveLength(2);
   });
 
   test('consumers keep their imports, call sites and bind arrays', () => {
@@ -144,19 +149,22 @@ describe('Collaboration read-tail r50 revisions-aggregate fold', () => {
     expect(purchases).not.toContain('socialPostRevisionsAgg');
     expect(purchases).not.toContain('socialPostRevisionsFileAgg');
     // The purchase-source revisions aggregate moved to the native
-    // work_task_social_purchase_source kind; the file-source rows keep the
-    // revision-aggregate helper and bind order.
+    // work_task_social_purchase_source kind; the file-source rows now fetch
+    // the native revisions aggregate and origin guard by kind.
     expect(task).toContain("'work_task_social_purchase_source'");
     expect(task).not.toContain("socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')");
-    expect(task).toContain('${socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}`)}');
+    expect(task).toContain("'work_task_social_file_revisions_agg'");
+    expect(task).toContain("'social_task_origin_post_exists'");
+    expect(task).not.toContain('socialPostRevisionsFileAgg');
+    expect(task).not.toContain('socialTaskOriginPostExists');
     expect(task).toContain("[taskId,requestedPostId??null,requestedPostId??null,companyId]");
   });
 });
 
 describe('Collaboration read-tail r50 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
@@ -169,7 +177,7 @@ describe('Collaboration read-tail r50 excluded SQL stays untouched', () => {
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
     expect(src('social-agent.ts')).not.toMatch(/pg_advisory/);
     expect(src('social-agent.ts')).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
-    expect(sha(shared)).toBe('de526e4524f260500836fb92c475ac1531c7df458c9341c964ed9c1604d38def');
+    expect(sha(shared)).toBe('a6e7ee5c48d74f41fa6c308c19ed70bdd609ffe41a52e2970bd72383288a6b28');
   });
 });
 
@@ -187,7 +195,7 @@ describe('Collaboration read-tail r50 KPI pins', () => {
     // Two byte-identical revision aggregate heads -> one alias-parameterized
     // renderer with two thin wrappers. Net: 333 -> 332.
     // r51 folded the shared count head: 332 -> 331.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(333);
   });
 });

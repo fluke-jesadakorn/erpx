@@ -30,7 +30,7 @@ const PINNED: Record<string, readonly [sha: string, length: number]> = {
   work_social_witness_image_draft: ['c5fc4bfe230ba12ae405fcfef9f6f20446446e5c5496f2755b10d416d6a9ef54', 2245],
   work_social_witness_image_post: ['4de3f3a4ae6a2388c1ee1ef915103cef6346856e3d049df9ca07ae3ed39a75d0', 2239],
   work_social_capability_sources: ['9144592d8ba6d2a0bbc5a9d041a7f477bd600e1e0b9ef9ad56327c2e4f6a90d2', 1970],
-  work_package_obligation_facts: ['aa5cab728c4200cd31eaf17b6116047f53e0236429238b1f9a57b41290312480', 23052],
+  work_package_obligation_facts: ['bc161b7b27895f2821379e648da2934386a3a4924e21451a590620842fcc0c9c', 23051],
 };
 
 describe('Collaboration native read family 3 registry', () => {

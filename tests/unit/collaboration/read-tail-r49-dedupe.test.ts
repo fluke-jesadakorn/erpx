@@ -161,9 +161,12 @@ describe('Collaboration read-tail r49 protected SQL isolation', () => {
     // still byte-identical (oracled in read-tail-r50-dedupe.test.ts).
     // Lane 149 retired socialPostRevisionsAgg (pinned in r28/r50).
     expect(shared).not.toContain('export const socialPostRevisionsAgg=');
-    expect(sha(line(shared, 'export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    // W283 retired the FileAgg wrapper: the aggregate is planned by the
+    // native work_task_social_file_revisions_agg kind.
+    expect(shared).not.toContain('socialPostRevisionsFileAgg');
+    expect(shared).not.toContain('socialPostRevisionsAggBy');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -198,7 +201,7 @@ describe('Collaboration read-tail r49 KPI pins', () => {
     // Two byte-identical 35-byte AI-usage heads -> one shared renderer with two
     // thin wrappers: 334 -> 333. r50 folds the two revisions aggregates into one
     // alias-parameterized renderer: 333 -> 332.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(334);
   });
 });

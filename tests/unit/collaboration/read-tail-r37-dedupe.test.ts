@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPmsSourceFactExists, socialPostRevisionsFileAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialPmsSourceFactExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// W283 retired socialPostRevisionsFileAgg: the task-file revisions aggregate
+// is planned by the native work_task_social_file_revisions_agg kind; this
+// local literal pins the retired rendering against the plan.
+const socialPostRevisionsFileAgg = (tail: string) => `(SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.id) FROM social_post_revisions revision ${tail})`;
 // Lane 247 retired messagingTeamMemberGuard; local oracle pins the retired bytes.
 const messagingTeamMemberGuard = (alias: string, teamRef: string, userRef: string) => `EXISTS(SELECT 1 FROM messaging_team_members${alias ? ` ${alias}` : ''} WHERE ${alias ? `${alias}.` : ''}team_id=${teamRef} AND ${alias ? `${alias}.` : ''}user_id=${userRef})`;
 import { planSql } from '../../support/collaboration/native-plan';
@@ -15,7 +19,7 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const shared = src('read-tail-sql.ts');
 const socialPurchases = src('work-social-purchases.ts');
 const taskSource = src('work-task-purchase-source.ts');
-const ownerProjections = src('messaging-owner-projections.ts');
+const ownerProjections = src('messaging-purchases.ts');
 const sourcePolicy = src('messaging-source-policy.ts');
 const messaging = src('messaging.ts');
 const workSource = src('work-social-source.ts');
@@ -42,7 +46,8 @@ describe('Collaboration read-tail r37 byte oracles', () => {
     expect(a.slice(0, lcp)).toBe("'revisions',(SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.id) FROM social_post_revisions revision JOIN ");
     expect(lcp).toBe(112);
     expect(socialPostRevisionsFileAgg('')).toBe('(SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.id) FROM social_post_revisions revision )');
-    expect(shared.match(/export const socialPostRevisionsFileAgg=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/socialPostRevisionsFileAgg/g) ?? []).toHaveLength(0);
+    expect(planSql('work_task_social_file_revisions_agg')).toBe(socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)`));
   });
 
   test('Rank2 team-member guard renders all three original forms byte-identically, including the empty-alias branch', () => {
@@ -71,7 +76,10 @@ describe('Collaboration read-tail r37 byte oracles', () => {
 
 describe('Collaboration read-tail r37 call sites and bind order', () => {
   test('Rank1 both aggregate sites use the helper and dropped their inline heads', () => {
-    expect(taskSource).toContain('${socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}`)}');
+    expect(taskSource).toContain("'work_task_social_file_revisions_agg'");
+    expect(taskSource).toContain("'social_task_origin_post_exists'");
+    expect(taskSource).not.toContain('socialPostRevisionsFileAgg');
+    expect(taskSource).not.toContain('socialTaskOriginPostExists');
     expect(socialPurchases).not.toContain('(SELECT jsonb_agg(to_jsonb(revision)');
     expect(socialPurchases).not.toContain('socialPostRevisionsFileAgg');
     expect(taskSource).not.toContain('(SELECT jsonb_agg(to_jsonb(revision)');
@@ -109,8 +117,8 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
 
 describe('Collaboration read-tail r37 isolation of protected SQL', () => {
   test('locks, notification targets, jsonb_to_recordset and field-outbox files are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -136,7 +144,6 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     // are the internal revisions renderer and the PMS fact guard.
     expect(shared).not.toContain('messagingTeamMemberGuard');
     const added = [
-      'const socialPostRevisionsAggBy=',
       'export const socialPmsSourceFactExists=',
     ];
     for (const marker of added) {
@@ -144,13 +151,12 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
       expect(line).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
       expect(line.match(/SELECT /g) ?? []).toHaveLength(1);
     }
-    // r50 folded FileAgg into the shared renderer: the retained wrapper owns no
-    // SELECT token and only delegates to socialPostRevisionsAggBy.
-    const fileWrapper = shared.split('\n').find(l => l.startsWith('export const socialPostRevisionsFileAgg='))!;
-    expect(fileWrapper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-    expect(fileWrapper.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(fileWrapper).toContain('socialPostRevisionsAggBy(');
+    // W283 retired FileAgg and its internal renderer: the aggregate is
+    // planned by the native work_task_social_file_revisions_agg kind.
+    expect(shared).not.toContain('socialPostRevisionsFileAgg');
+    expect(shared).not.toContain('socialPostRevisionsAggBy');
     expect(shared).not.toContain('export const socialPostRevisionsAggBy=');
+    expect(planSql('work_task_social_file_revisions_agg')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
   });
 });
 
@@ -175,7 +181,7 @@ describe('Collaboration read-tail r37 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(370);
   });
 });

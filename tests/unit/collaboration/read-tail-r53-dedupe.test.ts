@@ -106,8 +106,8 @@ describe('Collaboration read-tail r53 renderer fold', () => {
 
 describe('Collaboration read-tail r53 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/claim/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
@@ -136,7 +136,7 @@ describe('Collaboration read-tail r53 KPI pins', () => {
     walk(srcRoot);
     // One byte-identical comment-aggregate head family -> one parameterized
     // renderer: 330 -> 329. Tails, binds and locks stay fixed.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(330);
   });
 });

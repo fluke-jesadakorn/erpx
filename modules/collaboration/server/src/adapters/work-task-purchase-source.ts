@@ -2,7 +2,8 @@ import 'server-only';
 import {workOperationsSettlementSources} from '@erpx/operations-server/public/work-package-obligation-sources';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {workSocialNativePostPredicate} from '@erpx/collaboration-server/adapters/work-social-source';
-import {socialTaskOriginPostExists,socialTaskOriginGuard,socialPostRevisionsFileAgg} from './read-tail-sql';
+import {socialTaskOriginGuard} from './read-tail-sql';
+import {nativeInboxSqlFragment} from './native-inbox-statements';
 import {nativeCollaborationLock,COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES,COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE} from './native-collaboration-lock';
 import {nativeOwnerReadFirst} from './native-owner-read';
 export function workTaskSocialSourceLocks(database:SqlDatabase){return nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES);}
@@ -25,10 +26,10 @@ async function workTaskSocialPurchasePredicate(){return socialTaskOriginGuard('E
 /** Closed existing-task source facts for private evidence consumers. Origins
  * without a live same-Company post remain in the witness rather than silently
  * disappearing. This is never a client authority snapshot. */
-export async function workTaskSocialFileSourceRows(){return `SELECT t.id,t.company_id,${await workTaskSocialPurchasePredicate()} work_social,
+export async function workTaskSocialFileSourceRows(){const originExists=await nativeInboxSqlFragment('system','social_task_origin_post_exists'),revisionsAgg=await nativeInboxSqlFragment('system','work_task_social_file_revisions_agg');return `SELECT t.id,t.company_id,${await workTaskSocialPurchasePredicate()} work_social,
  jsonb_build_object('origins',(SELECT jsonb_agg(to_jsonb(origin) ORDER BY origin.post_id) FROM social_task_origins origin WHERE origin.task_id=t.id),
- 'posts',(SELECT jsonb_agg(to_jsonb(post) ORDER BY post.id) FROM social_posts post WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}),
- 'comments',(SELECT jsonb_agg(to_jsonb(comment) ORDER BY comment.id) FROM social_comments comment JOIN social_posts post ON post.id=comment.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}),
- 'sources',(SELECT jsonb_agg(to_jsonb(source) ORDER BY source.post_id,source.ordinal) FROM social_post_sources source JOIN social_posts post ON post.id=source.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}),
- 'revisions',${socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}`)}) image
+ 'posts',(SELECT jsonb_agg(to_jsonb(post) ORDER BY post.id) FROM social_posts post WHERE post.company_id=t.company_id AND ${originExists}),
+ 'comments',(SELECT jsonb_agg(to_jsonb(comment) ORDER BY comment.id) FROM social_comments comment JOIN social_posts post ON post.id=comment.post_id WHERE post.company_id=t.company_id AND ${originExists}),
+ 'sources',(SELECT jsonb_agg(to_jsonb(source) ORDER BY source.post_id,source.ordinal) FROM social_post_sources source JOIN social_posts post ON post.id=source.post_id WHERE post.company_id=t.company_id AND ${originExists}),
+ 'revisions',${revisionsAgg}) image
  FROM (${workOperationsSettlementSources.tasks}) t`;}

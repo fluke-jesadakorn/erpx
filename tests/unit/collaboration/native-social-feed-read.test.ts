@@ -34,7 +34,7 @@ describe('Social feed projection on the native planner', () => {
     // the comments-by-post, following-topic and stories fragments remain
     // owner-planned fetches for their own statements.
     expect(planner).toContain('"social_feed"');
-    expect(feed).toContain("nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}`})");
+    expect(feed).toContain("nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists, followFragments)} AND ${purchase.where}`})");
     expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_head')");
     expect(feed).not.toContain('${purchase.prefix}${head}');
     expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists')");
@@ -67,7 +67,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(292);
   });
 });

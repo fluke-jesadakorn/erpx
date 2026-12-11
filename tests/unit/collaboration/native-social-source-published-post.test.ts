@@ -119,7 +119,7 @@ describe('social-source publishedPost native read', () => {
     expect(values.slice(0, 3)).toEqual(['post-1', 'company-1', 'user-1']);
     expect(values).toHaveLength(5);
     expect(values[3]).toBe(values[4]);
-    expect(sha(calls.sql ?? '')).toBe('066a04adf13bcfc864b546cc70ea0d33d4f3816820449d616f50ba6be46d6d3e');
+    expect(sha(calls.sql ?? '')).toBe('1d95d75ed3c3ea10d98f919d887503109c5aa54691b9a184114bec04e984b873');
     expect(calls.binds).toEqual(values);
   });
 
@@ -137,7 +137,7 @@ describe('social-source publishedPost native read', () => {
     expect(values.slice(0, 3)).toEqual(['post-1', 'company-1', 'user-1']);
     expect(values).toHaveLength(6);
     expect(values[5]).toBe('assign-1');
-    expect(sha(calls.sql ?? '')).toBe('19b5762facd79b65e5f6f37c07323956597060de3fade43c363f2ff2ba29e32a');
+    expect(sha(calls.sql ?? '')).toBe('1d95d75ed3c3ea10d98f919d887503109c5aa54691b9a184114bec04e984b873');
     expect(calls.binds).toEqual(values);
   });
 

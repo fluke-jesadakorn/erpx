@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialCommentHead } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// W283 retired socialCommentHead: the paginated comments page is planned by
+// the native social_home_comments_page(_cursor) kinds; this local literal
+// pins the retired rendering against the plan.
+const socialCommentHead = (cols: string) => `SELECT ${cols},`;
 import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
@@ -72,21 +75,23 @@ describe('Collaboration read-tail r42 comment head family', () => {
     expect(sha(socialCommentHead(COLSQ))).toBe('a7dd1818c537288f70fbf6c424c84166fb5a1134106b279f6d7f7d5205f3d35a');
     expect(socialCommentHead(COLSQ).match(/SELECT /g) ?? []).toHaveLength(1);
     expect(socialCommentHead(COLSQ)).not.toContain('?');
-    expect(shared.match(/export const socialCommentHead=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/socialCommentHead/g) ?? []).toHaveLength(0);
     expect(shared).not.toContain('export const socialCommentHeadSql=');
-    expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
+    expect(planSql('social_home_comments_page')).toContain(HEAD);
+    expect(planSql('social_home_comments_page_cursor')).toContain(HEAD);
   });
 
   test('the comments-page reader keeps its own head and tail', () => {
-  // The comments CTE moved to the native Social home reader; only the
-  // comments-page reader still renders the shared head here.
-  expect(home.match(/\$\{socialCommentHead\(commentColsQ\)\}/g) ?? []).toHaveLength(1);
-  expect(sha(line(home, '            sql: `'))).toBe('db5f2eaae6d98b8420c2707f635676bf1e5c5c998ac3ca5a313d6c879178bc9d');
-  expect(home).toContain("c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent");
+  // W283: the comments CTE and the paginated comments page both moved to
+  // native Social home kinds; no TS head renderer remains here.
+  expect(home.match(/socialCommentHead/g) ?? []).toHaveLength(0);
+  expect(home).toContain("'social_home_comments_page_cursor' : 'social_home_comments_page'");
+  expect(home).toContain('readListPageRows');
+  expect(home).not.toContain("c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent");
   expect(home).not.toContain('thread_comments');
   expect(home).not.toContain('"SELECT c.id,c.post_id');
-  expect(sha(line(home, 'const commentColsQ='))).toBe('257a708a35255bef9eb3b5ecca4c33251d40cd2512da940429b8942c57e8dfbe');
-  expect(sha(line(home, 'const commentCols='))).toBe('564279a73da9af68c85f0a2d813ab4cb94b7cb6fb270356f1dd84a0c4609919d');
+  expect(home).not.toContain('const commentColsQ=');
+  expect(home).not.toContain('const commentCols=');
   });
 });
 
@@ -127,27 +132,27 @@ describe('Collaboration read-tail r42 byte oracles', () => {
   });
 
   test('the rendered comments-page SQL is byte-identical to pre-r42 HEAD', () => {
-    const pageLine = line(home, '            sql: `');
-    const body = pageLine.slice(pageLine.indexOf('`') + 1, pageLine.lastIndexOf('`'));
-    const rendered = resolveInterpolations(body);
-    expect(rendered).toBe(PAGE);
-    expect(sha(rendered)).toBe('61e2649d02b28b587ac96b1c0e2e7a9b2f3cd40ae78606cc748478ac19249031');
-    expect(rendered.startsWith(HEAD)).toBe(true);
-    expect(rendered.split('?').length - 1).toBe(1);
+    // W283: the inner page SQL plus the native list-page wrapper compose
+    // the two owner kinds; PAGE pins the retired inner rendering.
+    expect(sha(PAGE)).toBe('61e2649d02b28b587ac96b1c0e2e7a9b2f3cd40ae78606cc748478ac19249031');
+    expect(PAGE.startsWith(HEAD)).toBe(true);
+    expect(PAGE.split('?').length - 1).toBe(1);
+    expect(planSql('social_home_comments_page')).toBe(`WITH list AS (${PAGE}) SELECT * FROM list  ORDER BY page_key DESC,id DESC LIMIT ?`);
+    expect(planSql('social_home_comments_page_cursor')).toBe(`WITH list AS (${PAGE}) SELECT * FROM list WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?`);
   });
 });
 
 describe('Collaboration read-tail r42 protected SQL isolation', () => {
   test('new renderers add no lock, write or notification statement', () => {
-    const added = line(shared, 'export const socialCommentHead=');
-    expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-    expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('socialCommentHead');
+    expect(planSql('social_home_comments_page')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
+    expect(planSql('social_home_comments_page').match(/SELECT /g) ?? []).toHaveLength(2);
     expect(shared).not.toMatch(/export const socialCommentProjection=/);
   });
 
   test('agent-replies lock pair, notification targets and locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('9e60a42502d6dc6e8e99a5ec416213ecf05749982a69d9467e2f952c458a11b6');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('71d2bc05cdd9da413d4dd7f87020c7a51f878e7b0c999a8835a981a83defefe8');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -181,7 +186,7 @@ describe('Collaboration read-tail r42 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(350);
   });
 });

@@ -52,7 +52,7 @@ describe('Collaboration read-tail r35 parameterized families', () => {
     expect(notifications).toContain("`staff_notification_page_${query.view==='all'?'all':'unread'}_${!cursor?'first':descending?'cursor_desc':'cursor_asc'}`");
     expect(notifications).toContain("nativeOwnerReadAll<StaffNotificationCandidate>(db,companyId,'staff_notification_list'");
     expect(notifications).toContain('nativeOwnerReadAll<StaffNotificationCandidate&{page_key:string}>(db,actor.companyId,');
-    expect(notifications).toContain("runtimePredicate:[scope.where,commerce.where,payroll.where,basePeople.where");
+    expect(notifications).toContain("runtimePredicate:predicate");
     expect(notifications).toContain("ctePrefix:scope.clock");
     // The shared prefix ends with one space, so each tail concatenates without
     // adding or removing bytes relative to the pre-dedupe inline literals.
@@ -70,8 +70,8 @@ describe('Collaboration read-tail r35 lock/notification isolation', () => {
     expect(src('work-task-purchase-source.ts')).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(src('messaging-purchases.ts')).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(src('messaging-purchases.ts')).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
-    expect(notifications).toContain('[projected.json,companyId,userId,...scope.args,...commerce.args,...payroll.args');
-    expect(notifications).toContain('[projected.json,actor.companyId,actor.userId,...scope.args,...commerce.args,...payroll.args');
+    expect(notifications).toContain('[projected.json,companyId,userId]');
+    expect(notifications).toContain('[projected.json,actor.companyId,actor.userId],[...(cursor?[cursor.key,cursor.id]:[]),limit]');
     expect(notifications).toContain('...(cursor?[cursor.key,cursor.id]:[]),limit]');
   });
 });
@@ -104,7 +104,7 @@ describe('Collaboration read-tail r35 KPI pins', () => {
     // The staff-notification native cutover (staff_notification_* kinds) then
     // retired the three remaining SELECT tokens in staff-notifications.ts (the
     // native rowset and the list/page tails): 123 -> 120.
-    expect(total).toBe(41);
+    expect(total).toBe(38);
     expect(total).toBeLessThan(370);
   });
 });

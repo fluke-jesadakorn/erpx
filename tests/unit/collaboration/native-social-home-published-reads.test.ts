@@ -135,7 +135,7 @@ describe('social-home published-post native reads', () => {
     expect(values.slice(0, 3)).toEqual(['post-1', 'company-1', 'user-1']);
     expect(values).toHaveLength(5);
     expect(values[3]).toBe(values[4]);
-    expect(sha(calls.sqls[0] ?? '')).toBe('1de00d6139d5a73a05546af51e665e2c52eeab0c82f7f5339ba701544b4021c0');
+    expect(sha(calls.sqls[0] ?? '')).toBe('004b1c03a02c3885004f98cbf6f63a230a2cd7727c651a1de7062e71df44bc3d');
     expect(calls.binds).toEqual(values);
     expect(bodies[1]).toMatchObject({ kind: 'social_home_revisions' });
   });
