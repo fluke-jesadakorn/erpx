@@ -209,7 +209,7 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(1);
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db)').length - 1).toBe(1);
+    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db)').length - 1).toBe(0);
     expect(refunds).not.toContain("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'");
     const rust = await src('adapters/native_read_sql.rs');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');

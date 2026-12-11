@@ -140,7 +140,7 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(1);
+    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(0);
     expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
     expect(refunds).not.toContain('FOR UPDATE');
     const registry = await src('adapters/native_read_sql.rs');

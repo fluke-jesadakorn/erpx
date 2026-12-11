@@ -5,12 +5,17 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
 
 /**
  * Fail-closed native transport for the anonymous public-booking
- * producers (`POST …/pms/public-booking/quote|offers|reservations|change-quote|cancel-quote|change-confirm|cancel-confirm|cancel`,
- * `GET …/pms/public-booking/payment-status`). The Rust owner owns
- * pricing, reservation creation, Stripe settlement/allocation, the
- * guest change/cancel proposal flow and the money capture; composition
- * binds the real Stripe reader/creator, booking-mail cipher and
- * Finance capture, so every action runs native-only. No SQL and no
+ * producers (`POST …/pms/public-booking/quote|offers|reservations|change-quote|cancel-quote|change-confirm|cancel-confirm|cancel|reconcile`,
+ * `GET …/pms/public-booking/payment-status`, plus
+ * `POST …/reconcile {paymentId}` for the POS Stripe drain caller). The
+ * Rust owner owns pricing, reservation creation, Stripe
+ * settlement/allocation (reconcile included), the guest change/cancel
+ * proposal flow and the money capture; the reconcile Rust
+ * route/composition mount is not yet landed, so that producer fails
+ * closed until composition mounts it and POS dispatch stays on the
+ * retained TS reconcile until then. Composition binds the real Stripe
+ * reader/creator, booking-mail cipher and Finance capture above, so
+ * every mounted action runs native-only. No SQL and no
  * TypeScript fallback: missing/invalid configuration (the same
  * slug-keyed holding configuration the refund transport reads), an
  * unknown Holding or any unexpected payload throws, never a success
@@ -29,6 +34,11 @@ export type NativePublicOffersResult = readonly Readonly<{
 export type NativePublicChangeQuoteResult = Readonly<{
   proposal: Readonly<Record<string, unknown>>;
   token: string;
+}>;
+/** Native `reconcile_booking_payment` outcome (`{status, paid}`). */
+export type NativePublicReconcileResult = Readonly<{
+  status: string;
+  paid: boolean;
 }>;
 export type NativePublicBookingCommandTransport = (
   url: URL,
@@ -118,14 +128,12 @@ export function createNativePublicBookingCommandClient(
   transport: NativePublicBookingCommandTransport = (url, init, timeoutMs) => nativeRequest(url, init, timeoutMs),
 ) {
   const settings = parseSettings(config);
-  async function call(
+  async function callHolding(
     incoming: Pick<Headers, 'get'>,
-    holdingSlug: string,
+    holding: Holding,
     path: string,
     init: Readonly<{ method: string; body?: unknown; extraHeaders?: Record<string, string> }>,
   ): Promise<unknown> {
-    const holding = settings.holdings.find((item) => item.holdingSlug === holdingSlug);
-    if (!holding) return unavailable('NATIVE_PMS_PUBLIC_BOOKING_TARGET_UNAVAILABLE');
     const url = new URL(
       `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/pms/public-booking/${path}`,
       settings.privateBaseUrl,
@@ -166,6 +174,16 @@ export function createNativePublicBookingCommandClient(
         text(error?.message, 300) ? String(error!.message) : 'The native public booking was rejected.',
       );
     return unavailable();
+  }
+  async function call(
+    incoming: Pick<Headers, 'get'>,
+    holdingSlug: string,
+    path: string,
+    init: Readonly<{ method: string; body?: unknown; extraHeaders?: Record<string, string> }>,
+  ): Promise<unknown> {
+    const holding = settings.holdings.find((item) => item.holdingSlug === holdingSlug);
+    if (!holding) return unavailable('NATIVE_PMS_PUBLIC_BOOKING_TARGET_UNAVAILABLE');
+    return callHolding(incoming, holding, path, init);
   }
   const invalid = (message: string): never => {
     throw new ApiError(422, 'PMS_PUBLIC_BOOKING_REQUEST_INVALID', message);
@@ -230,6 +248,34 @@ export function createNativePublicBookingCommandClient(
       if (!record(data) || !text(data.state, 100))
         return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
       return data;
+    },
+    /**
+     * Settle one booking payment attempt by payment id (POS Stripe drain
+     * caller, which holds the Holding id, not the slug: the slug/origin
+     * resolve from the same holdings config, mirroring the refund settle
+     * client). Dormant until the Rust reconcile route is mounted.
+     */
+    async reconcileBooking(
+      incoming: Pick<Headers, 'get'>,
+      holdingId: string,
+      paymentId: string,
+    ): Promise<NativePublicReconcileResult> {
+      if (
+        !identifier(holdingId) ||
+        !identifier(paymentId) ||
+        (paymentId as string).length > 128 ||
+        /[\s\u0000-\u001f\u007f]/.test(paymentId)
+      )
+        invalid('Use one bounded booking payment reconcile request.');
+      const holding = settings.holdings.find((item) => item.holdingId === holdingId);
+      if (!holding) return unavailable('NATIVE_PMS_PUBLIC_BOOKING_TARGET_UNAVAILABLE');
+      const data = await callHolding(incoming, holding, 'reconcile', {
+        method: 'POST',
+        body: { paymentId },
+      });
+      if (!record(data) || !text(data.status, 100) || typeof data.paid !== 'boolean')
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return { status: data.status as string, paid: data.paid };
     },
     async createReservation(
       incoming: Pick<Headers, 'get'>,
@@ -357,6 +403,15 @@ export async function nativeBookingPaymentStatusCommand(
   attempt: string,
 ): Promise<Readonly<Record<string, unknown>>> {
   return envClient().paymentStatus(incoming, holdingSlug, attempt);
+}
+
+/** Env-bound booking-payment reconcile entry: native-only; no TS fallback. */
+export async function nativeReconcileBookingCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingId: string,
+  paymentId: string,
+): Promise<NativePublicReconcileResult> {
+  return envClient().reconcileBooking(incoming, holdingId, paymentId);
 }
 
 /** Env-bound reservation creation entry: native-only; no TS fallback. */

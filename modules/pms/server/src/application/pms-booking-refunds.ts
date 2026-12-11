@@ -2,18 +2,13 @@ import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-accoun
 import type { Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms } from "@erpx/pms-ui/lib/pms-engine";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { BookingPaymentRow } from "@erpx/pms-server/public/pms-booking";
 import type { PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
 export type PmsProviderRows<Row> = {
     results: Row[];
 };
-export type PmsProviderWrite = {
-    run(): Promise<PmsProviderRows<Record<string, unknown>>>;
-};
 export type PmsBookingRefundUnit = {
-    authorize(actor: WorkContext, permission: string): Promise<void>;
     readPmsBookingPayments(facts: {
         paymentId: string;
         id: string;
@@ -50,28 +45,6 @@ export type PmsBookingRefundUnit = {
         now2: number;
         paymentId: string;
     }): Promise<PmsProviderRows<Record<string, unknown>>>;
-    readPmsBookingRefundRequests3(facts: {
-        id: string;
-        id2: string;
-        companyId: string;
-    }): Promise<{
-        id: string;
-        property_id: string;
-    } | null>;
-    readWriteContext(facts: Record<string, never>): Promise<Record<string, unknown> | null>;
-    readPmsBookingRefundRequests4(facts: {
-        id: string;
-    }): Promise<Request | null>;
-    updatePmsBookingRefundRequests(facts: {
-        userId: string;
-        fact1: number;
-        id: string;
-    }): Promise<PmsProviderRows<Record<string, unknown>>>;
-    updatePmsBookingPayments2(facts: {
-        userId: string;
-        fact1: number;
-        payment_id: string;
-    }): Promise<PmsProviderRows<Record<string, unknown>>>;
     readPmsRecords(facts: {
         companyId: string;
     }): Promise<PmsProviderRows<{
@@ -87,8 +60,6 @@ export type PmsBookingRefundUnit = {
         needs_receipt_recovery: boolean;
     }>>;
     persist(arg0: Snapshot, arg1: Map<string, string>): Promise<void>;
-    bookingSnapshot(arg0: string, arg1?: undefined, arg2?: true): Promise<Snapshot>;
-    effects(arg0: WorkContext, arg1: Snapshot, arg2: Effects): Promise<void>;
 };
 export type PmsBookingRefundRepository = PmsBookingRefundUnit & {
     transaction<Result>(work: (unit: PmsBookingRefundUnit) => Promise<Result>, purchase?: PmsPropertyPurchaseRequest): Promise<Result>;
@@ -96,14 +67,9 @@ export type PmsBookingRefundRepository = PmsBookingRefundUnit & {
 export type PmsBookingRefundPorts = {
     clock: Clock;
     uuid(): `${string}-${string}-${string}-${string}-${string}`;
-    hash(value: string): string;
-    liveEnabled(): string | undefined;
     require(actor: WorkContext, permission: string): void;
     error(status: number, code: string, message: string): Error;
     forActor(actor: WorkContext): Promise<PmsBookingRefundUnit>;
-    stripeCall: typeof import("@erpx/pos-server/public/pos-stripe").stripeCall;
-    verifiedStripePaymentTime: typeof import("@erpx/pos-server/public/stripe-payment-time").verifiedStripePaymentTime;
-    bookingEnv: typeof import("@erpx/pms-server/public/pms-booking").bookingEnv;
 };
 export type Part = {
     stayId: string;

@@ -79,7 +79,7 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     const refunds = await src('adapters/pms-booking-refunds.ts');
     expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('property')");
     expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('fullReceipt')");
-    expect(refunds).toContain('PMS_RD_REFUND_PROPERTY');
+    expect(refunds).not.toContain('PMS_RD_REFUND_PROPERTY');
     expect(refunds).toContain('PMS_RD_REFUND_RECEIPTS');
     const booking = await src('adapters/pms-booking.ts');
     expect(booking).not.toContain("pmsRefundPaymentJoinHeadSql('brief')");

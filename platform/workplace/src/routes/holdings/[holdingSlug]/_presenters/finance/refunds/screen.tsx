@@ -7,7 +7,7 @@ import { requireWorkContext, publicScope } from "@erpx/identity-access-server/pu
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { listRefunds } from "@erpx/finance-server/public/refunds";
 import { MoneyAmount } from "@erpx/finance-ui/components/money/currency-provider";
-import { bookingRefundsForFinance } from "@erpx/pms-server/public/pms-booking";
+import { bookingRefundsForFinance } from "@erpx/pms-server/public/pms-booking-refunds";
 import { BookingRefunds } from "@erpx/pms-ui/components/booking-refunds";
 import { CounterRefunds } from "@erpx/pms-ui/components/counter-refunds";
 import { pmsStripeRefundsForFinance } from "@erpx/pms-server/public/pms-stripe";

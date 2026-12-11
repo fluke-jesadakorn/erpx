@@ -8,6 +8,7 @@ import {
   nativePublicChangeQuoteCommand,
   nativePublicOffersCommand,
   nativePublicQuoteCommand,
+  nativeReconcileBookingCommand,
   type NativePublicBookingCommandTransport,
 } from '../../../modules/pms/server/src/adapters/native-public-booking-command';
 import { REFUND_CONTEXT_CONFIG_KEY } from '../../../modules/pms/server/src/adapters/native-refund-command';
@@ -246,6 +247,67 @@ describe('native public-booking quote/offers/reservation/poll commands (route-di
       await expect(
         nativeCreateReservationCommand(incoming(), 'acme', { propertyId: 'prop-1' }, 'key-1'),
       ).rejects.toMatchObject(fail);
+    } finally {
+      if (previous === undefined) delete process.env[REFUND_CONTEXT_CONFIG_KEY];
+      else process.env[REFUND_CONTEXT_CONFIG_KEY] = previous;
+    }
+  });
+});
+
+describe('native public-booking reconcile command (POS drain caller)', () => {
+  it('posts reconcile by holdingId with paymentId and returns status/paid', async () => {
+    const calls: Array<{ url: URL; body: string; headers: Record<string, string> }> = [];
+    const transport: NativePublicBookingCommandTransport = async (url, init) => {
+      calls.push({ url, body: init.body ?? '', headers: init.headers });
+      return json(200, { data: { status: 'confirmed', paid: true }, context: {} });
+    };
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    await expect(client.reconcileBooking(incoming(), 'h001', 'pay-1')).resolves.toEqual({
+      status: 'confirmed',
+      paid: true,
+    });
+    expect(String(calls[0]!.url)).toBe(
+      'http://127.0.0.1:44994/api/v1/holdings/acme/pms/public-booking/reconcile',
+    );
+    expect(JSON.parse(calls[0]!.body)).toEqual({ paymentId: 'pay-1' });
+    expect(calls[0]!.headers.origin).toBe('https://acme.example.com');
+    expect(calls[0]!.headers.host).toBe('acme.example.com');
+  });
+
+  it('rejects unbounded ids and unknown holdings before any transport, and malformed success payloads', async () => {
+    const transport = vi.fn(async () => json(200, { data: { status: 'confirmed', paid: true } }));
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    await expect(client.reconcileBooking(incoming(), 'h001', 'has space')).rejects.toMatchObject({
+      status: 422,
+      code: 'PMS_PUBLIC_BOOKING_REQUEST_INVALID',
+    });
+    await expect(client.reconcileBooking(incoming(), 'h001', 'x'.repeat(129))).rejects.toMatchObject({
+      status: 422,
+    });
+    await expect(client.reconcileBooking(incoming(), 'unknown', 'pay-1')).rejects.toMatchObject({
+      status: 503,
+      code: 'NATIVE_PMS_PUBLIC_BOOKING_TARGET_UNAVAILABLE',
+    });
+    expect(transport).not.toHaveBeenCalled();
+
+    const bad = createNativePublicBookingCommandClient(
+      config(),
+      async () => json(200, { data: { status: 'confirmed' }, context: {} }),
+    );
+    await expect(bad.reconcileBooking(incoming(), 'h001', 'pay-1')).rejects.toMatchObject({
+      status: 503,
+      code: 'NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID',
+    });
+  });
+
+  it('env-bound reconcile entry fails closed without configuration (no TS fallback)', async () => {
+    const previous = process.env[REFUND_CONTEXT_CONFIG_KEY];
+    try {
+      delete process.env[REFUND_CONTEXT_CONFIG_KEY];
+      await expect(nativeReconcileBookingCommand(incoming(), 'h001', 'pay-1')).rejects.toMatchObject({
+        status: 503,
+        code: 'NATIVE_PMS_PUBLIC_BOOKING_CONFIGURATION_REQUIRED',
+      });
     } finally {
       if (previous === undefined) delete process.env[REFUND_CONTEXT_CONFIG_KEY];
       else process.env[REFUND_CONTEXT_CONFIG_KEY] = previous;

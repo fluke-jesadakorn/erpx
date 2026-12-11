@@ -130,7 +130,7 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
     expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
     expect(stripe).not.toContain('FOR UPDATE');
-    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(1);
+    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(0);
     expect(await src('adapters/native_read_sql.rs')).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');

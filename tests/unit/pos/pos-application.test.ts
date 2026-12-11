@@ -71,6 +71,14 @@ it("POS refund. event settles the PMS booking refund under the drained holding",
  await stripe().drainPos(repo,'h001',1);
  expect(settled).toEqual([['h001','booking_payment_1']]);
 });
+it("POS payment_intent event writes provider time then reconciles the gated PMS booking payment",async()=>{
+ const settled:unknown[]=[],written:unknown[]=[];
+ const repo=repository<PosStripeRepository>({readPosJobs1:vi.fn().mockResolvedValueOnce({id:'job1',kind:'event',record_id:'evt1',company_id:'company',payload_json:'{}',attempts:0,created_at:clock.now()}).mockResolvedValue(null),writePosJobs2:async()=>({results:[]}),writePosJobs3:async()=>({results:[]}),readPosStripeEvents1:async()=>({id:'evt1',event_type:'payment_intent.succeeded',account_id:'acct_test',livemode:false,provider_created_at:123,payload_json:JSON.stringify({metadata:{pms_booking_payment_id:'booking_payment_1'}}),applied_at:null}),readPmsBookingPayments1:async()=>({id:'booking_payment_1'}),writePmsBookingPayments1:async facts=>{written.push(facts);},reconcileBooking:async paymentId=>{settled.push(paymentId);},writePosStripeEvents3:async()=>({results:[]}),drainNativeCompleteSales:async()=>{}});
+ repo.transaction=async work=>work(repo);
+ await stripe().drainPos(repo,'h001',1);
+ expect(written).toEqual([{provider_created_at:123,bookingId:'booking_payment_1'}]);
+ expect(settled).toEqual(['booking_payment_1']);
+});
 it("POS account.external_account event for the native H001 TH realm cannot fall back into TS bind",async()=>{
  const requests:string[]=[],provider={request:async(_live:boolean,path:string)=>{requests.push(path);return path.includes('external_accounts')?{data:[{currency:'thb',status:'verified'}]}:{id:'acct_test',country:'TH',charges_enabled:true,payouts_enabled:true,capabilities:{card_payments:'active',promptpay_payments:'active'},requirements:{currently_due:[]},settings:{payouts:{schedule:{interval:'daily'}}}};},secret:()=>"configured",origin:()=>"https://example.test",fetch:async()=>{throw new Error("unexpected provider fetch");}};
  const bound:Record<string,unknown>[]=[];

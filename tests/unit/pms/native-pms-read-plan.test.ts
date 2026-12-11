@@ -1360,7 +1360,7 @@ describe('native PMS refund allocation companion read retirement', () => {
     expect(adapter).not.toContain("p.status='refund_review' AND r.state='requested'");
     expect(adapter).toContain('nativePmsLockFirst');
     expect(adapter).toContain('PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
-    expect(adapter).toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
+    expect(adapter).not.toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
     expect(adapter).not.toContain(nativeLockSql.BOOKING_PAYMENT_PROPERTY);
     expect(adapter).not.toContain(nativeLockSql.BOOKING_REFUND_REQUEST);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
@@ -2286,15 +2286,16 @@ describe('native PMS next read family retirement', () => {
     expect(pms).toContain('PMS_RD_WRITE_CONTEXT');
 
     const refunds = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking-refunds.ts', import.meta.url), 'utf8');
-    for (const key of ['PMS_RD_REFUND_BY_ID', 'PMS_RD_REFUND_PROPERTY', 'PMS_RD_REFUND_RECEIPTS'])
+    for (const key of ['PMS_RD_REFUND_BY_ID', 'PMS_RD_REFUND_RECEIPTS'])
       expect(refunds).toContain(key);
+    expect(refunds).not.toContain('PMS_RD_REFUND_PROPERTY');
     expect(refunds).not.toContain('PMS_REFUND_NON_LOCK_HEAD_SQL');
     expect(refunds).toContain('nativePmsLockFirst');
     expect(refunds).toContain('PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
-    expect(refunds).toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
+    expect(refunds).not.toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
     expect(refunds).not.toContain(nativeLockSql.BOOKING_PAYMENT_PROPERTY);
     expect(refunds).not.toContain(nativeLockSql.BOOKING_REFUND_REQUEST);
-    expect(refunds).toContain('PMS_RD_WRITE_CONTEXT');
+    expect(refunds).not.toContain('PMS_RD_WRITE_CONTEXT');
 
     const stripe = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-stripe.ts', import.meta.url), 'utf8');
     expect(stripe).toContain('PMS_RD_STRIPE_PENDING');
