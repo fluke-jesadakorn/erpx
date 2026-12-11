@@ -54,55 +54,20 @@ describe('legal read-tail r36 arbitrary-key point-read family', () => {
   });
 
   it('leaves r32 legalPointByIdSql and the r9/r15/r16/r18-r35 families untouched', async () => {
-    const names = [
-      'legal-read-tail-r9-sources.ts',
-      'legal-read-tail-r15-sources.ts',
+    const names = [      'legal-read-tail-r9-sources.ts',
       'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r18-sources.ts',
-      'legal-read-tail-r19-sources.ts',
-      'legal-read-tail-r20-sources.ts',
       'legal-read-tail-r21-sources.ts',
-      'legal-read-tail-r22-sources.ts',
-      'legal-read-tail-r23-sources.ts',
-      'legal-read-tail-r24-sources.ts',
       'legal-read-tail-r25-sources.ts',
-      'legal-read-tail-r26-sources.ts',
-      'legal-read-tail-r27-sources.ts',
-      'legal-read-tail-r28-sources.ts',
       'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r30-sources.ts',
-      'legal-read-tail-r31-sources.ts',
-      'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r33-sources.ts',
-      'legal-read-tail-r34-sources.ts',
-      'legal-read-tail-r35-sources.ts',
-    ];
+      'legal-read-tail-r32-sources.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = [
-      'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
-      'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',
-      'legalFilesAdvisoryLockSql', 'legalCompanyAdvisoryLockSql',
-      'legalLaterApprovalGuardSql',
+    const symbols = [       'legalManagerAvailableSql', 
       'legalItemSelectSql',
-      'legalRetentionPolicySelectSql', 'legalActorScopeProjectionSql', 'legalEventsByItemSql',
-      'legalRateCountPrefix',
-      'legalDisposedDocumentPrefix',
       'legalPurchaseClockCteSql',
-      'legalApprovedCycleSql',
-      'legalHoldActiveSql',
-      'legalHoldTargetGuardPrefix',
-      'legalMemberEditExistsSql', 'legalJsonbAggByItemSql',
-      'legalVersionExistsSql',
-      'legalByIdAndItemSql',
-      'legalByIdAndCompanySql',
+      'legalMemberEditExistsSql',
       'legalPurchaseClockExistsSql',
-      'legalOrderedHistorySql',
-      'legalRecentItemListSql',
       'legalPointByIdSql',
-      'legalStatePointSql',
-      'legalPointByIdAndKeySql',
-      'legalItemOrderedSql',
-    ];
+];
     for (const symbol of symbols) {
       expect(texts.join('\n')).toContain(`export const ${symbol}`);
     }

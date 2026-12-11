@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalVersionExistsSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r26-sources';
+import { existsSync } from 'node:fs';
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -11,26 +11,13 @@ const versionExists = (table: string) => `EXISTS(SELECT 1 FROM ${table} WHERE id
 const tables = ['legal_authorities', 'legal_trust_material', 'legal_retention_policies'];
 
 describe('legal read-tail r26 parameterized family dedupe', () => {
-  it('renders byte-identical version-assertion SQL for each legal table', () => {
-    for (const table of tables) {
-      expect(legalVersionExistsSql(table)).toBe(versionExists(table));
-    }
-  });
-
-  it('keeps the fragment read-only (no writes or row locks)', () => {
-    const all = tables.map(legalVersionExistsSql).join(' ');
-    expect(all).toMatch(/EXISTS\(SELECT 1 FROM legal_/);
-    expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-  });
-
-  it('keeps one definition and no inline family literals in the three callers', async () => {
-    const [shared, governance, trust, retention] = await Promise.all([
-      src('legal-read-tail-r26-sources.ts'),
+  it('keeps no definition, no prod caller (native guard reads own the assertions), and no inline literals', async () => {
+    const [governance, trust, retention] = await Promise.all([
       src('legal/governance.ts'),
       src('legal/trust.ts'),
       src('legal/retention.ts'),
     ]);
-    expect(shared.match(/export const legalVersionExistsSql/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r26-sources.ts'))).toBe(false);
     expect(governance).toContain('LEGAL_GUARD_AUTHORITY_VERSION');
     expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
     expect(retention).toContain('LEGAL_GUARD_RETENTION_POLICY_VERSION');
@@ -49,13 +36,11 @@ describe('legal read-tail r26 parameterized family dedupe', () => {
       src('legal/citations.ts'),
       src('legal/access.ts'),
     ]);
-    expect(r9).toContain('export const legalDocumentsItemPairSql');
     expect(r16).toContain('export const legalItemSelectSql');
-    expect(r25).toContain('export const legalJsonbAggByItemSql');
+    expect(r25).toContain('export const legalMemberEditExistsSql');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
   });
 
   it('retirement:ts-statements stays strictly below the recorded 251 r25 baseline', async () => {

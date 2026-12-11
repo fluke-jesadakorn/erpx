@@ -63,8 +63,9 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
     ]);
     expect(knowledge.match(/legalAttachmentAvailableSql\(/g) ?? []).toHaveLength(1);
     expect(knowledge.match(/legalDisposedGuardSql\(/g) ?? []).toHaveLength(1);
-    expect(corpus.match(/legalAttachmentAvailableSql\(/g) ?? []).toHaveLength(1);
-    expect(corpus.match(/legalDisposedGuardSql\(/g) ?? []).toHaveLength(1);
+    expect(corpus.match(/legalAttachmentAvailableSql\(/g) ?? []).toHaveLength(0);
+    expect(corpus.match(/legalDisposedGuardSql\(/g) ?? []).toHaveLength(0);
+    expect(corpus).toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
     for (const text of [knowledge, corpus]) {
       expect(text).not.toContain('object_key IS NULL OR EXISTS(SELECT 1 FROM (');
       expect(text).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals');
@@ -72,7 +73,7 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
     }
     expect(knowledge).toContain('legalAttachmentAvailableSql(\'clean_link\',\'clean_file\')');
     expect(corpus).not.toContain("legalDisposedGuardSql('x','c.document_id')");
-    expect(corpus).toContain("legalDisposedGuardSql('x','d.id')");
+    expect(corpus, 'corpus').not.toContain('legalDisposedGuardSql');
   });
 
   it('keeps every fragment read-only (no writes or row locks)', () => {
@@ -95,47 +96,28 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
     expect(corpus).not.toContain("legalActiveDestructionGuardHead('x','i')");
     expect(citations).toContain('export function legalCitation');
     expect(knowledge).toContain('export const legalEvidenceDocumentAvailableSql');
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('leaves r9-r46 helpers untouched', async () => {
-    const names = [
-      'legal-read-tail-r9-sources.ts', 'legal-read-tail-r15-sources.ts', 'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r18-sources.ts', 'legal-read-tail-r19-sources.ts', 'legal-read-tail-r20-sources.ts',
-      'legal-read-tail-r21-sources.ts', 'legal-read-tail-r22-sources.ts', 'legal-read-tail-r23-sources.ts',
-      'legal-read-tail-r24-sources.ts', 'legal-read-tail-r25-sources.ts', 'legal-read-tail-r26-sources.ts',
-      'legal-read-tail-r27-sources.ts', 'legal-read-tail-r28-sources.ts', 'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r30-sources.ts', 'legal-read-tail-r31-sources.ts', 'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r33-sources.ts', 'legal-read-tail-r34-sources.ts', 'legal-read-tail-r35-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts',
-      'legal-read-tail-r40-sources.ts', 'legal-read-tail-r41-sources.ts', 'legal-read-tail-r42-sources.ts',
-      'legal-read-tail-r43-sources.ts', 'legal-read-tail-r44-sources.ts', 'legal-read-tail-r45-sources.ts',
-      'legal-read-tail-r46-sources.ts',
-    ];
+    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
+      'legal-read-tail-r21-sources.ts',  
+       'legal-read-tail-r25-sources.ts', 'legal-read-tail-r29-sources.ts',
+        'legal-read-tail-r32-sources.ts',
+      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts', 
+      'legal-read-tail-r46-sources.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = [
-      'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
-      'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',
-      'legalFilesAdvisoryLockSql', 'legalCompanyAdvisoryLockSql',
-      'legalLaterApprovalGuardSql', 'legalItemSelectSql',
-      'legalRetentionPolicySelectSql', 'legalActorScopeProjectionSql', 'legalEventsByItemSql',
-      'legalRateCountPrefix', 'legalDisposedDocumentPrefix', 'legalPurchaseClockCteSql',
-      'legalApprovedCycleSql', 'legalHoldActiveSql', 'legalHoldTargetGuardPrefix',
-      'legalMemberEditExistsSql', 'legalJsonbAggByItemSql', 'legalVersionExistsSql',
-      'legalByIdAndItemSql', 'legalByIdAndCompanySql', 'legalPurchaseClockExistsSql',
-      'legalOrderedHistorySql', 'legalRecentItemListSql', 'legalPointByIdSql',
-      'legalStatePointSql', 'legalPointByIdAndKeySql', 'legalItemOrderedSql', 'legalPointByKeySql',
-      'legalReleasedItemGuardSql', 'legalMemberEditPointSql', 'legalFactDataSql', 'legalMetricCountPrefix',
-      'legalDisposedGuardSql', 'legalHoldOwnTargetSql', 'legalExistsPointGuardHeadSql',
-      'legalShareDocumentReadHead', 'legalFeatureSearchSql', 'legalEnvelopeSignerReadHead',
-      'legalExternalUploadShareJoinHead', 'legalFilePreservationHoldTargetHead',
-      'legalItemsByIdCompanyHead', 'legalActiveDestructionGuardHead',
-      'legalExecutiveObligationSpineHead', 'legalExecutiveHoldSpineHead',
-    ];
+    const symbols = [       'legalManagerAvailableSql', 
+       'legalItemSelectSql',
+        'legalPurchaseClockCteSql',
+      'legalMemberEditExistsSql', 'legalPurchaseClockExistsSql',
+        'legalPointByIdSql',
+       'legalPointByKeySql',
+      'legalReleasedItemGuardSql',   
+      'legalDisposedGuardSql',  
+       'legalActiveDestructionGuardHead',];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
   });
 

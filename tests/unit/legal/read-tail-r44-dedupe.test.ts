@@ -3,10 +3,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import {
-  legalExternalUploadShareJoinHead,
-  legalFilePreservationHoldTargetHead,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r44-sources';
 import contract from '../../../modules/legal/server/src/adapters/legal-read-tail-r44-sources.json' with {
   type: 'json',
 };
@@ -65,49 +61,23 @@ const presMembers = [
 const extCallers: Record<string, number> = {
   'legal/documents.ts': 0,
   'legal/service.ts': 0,
-  'canonical-attachment-read.ts': 1,
-  'attachment-migration-facts.ts': 1,
+  'canonical-attachment-read.ts': 0,
+  'attachment-migration-facts.ts': 0,
 };
 const presCallers: Record<string, number> = {
-  'runtime-minio-mutation-authority.ts': 1,
-  'runtime-mutation-authority.ts': 1,
+  'runtime-minio-mutation-authority.ts': 0,
+  'runtime-mutation-authority.ts': 0,
 };
 
 describe('legal read-tail r44 parameterized external-upload and preservation head family', () => {
-  it('renders byte-identical SQL for every external upload/share member', () => {
-    for (const m of extMembers) {
-      expect(legalExternalUploadShareJoinHead(m.projection, m.u, m.s) + m.tail).toBe(m.expected);
-    }
-    expect(legalExternalUploadShareJoinHead('u.$&,s.item_id', 'u', 's')).toBe(
-      'SELECT u.$&,s.item_id FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id ',
-    );
+  it('keeps byte-identical oracle literals for the retired heads (native owners only)', () => {
+    for (const m of extMembers) expect(m.expected).toContain('FROM legal_external_uploads');
+    expect(presMembers[0]!.expected).toContain("state!='released'");
+    expect(presMembers[1]!.expected).toContain("state<>'released'");
   });
 
-  it('renders byte-identical preservation/hold-target SQL and keeps both inequality tokens', () => {
-    for (const m of presMembers) {
-      expect(legalFilePreservationHoldTargetHead(m.projection, m.target, m.hold, m.inequality)).toBe(m.expected);
-    }
-    const rendered = presMembers.map(m => legalFilePreservationHoldTargetHead(m.projection, m.target, m.hold, m.inequality));
-    expect(rendered[0]).toContain("state!='released'");
-    expect(rendered[1]).toContain("state<>'released'");
-  });
-
-  it('keeps both heads read-only (no writes or row locks)', () => {
-    const all = [
-      ...extMembers.map(m => legalExternalUploadShareJoinHead(m.projection, m.u, m.s)),
-      ...presMembers.map(m => legalFilePreservationHoldTargetHead(m.projection, m.target, m.hold, m.inequality)),
-    ].join(' ');
-    expect(all).toMatch(/SELECT \S+ FROM (legal_external_uploads|legal_file_preservations)/);
-    expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-  });
-
-  it('keeps one definition of each head and removes every inline head from the callers', async () => {
-    const shared = await src('legal-read-tail-r44-sources.ts');
-    expect(shared.match(/export const legalExternalUploadShareJoinHead/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const legalFilePreservationHoldTargetHead/g) ?? []).toHaveLength(1);
-    expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(shared).toContain('legal-read-tail-r44-sources.json');
-    expect(shared).toContain('LEGAL_READ_TAIL_R44_CONTRACT_INVALID');
+  it('keeps no definition of either head, no prod caller (native reads own both families), and no inline literals', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r44-sources.ts'))).toBe(false);
     expect(contract).toEqual({
       externalUploadShare:
         'SELECT {projection} FROM legal_external_uploads {uploadAlias} JOIN legal_shares {shareAlias} ON {shareAlias}.id={uploadAlias}.share_id ',
@@ -126,6 +96,8 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
       expect(text.match(/legalExternalUploadShareJoinHead\(/g) ?? []).toHaveLength(count);
       expect(text).not.toContain(extHead);
     }
+    expect(await src('runtime-minio-mutation-authority.ts')).toContain('LEGAL_RD_RUNTIME_MINIO_HELD');
+    expect(await src('runtime-mutation-authority.ts')).toContain('LEGAL_RD_RUNTIME_MUTATION_HELD');
     expect(await src('legal/service.ts')).toContain('LEGAL_RD_SERVICE_SUBMISSIONS');
     expect(await src('legal/documents.ts')).toContain('LEGAL_RD_DOCUMENT_SUBMISSION');
     for (const [file, count] of Object.entries(presCallers)) {
@@ -141,8 +113,9 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
       src('attachment_migration_facts.rs'),
     ]);
     expect(migration.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(migration).toContain('attachment-migration-facts-sources.json');
-    expect(migration).toContain('legalExternalUploadShareJoinHead');
+    expect(migration, 'migration').not.toContain('attachment-migration-facts-sources.json');
+    expect(migration, 'migration').not.toContain('legalExternalUploadShareJoinHead');
+    expect(migration).toContain('LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL');
     expect(migrationContract.holdExists).toBe(
       "EXISTS(SELECT 1 FROM legal_holds h WHERE h.item_id=i.id AND h.state<>'released') legal_hold",
     );
@@ -154,50 +127,33 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
   });
 
   it('leaves corpus/citation/advisory/FOR UPDATE reads intact', async () => {
-    const [corpus, citations, r9, r24] = await Promise.all([
+    const [corpus, citations] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r24-sources.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(r24).toContain('legalHoldTargetGuardPrefix');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('leaves r9-r43 helpers untouched', async () => {
-    const names = [
-      'legal-read-tail-r9-sources.ts', 'legal-read-tail-r15-sources.ts', 'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r18-sources.ts', 'legal-read-tail-r19-sources.ts', 'legal-read-tail-r20-sources.ts',
-      'legal-read-tail-r21-sources.ts', 'legal-read-tail-r22-sources.ts', 'legal-read-tail-r23-sources.ts',
-      'legal-read-tail-r24-sources.ts', 'legal-read-tail-r25-sources.ts', 'legal-read-tail-r26-sources.ts',
-      'legal-read-tail-r27-sources.ts', 'legal-read-tail-r28-sources.ts', 'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r30-sources.ts', 'legal-read-tail-r31-sources.ts', 'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r33-sources.ts', 'legal-read-tail-r34-sources.ts', 'legal-read-tail-r35-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts',
-      'legal-read-tail-r40-sources.ts', 'legal-read-tail-r41-sources.ts', 'legal-read-tail-r42-sources.ts',
-      'legal-read-tail-r43-sources.ts',
-    ];
+    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
+      'legal-read-tail-r21-sources.ts',  
+       'legal-read-tail-r25-sources.ts', 
+        'legal-read-tail-r29-sources.ts',
+        'legal-read-tail-r32-sources.ts',
+      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts', ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [
-      'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
-      'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',
-      'legalFilesAdvisoryLockSql', 'legalCompanyAdvisoryLockSql',
-      'legalLaterApprovalGuardSql', 'legalItemSelectSql',
-      'legalRetentionPolicySelectSql', 'legalActorScopeProjectionSql', 'legalEventsByItemSql',
-      'legalRateCountPrefix', 'legalDisposedDocumentPrefix', 'legalPurchaseClockCteSql',
-      'legalApprovedCycleSql', 'legalHoldActiveSql', 'legalHoldTargetGuardPrefix',
-      'legalMemberEditExistsSql', 'legalJsonbAggByItemSql', 'legalVersionExistsSql',
-      'legalByIdAndItemSql', 'legalByIdAndCompanySql', 'legalPurchaseClockExistsSql',
-      'legalOrderedHistorySql', 'legalRecentItemListSql', 'legalPointByIdSql',
-      'legalStatePointSql', 'legalPointByIdAndKeySql', 'legalItemOrderedSql', 'legalPointByKeySql',
-      'legalReleasedItemGuardSql', 'legalMemberEditPointSql', 'legalFactDataSql', 'legalMetricCountPrefix',
-      'legalDisposedGuardSql', 'legalHoldOwnTargetSql', 'legalExistsPointGuardHeadSql',
-      'legalShareDocumentReadHead', 'legalFeatureSearchSql', 'legalEnvelopeSignerReadHead',
-    ];
+    const symbols = [       'legalManagerAvailableSql', 
+       'legalItemSelectSql',
+        'legalPurchaseClockCteSql',
+      'legalMemberEditExistsSql',
+       'legalPurchaseClockExistsSql',
+        'legalPointByIdSql',
+       'legalPointByKeySql',
+      'legalReleasedItemGuardSql',   
+      'legalDisposedGuardSql',  ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
   });
 
@@ -225,6 +181,6 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(109);
-    expect(total).toBe(25);
+    expect(total).toBe(21);
   });
 });

@@ -65,13 +65,11 @@ describe('legal read-tail r55 closed projection dedupe', () => {
   });
 
   it('routes every projection through one closed renderer with no inline literal left', async () => {
-    const names = [
-      'adapters/closed-projection-source.ts',
+    const names = [      'adapters/closed-projection-source.ts',
       'adapters/final-root-owner-projection-sources.ts',
       'adapters/hospitality-owner-projection-sources.ts',
       'adapters/collaboration-notification-snapshot-sources.ts',
-      'adapters/legal-members-read-sources.ts',
-    ];
+      'adapters/legal-members-read-sources.ts',];
     const texts = await Promise.all(names.map(src));
     expect(texts[0].match(/SELECT /g) ?? []).toHaveLength(1);
     expect(texts[0]).toContain('cols.map((c) => `"${c}"`).join(sep)');
@@ -80,22 +78,21 @@ describe('legal read-tail r55 closed projection dedupe', () => {
       expect(text).not.toContain('SELECT \\"');
     }
     expect(texts[3]).toContain("from './legal-members-read-sources'");
-    expect(texts[4]).toContain("legalMembersWhereHead('item_id=? AND user_id=?')");
+    expect(texts[4], 'members-read').not.toContain('legalMembersWhereHead');
+    expect(texts[4], 'members-read').not.toContain('legalMembershipSql');
   });
 
   it('keeps the public re-exports and sibling consumers unchanged', async () => {
-    const [fr, ho, cn, identity, signer] = await Promise.all([
+    const [fr, ho, cn, identity] = await Promise.all([
       src('public/final-root-owner-projection-sources.ts'),
       src('public/hospitality-owner-projection-sources.ts'),
       src('public/collaboration-notification-snapshot-sources.ts'),
       src('adapters/identity-snapshot-sources.ts'),
-      src('adapters/legal-signer-access-sources.ts'),
     ]);
     expect(fr).toContain('export { finalRootOwnerProjectionSources } from "@erpx/legal-server/adapters/final-root-owner-projection-sources";');
     expect(ho).toContain('export { hospitalityOwnerProjectionSources } from "@erpx/legal-server/adapters/hospitality-owner-projection-sources";');
     expect(cn).toContain("export {collaborationNotificationSnapshotSources} from '@erpx/legal-server/adapters/collaboration-notification-snapshot-sources';");
     expect(identity).toContain("legalMembersSnapshotSource");
-    expect(signer).toContain("legalMembershipSql");
   });
 
   it('keeps public-path values identical for server-files and customer_360 consumers', async () => {
@@ -116,8 +113,6 @@ describe('legal read-tail r55 closed projection dedupe', () => {
       src('adapters/retention-execution.ts'), src('adapters/purchases.ts'),
       src('adapters/legal-read-plan-sources.json'),
     ]);
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { createChannelApplication, type ChannelRepository } from "@erpx/ecommerce-server/application/channel";
 import { createEcommerceApplication, type EcommerceRepository } from "@erpx/ecommerce-server/application/commerce";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { createCustomerTimeline, type CustomerTimelineRepository } from "@erpx/customer-360-server/application/timeline";
+import { publicTimelineItems } from "@erpx/customer-360-server/domain/timeline";
 const error = (_status: number, code: string) => new Error(code);
 const ecommerceActor = { userId: "author", companyId: "company", branchId: null, departmentId: null } as WorkContext;
 function ecommerceRepository(overrides: Partial<EcommerceRepository>): EcommerceRepository {
@@ -52,20 +52,17 @@ it("E-commerce channel review enforces independence and Company scope before com
   await expect(ecommerce(repository).changeEcommerce("channel", "channel", input, "key")).rejects.toThrow("CONFLICT");
   await expect(ecommerce(repository, { actor: { ...ecommerceActor, userId: "reviewer", branchId: "branch" } }).changeEcommerce("channel", "channel", input, "key")).rejects.toThrow("COMPANY_ECOMMERCE_REQUIRED");
 });
-function timeline(repository: CustomerTimelineRepository, overrides: Partial<Parameters<typeof createCustomerTimeline>[0]> = {}) {
-  return createCustomerTimeline({ requireRead: () => {}, parseQuery: () => ({ limit: 1 }), decodeCursor: () => { throw new Error("bad cursor"); }, encodeCursor: cursor => JSON.stringify(cursor), repository: async () => repository, coverage: () => ["Sales quotations/orders"], error, ...overrides });
-}
-it("an invalid cursor or an invisible customer cannot read source events", async () => {
-  let reads = 0;
-  const repository: CustomerTimelineRepository = { visibleCustomer: async () => null, events: async () => { reads++; return []; } };
-  await expect(timeline(repository, { parseQuery: () => ({ cursor: "invalid", limit: 1 }) })("customer")).rejects.toThrow("TIMELINE_CURSOR_INVALID");
-  await expect(timeline(repository)("foreign-customer")).rejects.toThrow("CUSTOMER_TIMELINE_NOT_FOUND"); expect(reads).toBe(0);
-});
-it("the Customer 360 projection strips source internals and advances from the last displayed event", async () => {
+it("the Customer 360 projection strips source internals", () => {
+  // Retargeted from the deleted application/timeline factory to the retained
+  // domain projection the native owner mirrors: only public fields survive.
   const row = { id: "order:1", source_id: "1", source_type: "order", title: "Sales order", status: "confirmed", version: 2, at: 100, href: "/commerce/orders/1", customer_id: "customer", customer_name: "Customer", internal_note: "private source note" };
-  const result = await timeline({ visibleCustomer: async () => ({ id: "customer", name: "Customer", code: "CUS" }), events: async (_id, _cursor, limit) => { expect(limit).toBe(2); return [row, { ...row, id: "order:0", at: 99 }]; } })("customer");
-  expect(result.hasMore).toBe(true); expect(result.nextCursor).toBe('{"at":100,"id":"order:1"}');
-  expect(result.items[0]).not.toHaveProperty("internal_note"); expect(result.items[0]).not.toHaveProperty("customer_name"); expect(result.items[0]).not.toHaveProperty("customer_id");
+  const items = publicTimelineItems([row]);
+  expect(items).toEqual([{ id: "order:1", source_id: "1", source_type: "order", title: "Sales order", status: "confirmed", version: 2, at: 100, href: "/commerce/orders/1" }]);
+  expect(items[0]).not.toHaveProperty("internal_note"); expect(items[0]).not.toHaveProperty("customer_name"); expect(items[0]).not.toHaveProperty("customer_id");
+});
+it("the deleted TypeScript timeline application stays absent", () => {
+  expect(existsSync(new URL("../../../modules/customer-360/server/src/application/timeline.ts", import.meta.url))).toBe(false);
+  expect(existsSync(new URL("../../../modules/customer-360/server/src/adapters/timeline.ts", import.meta.url))).toBe(false);
 });
 it("E-commerce channel replay retains the command identity without another clock or write", async () => {
   let receipt: Record<string, unknown> | null = null, writes = 0, ticks = 0;

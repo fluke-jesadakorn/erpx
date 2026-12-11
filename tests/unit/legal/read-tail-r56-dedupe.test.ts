@@ -4,16 +4,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import {
-  legalLawSourceCheckPendingSql,
-  legalLawSourceCurrentSql,
-  legalLawSourceCheckCurrentSql,
-  legalLawApplicabilityCurrentSql,
-  legalLawReviewCurrentSql,
-  legalLawSourceCheckUnchangedSql,
-  legalCounselConflictClearedSql,
-  legalCounselApprovedFeesSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r56-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -36,57 +26,33 @@ const ORIGINALS = [
   ['counselApprovedFees', "SELECT coalesce(sum(coalesce(nullif(data->>'amount',''),'0')::bigint),0) amount FROM legal_counsel_entries WHERE item_id=? AND id<>? AND state IN ('approved','billed','closed') AND data->>'entryType' IN ('fee','invoice')", 'f66b63bc8bec6d999368b8a35155185cdfdeee37009723ac65913cef6ae58cc6', 2],
 ] as Array<[string, string, string, number]>;
 
-const ACTUAL: Record<string, string> = {
-  lawSourceCheckPending: legalLawSourceCheckPendingSql(),
-  lawSourceCurrent: legalLawSourceCurrentSql(),
-  lawSourceCheckCurrent: legalLawSourceCheckCurrentSql(),
-  lawApplicabilityCurrent: legalLawApplicabilityCurrentSql(),
-  lawSourceCheckUnchanged: legalLawSourceCheckUnchangedSql(),
-  'lawReviewCurrent(law,false)': `EXISTS(${legalLawReviewCurrentSql('legal_law_revisions', false)})`,
-  'lawReviewCurrent(law,true)': `EXISTS(${legalLawReviewCurrentSql('legal_law_revisions', true)})`,
-  'lawReviewCurrent(doc,false)': `EXISTS(${legalLawReviewCurrentSql('legal_text_reviews', false)})`,
-  'lawReviewCurrent(doc,true)': `EXISTS(${legalLawReviewCurrentSql('legal_text_reviews', true)})`,
-  counselConflictCleared: legalCounselConflictClearedSql(),
-  counselApprovedFees: legalCounselApprovedFeesSql(),
-};
-
 describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
-  it('renders all 11 replacements byte-identically to the HEAD oracles', () => {
+  it('pins all 11 HEAD oracle literals by digest (native owners only)', () => {
     expect(ORIGINALS).toHaveLength(11);
     for (const [name, value, digest] of ORIGINALS) {
-      expect(ACTUAL[name], name).toBe(value);
-      expect(sha256(ACTUAL[name]), name).toBe(digest);
+      expect(sha256(value), name).toBe(digest);
     }
   });
 
-  it('preserves every bind count and bind order in the rendered heads', () => {
-    for (const [name, , , binds] of ORIGINALS) {
-      expect((ACTUAL[name].match(/\?/g) ?? []).length, name).toBe(binds);
+  it('preserves every bind count and bind order in the oracle heads', () => {
+    for (const [name, value, , binds] of ORIGINALS) {
+      expect((value.match(/\?/g) ?? []).length, name).toBe(binds);
     }
     // Bind order is pinned by the full-byte oracle; the two near-identical law
     // source heads keep their distinct company_id/rule_id placeholder order.
-    expect(ACTUAL.lawSourceCurrent).toContain('id=? AND company_id=? AND rule_id=?');
-    expect(ACTUAL.lawSourceCheckUnchanged).toContain('source_id=? AND id<>? AND checksum=?');
-    expect(ACTUAL.counselApprovedFees).toContain('item_id=? AND id<>?');
+    expect(ORIGINALS[1]![1]).toContain('id=? AND company_id=? AND rule_id=?');
+    expect(ORIGINALS[4]![1]).toContain('source_id=? AND id<>? AND checksum=?');
+    expect(ORIGINALS[10]![1]).toContain('item_id=? AND id<>?');
   });
 
-  it('adds one SELECT-free source that delegates to the verified r32/r36 heads', async () => {
-    const [r56, r32, r36] = await Promise.all([
-      src('legal-read-tail-r56-sources.ts'),
+  it('keeps no definition and no prod caller (native guards own the family)', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r56-sources.ts'))).toBe(false);
+    const [r32, r36] = await Promise.all([
       src('legal-read-tail-r32-sources.ts'),
       src('legal-read-tail-r36-sources.ts'),
     ]);
-    expect(r56.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r56).toContain("from './legal-read-tail-r32-sources'");
-    expect(r56).toContain("from './legal-read-tail-r36-sources'");
     expect(r32).toContain("legalPointByKeySql(columns, table, 'id')");
     expect(r36).toContain('`SELECT ${columns} FROM ${table} WHERE ${key}=?`');
-    const names = [
-      'legalLawSourceCheckPendingSql', 'legalLawSourceCurrentSql', 'legalLawSourceCheckCurrentSql',
-      'legalLawApplicabilityCurrentSql', 'legalLawReviewCurrentSql', 'legalLawSourceCheckUnchangedSql',
-      'legalCounselConflictClearedSql', 'legalCounselApprovedFeesSql',
-    ];
-    for (const name of names) expect(r56.match(new RegExp(`export const ${name}`, 'g')) ?? []).toHaveLength(1);
   });
 
   it('removes every inline holder from the four call sites', async () => {
@@ -137,8 +103,6 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
       src('retention-execution.ts'), src('purchases.ts'), src('closed-projection-source.ts'),
       src('legal-read-plan-sources.json'),
     ]);
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');

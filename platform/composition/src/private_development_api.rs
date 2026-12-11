@@ -758,6 +758,121 @@ fn native_marketing_public_holdings() -> Result<Vec<NativeMarketingPublicHolding
     }
     Ok(holdings)
 }
+/// Opt-in native Customer Portal transport
+/// (`ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG`), mirroring the Talent
+/// configuration above: absence keeps the customer-portal routes unmounted;
+/// a present value must be exact or assembly fails closed. The document
+/// shape is the one the TypeScript portal route/page validate
+/// (`privateBaseUrl`, `timeoutMs`, and either `holdings` with
+/// `origin`/`holdingSlug`/`holdingId` or a single `host`/`holdingSlug`
+/// without a Holding id), so both published shapes parse here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeCustomerPortalHoldingDocument {
+    origin: String,
+    holding_slug: String,
+    holding_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeCustomerPortalConfigurationDocument {
+    private_base_url: String,
+    timeout_ms: u64,
+    #[serde(default)]
+    holdings: Option<Vec<NativeCustomerPortalHoldingDocument>>,
+    #[serde(default)]
+    host: Option<String>,
+    #[serde(default)]
+    holding_slug: Option<String>,
+}
+struct NativeCustomerPortalHolding {
+    host: String,
+    holding_slug: String,
+    holding: Option<HoldingId>,
+}
+fn native_customer_portal_holdings() -> Result<Vec<NativeCustomerPortalHolding>, &'static str> {
+    const INVALID: &str = "PRIVATE_API_CUSTOMER_PORTAL_CONFIGURATION_INVALID";
+    let raw = match std::env::var("ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG") {
+        Ok(raw) => raw,
+        Err(std::env::VarError::NotPresent) => return Ok(Vec::new()),
+        Err(_) => return Err(INVALID),
+    };
+    let doc: NativeCustomerPortalConfigurationDocument =
+        serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    if !(250..=30_000).contains(&doc.timeout_ms) {
+        return Err(INVALID);
+    }
+    let base = url::Url::parse(&doc.private_base_url).map_err(|_| INVALID)?;
+    let port = base.port().ok_or(INVALID)?;
+    if base.scheme() != "http"
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || matches!(port, 3000 | 3001 | 3100 | 3101 | 3103 | 5432 | 5433 | 5435 | 8080)
+        || (3200..=3299).contains(&port)
+    {
+        return Err(INVALID);
+    }
+    let base_origin = match base.host_str() {
+        Some("127.0.0.1") => format!("http://127.0.0.1:{port}"),
+        Some("::1") => format!("http://[::1]:{port}"),
+        _ => return Err(INVALID),
+    };
+    if base_origin != doc.private_base_url {
+        return Err(INVALID);
+    }
+    let slug_valid = |slug: &str| {
+        !slug.is_empty()
+            && slug.len() <= 128
+            && slug.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+            })
+    };
+    if let Some(holdings) = doc.holdings {
+        if doc.host.is_some() || doc.holding_slug.is_some() || holdings.is_empty() || holdings.len() > 64 {
+            return Err(INVALID);
+        }
+        let mut hosts = BTreeSet::new();
+        let mut slugs = BTreeSet::new();
+        let mut ids = BTreeSet::new();
+        let mut parsed = Vec::new();
+        for holding in holdings {
+            let origin = url::Url::parse(&holding.origin).map_err(|_| INVALID)?;
+            let host = origin.host_str().ok_or(INVALID)?;
+            if origin.scheme() != "https"
+                || origin.port().is_some()
+                || !origin.username().is_empty()
+                || origin.password().is_some()
+                || format!("https://{host}") != holding.origin
+                || !slug_valid(&holding.holding_slug)
+                || !hosts.insert(host.to_owned())
+                || !slugs.insert(holding.holding_slug.clone())
+            {
+                return Err(INVALID);
+            }
+            let holding_id = HoldingId::new(&holding.holding_id).map_err(|_| INVALID)?;
+            if !ids.insert(holding_id.clone()) {
+                return Err(INVALID);
+            }
+            parsed.push(NativeCustomerPortalHolding {
+                host: host.to_owned(),
+                holding_slug: holding.holding_slug,
+                holding: Some(holding_id),
+            });
+        }
+        return Ok(parsed);
+    }
+    let (Some(host), Some(slug)) = (doc.host, doc.holding_slug) else {
+        return Err(INVALID);
+    };
+    if host.is_empty() || !slug_valid(&slug) {
+        return Err(INVALID);
+    }
+    Ok(vec![NativeCustomerPortalHolding {
+        host,
+        holding_slug: slug,
+        holding: None,
+    }])
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ConfigurationDocument {
@@ -4745,6 +4860,7 @@ async fn assemble_checked(
         let native_marketing_public_holdings = native_marketing_public_holdings()?;
         let native_pms_refund_context_holdings = native_pms_refund_context_holdings()?;
         let native_account_profile_configuration = native_account_profile_configuration()?;
+        let native_customer_portal_holdings = native_customer_portal_holdings()?;
         let mut pms_refund_context_targets = Vec::new();
         let mut pos_targets = Vec::new();
         let mut pos_command_targets = Vec::new();
@@ -6895,34 +7011,46 @@ async fn assemble_checked(
                 );
                 #[cfg(feature = "existing-business")]
                 {
-                    let customer_portal_backend = Arc::new(crate::customer_portal::CustomerPortalBackend::new(
-                        pools[0].clone(),
-                        pools[i + 1].clone(),
-                        config.policy.clone(),
-                        Arc::new(SharedClock(clock.clone())),
-                        holding.registration.holding_id.clone(),
-                        holding.registration.slug.clone(),
-                    ));
-                    customer_portal_targets.push(
-                        erpx_customer_360_server::public::customer_portal_http::CustomerPortalHttpTarget {
-                            host: holding.host.clone(),
-                            holding_slug: holding.registration.slug.clone(),
-                            origin: format!("https://{}", holding.host),
-                            backend: customer_portal_backend.clone(),
-                        },
-                    );
-                    if let Some(portal) = config.policy.products.iter().find(|product| {
+                    let portal_product = config.policy.products.iter().find(|product| {
                         product.holding_id == holding.registration.holding_id
                             && product.audience == "portal"
-                    }) {
+                    });
+                    let portal_configured = native_customer_portal_holdings.iter().any(|configured| {
+                        configured.holding_slug == holding.registration.slug
+                            && configured
+                                .holding
+                                .as_ref()
+                                .map_or(true, |id| *id == holding.registration.holding_id)
+                            && (configured.host == holding.host
+                                || portal_product.is_some_and(|portal| portal.host == configured.host))
+                    });
+                    if portal_configured {
+                        let customer_portal_backend = Arc::new(crate::customer_portal::CustomerPortalBackend::new(
+                            pools[0].clone(),
+                            pools[i + 1].clone(),
+                            config.policy.clone(),
+                            Arc::new(SharedClock(clock.clone())),
+                            holding.registration.holding_id.clone(),
+                            holding.registration.slug.clone(),
+                        ));
                         customer_portal_targets.push(
                             erpx_customer_360_server::public::customer_portal_http::CustomerPortalHttpTarget {
-                                host: portal.host.clone(),
+                                host: holding.host.clone(),
                                 holding_slug: holding.registration.slug.clone(),
-                                origin: portal.origin.clone(),
-                                backend: customer_portal_backend,
+                                origin: format!("https://{}", holding.host),
+                                backend: customer_portal_backend.clone(),
                             },
                         );
+                        if let Some(portal) = portal_product {
+                            customer_portal_targets.push(
+                                erpx_customer_360_server::public::customer_portal_http::CustomerPortalHttpTarget {
+                                    host: portal.host.clone(),
+                                    holding_slug: holding.registration.slug.clone(),
+                                    origin: portal.origin.clone(),
+                                    backend: customer_portal_backend,
+                                },
+                            );
+                        }
                     }
                 }
                 customer_timeline_activity_targets.push(

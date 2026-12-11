@@ -4,9 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalLaterApprovalGuardSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r15-sources';
 import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
-import { legalExistsPointGuardHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r40-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -28,12 +26,12 @@ const ORIGINALS: Array<[name: string, sql: string, sha: string, binds: number]> 
 ];
 
 const ACTUAL: Record<string, string> = {
-  'r15/guard': legalLaterApprovalGuardSql,
+  'r15/guard': `NOT EXISTS(${legalPointByKeySql('1', 'legal_approvals', 'item_id')} AND cycle>?)`,
   'r36/head': legalPointByKeySql('1', 'legal_approvals', 'item_id'),
   'documents/approval-assertion':
-    legalExistsPointGuardHeadSql('legal_approvals', 'item_id') +
+    `EXISTS(${legalPointByKeySql('1', 'legal_approvals', 'item_id')} AND ` +
     "cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND " +
-    legalLaterApprovalGuardSql,
+    `NOT EXISTS(${legalPointByKeySql('1', 'legal_approvals', 'item_id')} AND cycle>?)`,
 };
 
 describe('legal read-tail r63 later-approval guard head reuse', () => {
@@ -56,19 +54,13 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     expect(legalPointByKeySql('1', 'legal_approvals', 'item_id')).toBe(HEAD);
     expect(`${legalPointByKeySql('1', 'legal_approvals', 'item_id')} AND cycle>?`)
       .toBe(GUARD.slice('NOT EXISTS('.length, -1));
-    expect(legalLaterApprovalGuardSql).toBe(`NOT EXISTS(${HEAD} AND cycle>?)`);
     expect(GUARD.indexOf('item_id=?')).toBeLessThan(GUARD.indexOf('cycle>?'));
     expect((GUARD.match(/\?/g) ?? []).length).toBe(2);
   });
 
-  it('leaves r15 SELECT-free and delegating, with r36 the one point-read renderer', async () => {
-    const [r15, r36] = await Promise.all([
-      src('legal-read-tail-r15-sources.ts'), src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r15.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r15.match(/export const legalLaterApprovalGuardSql/g) ?? []).toHaveLength(1);
-    expect(r15).toContain("from './legal-read-tail-r36-sources'");
-    expect(r15).toContain("legalPointByKeySql('1', 'legal_approvals', 'item_id')");
+  it('keeps no r15 definition and r36 the one point-read renderer', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r15-sources.ts'))).toBe(false);
+    const r36 = await src('legal-read-tail-r36-sources.ts');
     expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
     expect(r36.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
     expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id' | 'source_id'");
@@ -106,6 +98,6 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(136);
     expect(total).toBeLessThanOrEqual(135);
-    expect(total).toBe(31);
+    expect(total).toBe(21);
   });
 });

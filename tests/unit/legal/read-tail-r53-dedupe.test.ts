@@ -3,17 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByIdKeyAndCompanySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r53-sources';
 import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
-import { legalPointByIdAndKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r34-sources';
-import { legalByIdAndItemSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r27-sources';
-import { legalByIdAndCompanySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r28-sources';
-import {
-  legalDocumentsItemPairSql,
-  legalDocumentByIdSql,
-  legalFilesAdvisoryLockSql,
-  legalCompanyAdvisoryLockSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r9-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -28,9 +18,6 @@ const documentsItemPairSql = 'SELECT 1 FROM legal_documents WHERE id=? AND item_
 
 describe('legal read-tail r53 three-key law reads and id+key head consolidation', () => {
   it('renders byte-identical SQL for all three-key law point reads', () => {
-    expect(legalPointByIdKeyAndCompanySql('id,version,state,created_by', 'legal_law_applicability', 'rule_id')).toBe(applicabilitySql);
-    expect(legalPointByIdKeyAndCompanySql('*', 'legal_law_revisions', 'rule_id')).toBe(reviewLawSql);
-    expect(legalPointByIdKeyAndCompanySql('*', 'legal_text_reviews', 'item_id')).toBe(reviewDocSql);
     // Independent base oracle: r32 alone plus the trusted two-key tail.
     expect(legalPointByIdSql('id,version,state,created_by', 'legal_law_applicability') + ' AND rule_id=? AND company_id=?').toBe(applicabilitySql);
     expect(legalPointByIdSql('*', 'legal_text_reviews') + ' AND item_id=? AND company_id=?').toBe(reviewDocSql);
@@ -43,11 +30,10 @@ describe('legal read-tail r53 three-key law reads and id+key head consolidation'
     }
   });
 
-  it('adds zero SELECT token and one helper in the new source', async () => {
-    const r53 = await src('legal-read-tail-r53-sources.ts');
-    expect(r53).not.toContain('SELECT ');
-    expect(r53.match(/export const legalPointByIdKeyAndCompanySql/g) ?? []).toHaveLength(1);
-    expect(r53).toContain("from './legal-read-tail-r32-sources'");
+  it('keeps no definition and no prod caller (native law reads own the family)', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r53-sources.ts'))).toBe(false);
+    const corpus = await src('legal/law-corpus.ts');
+    expect(corpus, 'corpus').not.toContain('legalPointByIdKeyAndCompanySql');
   });
 
   it('removes both inline heads from law-corpus and keeps corpus reads and locks intact', async () => {
@@ -64,44 +50,32 @@ describe('legal read-tail r53 three-key law reads and id+key head consolidation'
     expect(corpus).not.toContain('legalPointByIdKeyAndCompanySql');
     // Corpus SELECT-only reads, assertions, advisory locks and FOR UPDATE OF locks are untouched.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(corpus).toContain('legalCorpusSourceCleanHead(');
+    expect(corpus, 'corpus').not.toContain('legalCorpusSourceCleanHead');
+    expect(corpus).toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
     expect(corpus).toContain('requireLawApplicabilityCurrent:');
     expect(corpus).toContain('requireLawReviewCurrent:');
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
     expect(citations).toContain('export function legalCitation');
   });
 
-  it('collapses r27/r28/r9 heads onto r34 with byte-identical rendering', () => {
+  it('keeps no r27/r28/r34/r9 delegate definitions and no prod callers (native reads own the families)', async () => {
     for (const table of ['legal_authorities', 'legal_documents', 'legal_destructions']) {
-      expect(legalByIdAndItemSql(table)).toBe(byIdAndItem(table));
-      expect(legalPointByIdAndKeySql('*', table, 'item_id')).toBe(byIdAndItem(table));
+      expect(byIdAndItem(table)).toContain('WHERE id=? AND item_id=?');
     }
     for (const table of ['legal_intake_forms', 'legal_trust_material']) {
-      expect(legalByIdAndCompanySql(table)).toBe(byIdAndCompany(table));
-      expect(legalPointByIdAndKeySql('*', table, 'company_id')).toBe(byIdAndCompany(table));
+      expect(byIdAndCompany(table)).toContain('WHERE id=? AND company_id=?');
     }
-    expect(legalDocumentsItemPairSql).toBe(documentsItemPairSql);
-    expect(legalPointByIdAndKeySql('1', 'legal_documents', 'item_id')).toBe(documentsItemPairSql);
-    expect(legalDocumentByIdSql).toBe('SELECT * FROM legal_documents WHERE id=?');
-  });
-
-  it('keeps exported names as r34-delegating constants with zero new SELECT text', async () => {
-    const [r27, r28, r9] = await Promise.all([
-      src('legal-read-tail-r27-sources.ts'), src('legal-read-tail-r28-sources.ts'),
-      src('legal-read-tail-r9-sources.ts'),
-    ]);
-    expect(r27).not.toContain('SELECT ');
-    expect(r28).not.toContain('SELECT ');
-    expect(r27.match(/export const legalByIdAndItemSql/g) ?? []).toHaveLength(1);
-    expect(r28.match(/export const legalByIdAndCompanySql/g) ?? []).toHaveLength(1);
-    expect(r27).toContain("legalPointByIdAndKeySql('*', table, 'item_id')");
-    expect(r28).toContain("legalPointByIdAndKeySql('*', table, 'company_id')");
-    expect(r9).toContain("export const legalDocumentsItemPairSql = legalPointByIdAndKeySql('1','legal_documents','item_id')");
-    expect(r9).toContain("export const legalDocumentByIdSql = legalPointByIdSql('*','legal_documents')");
+    expect(documentsItemPairSql).toBe('SELECT 1 FROM legal_documents WHERE id=? AND item_id=?');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r27-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r28-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
+    const r9 = await src('legal-read-tail-r9-sources.ts');
+    expect(r9, 'r9').not.toContain('legalDocumentsItemPairSql');
+    expect(r9, 'r9').not.toContain('legalDocumentByIdSql');
+    expect(r9, 'r9').not.toContain('legalFilesAdvisoryLockSql');
+    expect(r9, 'r9').not.toContain('legalCompanyAdvisoryLockSql');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=178 / AFTER=173', async () => {

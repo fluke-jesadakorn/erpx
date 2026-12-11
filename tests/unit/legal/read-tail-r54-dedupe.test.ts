@@ -3,13 +3,8 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import {
-  legalItemKeyHeadSql,
-  legalOrderedKeyHeadSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
+import { legalItemKeyHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
 import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
-import { legalPointByIdAndKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r34-sources';
-import { legalStatePointSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r33-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -38,22 +33,16 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     expect(legalPointByKeySql('body,created_at,created_by', 'legal_comments', 'item_id') + ' AND document_id=?').toBe(legalItemKeyHeadSql('body,created_at,created_by', 'legal_comments', 'document_id'));
   });
 
-  it('renders byte-identical SQL for the three ordered non-item-key head sites', () => {
-    expect(legalOrderedKeyHeadSql('*', 'legal_retention_execution_authorizations', 'destruction_id') + ' ORDER BY item_version DESC,created_at DESC,command_id DESC LIMIT 1').toBe(authorizationSql);
-    expect(legalOrderedKeyHeadSql('user_id,ordinal,state,signed_at', 'legal_signers', 'envelope_id') + ' ORDER BY ordinal').toBe(signersSql);
-    expect(legalOrderedKeyHeadSql('actor_id', 'legal_events', 'item_id') + " AND action IN ('created','update','document','document.upload','ai.accepted') ORDER BY version DESC LIMIT 1").toBe(latestAuthorSql);
-    // Independent base oracle: r36 with the widened key union.
-    expect(legalPointByKeySql('*', 'legal_retention_execution_authorizations', 'destruction_id')).toBe(legalOrderedKeyHeadSql('*', 'legal_retention_execution_authorizations', 'destruction_id'));
-    expect(legalPointByKeySql('user_id,ordinal,state,signed_at', 'legal_signers', 'envelope_id')).toBe(legalOrderedKeyHeadSql('user_id,ordinal,state,signed_at', 'legal_signers', 'envelope_id'));
+  it('renders byte-identical SQL for the three ordered non-item-key head sites through the kept r36 head', () => {
+    expect(legalPointByKeySql('*', 'legal_retention_execution_authorizations', 'destruction_id') + ' ORDER BY item_version DESC,created_at DESC,command_id DESC LIMIT 1').toBe(authorizationSql);
+    expect(legalPointByKeySql('user_id,ordinal,state,signed_at', 'legal_signers', 'envelope_id') + ' ORDER BY ordinal').toBe(signersSql);
+    expect(legalPointByKeySql('actor_id', 'legal_events', 'item_id') + " AND action IN ('created','update','document','document.upload','ai.accepted') ORDER BY version DESC LIMIT 1").toBe(latestAuthorSql);
   });
 
-  it('renders byte-identical SQL for the three state/kind tail sites', () => {
-    expect(legalStatePointSql('1', 'legal_law_revisions', 'rule_id', 'approved')).toBe("SELECT 1 FROM legal_law_revisions WHERE id=? AND rule_id=? AND state='approved'");
-    expect(`EXISTS(${legalStatePointSql('1', 'legal_law_revisions', 'rule_id', 'approved')})`).toBe(lawRevisionGuardSql);
-    expect(legalPointByIdAndKeySql('result_json', 'legal_document_inspections', 'document_id') + " AND kind='ocr'").toBe(inspectionSql);
-    expect(legalPointByIdAndKeySql('source_version,source_hash,proposal', 'legal_ai_proposals', 'item_id') + " AND created_by=? AND state='proposed'").toBe(proposedAiSql);
-    // Independent base oracle: r34 head plus the fixed kind/state tail.
-    expect(`SELECT result_json FROM legal_document_inspections WHERE id=? AND document_id=?`).toBe(legalPointByIdAndKeySql('result_json', 'legal_document_inspections', 'document_id'));
+  it('renders byte-identical SQL for the three state/kind tail sites through the kept r36 head', () => {
+    expect(`EXISTS(${legalPointByKeySql('1', 'legal_law_revisions', 'id')} AND rule_id=? AND state='approved')`).toBe(lawRevisionGuardSql);
+    expect(legalPointByKeySql('result_json', 'legal_document_inspections', 'id') + " AND document_id=? AND kind='ocr'").toBe(inspectionSql);
+    expect(legalPointByKeySql('source_version,source_hash,proposal', 'legal_ai_proposals', 'id') + " AND item_id=? AND created_by=? AND state='proposed'").toBe(proposedAiSql);
   });
 
   it('keeps the original bind counts and no write or lock text in every rendered statement', () => {
@@ -68,17 +57,17 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     }
   });
 
-  it('adds one zero-token source with two delegating helpers and widened base key unions', async () => {
-    const [r54, r33, r34, r36] = await Promise.all([
-      src('legal-read-tail-r54-sources.ts'), src('legal-read-tail-r33-sources.ts'),
-      src('legal-read-tail-r34-sources.ts'), src('legal-read-tail-r36-sources.ts'),
+  it('adds one zero-token source with one delegating helper and widened base key unions', async () => {
+    const [r54, r36] = await Promise.all([
+      src('legal-read-tail-r54-sources.ts'),
+      src('legal-read-tail-r36-sources.ts'),
     ]);
     expect(r54).not.toContain('SELECT ');
     expect(r54.match(/export const legalItemKeyHeadSql/g) ?? []).toHaveLength(1);
-    expect(r54.match(/export const legalOrderedKeyHeadSql/g) ?? []).toHaveLength(1);
+    expect(r54, 'r54').not.toContain('legalOrderedKeyHeadSql');
     expect(r54).toContain("from './legal-read-tail-r36-sources'");
-    expect(r33).toContain("'company_id' | 'document_id' | 'rule_id'");
-    expect(r34).toContain("'user_id' | 'company_id' | 'item_id' | 'document_id'");
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r33-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
     expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id'");
   });
 
@@ -98,7 +87,8 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     expect(documents).not.toContain('nextDocumentVersionSql');
     expect(portal).toContain('LEGAL_RD_PORTAL_BILLING');
     expect(portal).not.toContain('legalItemKeyHeadSql');
-    expect(retention).toContain("legalOrderedKeyHeadSql('*','legal_retention_execution_authorizations','destruction_id')");
+    expect(retention, 'retention').not.toContain('legalOrderedKeyHeadSql');
+    expect(retention).toContain('LEGAL_RD_RETENTION_AUTHORIZATION');
     expect(service).toContain('LEGAL_RD_SERVICE_SIGNERS');
     expect(service).not.toContain('legalOrderedKeyHeadSql');
     expect(corpus).toContain('LEGAL_GUARD_LAW_REVISION_CURRENT');
@@ -108,8 +98,6 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     expect(operations).not.toContain('legalPointByIdAndKeySql');
 
     // Protected text is never routed through a helper.
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');

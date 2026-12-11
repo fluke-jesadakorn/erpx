@@ -74,6 +74,7 @@ pub(crate) mod postgres_processing_status;
 pub(crate) mod postgres_retention;
 
 pub(crate) mod destruction_queued_authority;
+pub(crate) mod runtime_mutation_authority;
 pub(crate) mod legal_wave3_http;
 pub(crate) mod legal_wave3_postgres;
 pub(crate) mod postgres_destruction;

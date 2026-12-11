@@ -126,14 +126,17 @@ describe('Customer 360 package-obligation native plan', () => {
     expect(reads).not.toContain('const scopedRow ='); // retired: Rust-owned visibility kinds
     expect(reads).not.toContain('customerVisiblePredicate('); // retired: Rust-owned visibility kinds
     expect(reads).not.toContain('companyScopeSource'); // r18: native read plan
-    const timeline = c360Src('timeline.ts');
-    expect(timeline).not.toContain('const eventSelect='); // r6 helper retired: Rust-owned RD_TIMELINE_EVENTS kinds
-    expect(timeline).not.toContain('const eventRow='); // r7 helper retired: Rust-owned RD_TIMELINE_EVENTS kinds
-    expect(timeline).toContain('async function timelineEventValues(');
-    expect(timeline).toContain('RD_TIMELINE_EVENTS[');
+    // The TS timeline transport is deleted; Rust owns the events statements
+    // and the retained bridge only registers their kinds and binds.
+    expect(existsSync(resolve(c360SrcRoot, 'adapters/timeline.ts'))).toBe(false);
+    expect(existsSync(resolve(c360SrcRoot, 'adapters/portal.ts'))).toBe(false);
+    const bridge = c360Src('native-customer-360-read.ts');
+    expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+    expect(bridge).toContain("import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from './customer-read-sources';");
+    const rust = readFileSync(resolve(c360SrcRoot, 'adapters/native_360_read_sql.rs'), 'utf8');
+    expect(rust).toContain('pub const RD_TIMELINE_EVENTS_32: &str = "c360_rd_timeline_events_32";');
     expect(reads).not.toContain('scopedProjection'); // r13 head retired: timelineScope binds only
     expect(reads).toContain('export function timelineScope');
-    expect(timeline).toContain('timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"'); // r13
     const obligations = c360Src('package-obligations.ts');
     expect(obligations).toContain('assertPortalAuthorityPackageObligationSources');
     expect(obligations).toContain('nativeC360LockStatement(');
@@ -241,9 +244,12 @@ describe('Customer 360 package-obligation native plan', () => {
       await expect(nativeC360ReadStatement(RD_PORTAL_ACTION_BY_KEY, ['request-key'],
         send({ data: { statement: { sql: 'INSERT INTO customer_portal_actions VALUES (?)', values: ['x'] } } }))).rejects.toThrow();
       await expect(nativeC360ReadStatement(RD_PORTAL_ACTION_BY_KEY, ['request-key'], send({}, 503))).rejects.toThrow();
-      const portal = readFileSync(resolve(c360SrcRoot, 'adapters/portal.ts'), 'utf8');
-      expect(portal).toContain('nativeC360ReadStatement(');
-      expect(portal).not.toContain('WHERE ${predicate}');
+      // The TS portal transport is deleted; the by-key statement is Rust-owned
+      // and the retained bridge plans it without caller SQL.
+      expect(existsSync(resolve(c360SrcRoot, 'adapters/portal.ts'))).toBe(false);
+      const rustSql = readFileSync(resolve(c360SrcRoot, 'adapters/native_360_read_sql.rs'), 'utf8');
+      expect(rustSql).toContain('const SQL_PORTAL_ACTION_BY_KEY: &str = "SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE request_key=?"');
+      expect(c360Src('native-customer-360-read.ts')).toContain('export function nativeC360ReadStatement(');
     } finally {
       if (previous === undefined) delete process.env[key];
       else process.env[key] = previous;
@@ -285,7 +291,8 @@ describe('Customer 360 package-obligation native plan', () => {
       const reads = c360Src('customer-read-sources.ts');
       expect(reads).not.toContain('companyScopeSource');
       expect(c360Src('package-obligations.ts')).not.toContain('WITH scope AS${scope.sql}');
-      expect(c360Src('portal.ts')).toContain('RD_PORTAL_RELEASE_ENG');
+      expect(existsSync(resolve(c360SrcRoot, 'adapters/portal.ts'))).toBe(false);
+      expect(c360Src('native_360_read_sql.rs')).toContain('pub const RD_PORTAL_RELEASE_ENG: &str = "c360_rd_portal_release_eng";');
     } finally {
       if (previous === undefined) delete process.env[key];
       else process.env[key] = previous;

@@ -144,8 +144,13 @@ pub use crate::application::destruction_sources::{
     validate_legal_destruction_sources,
 };
 
+pub use crate::adapters::runtime_mutation_authority::{
+    PgRuntimeMutationAuthority, assert_runtime_mutation,
+};
+
 pub use crate::application::runtime_preservation_authority::{
-    RuntimePreservationDestruction, RuntimePreservationValidateFacts, assert_destruction,
+    RuntimePreservationDestruction, RuntimePreservationMutationFacts,
+    RuntimePreservationValidateFacts, assert_destruction, assert_mutation,
 };
 
 pub use crate::adapters::postgres_destruction::{

@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalByIdAndItemSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r27-sources';
+import { existsSync } from 'node:fs';
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -11,31 +11,19 @@ const byIdAndItem = (table: string) => `SELECT * FROM ${table} WHERE id=? AND it
 const tables = ['legal_authorities', 'legal_documents', 'legal_destructions'];
 
 describe('legal read-tail r27 parameterized family dedupe', () => {
-  it('renders byte-identical item point-read SQL for each legal fact table', () => {
-    for (const table of tables) {
-      expect(legalByIdAndItemSql(table)).toBe(byIdAndItem(table));
-    }
-  });
-
-  it('keeps the fragment read-only (no writes or row locks)', () => {
-    const all = tables.map(legalByIdAndItemSql).join(' ');
-    expect(all).toMatch(/SELECT \* FROM legal_/);
-    expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-  });
-
-  it('keeps one definition and no inline family literals in the four callers', async () => {
-    const [shared, governance, approval, retention, features] = await Promise.all([
-      src('legal-read-tail-r27-sources.ts'),
+  it('keeps no definition, no prod caller (native point reads own the family), and no inline literals', async () => {
+    const [governance, approval, retention, features] = await Promise.all([
       src('legal/governance.ts'),
       src('legal/approval.ts'),
       src('legal/retention.ts'),
       src('legal/features.ts'),
     ]);
-    expect(shared.match(/export const legalByIdAndItemSql/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r27-sources.ts'))).toBe(false);
     expect(governance).toContain('LEGAL_RD_AUTHORITY');
     expect(approval).toContain('legalApprovalFacts');
     expect(retention).toContain('LEGAL_RD_RETENTION_DESTRUCTION');
-    expect(features).toContain('legalByIdAndItemSql(featureSpecs[facts.capability].table)');
+    expect(features).not.toContain('legalByIdAndItemSql');
+    expect(features).toContain('featureReadKinds[featureSpecs[facts.capability].table]');
     for (const file of [governance, approval, retention, features]) {
       expect(file).not.toMatch(/SELECT \* FROM (legal_\w+|\$\{featureSpecs\[facts\.capability\]\.table\}) WHERE id=\? AND item_id=\?/);
     }
@@ -43,23 +31,18 @@ describe('legal read-tail r27 parameterized family dedupe', () => {
   });
 
   it('leaves corpus/citation, locks and the r9/r16-r26 families untouched', async () => {
-    const [r9, r16, r25, r26, corpus, citations, access] = await Promise.all([
-      src('legal-read-tail-r9-sources.ts'),
+    const [r16, r25, corpus, citations, access] = await Promise.all([
       src('legal-read-tail-r16-sources.ts'),
       src('legal-read-tail-r25-sources.ts'),
-      src('legal-read-tail-r26-sources.ts'),
       src('legal/law-corpus.ts'),
       src('legal/citations.ts'),
       src('legal/access.ts'),
     ]);
-    expect(r9).toContain('export const legalDocumentsItemPairSql');
     expect(r16).toContain('export const legalItemSelectSql');
-    expect(r25).toContain('export const legalJsonbAggByItemSql');
-    expect(r26).toContain('export const legalVersionExistsSql');
+    expect(r25).toContain('export const legalMemberEditExistsSql');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
   });
 
   it('retirement:ts-statements stays strictly below the recorded 249 r26 baseline', async () => {

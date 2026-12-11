@@ -1,4 +1,4 @@
-//! Runtime-preservation destruction assertion (validate path only).
+//! Runtime-preservation destruction and mutation assertions.
 //!
 //! Port of TS `assertDestruction` (`application/runtime-preservation-authority.ts:5`):
 //! a missing destruction row is `LEGAL_DESTRUCTION_NOT_AUTHORIZED`, any requested
@@ -7,6 +7,13 @@
 //! destruction row (`requireLegalRetentionDeletion` + the
 //! `legal_rd_runtime_preservation` native read) stays with the caller/composition
 //! owner until dispatch; the caller supplies the row here.
+//!
+//! Port of TS `createRuntimeMutationAuthority` (`...ts:8`): take the Files
+//! advisory lock, then refuse (`FILE_PRESERVED_PENDING_OWNER`) when any key
+//! still has an unresolved orphan-preservation owner, and only then refuse
+//! (`LEGAL_HOLD_BLOCKS_FILE_MUTATION`) when any key is under an active Legal
+//! hold. The lock/read primitives stay with the Pg adapter
+//! (`adapters/runtime_mutation_authority.rs`).
 use std::future::Future;
 
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -61,6 +68,53 @@ pub async fn assert_destruction<P: RuntimePreservationValidateFacts>(
     facts
         .validate(&row.item_id, &row.company_id, &row.manifest)
         .await
+}
+
+/// Ordinary-storage-mutation ports (TS `Pick<RuntimePreservationUnit, 'lock' |
+/// 'pendingOwner' | 'held'>`): the Files advisory lock, the unresolved-owner
+/// probe, and the active-hold probe. The Pg implementation
+/// (`PgRuntimeMutationAuthority`) binds them to the existing lock-plan,
+/// Files-preservation and held-read primitives.
+pub trait RuntimePreservationMutationFacts {
+    type Error: From<BusinessError> + Send;
+    fn lock(&mut self) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn pending_owner(
+        &mut self,
+        key: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    fn held(&mut self, key: &str) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+/// Assert that ordinary storage bytes for `keys` may be mutated. Mirrors TS
+/// `assertMutation` exactly: lock first, then every key's unresolved-owner
+/// probe in order, then every key's hold probe in order. Empty `keys` still
+/// takes the lock, as in TS.
+pub async fn assert_mutation<P: RuntimePreservationMutationFacts>(
+    facts: &mut P,
+    keys: &[String],
+) -> Result<(), P::Error> {
+    facts.lock().await?;
+    for key in keys {
+        if facts.pending_owner(key).await? {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "FILE_PRESERVED_PENDING_OWNER",
+                "The preserved file still has an unresolved owner.",
+            )
+            .into());
+        }
+    }
+    for key in keys {
+        if facts.held(key).await? {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "LEGAL_HOLD_BLOCKS_FILE_MUTATION",
+                "A current Legal hold blocks this file mutation.",
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -136,5 +190,91 @@ mod tests {
         // Empty requested keys are trivially in scope, as in TS `keys.some(...)`.
         assert_destruction(&mut facts, &[], Some(&row)).await.unwrap();
         assert_eq!(facts.calls.len(), 2);
+    }
+
+    struct MutationFacts {
+        calls: Vec<String>,
+        pending: Vec<String>,
+        held: Vec<String>,
+    }
+    impl RuntimePreservationMutationFacts for MutationFacts {
+        type Error = BusinessError;
+        async fn lock(&mut self) -> Result<(), BusinessError> {
+            self.calls.push("lock".into());
+            Ok(())
+        }
+        async fn pending_owner(&mut self, key: &str) -> Result<bool, BusinessError> {
+            self.calls.push(format!("pending:{key}"));
+            Ok(self.pending.iter().any(|pending| pending == key))
+        }
+        async fn held(&mut self, key: &str) -> Result<bool, BusinessError> {
+            self.calls.push(format!("held:{key}"));
+            Ok(self.held.iter().any(|held| held == key))
+        }
+    }
+
+    #[tokio::test]
+    async fn mutation_locks_then_probes_pending_owner_before_holds() {
+        let mut facts = MutationFacts {
+            calls: vec![],
+            pending: vec!["k2".into()],
+            held: vec!["k1".into()],
+        };
+        let err = assert_mutation(&mut facts, &["k1".into(), "k2".into()])
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "FILE_PRESERVED_PENDING_OWNER");
+        // Pending-owner refusal precedes every hold probe, as in TS.
+        assert_eq!(
+            facts.calls,
+            vec![
+                "lock".to_string(),
+                "pending:k1".to_string(),
+                "pending:k2".to_string()
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn mutation_held_refuses_after_all_pending_probes_pass() {
+        let mut facts = MutationFacts {
+            calls: vec![],
+            pending: vec![],
+            held: vec!["k2".into()],
+        };
+        let err = assert_mutation(&mut facts, &["k1".into(), "k2".into()])
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "LEGAL_HOLD_BLOCKS_FILE_MUTATION");
+        assert_eq!(
+            facts.calls,
+            vec![
+                "lock".to_string(),
+                "pending:k1".to_string(),
+                "pending:k2".to_string(),
+                "held:k1".to_string(),
+                "held:k2".to_string()
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn mutation_allows_clear_keys_and_locks_for_empty_keys() {
+        let mut facts = MutationFacts {
+            calls: vec![],
+            pending: vec![],
+            held: vec![],
+        };
+        assert_mutation(&mut facts, &["k1".into()]).await.unwrap();
+        assert_mutation(&mut facts, &[]).await.unwrap();
+        assert_eq!(
+            facts.calls,
+            vec![
+                "lock".to_string(),
+                "pending:k1".to_string(),
+                "held:k1".to_string(),
+                "lock".to_string()
+            ]
+        );
     }
 }

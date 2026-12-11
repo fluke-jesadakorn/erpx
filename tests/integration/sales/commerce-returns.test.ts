@@ -136,11 +136,6 @@ async function paidReturn(kind:'sales'|'purchase',paid='15',taxBps=0,returnDate=
     await seedNativeQualityRelease(db,{companyId:f.company,holdId,releasedBy:f.tie.userId,inspectorId:f.owner.userId,reason:'Independent review confirms the returned units are resalable'});
     expect(await db.prepare('SELECT inventory_quarantined_quantity(?,?) quantity').bind(warehouse.id,product.id).first('quantity')).toBe(0);
     expect((await getOrder(f.owner,orderId)).returnQualityHolds[0]).toMatchObject({id:holdId,status:'released',condition_code:'unknown'});
-    const {customerTimeline}=await import("@erpx/customer-360-server/public/customer-timeline");
-    const timeline=await customerTimeline(f.owner,String(party.id));
-    expect(timeline.items.find(e=>e.source_type==='fulfillment')).toMatchObject({source_id:String(fulfillment.fulfillmentId),href:`/commerce/orders/${orderId}`});
-    expect(timeline.items.find(e=>e.source_type==='return')).toMatchObject({source_id:String(requested.id),status:'posted',href:`/commerce/orders/${orderId}`});
-    expect(JSON.stringify(timeline)).not.toContain(refundId);
   }
   return {refundId,invoiceId,requested,warehouse,product,settlement,orderId,fulfillmentId:String(fulfillment.fulfillmentId),goodsJournal,approved};
 }

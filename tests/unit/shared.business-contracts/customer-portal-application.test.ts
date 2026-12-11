@@ -1,10 +1,9 @@
 import { expect, it } from "vitest";
 import {holdingFetch} from "@erpx/platform-contracts/holding-fetch";
 import {publicHoldingPath} from "@erpx/platform-runtime-ui/lib/holding-paths";
-import { createCustomerPortalApplication, type PortalRepository } from "@erpx/customer-360-server/application/portal";
+import { existsSync, readFileSync } from "node:fs";
 import { createCustomerPortalAttachmentApplication, type PortalAttachmentRepository } from "@erpx/customer-360-server/application/portal-attachments";
 import { createCustomerPortalSessionApplication } from "@erpx/customer-360-server/application/portal-session";
-import type { PortalBinding, PortalActionRow } from "@erpx/customer-360-server/domain/portal";
 import {createPortalActionAttempt,validPortalActionReceipt} from '@erpx/customer-authority-ui/lib/portal-command-attempt';
 
 // A complete unregistered browser URL exercises the real compatibility branch.
@@ -12,57 +11,16 @@ import {createPortalActionAttempt,validPortalActionReceipt} from '@erpx/customer
 function portalSurface(){return Object.assign(new EventTarget(),{location:new URL('https://portal.example.test/customer-portal/tenant')});}
 function repository<T extends object>(operations: Partial<T>): T { return new Proxy(operations as T, { get(target, property) { if (property === "then") return undefined; if (property in target) return Reflect.get(target, property); return () => { throw new Error(`unexpected operation: ${String(property)}`); }; } }); }
 const error = (_status: number, code: string) => new Error(code);
-const actor = { userId: "customer", email: "customer@example.test" }, input = { bindingId: "grant", expectedBindingVersion: 2, action: "request_support", note: "Help with delivery" }, key = "portal-key-1";
-const binding: PortalBinding = { binding_id: "grant", company_id: "company", order_id: "order", customer_id: "party", email: actor.email, status: "approved", expires_at: 200, binding_version: 2, order_version: 3, number: "SO-1", state: "confirmed" };
-const prior: PortalActionRow = { id: "original", binding_id: "grant", order_id: "order", action: "request_support", status: "recorded", created_at: 90, request_hash: "hash", user_id: actor.userId };
-function portal(source: PortalRepository) { return createCustomerPortalApplication({ repository: source, clock: { now: () => 100 }, identifiers: { next: () => "identifier" }, hash: () => "hash", error }); }
-function transaction(operations: Partial<PortalRepository>): PortalRepository { const source: PortalRepository = repository<PortalRepository>({ transaction: callback => callback(source), uniqueConflict: () => false, replay: async () => null, ...operations }); return source; }
+const actor = { userId: "customer", email: "customer@example.test" };
 
-it("a lost customer action response cannot reuse a now-revoked binding", async () => {
-  const source = transaction({ replay: async () => prior,binding:async()=>({...binding,status:'revoked'}) });
-  await expect(portal(source).customerPortalCommand(actor,input,key)).rejects.toThrow('CUSTOMER_PORTAL_BINDING_EXPIRED');
-});
-it('an exact lost response reauthorizes the bound account and permits its own captured version after evidence advanced it',async()=>{
- const calls:string[]=[],source=transaction({replay:async()=>prior,binding:async()=>({...binding,binding_version:3}),identity:async()=>{calls.push('identity');return true;},authorize:async(_actor,_binding,purpose)=>{calls.push(purpose);return async()=>{calls.push('final');};}});expect(await portal(source).customerPortalCommand(actor,input,key)).toMatchObject({id:'original',createdAt:90});expect(calls).toEqual(['identity','history','final']);
-});
-it("another customer cannot reuse an existing command receipt", async () => {
-  const source = transaction({ replay: async () => ({ ...prior, user_id: "another-customer" }),binding:async()=>binding,identity:async()=>true });
-  await expect(portal(source).customerPortalCommand(actor, input, key)).rejects.toThrow("IDEMPOTENCY_CONFLICT");
-});
-it("revoked and stale customer grants stop before identity lookup or any write", async () => {
-  await expect(portal(transaction({ binding: async () => ({ ...binding, status: "revoked" }) })).customerPortalCommand(actor, input, key)).rejects.toThrow("CUSTOMER_PORTAL_BINDING_EXPIRED");
-  await expect(portal(transaction({ binding: async () => ({ ...binding, binding_version: 3 }) })).customerPortalCommand(actor, input, key)).rejects.toThrow("CUSTOMER_PORTAL_BINDING_CHANGED");
-});
-it("opening a document and verifying its identity is required before a portal command", async () => {
-  const source = transaction({ binding: async () => binding, identity: async () => false });
-  await expect(portal(source).customerPortalCommand(actor, input, key)).rejects.toThrow("CUSTOMER_PORTAL_IDENTITY_REQUIRED");
-});
-it("support evidence, customer receipt, staff notification, audit and outbox use the same transaction repository", async () => {
-  const calls: string[] = [], transactionSource = repository<PortalRepository>({ replay: async () => null, binding: async () => binding, identity: async () => true, existing: async () => null,
-    evidence: async (command, attachmentActor) => { expect(command.binding).toBe(binding); expect(attachmentActor).toMatchObject({ role: "external_customer", companyId: "company", assignmentId: "customer-portal:grant" }); calls.push("evidence"); return { manifest: [{ file: "clean" }], commit: async () => { calls.push("binding-version-and-files"); } }; },
-    record: async (command, evidence) => { expect(command.input.attachmentSetIds).toEqual(["evidence-set"]); calls.push("receipt"); await evidence?.commit(); },
-    notify: async (_command, message) => { expect(message).toContain("Customer requested support"); calls.push("notification"); },
-    audit: async () => { calls.push("audit"); }, outbox: async (_command, _id, manifest) => { expect(manifest).toEqual([{ file: "clean" }]); calls.push("outbox"); },
-  });
-  const source = repository<PortalRepository>({ transaction: async callback => { calls.push("begin"); const result = await callback(transactionSource); calls.push("commit"); return result; }, uniqueConflict: () => false });
-  expect(await portal(source).customerPortalCommand({ ...actor, holdingId: "H001", holdingSlug: "acme", holdingName: "Acme" }, { ...input, attachmentSetIds: ["evidence-set"] }, key)).toMatchObject({ status: "recorded", orderId: "order" });
-  expect(calls).toEqual(["begin", "evidence", "receipt", "binding-version-and-files", "notification", "audit", "outbox", "commit"]);
-});
-it("a failure after customer persistence leaves the unit of work uncommitted", async () => {
-  let committed = false;
-  const tx = transaction({ binding: async () => binding, identity: async () => true, existing: async () => null, record: async () => {}, notify: async () => {}, audit: async () => {}, outbox: async () => { throw new Error("late outbox fault"); } });
-  const source = repository<PortalRepository>({ transaction: async callback => { const result = await callback(tx); committed = true; return result; }, uniqueConflict: () => false });
-  await expect(portal(source).customerPortalCommand(actor, input, key)).rejects.toThrow("late outbox fault");
-  expect(committed).toBe(false);
-});
-it("a concurrent unique-key collision returns only a receipt with the same customer and request hash", async () => {
-  let attempts=0;const current=transaction({replay:async()=>prior,binding:async()=>binding,identity:async()=>true}),source = repository<PortalRepository>({ transaction: async callback => {if(!attempts++){throw new Error("unique conflict");}return callback(current);}, uniqueConflict: () => true });
-  expect(await portal(source).customerPortalCommand(actor, input, key)).toMatchObject({ id: "original" });
-  expect(attempts).toBe(2);
-});
-it("projection decodes only allowlisted order facts and uses the injected read identity", async () => {
-  const source = repository<PortalRepository>({ projection: async (_actor, now, id) => { expect([now, id]).toEqual([100, "customer-read-identifier"]); return [{ binding_id: "grant", fulfillments: "[]", actions: "[]" }]; }, sharedFiles: async (_actor, ids) => { expect(ids).toEqual(["grant"]); return new Map([["grant", [{ linkId: "file", label: "Customer document", previewAvailable: true as const }]]]); } });
-  expect(await portal(source).customerPortalProjection(actor)).toMatchObject({ projectionVersion: "customer-order-v1", items: [{ binding_id: "grant", fulfillments: [], actions: [], sharedFiles: [{ linkId: "file" }] }] });
+it("the deleted TypeScript portal application stays absent; the native Customer 360 read kinds remain the only TS bridge", () => {
+  const root = new URL("../../../modules/customer-360/server/src/", import.meta.url);
+  for (const retired of ["adapters/portal.ts", "application/portal.ts", "public/customer-portal.ts"])
+    expect(existsSync(new URL(retired, root)), retired).toBe(false);
+  const bridge = readFileSync(new URL("adapters/native-customer-360-read.ts", root), "utf8");
+  expect(bridge).toContain("export const RD_PORTAL_ACTION_BY_KEY = 'c360_rd_portal_action_by_key';");
+  expect(bridge).toContain("export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';");
+  expect(bridge).toContain("export function nativeC360ReadStatement(");
 });
 function attachments(source: PortalAttachmentRepository) { return createCustomerPortalAttachmentApplication({ repository: source, clock: { now: () => 100 }, identifiers: { next: () => "identifier" }, files: { get: async () => { throw new Error("unexpected file read"); } }, error }); }
 it("an inaccessible preview never reads a file or records an allowed access", async () => {

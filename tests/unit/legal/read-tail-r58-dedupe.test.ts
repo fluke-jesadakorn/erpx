@@ -43,9 +43,9 @@ describe('legal read-tail r58 destruction manifest documents head reuse', () => 
   });
 
   it('removes the inline holder and leaves protected and excluded reads intact', async () => {
-    const [nativeReads, citations, r39, r44, r49] = await Promise.all([
+    const [nativeReads, citations, r39] = await Promise.all([
       src('native-legal-read.ts'), src('legal/citations.ts'),
-      src('legal-read-tail-r39-sources.ts'), src('legal-read-tail-r44-sources.ts'), src('legal-read-tail-r49-sources.ts'),
+      src('legal-read-tail-r39-sources.ts'),
     ]);
     expect(nativeReads).not.toContain(documentsSql);
     expect(nativeReads).not.toContain(`SELECT ${columns} FROM legal_documents WHERE item_id=?`);
@@ -57,8 +57,6 @@ describe('legal read-tail r58 destruction manifest documents head reuse', () => 
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
     expect(r39).toContain('export const legalDisposedGuardSql');
-    expect(r44).toContain('export const legalExternalUploadShareJoinHead');
-    expect(r49).toContain('export const legalCleanDocumentGuardHead');
   });
 
   it('retirement:ts-statements is BEFORE=142 -> AFTER=141', async () => {

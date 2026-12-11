@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalDisposedDocumentPrefix } from '../../../modules/legal/server/src/adapters/legal-read-tail-r20-sources';
+import { existsSync } from 'node:fs';
 import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -19,24 +19,17 @@ describe('legal read-tail r69 disposed-document head reuse', () => {
     expect(retired.match(/SELECT /g)).toHaveLength(1);
     expect(retired.match(/\?/g)).toBeNull();
     expect(sha256(retired)).toBe(oracle);
-    expect(legalDisposedDocumentPrefix).toBe(retired);
-    expect(sha256(legalDisposedDocumentPrefix)).toBe(oracle);
     const head = legalPointByKeySql('1', 'legal_disposals', 'document_id');
     expect(head).toBe(`${retired}=?`);
-    expect(head.replace('=?', '')).toBe(legalDisposedDocumentPrefix);
+    expect(head.replace('=?', '')).toBe(retired);
     expect(head.match(/\?/g)).toHaveLength(1);
   });
 
-  it('leaves r20 SELECT-free and delegating, with r36 the one point-read renderer', async () => {
-    const [r20, r36] = await Promise.all([
-      src('legal-read-tail-r20-sources.ts'),
-      src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r20).not.toContain('SELECT');
-    expect(r20).toContain("legalPointByKeySql('1', 'legal_disposals', 'document_id')");
-    expect(r20.match(/export const legalDisposedDocumentPrefix/g) ?? []).toHaveLength(1);
+  it('keeps no r20 definition and r36 the one point-read renderer', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r20-sources.ts'))).toBe(false);
+    const r36 = await src('legal-read-tail-r36-sources.ts');
     expect(r36.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
-    for (const text of [r20, r36]) {
+    for (const text of [r36]) {
       expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
       expect(text).not.toMatch(/db\.prepare|sqlx|include_str!|fallback/i);
     }
@@ -44,8 +37,8 @@ describe('legal read-tail r69 disposed-document head reuse', () => {
 
   it('keeps all three call sites and their bind order byte-identical', async () => {
     const [documents, copies] = await Promise.all([src('legal/documents.ts'), src('legal/executed-copies.ts')]);
-    const point = `${legalDisposedDocumentPrefix}=?`;
-    const inList = `${legalDisposedDocumentPrefix} IN (?,?)`;
+    const point = `${retired}=?`;
+    const inList = `${retired} IN (?,?)`;
     expect(point).toBe('SELECT 1 FROM legal_disposals WHERE document_id=?');
     expect(inList).toBe('SELECT 1 FROM legal_disposals WHERE document_id IN (?,?)');
     expect(point.match(/\?/g)).toHaveLength(1);
@@ -69,7 +62,7 @@ describe('legal read-tail r69 disposed-document head reuse', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(31);
+    expect(total).toBe(21);
     expect(total).toBeLessThan(36);
   });
 });

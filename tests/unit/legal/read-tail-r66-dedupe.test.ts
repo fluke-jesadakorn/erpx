@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalExistsPointGuardHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r40-sources';
 import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -23,7 +22,7 @@ const members: [string, string, string][] = [
 describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
   it('renders every folded head byte-identically to its pre-r66 oracle', () => {
     for (const [table, key, oracleSha] of members) {
-      const head = legalExistsPointGuardHeadSql(table, key as 'id');
+      const head = `EXISTS(${legalPointByKeySql('1', table, key as 'id')} AND `;
       const expected = `EXISTS(SELECT 1 FROM ${table} WHERE ${key}=? AND `;
       expect(head).toBe(expected);
       expect(sha256(head)).toBe(oracleSha);
@@ -34,16 +33,16 @@ describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
 
   it('keeps the full guard strings and their binds byte-identical', () => {
     const guards: [string, string, string][] = [
-      [legalExistsPointGuardHeadSql('legal_approvals', 'item_id'),
+      [`EXISTS(${legalPointByKeySql('1', 'legal_approvals', 'item_id')} AND `,
         "cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND ",
         "EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND "],
-      [legalExistsPointGuardHeadSql('legal_documents', 'id'),
+      [`EXISTS(${legalPointByKeySql('1', 'legal_documents', 'id')} AND `,
         'item_id=?) AND NOT EXISTS(${legalDisposedDocumentPrefix}=?)',
         'EXISTS(SELECT 1 FROM legal_documents WHERE id=? AND item_id=?) AND NOT EXISTS(${legalDisposedDocumentPrefix}=?)'],
-      [legalExistsPointGuardHeadSql('legal_intake_forms', 'id'),
+      [`EXISTS(${legalPointByKeySql('1', 'legal_intake_forms', 'id')} AND `,
         "version=? AND state='draft')",
         "EXISTS(SELECT 1 FROM legal_intake_forms WHERE id=? AND version=? AND state='draft')"],
-      [legalExistsPointGuardHeadSql('legal_envelopes', 'id'),
+      [`EXISTS(${legalPointByKeySql('1', 'legal_envelopes', 'id')} AND `,
         "state='sent' AND expires_at>?)",
         "EXISTS(SELECT 1 FROM legal_envelopes WHERE id=? AND state='sent' AND expires_at>?)"],
     ];
@@ -53,22 +52,15 @@ describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
     }
   });
 
-  it('leaves r40 delegating to the single r36 point-read renderer', async () => {
-    const [r40, r36] = await Promise.all([
-      src('legal-read-tail-r40-sources.ts'), src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r40).toContain("from './legal-read-tail-r36-sources'");
-    expect(r40).toContain("legalPointByKeySql('1', table, key as Parameters<typeof legalPointByKeySql>[2])");
-    const line = r40.split('\n').find(l => l.includes('EXISTS(${legalPointByKeySql'))!;
-    expect(line).not.toContain('SELECT ');
-    expect((r40.match(/SELECT /g) ?? []).length).toBe(0);
+  it('keeps no r40 definition and the single r36 point-read renderer', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r40-sources.ts'))).toBe(false);
+    const r36 = await src('legal-read-tail-r36-sources.ts');
     expect((r36.match(/export const legalPointByKeySql/g) ?? []).length).toBe(1);
   });
 
   it('keeps all four callers and their locks/native text unchanged', async () => {
-    const [documents, governance, signing, r9, r24] = await Promise.all([
+    const [documents, governance, signing] = await Promise.all([
       src('legal/documents.ts'), src('legal/governance.ts'), src('legal/signing.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r24-sources.ts'),
     ]);
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_APPROVAL');
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_AUTHORITY');
@@ -80,10 +72,6 @@ describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
     expect(documents).not.toContain('EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=?');
     expect(governance).not.toContain('EXISTS(SELECT 1 FROM legal_intake_forms WHERE id=? AND version=?');
     expect(signing).not.toContain("EXISTS(SELECT 1 FROM legal_envelopes WHERE id=? AND state='sent'");
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(r9).toContain('pg_advisory_xact_lock');
-    expect(r24).toContain('legalHoldTargetGuardPrefix');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
@@ -101,6 +89,6 @@ describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(133);
     expect(total).toBeLessThanOrEqual(132);
-    expect(total).toBe(25);
+    expect(total).toBe(21);
   });
 });

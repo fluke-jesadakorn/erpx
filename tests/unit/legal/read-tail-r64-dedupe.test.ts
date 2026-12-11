@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalVersionExistsSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r26-sources';
 import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -21,9 +20,9 @@ const ORIGINALS: Array<[name: string, sql: string, sha: string, binds: number]> 
 ];
 
 const ACTUAL: Record<string, string> = {
-  'governance/authority-current': legalVersionExistsSql('legal_authorities'),
-  'trust/trust-version': legalVersionExistsSql('legal_trust_material'),
-  'retention/retention-policy-version': legalVersionExistsSql('legal_retention_policies'),
+  'governance/authority-current': `EXISTS(${legalPointByIdSql('1', 'legal_authorities')} AND version=?)`,
+  'trust/trust-version': `EXISTS(${legalPointByIdSql('1', 'legal_trust_material')} AND version=?)`,
+  'retention/retention-policy-version': `EXISTS(${legalPointByIdSql('1', 'legal_retention_policies')} AND version=?)`,
 };
 
 const TABLES: Record<string, string> = {
@@ -54,15 +53,9 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     }
   });
 
-  it('leaves r26 SELECT-free and delegating, with r32 the id-point renderer', async () => {
-    const [r26, r32] = await Promise.all([
-      src('legal-read-tail-r26-sources.ts'), src('legal-read-tail-r32-sources.ts'),
-    ]);
-    expect(r26.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r26.match(/export const legalVersionExistsSql/g) ?? []).toHaveLength(1);
-    expect(r26).toContain("from './legal-read-tail-r32-sources'");
-    expect(r26).toContain("legalPointByIdSql('1', table)");
-    expect(r26).toContain(' AND version=?)');
+  it('keeps no r26 definition and r32 the id-point renderer', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r26-sources.ts'))).toBe(false);
+    const r32 = await src('legal-read-tail-r32-sources.ts');
     expect(r32.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(r32.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
     expect(r32).toContain("from './legal-read-tail-r36-sources'");
@@ -101,6 +94,6 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(135);
     expect(total).toBeLessThanOrEqual(134);
-    expect(total).toBe(25);
+    expect(total).toBe(21);
   });
 });

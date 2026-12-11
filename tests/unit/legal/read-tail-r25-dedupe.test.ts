@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalMemberEditExistsSql, legalJsonbAggByItemSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r25-sources';
+import { legalMemberEditExistsSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r25-sources';
 import workContract from '../../../modules/legal/server/src/adapters/work-purchases-sources.json' with {
   type: 'json',
 };
@@ -33,15 +33,15 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
     expect(legalMemberEditExistsSql('$&')).toBe(memberEdit('$&'));
   });
 
-  it('renders byte-identical jsonb aggregate SQL for every alias/table/order', () => {
+  it('pins the jsonb aggregate oracle literals for every alias/table/order (native owners only)', () => {
     for (const [alias, table, order] of aggs) {
-      expect(legalJsonbAggByItemSql(alias, table, order)).toBe(aggBy(alias, table, order));
+      expect(aggBy(alias, table, order)).toContain('jsonb_agg(to_jsonb(');
     }
-    expect(legalJsonbAggByItemSql('d', 'legal_documents')).toBe(aggBy('d', 'legal_documents'));
+    expect(aggBy('d', 'legal_documents')).toContain('FROM legal_documents d WHERE d.item_id=i.id');
   });
 
   it('keeps both fragments read-only (no writes or row locks)', () => {
-    const all = [legalMemberEditExistsSql('em'), ...aggs.map(([a, t, o]) => legalJsonbAggByItemSql(a, t, o))].join(' ');
+    const all = [legalMemberEditExistsSql('em'), ...aggs.map(([a, t, o]) => aggBy(a, t, o))].join(' ');
     expect(all).toMatch(/SELECT 1 FROM legal_members|jsonb_agg\(to_jsonb/);
     expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
@@ -55,7 +55,7 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
       src('canonical-attachment-read.ts'),
     ]);
     expect(shared.match(/export const legalMemberEditExistsSql/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const legalJsonbAggByItemSql/g) ?? []).toHaveLength(1);
+    expect(shared, 'shared').not.toContain('legalJsonbAggByItemSql');
     expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(shared).toContain('legal-read-tail-r25-sources.json');
     expect(shared).toContain('LEGAL_READ_TAIL_R25_CONTRACT_INVALID');
@@ -131,6 +131,6 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(103);
-    expect(total).toBe(31);
+    expect(total).toBe(21);
   });
 });

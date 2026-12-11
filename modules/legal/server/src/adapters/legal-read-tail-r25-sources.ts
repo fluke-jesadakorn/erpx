@@ -18,6 +18,4 @@ const fill = (template: string, values: Record<string, string>) => {
 /** Edit-member existence witness; the caller chooses the fixed table alias. */
 export const legalMemberEditExistsSql = (alias: string) =>
   fill(contract.memberEditExists, { alias });
-/** Item-scoped jsonb aggregate projection; alias, table and order column are fixed by the caller. */
-export const legalJsonbAggByItemSql = (alias: string, table: string, order = "id") =>
-  fill(contract.jsonbAggByItem, { alias, table, order });
+

@@ -4,8 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalRecentItemListSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r31-sources';
-import { legalItemOrderedSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r35-sources';
+import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -24,44 +23,28 @@ const ORIGINALS: Array<[name: string, columns: string, table: string, limit: num
 ];
 
 describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
-  it('renders both call-site projections byte-identically to the pre-r61 oracles', () => {
+  it('renders both call-site projections byte-identically to the pre-r61 oracles through the kept r36 head', () => {
     expect(ORIGINALS).toHaveLength(2);
     for (const [name, columns, table, limit, sql, digest] of ORIGINALS) {
-      expect(legalRecentItemListSql(columns, table, limit), name).toBe(sql);
-      expect(sha256(legalRecentItemListSql(columns, table, limit)), name).toBe(digest);
-    }
-  });
-
-  it('folds both recent-item lists onto the single r35 ordered head with no inlined SELECT', () => {
-    for (const [name, columns, table, limit, sql] of ORIGINALS) {
-      // Independent base oracle: the r35 ordered-list head with the fixed order/limit.
-      expect(legalItemOrderedSql(columns, table, 'created_at DESC', limit), name).toBe(sql);
-      expect(legalRecentItemListSql(columns, table, limit), name)
-        .toBe(legalItemOrderedSql(columns, table, 'created_at DESC', limit));
+      const rendered = legalPointByKeySql(columns, table, 'item_id') + ` ORDER BY created_at DESC LIMIT ${limit}`;
+      expect(rendered, name).toBe(sql);
+      expect(sha256(rendered), name).toBe(digest);
     }
   });
 
   it('preserves bind counts and rejects write or lock text', () => {
     for (const [name, columns, table, limit, sql, , binds] of ORIGINALS) {
       expect((sql.match(/\?/g) ?? []).length, name).toBe(binds);
-      expect(legalRecentItemListSql(columns, table, limit), name).toBe(sql);
       expect(sql, name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     // The single bind is the item id, and it precedes the fixed order/limit tail.
     expect(ORIGINALS[0][4].indexOf('id=?')).toBeLessThan(ORIGINALS[0][4].indexOf('ORDER BY'));
   });
 
-  it('leaves one zero-token head delegating to one ordered renderer with unchanged call sites', async () => {
-    const [r31, r35, service] = await Promise.all([
-      src('legal-read-tail-r31-sources.ts'), src('legal-read-tail-r35-sources.ts'), src('legal/service.ts'),
-    ]);
-    expect(r31.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r31.match(/export const legalRecentItemListSql/g) ?? []).toHaveLength(1);
-    expect(r31).toContain("from './legal-read-tail-r35-sources'");
-    expect(r31).toContain("legalItemOrderedSql(columns, table, 'created_at DESC', limit)");
-    // R68: r35 now delegates its item-key head to r54, so it is zero-token too.
-    expect((r35.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(r35.match(/export const legalItemOrderedSql/g) ?? []).toHaveLength(1);
+  it('keeps no r31/r35 definition, no prod caller (native reads own the family), and unchanged call sites', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r31-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r35-sources.ts'))).toBe(false);
+    const service = await src('legal/service.ts');
     // The comments/envelopes call sites keep their exact projections, binds and first<T> shapes.
     expect(service).toContain('LEGAL_RD_SERVICE_COMMENTS');
     expect(service).toContain('LEGAL_RD_SERVICE_ENVELOPES');
@@ -72,18 +55,14 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
   });
 
   it('leaves the ordered head, corpus/citation, locks and the r9-r30 families untouched', async () => {
-    const names = [
-      'legal/operations.ts', 'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',
+    const names = [      'legal/operations.ts', 'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',
       'portal-purchases.ts',
-      'legal-read-tail-r9-sources.ts', 'legal-read-tail-r15-sources.ts', 'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r18-sources.ts', 'legal-read-tail-r19-sources.ts', 'legal-read-tail-r20-sources.ts',
-      'legal-read-tail-r21-sources.ts', 'legal-read-tail-r22-sources.ts', 'legal-read-tail-r23-sources.ts',
-      'legal-read-tail-r24-sources.ts', 'legal-read-tail-r25-sources.ts', 'legal-read-tail-r26-sources.ts',
-      'legal-read-tail-r27-sources.ts', 'legal-read-tail-r28-sources.ts', 'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r30-sources.ts',
-    ];
+      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
+      'legal-read-tail-r21-sources.ts',  
+       'legal-read-tail-r25-sources.ts', 
+        'legal-read-tail-r29-sources.ts',];
     const [ops, corpus, citations, access, purchases, ...others] = await Promise.all(names.map(src));
-    // The r35 ordered head still backs the shares call site; the operations
+    // The operations
     // documents/accesses/retention reads moved to native kinds.
     expect(ops).toContain('LEGAL_RD_OPS_DOCUMENTS');
     expect(ops).toContain('LEGAL_RD_OPS_RETENTION');
@@ -94,17 +73,11 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
-    const symbols = [
-      'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
-      'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',
-      'legalFilesAdvisoryLockSql', 'legalCompanyAdvisoryLockSql', 'legalLaterApprovalGuardSql',
-      'legalItemSelectSql', 'legalRetentionPolicySelectSql', 'legalActorScopeProjectionSql',
-      'legalEventsByItemSql', 'legalRateCountPrefix', 'legalDisposedDocumentPrefix',
-      'legalPurchaseClockCteSql', 'legalApprovedCycleSql', 'legalHoldActiveSql',
-      'legalHoldTargetGuardPrefix', 'legalMemberEditExistsSql', 'legalJsonbAggByItemSql',
-      'legalVersionExistsSql', 'legalByIdAndItemSql', 'legalByIdAndCompanySql',
-      'legalPurchaseClockExistsSql', 'legalOrderedHistorySql',
-    ];
+    const symbols = [       'legalManagerAvailableSql', 
+      'legalItemSelectSql',  
+      'legalPurchaseClockCteSql',  
+       'legalMemberEditExistsSql',
+      'legalPurchaseClockExistsSql', ];
     for (const symbol of symbols) {
       expect(others.join('\n')).toContain(`export const ${symbol}`);
     }

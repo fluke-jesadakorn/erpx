@@ -3,7 +3,6 @@ import { applyMigrations, env } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
 import {orderSchema,saveMaster,saveOrder,commercePage} from '@erpx/commerce-server/public/commerce';
 import { customerWorkspaceDirectory, customerWorkspaceProfile, salesToday, customerReviewCounts } from "@erpx/sales-server/public/sales-customers";
-import { customerTimeline } from "@erpx/customer-360-server/public/customer-timeline";
 import {seedSupportTicket} from '../../support/helpers/support-ticket-seed';
 import * as crm from "@erpx/crm-server/public/crm";
 import { editedCustomerParty } from "@erpx/finance-server/public/document-posting-preview";
@@ -37,7 +36,6 @@ it("reads customers without source documents without expanding the timeline API"
   const profile = await customerWorkspaceProfile(f.owner, noDocument);
   expect(profile.customer.id).toBe(noDocument);
   expect(profile.summary.openOrders).toBe(0);
-  await expect(customerTimeline(f.owner, noDocument)).rejects.toMatchObject({ status: 404 });
   await expect(customerWorkspaceDirectory({ ...f.owner, role: "employee" }, {})).rejects.toMatchObject({ status: 403 });
   expect((await customerWorkspaceDirectory({ ...f.owner, companyId: "other" }, {})).items).toEqual([]);
 });

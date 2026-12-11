@@ -1234,9 +1234,6 @@ it("reconciles Customer 360 activity to the scoped timeline and audits bounded s
   expect(byType.rows).toEqual([{label:"crm",value:"1"},{label:"crm_activity",value:"1"}]);
   expect((await queryMetric(db,f.owner,"recent-customer-activity",{...filters,from:"2026-04-01",to:"2026-04-30"})).total).toBe("0");
   expect((await queryMetric(db,{...f.owner,branchId:"out-of-scope"},"recent-customer-activity",filters)).total).toBe("0");
-  const timeline=await (await import("@erpx/customer-360-server/public/customer-timeline")).customerTimeline(f.owner,customer);
-  expect(timeline.items.some(row=>row.id===`crm-activity:${activity}`)).toBe(true);
-  expect(JSON.stringify(timeline)).not.toContain("Private activity details");
 
   const page=await searchExecutiveEvidence(db,f.owner,{metric:"recent-customer-activity",filters,query:"Executive timeline customer",limit:1});
   expect(page.items).toHaveLength(1);expect(page.hasMore).toBe(true);expect(page.nextCursor).toBeTruthy();

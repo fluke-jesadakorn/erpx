@@ -32,7 +32,6 @@ import { POST as reserveFile } from "@erpx/platform-workplace/routes/api/v1/hold
 import { PUT as uploadFile } from "@erpx/platform-workplace/routes/api/v1/holdings/[holdingSlug]/uploads/[id]/content/route";
 import { GET as downloadFile } from "@erpx/platform-workplace/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route";
 import { holdingResources } from "@erpx/platform-runtime-server/public/runtime";
-import { customerTimeline } from "@erpx/customer-360-server/public/customer-timeline";
 import { salesCustomersAccess, customerSummaries, customerWorkspaceProfile } from "@erpx/sales-server/public/sales-customers";
 import { calendarSupportSupportFacts } from "@erpx/support-server/public/calendar-support-facts";
 import { executiveMainEvidenceSources, type CustomerActivityTransport } from "@erpx/customer-360-server/public/executive-main-evidence-sources";
@@ -142,13 +141,11 @@ it("hides the customer Service tab and counts without purchase and removes new-c
   expect((await customerSummaries(f.owner, [customerId])).get(customerId)?.openSupport).toBeNull();
   const unpurchased = await customerWorkspaceProfile(f.owner, customerId);
   expect(unpurchased).toMatchObject({ cases: null, supportSource: null });
-  expect((await customerTimeline(f.owner, customerId)).items.filter(item => item.source_type === "support")).toEqual([]);
   await grant("active");
   expect((await salesCustomersAccess(f.owner)).support).toBe(true);
   expect((await customerSummaries(f.owner, [customerId])).get(customerId)?.openSupport).toBe(1);
   const purchased = await customerWorkspaceProfile(f.owner, customerId);
   expect(purchased.supportSource).not.toBeNull();
-  expect((await customerTimeline(f.owner, customerId)).items.filter(item => item.source_type === "support").map(item => item.source_id)).toContain(ticket.id);
   await grant("draining");
   expect((await salesCustomersAccess(f.owner)).support).toBe(true);
   expect(await customerWorkspaceProfile(f.owner, customerId)).toMatchObject({ supportSource: null });

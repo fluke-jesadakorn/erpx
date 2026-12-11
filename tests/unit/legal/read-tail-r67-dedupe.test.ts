@@ -57,7 +57,7 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
     expect(r38).toContain("from './legal-read-tail-r36-sources'");
     expect(r38).toContain("legalPointByKeySql('1', 'legal_items i', 'i.id'");
     expect(r38).not.toContain('SELECT 1 FROM legal_items i');
-    expect(r38).toContain('legal-read-tail-r38-sources.json');
+    expect(r38, 'r38').not.toContain('legal-read-tail-r38-sources.json');
     const line = r38.split('\n').find(l => l.includes('legalPointByKeySql('))!;
     expect(line).not.toContain('SELECT ');
     expect((r38.match(/SELECT /g) ?? []).length).toBe(0);
@@ -65,19 +65,14 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
   });
 
   it('keeps both callers and their locks/native text unchanged', async () => {
-    const [purchases, access, r9, r24] = await Promise.all([
+    const [purchases, access] = await Promise.all([
       src('purchases.ts'), src('legal/access.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r24-sources.ts'),
     ]);
     expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
     expect(purchases).not.toContain("legalReleasedItemGuardSql('company_id')");
     expect(access).not.toContain("legalReleasedItemGuardSql('version')");
     expect(purchases).not.toContain('SELECT 1 FROM legal_items i WHERE i.id=?');
     expect(access).not.toContain('SELECT 1 FROM legal_items i WHERE i.id=?');
-    expect(r9).toContain('legalFilesAdvisoryLockSql');
-    expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(r9).toContain('pg_advisory_xact_lock');
-    expect(r24).toContain('legalHoldTargetGuardPrefix');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');

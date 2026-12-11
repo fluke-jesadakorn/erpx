@@ -1,20 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
 import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
-import { legalStatePointSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r33-sources';
-import { legalPointByIdAndKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r34-sources';
-import { legalCleanDocumentGuardHead } from '../../../modules/legal/server/src/adapters/legal-read-tail-r49-sources';
-import { legalLawStateGuardSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r51-sources';
-import { legalPointByIdKeyAndCompanySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r53-sources';
-import {
-  legalLawSourceCheckPendingSql, legalLawSourceCurrentSql, legalLawSourceCheckCurrentSql,
-  legalLawApplicabilityCurrentSql, legalLawReviewCurrentSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r56-sources';
-import { legalDocumentByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r9-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -49,19 +40,19 @@ const ACTUAL: Record<string, string> = {
   'portal/documentSummary': legalPointByIdSql('id,name,body,version,checksum,media_type', 'legal_documents'),
   'portal/receipt': legalPointByIdSql('*', 'legal_portal_receipts'),
   'portal/item': legalPointByIdSql('company_id,branch_id,department_id,version', 'legal_items'),
-  'r33/state': legalStatePointSql('id,version,state,created_by', 'legal_law_applicability', 'company_id', 'active'),
-  'r34/idKey': legalPointByIdAndKeySql('*', 'legal_text_reviews', 'item_id'),
-  'r49/noAlias': legalCleanDocumentGuardHead('', 'deleted_at IS NULL'),
-  'r49/alias': legalCleanDocumentGuardHead('d', 'd.deleted_at IS NULL'),
-  'r51/guard': legalLawStateGuardSql('legal_law_sources', 'active'),
-  'r53/threeKey': legalPointByIdKeyAndCompanySql('user_id,ordinal,state,signed_at', 'legal_signers', 'item_id'),
-  'r56/sourceCheckPending': legalLawSourceCheckPendingSql(),
-  'r56/sourceCurrent': legalLawSourceCurrentSql(),
-  'r56/checkCurrent': legalLawSourceCheckCurrentSql(),
-  'r56/applicability': legalLawApplicabilityCurrentSql(),
-  'r56/reviewCurrent': legalLawReviewCurrentSql('legal_law_revisions', false),
-  'r56/reviewRetiring': legalLawReviewCurrentSql('legal_text_reviews', true),
-  'r9/documentById': legalDocumentByIdSql,
+  'r33/state': legalPointByIdSql('id,version,state,created_by', 'legal_law_applicability') + " AND company_id=? AND state='active'",
+  'r34/idKey': legalPointByIdSql('*', 'legal_text_reviews') + ' AND item_id=?',
+  'r49/noAlias': legalPointByIdSql('1', 'legal_documents') + ' AND item_id=? AND checksum=? AND deleted_at IS NULL',
+  'r49/alias': legalPointByIdSql('1', 'legal_documents d').replace('WHERE id=?', 'WHERE d.id=?') + ' AND d.item_id=? AND d.checksum=? AND d.deleted_at IS NULL',
+  'r51/guard': legalPointByIdSql('1', 'legal_law_sources') + " AND rule_id=? AND company_id=? AND state='active'",
+  'r53/threeKey': legalPointByIdSql('user_id,ordinal,state,signed_at', 'legal_signers') + ' AND item_id=? AND company_id=?',
+  'r56/sourceCheckPending': legalPointByIdSql('1', 'legal_law_source_checks') + " AND source_id=? AND company_id=? AND state='pending_review' AND checksum=? AND candidate_revision_id IS NULL",
+  'r56/sourceCurrent': legalPointByIdSql('1', 'legal_law_sources') + " AND company_id=? AND rule_id=? AND state='active'",
+  'r56/checkCurrent': legalPointByIdSql('1', 'legal_law_source_checks') + " AND state='pending_review' AND checksum=? AND candidate_revision_id IS NULL",
+  'r56/applicability': legalPointByIdSql('1', 'legal_law_applicability') + " AND version=? AND state='pending' AND NOT iam_same_person(created_by,?,company_id)",
+  'r56/reviewCurrent': legalPointByIdSql('1', 'legal_law_revisions') + ' AND version=? AND state=? AND NOT iam_same_person(created_by,?,company_id)',
+  'r56/reviewRetiring': legalPointByIdSql('1', 'legal_text_reviews') + ' AND version=? AND state=? ',
+  'r9/documentById': legalPointByIdSql('*', 'legal_documents'),
 };
 
 /** The exact fixed head each statement starts from, including r49's alias rewrite. */
@@ -138,20 +129,13 @@ describe('legal read-tail r62 id-head reuse', () => {
     expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id' | 'source_id'");
   });
 
-  it('keeps the remaining call sites and the r49 replace dependency unchanged', async () => {
-    const [portal, r49, r9, r33, r34, r51, r53, r56] = await Promise.all([
-      src('legal/portal.ts'), src('legal-read-tail-r49-sources.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r33-sources.ts'),
-      src('legal-read-tail-r34-sources.ts'), src('legal-read-tail-r51-sources.ts'),
-      src('legal-read-tail-r53-sources.ts'), src('legal-read-tail-r56-sources.ts'),
-    ]);
+  it('keeps the remaining call sites unchanged (native reads own them)', async () => {
+    const portal = await src('legal/portal.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
     expect(portal).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(portal).toContain('LEGAL_RD_PORTAL_RECEIPT');
     expect(portal).toContain('LEGAL_RD_PORTAL_ITEM');
     expect(portal).not.toContain('legalPointByIdSql');
-    expect(r49).toContain("return legalPointByIdSql('1', table).replace('WHERE id=?', `WHERE ${key}=?`) +");
-    expect(r9).toContain("export const legalDocumentByIdSql = legalPointByIdSql('*','legal_documents')");
-    for (const text of [r33, r34, r51, r53, r56]) expect(text).toContain('legalPointByIdSql(');
     for (const [name, sql] of ORIGINALS) {
       expect(portal, name).not.toContain(sql);
     }

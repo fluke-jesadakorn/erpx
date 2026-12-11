@@ -17,6 +17,3 @@ const fill = (template: string, values: Record<string, string>) => {
 /** Disposed-document guard; the caller supplies the fixed alias and item reference. */
 export const legalDisposedGuardSql = (alias: string, ref: string) =>
   fill(contract.disposedGuard, { alias, ref });
-/** Direct-hold witness on an owned target; the caller supplies the fixed holding alias. */
-export const legalHoldOwnTargetSql = (alias: string) =>
-  fill(contract.holdOwnTarget, { alias });

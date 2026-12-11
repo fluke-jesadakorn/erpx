@@ -5,8 +5,6 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
-import { legalStatePointSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r33-sources';
-import { legalPointByIdAndKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r34-sources';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -26,17 +24,17 @@ const ORIGINALS: Array<[string, string, string, number]> = [
 ];
 
 const ACTUAL: Record<string, string> = {
-  'state/intake': legalStatePointSql('fields,sla_days', 'legal_intake_forms', 'company_id', 'approved'),
-  'state/source': legalStatePointSql('source_url', 'legal_law_sources', 'company_id', 'active'),
-  'state/review': legalStatePointSql('1', 'legal_text_reviews', 'document_id', 'approved'),
-  'key/receipt': legalPointByIdAndKeySql('1', 'legal_portal_receipts', 'user_id'),
-  'key/hash': legalPointByIdAndKeySql('request_hash,result_json', 'legal_portal_receipts', 'user_id'),
-  'key/job': legalPointByIdAndKeySql('id,item_id,document_id,state,result_json,error,attempts', 'legal_processing_jobs', 'company_id'),
-  'key/counsel': legalPointByIdAndKeySql('owner_id', 'legal_counsel_entries', 'item_id'),
+  'state/intake': legalPointByIdSql('fields,sla_days', 'legal_intake_forms') + " AND company_id=? AND state='approved'",
+  'state/source': legalPointByIdSql('source_url', 'legal_law_sources') + " AND company_id=? AND state='active'",
+  'state/review': legalPointByIdSql('1', 'legal_text_reviews') + " AND document_id=? AND state='approved'",
+  'key/receipt': legalPointByIdSql('1', 'legal_portal_receipts') + ' AND user_id=?',
+  'key/hash': legalPointByIdSql('request_hash,result_json', 'legal_portal_receipts') + ' AND user_id=?',
+  'key/job': legalPointByIdSql('id,item_id,document_id,state,result_json,error,attempts', 'legal_processing_jobs') + ' AND company_id=?',
+  'key/counsel': legalPointByIdSql('owner_id', 'legal_counsel_entries') + ' AND item_id=?',
 };
 
 describe('legal read-tail r59 point-read head reuse', () => {
-  it('renders all seven replacements byte-identically to the pre-r59 oracles', () => {
+  it('renders all seven oracle statements byte-identically from the kept r32 base head', () => {
     expect(ORIGINALS).toHaveLength(7);
     for (const [name, value, digest] of ORIGINALS) {
       expect(ACTUAL[name], name).toBe(value);
@@ -70,24 +68,14 @@ describe('legal read-tail r59 point-read head reuse', () => {
     expect(ACTUAL['key/job']).toContain('id=? AND company_id=?');
   });
 
-  it('leaves one zero-token base renderer and two delegating heads with closed key unions', async () => {
-    const [r32, r33, r34] = await Promise.all([
-      src('legal-read-tail-r32-sources.ts'), src('legal-read-tail-r33-sources.ts'), src('legal-read-tail-r34-sources.ts'),
-    ]);
+  it('leaves one zero-token base renderer and no delegating r33/r34 definitions', async () => {
+    const r32 = await src('legal-read-tail-r32-sources.ts');
     expect(r32.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(r32).toContain("from './legal-read-tail-r36-sources'");
     expect(r32).toContain("legalPointByKeySql(columns, table, 'id')");
-    expect(r33.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r34.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r33).toContain("from './legal-read-tail-r32-sources'");
-    expect(r34).toContain("from './legal-read-tail-r32-sources'");
-    expect(r33.match(/export const legalStatePointSql/g) ?? []).toHaveLength(1);
-    expect(r34.match(/export const legalPointByIdAndKeySql/g) ?? []).toHaveLength(1);
     expect(r32.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
-    // The public closed unions and exported names are unchanged: no cross-owner contract moved.
-    expect(r33).toContain("'company_id' | 'document_id' | 'rule_id'");
-    expect(r34).toContain("'user_id' | 'company_id' | 'item_id' | 'document_id'");
-    expect(r32).toContain('export const legalPointByIdSql');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r33-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
   });
 
   it('removes the inline literals from every call site and leaves protected reads intact', async () => {

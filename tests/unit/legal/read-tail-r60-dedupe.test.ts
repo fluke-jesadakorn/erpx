@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalApprovedCycleSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r22-sources';
 import { legalItemKeyHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
 import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
 
@@ -23,11 +22,11 @@ const ORIGINALS: Array<[name: string, columns: string, sql: string, sha: string,
 ];
 
 describe('legal read-tail r60 approved-cycle head reuse', () => {
-  it('renders both call-site projections byte-identically to the pre-r60 oracles', () => {
+  it('renders both call-site projections byte-identically to the pre-r60 oracles through the kept r54 head', () => {
     expect(ORIGINALS).toHaveLength(2);
     for (const [name, columns, sql, digest] of ORIGINALS) {
-      expect(legalApprovedCycleSql(columns), name).toBe(sql);
-      expect(sha256(legalApprovedCycleSql(columns)), name).toBe(digest);
+      expect(legalItemKeyHeadSql(columns, 'legal_approvals') + APPROVED_TAIL, name).toBe(sql);
+      expect(sha256(legalItemKeyHeadSql(columns, 'legal_approvals') + APPROVED_TAIL), name).toBe(digest);
     }
   });
 
@@ -43,22 +42,19 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
   it('preserves bind counts and rejects write or lock text', () => {
     for (const [name, columns, sql, , binds] of ORIGINALS) {
       expect((sql.match(/\?/g) ?? []).length, name).toBe(binds);
-      expect(legalApprovedCycleSql(columns), name).toBe(sql);
+      expect(legalItemKeyHeadSql(columns, 'legal_approvals') + APPROVED_TAIL, name).toBe(sql);
       expect(sql, name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     // The single bind is the item id, and it precedes the fixed decision tail.
     expect(ORIGINALS[0][2].indexOf('id=?')).toBeLessThan(ORIGINALS[0][2].indexOf('decision='));
   });
 
-  it('leaves one zero-token head with closed delegation and unchanged call sites', async () => {
-    const [r22, r54, r36, documents, copies] = await Promise.all([
-      src('legal-read-tail-r22-sources.ts'), src('legal-read-tail-r54-sources.ts'), src('legal-read-tail-r36-sources.ts'),
+  it('keeps no r22 definition, no prod caller (native reads own the family), and closed delegation in the kept heads', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r22-sources.ts'))).toBe(false);
+    const [r54, r36, documents, copies] = await Promise.all([
+      src('legal-read-tail-r54-sources.ts'), src('legal-read-tail-r36-sources.ts'),
       src('legal/documents.ts'), src('legal/executed-copies.ts'),
     ]);
-    expect(r22.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r22.match(/export const legalApprovedCycleSql/g) ?? []).toHaveLength(1);
-    expect(r22).toContain("from './legal-read-tail-r54-sources'");
-    expect(r22).toContain("legalItemKeyHeadSql(columns, 'legal_approvals')");
     expect(r54).toContain("from './legal-read-tail-r36-sources'");
     expect(r54).not.toContain('SELECT ');
     expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
@@ -71,17 +67,15 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
   });
 
   it('leaves law-corpus, destruction, point heads, citations and locks untouched', async () => {
-    const [corpus, nativeReads, r33, r34, citations, purchases] = await Promise.all([
+    const [corpus, nativeReads, citations, purchases] = await Promise.all([
       src('legal/law-corpus.ts'), src('native-legal-read.ts'),
-      src('legal-read-tail-r33-sources.ts'), src('legal-read-tail-r34-sources.ts'),
       src('legal/citations.ts'), src('portal-purchases.ts'),
     ]);
     // r57 native law-corpus cutover and r58 destruction documents head remain.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalItemKeyHeadSql');
-    // r59 point heads remain the single owners of the state / id+key families.
-    expect(r33).toContain('export const legalStatePointSql');
-    expect(r34).toContain('export const legalPointByIdAndKeySql');
+    // The r34 id+key head is retired with r59's families; the r32 base remains.
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
     expect(citations).toContain('export function legalCitation');
     expect(citations).toContain("from '../native-lane-26/client'");
     expect(citations).not.toContain('FROM legal_source_chunks c JOIN legal_text_reviews r');

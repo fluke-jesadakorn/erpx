@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -16,13 +16,16 @@ describe('Customer 360 read-tail scoped-projection retirement', () => {
     expect(reads).toContain('export function timelineScope(');
     expect(reads).toContain('...legal.values');
 
-    const timeline = src('timeline.ts');
-    expect(timeline).not.toContain('scopedProjection');
-    expect(timeline).not.toContain('const eventSelect=');
-    expect(timeline).not.toContain('const eventRow=');
-    expect(timeline).not.toContain('customerTimelineEvents');
-    expect(timeline).toContain('timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
-    expect(timeline).toContain('async function timelineEventValues(');
+    // The TS timeline transport is deleted; the retained bridge imports only
+    // the scope binds and Rust owns every events statement.
+    expect(existsSync(resolve(srcRoot, 'adapters/timeline.ts'))).toBe(false);
+    const bridge = src('native-customer-360-read.ts');
+    expect(bridge).not.toContain('scopedProjection');
+    expect(bridge).not.toContain('const eventSelect=');
+    expect(bridge).not.toContain('const eventRow=');
+    expect(bridge).not.toContain('customerTimelineEvents');
+    expect(bridge).toContain("import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from './customer-read-sources';");
+    expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
   });
 
   it('r3-r12 helpers, locks, native reads and cross-owner pins stay untouched', () => {
@@ -37,9 +40,12 @@ describe('Customer 360 read-tail scoped-projection retirement', () => {
     expect(obligations).not.toContain('LOCK TABLE customer_portal_actions');
     expect(obligations).not.toContain('${actionHead.sql}');
     expect(obligations).not.toContain('${ackHead.sql}');
-    const portal = src('portal.ts');
-    expect(portal).not.toContain('SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE'); // r15: planned natively
-    expect(portal).toContain('nativeC360ReadStatement(');
+    // The TS portal transport is deleted; its action reads are Rust-owned
+    // native-plan kinds and the retained bridge plans them without caller SQL.
+    expect(existsSync(resolve(srcRoot, 'adapters/portal.ts'))).toBe(false);
+    const rustPortal = src('native_360_read_sql.rs');
+    expect(rustPortal).toContain('const SQL_PORTAL_ACTION_BY_KEY: &str = "SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE request_key=?"'); // r15: planned natively
+    expect(src('native-customer-360-read.ts')).toContain('export function nativeC360ReadStatement(');
     const native: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

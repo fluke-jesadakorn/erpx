@@ -1,30 +1,20 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalHoldTargetGuardPrefix } from '../../../modules/legal/server/src/adapters/legal-read-tail-r24-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const preDedupePrefix =
   'SELECT 1 FROM legal_hold_targets target JOIN legal_holds hold ON hold.id=target.hold_id WHERE ';
 
 describe('legal hold-target guard read prefix family (r24)', () => {
-  it('emits byte-identical SQL for the pre-dedupe literals', () => {
-    expect(legalHoldTargetGuardPrefix).toBe(preDedupePrefix);
-  });
-
-  it('keeps the fragment read-only (no writes or row locks)', () => {
-    expect(legalHoldTargetGuardPrefix).toContain('SELECT 1 FROM legal_hold_targets target');
-    expect(legalHoldTargetGuardPrefix).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-  });
-
-  it('keeps one definition, no prod caller (native held read owns the guard), and no inline literals', async () => {
-    const [shared, mutation, service] = await Promise.all([
-      readFile(new URL('../../../modules/legal/server/src/adapters/legal-read-tail-r24-sources.ts', import.meta.url), 'utf8'),
+  it('keeps no definition, no prod caller (native held read owns the guard), and no inline literals', async () => {
+    const [mutation, service] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/runtime-mutation-authority.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/service.ts', import.meta.url), 'utf8'),
     ]);
-    expect(shared.match(/export const legalHoldTargetGuardPrefix/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r24-sources.ts'))).toBe(false);
     expect(mutation, 'mutation').not.toContain(preDedupePrefix);
     expect(mutation, 'mutation').not.toContain('legalHoldTargetGuardPrefix');
     expect(mutation, 'mutation').toContain('LEGAL_RD_RUNTIME_MUTATION_HELD');

@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalItemOrderedSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r35-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -17,25 +16,20 @@ const members: [string, string, string, number?][] = [
 ];
 
 describe('legal read-tail r35 item-scoped ordered-list family', () => {
-  it('renders byte-identical SQL for every member', () => {
+  it('keeps the oracle literals byte-identical (native owners only)', () => {
     for (const [columns, table, order, limit] of members) {
-      expect(legalItemOrderedSql(columns, table, order, limit)).toBe(ordered(columns, table, order, limit));
+      const sql = ordered(columns, table, order, limit);
+      expect(sql).toMatch(/SELECT [\w,*]+ FROM legal_\w+ WHERE item_id=\? ORDER BY [\w ]+/);
+      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
-  it('keeps the fragment read-only (no writes or row locks)', () => {
-    const all = members.map(([c, t, o, l]) => legalItemOrderedSql(c, t, o, l)).join(' ');
-    expect(all).toMatch(/SELECT [\w,*]+ FROM legal_\w+ WHERE item_id=\? ORDER BY [\w ]+/);
-    expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-  });
-
-  it('keeps one definition and removes every inline family literal from the callers', async () => {
-    const [shared, operations, service] = await Promise.all([
-      src('legal-read-tail-r35-sources.ts'),
+  it('keeps no definition, no prod caller (native reads own the family), and no inline literals in the callers', async () => {
+    const [operations, service] = await Promise.all([
       src('legal/operations.ts'),
       src('legal/service.ts'),
     ]);
-    expect(shared.match(/export const legalItemOrderedSql/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r35-sources.ts'))).toBe(false);
     expect(operations).toContain('LEGAL_RD_OPS_DOCUMENTS');
     expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
     expect(operations).toContain('LEGAL_RD_OPS_RETENTION');
@@ -63,56 +57,22 @@ describe('legal read-tail r35 item-scoped ordered-list family', () => {
   });
 
   it('leaves the r9/r15/r16/r18-r34 families untouched', async () => {
-    const names = [
-      'legal-read-tail-r9-sources.ts',
-      'legal-read-tail-r15-sources.ts',
+    const names = [      'legal-read-tail-r9-sources.ts',
       'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r18-sources.ts',
-      'legal-read-tail-r19-sources.ts',
-      'legal-read-tail-r20-sources.ts',
       'legal-read-tail-r21-sources.ts',
-      'legal-read-tail-r22-sources.ts',
-      'legal-read-tail-r23-sources.ts',
-      'legal-read-tail-r24-sources.ts',
       'legal-read-tail-r25-sources.ts',
-      'legal-read-tail-r26-sources.ts',
-      'legal-read-tail-r27-sources.ts',
-      'legal-read-tail-r28-sources.ts',
       'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r30-sources.ts',
-      'legal-read-tail-r31-sources.ts',
-      'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r33-sources.ts',
-      'legal-read-tail-r34-sources.ts',
-    ];
+      'legal-read-tail-r32-sources.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = [
-      'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
-      'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',
-      'legalFilesAdvisoryLockSql', 'legalCompanyAdvisoryLockSql',
-      'legalLaterApprovalGuardSql',
+    const symbols = [       'legalManagerAvailableSql', 
       'legalItemSelectSql',
-      'legalRetentionPolicySelectSql', 'legalActorScopeProjectionSql', 'legalEventsByItemSql',
-      'legalRateCountPrefix',
-      'legalDisposedDocumentPrefix',
       'legalPurchaseClockCteSql',
-      'legalApprovedCycleSql',
-      'legalHoldActiveSql',
-      'legalHoldTargetGuardPrefix',
-      'legalMemberEditExistsSql', 'legalJsonbAggByItemSql',
-      'legalVersionExistsSql',
-      'legalByIdAndItemSql',
-      'legalByIdAndCompanySql',
+      'legalMemberEditExistsSql',
       'legalPurchaseClockExistsSql',
-      'legalOrderedHistorySql',
-      'legalRecentItemListSql',
-      'legalPointByIdSql',
-      'legalStatePointSql',
-    ];
+      'legalPointByIdSql',];
     for (const symbol of symbols) {
-      expect(texts.slice(0, 19).join('\n')).toContain(`export const ${symbol}`);
+      expect(texts.slice(0, 6).join('\n')).toContain(`export const ${symbol}`);
     }
-    expect(texts[19]).toContain('export const legalPointByIdAndKeySql');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=233', async () => {

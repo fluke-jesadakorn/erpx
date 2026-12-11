@@ -290,25 +290,30 @@ describe('native Customer 360 timeline transport',()=>{
   const reads=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts',import.meta.url),'utf8');
   expect(reads).not.toContain('customerVisiblePredicate(');
   expect(reads).not.toContain('const scopedRow =');
-  const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
-  expect(source.match(/customerVisiblePredicate\(serviceVisible, financeVisible, legalVisible\)/g) ?? []).toHaveLength(0); // r20: directory/visible-customer dispatch to native kinds
-  // r10: the customer-party projection now composes through the shared scopedProjection helper.
-  expect(source).not.toContain('SELECT p.id,p.name,p.code');
-  expect(source.match(/scopedProjection\('p\.id,p\.name,p\.code'/g) ?? []).toHaveLength(0); // r20
+  // The TS timeline transport is deleted; directory/visible-customer reads
+  // dispatch to native kinds registered by the retained bridge.
+  const {existsSync}=await import('node:fs');
+  expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
+  const bridge=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts',import.meta.url),'utf8');
+  expect(bridge).toContain("export const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);");
+  expect(bridge).toContain("export const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);");
+  const rust=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs',import.meta.url),'utf8');
+  expect(rust).toContain('pub const RD_TIMELINE_DIRECTORY_1: &str = "c360_rd_timeline_directory_1";');
+  expect(rust).toContain('pub const RD_TIMELINE_VISIBLE_CUSTOMER_1: &str = "c360_rd_timeline_visible_customer_1";');
  });
 
  it('timeline events dispatch to native RD_TIMELINE_EVENTS kinds with no TS SQL helpers',async()=>{
   const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
-  const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
+  // The TS timeline transport is deleted; Rust owns every events statement
+  // and the retained bridge only registers the RD_TIMELINE_EVENTS kinds.
+  const {existsSync}=await import('node:fs');
+  expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
+  const bridge=await read('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts');
+  expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+  const rust=await read('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs');
+  expect(rust).toContain('pub const RD_TIMELINE_EVENTS_32: &str = "c360_rd_timeline_events_32";');
   const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
-  // r6/r7 TS event helpers and the r5 scopedRow helper are retired; Rust owns the statement text.
-  expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0);
   expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
-  expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0);
-  expect(timeline).toContain('RD_TIMELINE_EVENTS[');
-  expect(timeline).toContain('async function timelineEventValues(');
-  for(const prefix of ['fulfillment:','return:','contact:','invoice:','crm-activity:'])
-   expect(timeline).not.toContain(`SELECT '${prefix}'`);
  });
 
  it('shares one byte-identical company scope source across package-obligation facts and the portal projection',async()=>{
@@ -318,54 +323,48 @@ describe('native Customer 360 timeline transport',()=>{
   const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
   const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
   const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
-  const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
-  // One source definition; both call sites render through it.
+  // The TS portal transport is deleted; its release kinds are Rust-owned and
+  // planned through the retained bridge, with no company-scope source in TS.
+  const {existsSync:existsPortal}=await import('node:fs');
+  expect(existsPortal(new URL('../../../modules/customer-360/server/src/adapters/portal.ts',import.meta.url))).toBe(false);
+  const rustPortal=await read('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs');
+  expect(rustPortal).toContain('pub const RD_PORTAL_RELEASE_ENG: &str = "c360_rd_portal_release_eng";');
   expect(scoped).not.toContain('companyScopeSource');
   expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
-  expect(portal).toContain('RD_PORTAL_RELEASE_ENG');
   expect(facts).not.toContain('WITH scope AS${scope.sql}');
-  expect(portal).not.toContain('FROM (SELECT ?::text company_id) portal_release');
   // Locks and the r5/r6/r7 helpers stay native plans.
   expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
   expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
   expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
-  const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
-  expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
-  expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
+  const {existsSync:existsTimeline}=await import('node:fs');
+  expect(existsTimeline(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
  });
 
  it('shares one parameterized company/scope projection across the scoped CTE family (r9)',async()=>{
  const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
- const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
- expect(timeline).not.toContain('const scopedProjection = ('); // r13 single head now in customer-read-sources
- expect(timeline).toContain('timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
- expect(timeline.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
- for(const literal of [
-  'WITH scoped_orders AS (SELECT id,company_id,party_id',
-  'scoped_leads AS (SELECT l.id,l.title',
-  'scoped_service AS (SELECT g.id,g.customer_id',
-  'scoped_invoices AS (SELECT i.id,i.party_id',
-  'scoped_legal AS (SELECT i.id,i.title',
-  'customers AS (SELECT id,name',
- ]) expect(timeline).not.toContain(literal);
- // r5-r8 helpers, the visibility predicate and the package-obligation lock stay authoritative.
+ // The TS timeline transport is deleted; no scoped CTE text remains in TS and
+ // the retained bridge imports only the scope binds from customer-read-sources.
+ const {existsSync}=await import('node:fs');
+ expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
+ const bridge=await read('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts');
+ expect(bridge).toContain("import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from './customer-read-sources';");
+ expect(bridge.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
  const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
  expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
  expect(scoped.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
  expect(scoped).not.toContain('companyScopeSource');
- expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
- expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
- expect(timeline).not.toContain('SELECT p.id,p.name,p.code'); // r10 customer-party projection now composes through scopedProjection
  const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
  expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
  expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
- const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
- expect(portal).toContain('RD_PORTAL_RELEASE_ENG');
+ expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/portal.ts',import.meta.url))).toBe(false);
+ const rust=await read('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs');
+ expect(rust).toContain('pub const RD_PORTAL_RELEASE_ENG: &str = "c360_rd_portal_release_eng";');
  });
 
   it('shares one parameterized customer-party projection with the scoped CTE family (r10)',async()=>{
    const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
-   const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
+   const {existsSync}=await import('node:fs');
+   expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
    // Mirror of the single production scopedProjection template; byte-identity oracle only, never a live source.
    const scopedProjection=(columns:string,from:string,where:string)=>`SELECT ${columns} FROM ${from} WHERE ${where}`;
    const parties='(PARTIES) p',pred="EXISTS(SELECT 1 FROM scoped_orders o WHERE o.party_id=p.id)";
@@ -376,15 +375,14 @@ describe('native Customer 360 timeline transport',()=>{
    expect(scopedProjection('p.id,p.name,p.code',parties,`p.id=? AND p.company_id=? AND p.kind='customer' AND ${pred}`)).toBe(visible);
    expect(directory).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i);
    expect(visible).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i);
-   // One definition; six composed sites (five visible() CTE reads + timeline customers read); the pre-r5 helper is gone. r20: the two r10 directory/visible-customer reads are native kinds.
-   expect(timeline).not.toContain('const scopedProjection = ('); // r13: head moved to customer-read-sources
-   expect(timeline).toContain('timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
-   expect(timeline.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
-   expect(timeline).not.toContain('customerPartySelect');
-   expect(timeline).not.toContain('SELECT p.id,p.name,p.code');
-   // r5-r9 helpers, the visibility predicate and every lock stay authoritative and untouched.
-   expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
-   expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
+   // The TS timeline transport is deleted; the r10 directory/visible-customer
+   // reads are native kinds, so no scoped-projection text remains in TS.
+   const bridge=await read('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts');
+   expect(bridge).not.toContain('const scopedProjection = (');
+   expect(bridge).toContain("import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from './customer-read-sources';");
+   expect(bridge.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
+   expect(bridge).not.toContain('customerPartySelect');
+   expect(bridge).not.toContain('SELECT p.id,p.name,p.code');
    const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
    expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
    expect(scoped.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
@@ -393,11 +391,14 @@ describe('native Customer 360 timeline transport',()=>{
    expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
    expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
    expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
-   const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
-   expect(portal).toContain('RD_PORTAL_RELEASE_ENG');
-   expect(portal).not.toContain('SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE'); // r15 native plan
-  expect(portal).toContain('nativeC360ReadStatement(');
-   expect(timeline).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
+   // The TS portal transport is deleted; its action reads are Rust-owned
+   // native-plan kinds and the retained bridge contains no portal SQL text.
+   expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/portal.ts',import.meta.url))).toBe(false);
+   const rustPortal=await read('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs');
+   expect(rustPortal).toContain('pub const RD_PORTAL_RELEASE_ENG: &str = "c360_rd_portal_release_eng";');
+   expect(rustPortal).toContain('const SQL_PORTAL_ACTION_BY_KEY: &str = "SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE request_key=?"');
+   expect(bridge).toContain('export function nativeC360ReadStatement(');
+   expect(bridge).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
   });
 
   it('r19 retired: timeline-order kind is Rust-owned and no longer admitted by TS',async()=>{
@@ -411,11 +412,14 @@ describe('native Customer 360 timeline transport',()=>{
     try{
       const send=async()=>new Response(JSON.stringify({data:{statement:{sql,values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
       await expect(nativeC360ReadStatement('c360_rd_timeline_order_event',[],send)).rejects.toThrow();
-      const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
-      expect(source).not.toContain('RD_TIMELINE_ORDER_EVENT');
-      expect(source).not.toContain("SELECT 'order:'||o.id");
-      expect(source).toContain('RD_TIMELINE_EVENTS[');
-      expect(source).toContain('async function timelineEventValues(');
+      // The TS timeline transport is deleted; the retained bridge neither
+      // registers the retired order-event kind nor contains its SQL text.
+      const {existsSync}=await import('node:fs');
+      expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
+      const bridge=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts',import.meta.url),'utf8');
+      expect(bridge).not.toContain('RD_TIMELINE_ORDER_EVENT');
+      expect(bridge).not.toContain("SELECT 'order:'||o.id");
+      expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;
     }
@@ -453,14 +457,20 @@ describe('native Customer 360 timeline transport',()=>{
         expect(planned.sql).toBe('SELECT 1');
       }
       await expect(nativeC360ReadStatement('c360_rd_timeline_directory_17',[],send)).rejects.toThrow();
-      const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
-      expect(source).toContain('executeNativeAll<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(RD_TIMELINE_DIRECTORY[');
-      expect(source).toContain('executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(RD_TIMELINE_VISIBLE_CUSTOMER[');
-      expect(source).not.toContain('ORDER BY p.name,p.id LIMIT 201');
-      expect(source).not.toContain('customerVisiblePredicate(');
-      // r21: the events page dispatches to native kinds under the raised 64-bind cap.
-      expect(source).toContain('executeNativeAll<CustomerActivityItem>(write,await nativeC360ReadStatement(RD_TIMELINE_EVENTS[');
-      expect(source).not.toContain('write.prepare(`${events.sql} WHERE e.customer_id=?');
+      // The TS timeline transport is deleted; the bridge registers the
+      // directory/visible-customer/events families and Rust owns their SQL.
+      const {existsSync}=await import('node:fs');
+      expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
+      const bridge=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts',import.meta.url),'utf8');
+      expect(bridge).toContain("export const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);");
+      expect(bridge).toContain("export const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);");
+      expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+      expect(bridge).not.toContain('ORDER BY p.name,p.id LIMIT 201');
+      expect(bridge).not.toContain('customerVisiblePredicate(');
+      const rust=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs',import.meta.url),'utf8');
+      expect(rust).toContain('pub const RD_TIMELINE_DIRECTORY_1: &str = "c360_rd_timeline_directory_1";');
+      expect(rust).toContain('pub const RD_TIMELINE_VISIBLE_CUSTOMER_1: &str = "c360_rd_timeline_visible_customer_1";');
+      expect(rust).toContain('pub const RD_TIMELINE_EVENTS_32: &str = "c360_rd_timeline_events_32";');
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;
     }
