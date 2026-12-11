@@ -172,6 +172,17 @@ impl PushIdPort for AtomicPushIdPort {
     }
 }
 
+/// Actor plus the queued-authority facts verified for that same actor in
+/// the same session resolution. A port that resolves real session facts
+/// supplies this so the preferences witness re-checks the assignment,
+/// role and session revision captured for this request, never a static
+/// composition-time snapshot.
+#[derive(Clone, Debug)]
+pub struct ResolvedPushActor {
+    pub actor: PushActor,
+    pub queued: PushQueuedAuthorityFacts,
+}
+
 /// Actor/session resolution port (TS `requireWorkContext` /
 /// `sessionFromRequest`). Every default fails closed: no actor is ever
 /// invented, and a missing current session stays unauthenticated.
@@ -199,6 +210,18 @@ pub trait PushActorPort: Send + Sync {
         &'a self,
         _holding_slug: &'a str,
     ) -> PushSessionHttpFuture<'a, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// Combined actor + queued witness facts from one real session
+    /// resolution. `None` (the default) keeps the legacy split: the actor
+    /// comes from [`Self::work_actor`] and the preferences witness is the
+    /// backend's configured [`PushPreferenceAuthorityPort`].
+    fn resolved_actor<'a>(
+        &'a self,
+        _headers: &'a HeaderMap,
+        _host: &'a str,
+        _holding_slug: &'a str,
+    ) -> PushSessionHttpFuture<'a, Option<ResolvedPushActor>> {
         Box::pin(async { Ok(None) })
     }
 }
@@ -1110,15 +1133,44 @@ impl PushSessionHttpBackend for LocalPushSessionBackend {
         request: PushSessionPreferencesRequest<'a>,
     ) -> PushSessionHttpFuture<'a, SavePushPreferencesReceipt> {
         Box::pin(async move {
-            let actor = self
-                .resolve_actor(request.headers, request.host, request.holding_slug)
-                .await?;
+            // A session-backed actor port supplies the queued facts it
+            // verified for this request; the witness then re-checks those
+            // exact facts on the unit connection. Ports without a combined
+            // resolution keep the configured static witness.
+            let (actor, witness): (PushActor, Arc<dyn PushPreferenceAuthorityPort>) =
+                match self
+                    .actors
+                    .resolved_actor(request.headers, request.host, request.holding_slug)
+                    .await?
+                {
+                    Some(resolved) => {
+                        if resolved.actor.company_id.is_empty()
+                            || resolved.actor.user_id.is_empty()
+                        {
+                            return Err(unauthenticated());
+                        }
+                        if let Some(holding_company) = self
+                            .actors
+                            .holding_company_id(request.holding_slug)
+                            .await?
+                            && holding_company != resolved.actor.company_id
+                        {
+                            return Err(company_forbidden());
+                        }
+                        let witness: Arc<dyn PushPreferenceAuthorityPort> = Arc::new(
+                            QueuedPushPreferenceAuthority::new(resolved.queued, self.clock.clone())?,
+                        );
+                        (resolved.actor, witness)
+                    }
+                    None => (
+                        self.resolve_actor(request.headers, request.host, request.holding_slug)
+                            .await?,
+                        self.witness.clone(),
+                    ),
+                };
             let input = parse_push_preferences(request.preferences)?;
             let pool = self.require_pool()?;
-            let authority = ActorPreferenceAuthority {
-                actor,
-                witness: self.witness.clone(),
-            };
+            let authority = ActorPreferenceAuthority { actor, witness };
             let now = self.clock.now().get();
             PgUnitOfWork::new(pool)
                 .run::<_, BusinessError, _>(
@@ -1817,6 +1869,17 @@ mod tests {
             assert_eq!(error.code, "PUSH_PREFERENCE_AUTHORITY_CONFIGURATION_INVALID");
         }
         assert!(QueuedPushPreferenceAuthority::with_system_clock(queued_facts()).is_ok());
+    }
+
+    #[tokio::test]
+    async fn unavailable_actor_port_supplies_no_combined_resolution() {
+        let port = UnavailablePushActorPort;
+        assert!(
+            port.resolved_actor(&HeaderMap::new(), "acme.example.test", "acme")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[cfg(feature = "push-provider")]
