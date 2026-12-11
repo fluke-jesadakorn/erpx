@@ -4,13 +4,22 @@
 //! (invalid or non-local shadow/enforced stays unresolved), the history
 //! fragment rendering byte-identical to the retired commercial builder
 //! (`purchasedCapabilityPredicate` history branch over the grants/history
-//! union), and the unbuilt production scheduled shape censused in the
-//! native read plan. Cross-owner facts stay behind nested ports with
-//! fail-closed defaults: the commercial capability catalog, and the PMS
-//! built-artifact and engineering scheduled shapes. Every fragment this
-//! adapter returns passes [`valid_purchase_fragment`]; an unresolved mode
-//! or a missing/hostile nested fact fails closed (`None`), never open.
+//! union), the unbuilt production scheduled shape censused in the
+//! native read plan, the censused commercial catalog candidates for the
+//! five legal capabilities ([`PgPortalCapabilityCatalog`]), and the PMS
+//! scheduled shapes rendered from release/attestation facts
+//! ([`PgPortalScheduledShapes`]: built-artifact release scopes plus the
+//! artifact stamp, engineering attestation plus browser-database or
+//! native-roster identity). Cross-owner facts still arrive through those
+//! nested ports: composition must supply and mount them, and the roster
+//! fence fragment is still rejected by `domain::valid_purchase_fragment`
+//! (which bans `/*` comments), so roster shapes fail closed at portal
+//! composition until the domain validator allows the exact fence. Every
+//! other fragment this adapter returns passes [`valid_purchase_fragment`];
+//! an unresolved mode or a missing/hostile nested fact fails closed
+//! (`None`), never open.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::application::PortalPurchasePorts;
@@ -18,9 +27,9 @@ use super::domain::{PortalEnforcementMode, valid_purchase_fragment};
 
 /// Exact facts composition still owes before every branch is live.
 pub const PURCHASE_PORT_BLOCKERS: &[&str] = &[
-    "commercial capability catalog mount: history candidates for legal.contracts, legal.matters, legal.obligations, legal.documents and legal.access (default UnavailablePortalCapabilityCatalog fails closed)",
-    "pms built-artifact scheduled shape mount: acceptedReleasePredicate legal and prod scopes with the release artifact stamp (default UnavailablePortalScheduledShapes fails closed; the unbuilt prod shape is legal-owned)",
-    "pms engineering scheduled shape mount: engineeringVerificationPredicate with roster identity (default UnavailablePortalScheduledShapes fails closed)",
+    "composition mount of PgPortalCapabilityCatalog (legal_commercial censuses package legal v1 with no dependencies for legal.contracts, legal.matters, legal.obligations, legal.documents and legal.access; needs mod.rs/public re-export plus PgPortalPurchasePorts::with_ports wiring; default UnavailablePortalCapabilityCatalog still fails closed)",
+    "composition supply of the release artifact stamp to PgPortalScheduledShapes (built shape renders acceptedReleasePredicate legal and prod scopes only for a validated release-<64hex> stamp; the current artifact is unbuilt so the legal-owned unbuilt prod shape serves)",
+    "composition supply of the engineering attestation (run, source fingerprint, manifest digest, roster or browser-database identity) to PgPortalScheduledShapes; the native-roster fence fragment additionally fails domain::valid_purchase_fragment (/* banned in domain sql_fragment_shape_ok) until that validator allows the exact fence, so roster shapes fail closed at portal composition",
     "portal-original-read finance deferred-effect flush and snapshot/purchase locks (composition transaction ports; see ENFORCED_PREDICATE_BLOCKERS)",
 ];
 
@@ -61,6 +70,84 @@ pub struct UnavailablePortalCapabilityCatalog;
 
 impl PortalCapabilityCatalogPort for UnavailablePortalCapabilityCatalog {}
 
+/// Real commercial capability catalog port, owner-local over the plans
+/// censused in this crate. The commercial definitions are a checked-in
+/// catalogue, not per-company rows: package `legal` version 1 is the
+/// only candidate offering any of the five legal capabilities (its
+/// visible capabilities are exactly those five, its dependencies are
+/// empty, and no addon offers a legal capability), which is the shape
+/// every legal-owned history plan in this crate already embeds
+/// (`package_id='legal' AND package_version=1`). Construction validates
+/// every candidate; unknown capabilities, hostile package ids, invalid
+/// versions and exact duplicates are rejected fail-closed (`None`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PgPortalCapabilityCatalog {
+    candidates: BTreeMap<String, Vec<PortalCapabilityCandidate>>,
+}
+
+impl PgPortalCapabilityCatalog {
+    /// The censused commercial catalog for the five legal capabilities.
+    pub fn legal_commercial() -> Self {
+        let candidate = PortalCapabilityCandidate {
+            package_id: "legal".to_owned(),
+            package_version: 1,
+            dependencies: Vec::new(),
+        };
+        Self {
+            candidates: HISTORY_CAPABILITIES
+                .iter()
+                .map(|capability| ((*capability).to_owned(), vec![candidate.clone()]))
+                .collect(),
+        }
+    }
+
+    /// Build from composition-supplied commercial definitions, bounded
+    /// to the five history capabilities this port serves. Any unknown,
+    /// duplicate or hostile entry rejects the whole catalog (`None`).
+    pub fn from_definitions(
+        definitions: Vec<(String, Vec<PortalCapabilityCandidate>)>,
+    ) -> Option<Self> {
+        let mut candidates: BTreeMap<String, Vec<PortalCapabilityCandidate>> = BTreeMap::new();
+        for (capability, list) in definitions {
+            if !HISTORY_CAPABILITIES.contains(&capability.as_str())
+                || list.iter().any(|candidate| !valid_candidate(candidate))
+                || candidates.insert(capability, list).is_some()
+            {
+                return None;
+            }
+        }
+        // Exact duplicate candidates inside one capability are ambiguous
+        // commercial facts, never silently deduplicated into a probe.
+        // The same candidate may still serve several capabilities.
+        for list in candidates.values() {
+            let mut seen: BTreeSet<(&str, u32, Vec<(&str, Vec<u32>)>)> = BTreeSet::new();
+            for candidate in list {
+                let key = (
+                    candidate.package_id.as_str(),
+                    candidate.package_version,
+                    candidate
+                        .dependencies
+                        .iter()
+                        .map(|dependency| {
+                            (dependency.package_id.as_str(), dependency.versions.clone())
+                        })
+                        .collect::<Vec<_>>(),
+                );
+                if !seen.insert(key) {
+                    return None;
+                }
+            }
+        }
+        Some(Self { candidates })
+    }
+}
+
+impl PortalCapabilityCatalogPort for PgPortalCapabilityCatalog {
+    fn history_candidates(&self, capability: &str) -> Option<Vec<PortalCapabilityCandidate>> {
+        self.candidates.get(capability).cloned()
+    }
+}
+
 /// PMS/platform-administration scheduled shapes that legal cannot own:
 /// the built-artifact form (release scopes plus artifact stamp) and the
 /// engineering form (attestation predicate plus roster identity). The
@@ -79,6 +166,262 @@ pub trait PortalScheduledShapePort: Send + Sync {
 pub struct UnavailablePortalScheduledShapes;
 
 impl PortalScheduledShapePort for UnavailablePortalScheduledShapes {}
+
+/// One native-roster database lease: its 32-hex token and database oid.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalRosterEntry {
+    pub token: String,
+    pub oid: u32,
+}
+
+/// Database identity behind an engineering attestation: either the
+/// three isolated browser databases for the run, or the native roster
+/// fence (postmaster start plus exactly three Holding write databases).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PortalEngineeringIdentity {
+    BrowserDatabases,
+    NativeRoster {
+        postmaster_started_ms: u64,
+        entries: Vec<PortalRosterEntry>,
+    },
+}
+
+/// The sealed engineering attestation facts composition supplies from
+/// the platform-administration attestation reader. Only the exact
+/// `acceptsEngineeringAttestation` shape is accepted here: a 12-hex
+/// run, 64-hex source fingerprint and manifest digest, and
+/// `software_version` bound to the fingerprint.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalEngineeringAttestation {
+    pub run: String,
+    pub source_fingerprint: String,
+    pub software_version: String,
+    pub file_manifest_sha256: String,
+    pub identity: PortalEngineeringIdentity,
+}
+
+fn is_lower_hex(value: &str, len: usize) -> bool {
+    value.len() == len
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn valid_release_stamp(value: &str) -> bool {
+    value
+        .strip_prefix("release-")
+        .is_some_and(|hex| is_lower_hex(hex, 64))
+}
+
+fn valid_roster_identity(identity: &PortalEngineeringIdentity) -> bool {
+    match identity {
+        PortalEngineeringIdentity::BrowserDatabases => true,
+        PortalEngineeringIdentity::NativeRoster {
+            postmaster_started_ms,
+            entries,
+        } => {
+            if !(1..=9007199254740991).contains(postmaster_started_ms) || entries.len() != 3 {
+                return false;
+            }
+            let mut tokens: BTreeSet<&str> = BTreeSet::new();
+            let mut oids: BTreeSet<u32> = BTreeSet::new();
+            entries.iter().all(|entry| {
+                is_lower_hex(&entry.token, 32)
+                    && (1..=4294967295_u32).contains(&entry.oid)
+                    && tokens.insert(entry.token.as_str())
+                    && oids.insert(entry.oid)
+            })
+        }
+    }
+}
+
+fn valid_attestation(attestation: &PortalEngineeringAttestation) -> bool {
+    is_lower_hex(&attestation.run, 12)
+        && is_lower_hex(&attestation.source_fingerprint, 64)
+        && is_lower_hex(&attestation.file_manifest_sha256, 64)
+        && attestation.software_version == format!("release-{}", attestation.source_fingerprint)
+        && valid_roster_identity(&attestation.identity)
+}
+
+/// Built-artifact rollout CASE (copied from the legal-owned native read
+/// plan census of PMS `ROLLOUT_ACTIVE`): the legal branch uses the legal
+/// release scope and revisions table, the else branch the hotel scope
+/// with its THB currency probes; `__LEGAL_RELEASE__` is substituted
+/// with the validated artifact stamp. Lead dedupe: share this template
+/// with `native_read_plan` instead of keeping two copies.
+const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEGAL_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEGAL_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
+
+fn built_scheduled_fragment_for(company_expr: &str, stamp: &str) -> String {
+    format!(
+        "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company_expr} AND f.module_id='legal' AND {})",
+        BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", stamp)
+    )
+}
+
+fn engineering_identity_sql(attestation: &PortalEngineeringAttestation) -> String {
+    match &attestation.identity {
+        PortalEngineeringIdentity::BrowserDatabases => {
+            let run = &attestation.run;
+            format!(
+                "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+            )
+        }
+        PortalEngineeringIdentity::NativeRoster {
+            postmaster_started_ms,
+            entries,
+        } => {
+            let allowed: Vec<String> = entries
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "(d.datname='erpx_dev_rust_{}' AND d.oid={}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{}')",
+                        entry.token, entry.oid, entry.token
+                    )
+                })
+                .collect();
+            format!(
+                "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint={postmaster_started_ms} AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ({})))",
+                allowed.join(" OR ")
+            )
+        }
+    }
+}
+
+fn engineering_scheduled_fragment_for(
+    company_expr: &str,
+    attestation: &PortalEngineeringAttestation,
+) -> String {
+    let accepted = built_scheduled_fragment_for(
+        "engineering_subject.company_id",
+        &attestation.software_version,
+    );
+    let identity = engineering_identity_sql(attestation);
+    format!(
+        "(SELECT ({accepted} OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{}' AND engineering.source_fingerprint='{}' AND engineering.software_version='{}' AND engineering.release_manifest_sha256='{}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {company_expr}::text company_id) engineering_subject)",
+        attestation.run,
+        attestation.source_fingerprint,
+        attestation.software_version,
+        attestation.file_manifest_sha256
+    )
+}
+
+/// Real PMS scheduled-shape port over legal-owned SQL. Exactly one
+/// shape serves, mirroring `scheduledFeaturePredicate`: with an
+/// engineering attestation the wrapped engineering shape (whose
+/// accepted branch is the built rollout shape for the attestation
+/// stamp); otherwise the built-artifact shape when a validated stamp
+/// was supplied; otherwise nothing, and the legal-owned unbuilt prod
+/// shape in `PgPortalPurchasePorts` serves. Hostile facts are rejected
+/// at construction (`None`), never rendered.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PgPortalScheduledShapes {
+    built_stamp: Option<String>,
+    engineering: Option<PortalEngineeringAttestation>,
+}
+
+impl PgPortalScheduledShapes {
+    pub fn new(
+        built_stamp: Option<String>,
+        engineering: Option<PortalEngineeringAttestation>,
+    ) -> Option<Self> {
+        if built_stamp
+            .as_deref()
+            .is_some_and(|stamp| !valid_release_stamp(stamp))
+        {
+            return None;
+        }
+        if let Some(attestation) = &engineering {
+            if !valid_attestation(attestation)
+                || built_stamp
+                    .as_deref()
+                    .is_some_and(|stamp| stamp != attestation.software_version)
+            {
+                return None;
+            }
+        }
+        Some(Self {
+            built_stamp,
+            engineering,
+        })
+    }
+
+    /// Unbuilt artifact, no attestation: every nested shape is `None`
+    /// and the legal-owned prod shape serves.
+    pub fn unbuilt() -> Self {
+        Self {
+            built_stamp: None,
+            engineering: None,
+        }
+    }
+
+    pub fn built(stamp: String) -> Option<Self> {
+        Self::new(Some(stamp), None)
+    }
+
+    pub fn engineering(attestation: PortalEngineeringAttestation) -> Option<Self> {
+        let stamp = attestation.software_version.clone();
+        Self::new(Some(stamp), Some(attestation))
+    }
+}
+
+impl PortalScheduledShapePort for PgPortalScheduledShapes {
+    fn built_scheduled_fragment(&self, company_expr: &str) -> Option<String> {
+        if self.engineering.is_some() || !valid_identifier(company_expr) {
+            return None;
+        }
+        let stamp = self.built_stamp.as_deref()?;
+        let fragment = built_scheduled_fragment_for(company_expr, stamp);
+        valid_purchase_fragment(&fragment).then_some(fragment)
+    }
+
+    fn engineering_scheduled_fragment(&self, company_expr: &str) -> Option<String> {
+        if !valid_identifier(company_expr) {
+            return None;
+        }
+        let attestation = self.engineering.as_ref()?;
+        Some(engineering_scheduled_fragment_for(
+            company_expr,
+            attestation,
+        ))
+    }
+}
 
 /// The commercial identifier rule: a bare or once-qualified identifier,
 /// never request SQL.
@@ -492,6 +835,323 @@ mod tests {
             .unwrap_err()
             .code,
             "LEGAL_PORTAL_UNAVAILABLE"
+        );
+    }
+
+    fn candidate(package_id: &str, version: u32) -> PortalCapabilityCandidate {
+        PortalCapabilityCandidate {
+            package_id: package_id.to_owned(),
+            package_version: version,
+            dependencies: Vec::new(),
+        }
+    }
+
+    fn attestation(identity: PortalEngineeringIdentity) -> PortalEngineeringAttestation {
+        PortalEngineeringAttestation {
+            run: "0123456789ab".to_owned(),
+            source_fingerprint: "a".repeat(64),
+            software_version: format!("release-{}", "a".repeat(64)),
+            file_manifest_sha256: "b".repeat(64),
+            identity,
+        }
+    }
+
+    fn roster_entries() -> Vec<PortalRosterEntry> {
+        ["1", "2", "3"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, token)| PortalRosterEntry {
+                token: token.repeat(32),
+                oid: 16384 + u32::try_from(index).unwrap_or(0),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn pg_catalog_legal_commercial_renders_history() {
+        let catalog = PgPortalCapabilityCatalog::legal_commercial();
+        let ports = PgPortalPurchasePorts::with_ports(
+            Some("enforced".to_owned()),
+            Some("local".to_owned()),
+            true,
+            Arc::new(catalog.clone()),
+            Arc::new(UnavailablePortalScheduledShapes),
+        );
+        for capability in HISTORY_CAPABILITIES {
+            assert_eq!(
+                ports.capability_fragment(
+                    PORTAL_COMPANY_EXPR,
+                    capability,
+                    "history",
+                    PORTAL_PURCHASE_CLOCK_EXPR,
+                ),
+                Some(HISTORY_FRAGMENT.to_owned()),
+                "{capability}"
+            );
+        }
+        assert_eq!(catalog.history_candidates("legal.unknown"), None);
+        let strict = resolve_strict_history_predicate(&ports).unwrap();
+        assert!(strict.ends_with(&format!("{PROD_SCHEDULED})")));
+        // A known empty candidate list renders FALSE, never an open probe.
+        let empty = PgPortalCapabilityCatalog::from_definitions(vec![(
+            "legal.contracts".to_owned(),
+            Vec::new(),
+        )])
+        .unwrap();
+        assert_eq!(
+            PgPortalPurchasePorts::with_ports(
+                Some("enforced".to_owned()),
+                Some("local".to_owned()),
+                true,
+                Arc::new(empty),
+                Arc::new(UnavailablePortalScheduledShapes),
+            )
+            .capability_fragment(
+                PORTAL_COMPANY_EXPR,
+                "legal.contracts",
+                "history",
+                PORTAL_PURCHASE_CLOCK_EXPR,
+            ),
+            Some("FALSE".to_owned())
+        );
+    }
+
+    #[test]
+    fn pg_catalog_rejects_hostile_definitions() {
+        let legal = candidate("legal", 1);
+        for definitions in [
+            vec![("finance.accounting".to_owned(), vec![legal.clone()])],
+            vec![(
+                "legal.contracts".to_owned(),
+                vec![candidate("legal' OR '1'='1", 1)],
+            )],
+            vec![("legal.contracts".to_owned(), vec![candidate("legal", 0)])],
+            vec![(
+                "legal.contracts".to_owned(),
+                vec![candidate("legal", 10000)],
+            )],
+            vec![("legal.contracts".to_owned(), vec![candidate("Legal", 1)])],
+            vec![
+                ("legal.contracts".to_owned(), vec![legal.clone()]),
+                ("legal.contracts".to_owned(), vec![legal.clone()]),
+            ],
+            vec![(
+                "legal.contracts".to_owned(),
+                vec![legal.clone(), legal.clone()],
+            )],
+            vec![(
+                "legal.contracts".to_owned(),
+                vec![PortalCapabilityCandidate {
+                    dependencies: vec![PortalPackageDependency {
+                        package_id: "work".to_owned(),
+                        versions: Vec::new(),
+                    }],
+                    ..legal.clone()
+                }],
+            )],
+            vec![(
+                "legal.contracts".to_owned(),
+                vec![PortalCapabilityCandidate {
+                    dependencies: vec![PortalPackageDependency {
+                        package_id: "work".to_owned(),
+                        versions: vec![0],
+                    }],
+                    ..legal.clone()
+                }],
+            )],
+        ] {
+            assert_eq!(
+                PgPortalCapabilityCatalog::from_definitions(definitions),
+                None
+            );
+        }
+        // The same candidate may serve several capabilities.
+        let definitions: Vec<(String, Vec<PortalCapabilityCandidate>)> = HISTORY_CAPABILITIES
+            .iter()
+            .map(|capability| ((*capability).to_owned(), vec![legal.clone()]))
+            .collect();
+        assert!(PgPortalCapabilityCatalog::from_definitions(definitions).is_some());
+    }
+
+    #[test]
+    fn pg_scheduled_built_shape_and_hostile_stamps() {
+        let stamp = format!("release-{}", "f".repeat(64));
+        let shapes = PgPortalScheduledShapes::built(stamp.clone()).unwrap();
+        let expected = format!(
+            "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={PORTAL_COMPANY_EXPR} AND f.module_id='legal' AND {})",
+            BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp)
+        );
+        assert_eq!(
+            shapes.built_scheduled_fragment(PORTAL_COMPANY_EXPR),
+            Some(expected.clone())
+        );
+        assert!(valid_purchase_fragment(&expected));
+        assert_eq!(expected.matches(&stamp).count(), 2);
+        for marker in [
+            "legal-th-operations-v1",
+            "thai-hotel-v1-crm-analytics",
+            "company_legal_release_revisions",
+            "company_release_revisions",
+            "company_release_acceptances",
+            "('legal_workflows','legal.manage')",
+            "('finance_signoff','finance.approve')",
+        ] {
+            assert!(expected.contains(marker), "{marker}");
+        }
+        assert_eq!(
+            shapes.engineering_scheduled_fragment(PORTAL_COMPANY_EXPR),
+            None
+        );
+        let ports = PgPortalPurchasePorts::with_ports(
+            Some("enforced".to_owned()),
+            Some("local".to_owned()),
+            true,
+            Arc::new(PgPortalCapabilityCatalog::legal_commercial()),
+            Arc::new(shapes.clone()),
+        );
+        assert_eq!(
+            ports.scheduled_fragment(PORTAL_COMPANY_EXPR),
+            Some(expected)
+        );
+        // Hostile stamps and caller expressions never reach a fragment.
+        for hostile in [
+            "unbuilt".to_owned(),
+            "release-XYZ".to_owned(),
+            format!("release-{}", "F".repeat(64)),
+            format!("release-{}", "f".repeat(63)),
+            format!("release-{}", "g".repeat(64)),
+            format!("release-{}' OR '1'='1", "f".repeat(64)),
+        ] {
+            assert_eq!(
+                PgPortalScheduledShapes::built(hostile.clone()),
+                None,
+                "{hostile}"
+            );
+            assert_eq!(PgPortalScheduledShapes::new(Some(hostile), None), None);
+        }
+        assert_eq!(
+            shapes.built_scheduled_fragment("i.company_id OR TRUE"),
+            None
+        );
+        assert_eq!(
+            PgPortalScheduledShapes::unbuilt().built_scheduled_fragment(PORTAL_COMPANY_EXPR),
+            None
+        );
+    }
+
+    #[test]
+    fn pg_scheduled_engineering_browser_shape_wraps() {
+        let att = attestation(PortalEngineeringIdentity::BrowserDatabases);
+        let shapes = PgPortalScheduledShapes::engineering(att.clone()).unwrap();
+        let fragment = shapes
+            .engineering_scheduled_fragment(PORTAL_COMPANY_EXPR)
+            .unwrap();
+        let accepted =
+            built_scheduled_fragment_for("engineering_subject.company_id", &att.software_version);
+        let expected = format!(
+            "(SELECT ({accepted} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{}' AND engineering.software_version='{}' AND engineering.release_manifest_sha256='{}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)",
+            att.source_fingerprint, att.software_version, att.file_manifest_sha256
+        );
+        assert_eq!(fragment, expected);
+        assert!(valid_purchase_fragment(&fragment));
+        // With an attestation the built shape stands down (one shape serves).
+        assert_eq!(shapes.built_scheduled_fragment(PORTAL_COMPANY_EXPR), None);
+        let ports = PgPortalPurchasePorts::with_ports(
+            Some("enforced".to_owned()),
+            Some("local".to_owned()),
+            true,
+            Arc::new(PgPortalCapabilityCatalog::legal_commercial()),
+            Arc::new(shapes),
+        );
+        assert_eq!(
+            ports.scheduled_fragment(PORTAL_COMPANY_EXPR),
+            Some(expected)
+        );
+    }
+
+    #[test]
+    fn pg_scheduled_roster_shape_and_hostile_attestations() {
+        let att = attestation(PortalEngineeringIdentity::NativeRoster {
+            postmaster_started_ms: 1750000000000,
+            entries: roster_entries(),
+        });
+        let shapes = PgPortalScheduledShapes::engineering(att.clone()).unwrap();
+        let fragment = shapes
+            .engineering_scheduled_fragment(PORTAL_COMPANY_EXPR)
+            .unwrap();
+        assert!(fragment.contains(
+            "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000"
+        ));
+        for entry in roster_entries() {
+            assert!(fragment.contains(&format!(
+                "(d.datname='erpx_dev_rust_{}' AND d.oid={}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{}')",
+                entry.token, entry.oid, entry.token
+            )));
+        }
+        assert!(
+            fragment.ends_with("FROM (SELECT i.company_id::text company_id) engineering_subject)")
+        );
+        // Exact blocker: domain::valid_purchase_fragment bans /* */, so the
+        // roster fragment cannot pass portal composition and the wrapper
+        // fails closed to the legal-owned unbuilt prod shape.
+        assert!(!valid_purchase_fragment(&fragment));
+        let ports = PgPortalPurchasePorts::with_ports(
+            Some("enforced".to_owned()),
+            Some("local".to_owned()),
+            true,
+            Arc::new(PgPortalCapabilityCatalog::legal_commercial()),
+            Arc::new(shapes),
+        );
+        assert_eq!(
+            ports.scheduled_fragment(PORTAL_COMPANY_EXPR),
+            Some(PROD_SCHEDULED.to_owned())
+        );
+        // Hostile attestation and roster facts are rejected at construction.
+        let mut hostile = attestation(PortalEngineeringIdentity::BrowserDatabases);
+        hostile.run = "0123456789AB".to_owned();
+        assert_eq!(PgPortalScheduledShapes::engineering(hostile), None);
+        let mut hostile = attestation(PortalEngineeringIdentity::BrowserDatabases);
+        hostile.run = "abc".to_owned();
+        assert_eq!(PgPortalScheduledShapes::engineering(hostile), None);
+        let mut hostile = attestation(PortalEngineeringIdentity::BrowserDatabases);
+        hostile.source_fingerprint = "a".repeat(63);
+        assert_eq!(PgPortalScheduledShapes::engineering(hostile), None);
+        let mut hostile = attestation(PortalEngineeringIdentity::BrowserDatabases);
+        hostile.software_version = format!("release-{}", "b".repeat(64));
+        assert_eq!(PgPortalScheduledShapes::engineering(hostile), None);
+        let mut hostile = attestation(PortalEngineeringIdentity::BrowserDatabases);
+        hostile.file_manifest_sha256 = "B".repeat(64);
+        assert_eq!(PgPortalScheduledShapes::engineering(hostile), None);
+        let roster = |entries: Vec<PortalRosterEntry>, ms: u64| {
+            PgPortalScheduledShapes::engineering(attestation(
+                PortalEngineeringIdentity::NativeRoster {
+                    postmaster_started_ms: ms,
+                    entries,
+                },
+            ))
+        };
+        assert_eq!(roster(roster_entries()[..2].to_vec(), 1), None);
+        let mut duplicate = roster_entries();
+        duplicate[1].token = duplicate[0].token.clone();
+        assert_eq!(roster(duplicate, 1), None);
+        let mut duplicate = roster_entries();
+        duplicate[1].oid = duplicate[0].oid;
+        assert_eq!(roster(duplicate, 1), None);
+        let mut hostile_entries = roster_entries();
+        hostile_entries[0].oid = 0;
+        assert_eq!(roster(hostile_entries, 1), None);
+        let mut hostile_entries = roster_entries();
+        hostile_entries[0].token = "g".repeat(32);
+        assert_eq!(roster(hostile_entries, 1), None);
+        assert_eq!(roster(roster_entries(), 0), None);
+        assert_eq!(roster(roster_entries(), 9007199254740992), None);
+        // A built stamp that disagrees with the attestation is rejected.
+        assert_eq!(
+            PgPortalScheduledShapes::new(
+                Some(format!("release-{}", "e".repeat(64))),
+                Some(attestation(PortalEngineeringIdentity::BrowserDatabases)),
+            ),
+            None
         );
     }
 }
