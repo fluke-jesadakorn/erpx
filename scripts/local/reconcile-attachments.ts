@@ -35,27 +35,6 @@ function recordBillingEvidenceReconciliation(runtimeEnv: Parameters<typeof billi
     storedTotals:async()=>(await nativeBillingOwnerQuery(db.pool,"billing_rd_evidence_stored_totals",[])).rows[0],
     pendingScans:async()=>(await nativeBillingOwnerQuery(db.pool,"billing_rd_evidence_pending_scans",[])).rows[0],
     recordReconciliation:({id,input:facts,uploadFrozen,ready,report,pending,now})=>nativeBillingOwnerQuery(db.pool,"reconciliation_run",[id,facts.mode,uploadFrozen,facts.verifyChecksums,facts.scanner.engine,facts.scanner.definitionUpdatedAt,ready,JSON.stringify({scanPending:pending,...report}),now]),
-    claimScan:async(now,lease)=>(await nativeBillingOwnerQuery(db.pool,"scan_claim",[now,now+60_000,lease])).rows[0],
-    scanSource:async id=>(await nativeBillingOwnerQuery(db.pool,"scan_source",[id])).rows[0] as BillingEvidenceSource|undefined,
-    markScanning:id=>nativeBillingOwnerQuery(db.pool,"scan_mark_scanning",[id]),
-    completeScan:({job,source,lease,result,detected,completed,eventId})=>db.transaction(async tx=>tx.batch(await Promise.all(result.clean?[
-      nativeBillingOwnerBind(tx,"scan_clean_attempt",[result.engine,result.definitionUpdatedAt,completed,job.id,lease]),
-      nativeBillingOwnerBind(tx,"scan_clean_evidence",[detected,completed,result.definitionUpdatedAt,source.id]),
-      nativeBillingOwnerBind(tx,"scan_clean_event",[eventId,source.id,source.holding_id,JSON.stringify({engine:result.engine,definitionUpdatedAt:result.definitionUpdatedAt}),completed])
-    ]:[
-      nativeBillingOwnerBind(tx,"scan_infected_attempt",[result.engine,result.signature,result.definitionUpdatedAt,completed,job.id,lease]),
-      nativeBillingOwnerBind(tx,"scan_infected_evidence",[detected,completed,result.definitionUpdatedAt,source.id]),
-      nativeBillingOwnerBind(tx,"scan_infected_event",[eventId,source.id,source.holding_id,JSON.stringify({signature:result.signature,engine:result.engine}),completed])
-    ]))),
-    retryScan:({job,source,lease,code,completed,eventId,retryId,retryAt})=>db.transaction(async tx=>{
-      const statements=await Promise.all([
-        nativeBillingOwnerBind(tx,"scan_error_attempt",[code,completed,job.id,lease]),
-        nativeBillingOwnerBind(tx,"scan_error_evidence",[source.id]),
-        nativeBillingOwnerBind(tx,"scan_error_event",[eventId,source.id,source.holding_id,JSON.stringify({attempt:Number(job.attempt),code}),completed]),
-      ]);
-      if(retryId)statements.push(await nativeBillingOwnerBind(tx,"scan_retry_attempt",[retryId,source.id,Number(job.attempt)+1,retryAt]));
-      return tx.batch(statements);
-    }),
   };
   const ports:BillingEvidencePorts={
     repository,
@@ -66,8 +45,6 @@ function recordBillingEvidenceReconciliation(runtimeEnv: Parameters<typeof billi
     objectBytes:async key=>{const object=await store.get(key);return object?new Uint8Array(await object.arrayBuffer()):null;},
     listObjects:cursor=>store.list({cursor,limit:1000}),
     hash:bytes=>createHash("sha256").update(bytes).digest("hex"),
-    detect:detectedAttachmentMediaType,
-    scan:bytes=>scanAttachmentBytes(bytes,scannerEnvironment),
   };
   return createBillingEvidence(ports).recordBillingEvidenceReconciliation(input);
 }
