@@ -1041,4 +1041,117 @@ mod tests {
         }
         assert!(fake.recorded().is_empty());
     }
+
+    /// Full put → stat (the store's read-back) → delete → stat roundtrip
+    /// over the IN-PROCESS FAKE S3 transport. Only the HTTP wire is faked:
+    /// signing, `{prefix}/{sha256(key)}` addressing, `erpx-*` metadata,
+    /// post-put HEAD verification and replay-safe delete are the exact
+    /// production code path. A real endpoint is covered by
+    /// `real_minio_endpoint_roundtrip_or_self_skip_when_unconfigured`.
+    #[tokio::test]
+    async fn fake_s3_transport_full_put_stat_delete_roundtrip() {
+        let fake = FakeTransport::default();
+        let store = durable_store(fake.clone());
+        let bytes = jpeg();
+        let digest = checksum(&bytes);
+        let key = "acme/document-pages/derivative-1";
+        assert_eq!(store.stat(key).await.unwrap(), None);
+        store.put(key, &bytes, &digest).await.unwrap();
+        assert_eq!(
+            store.stat(key).await.unwrap(),
+            Some(DerivativeByteStat {
+                bytes: bytes.len() as u64,
+                checksum_sha256: digest.clone(),
+            })
+        );
+        store.delete(key).await.unwrap();
+        assert_eq!(store.stat(key).await.unwrap(), None);
+        // Replay: deleting an already-deleted key succeeds (S3 semantics).
+        store.delete(key).await.unwrap();
+        assert_eq!(
+            fake.methods(),
+            ["HEAD", "PUT", "HEAD", "HEAD", "DELETE", "HEAD", "DELETE"]
+        );
+        assert!(fake.objects.lock().unwrap().is_empty());
+    }
+
+    /// Real MinIO/S3 roundtrip (put → stat → cross-store delete → stat)
+    /// against the endpoint named by `ERPX_MINIO_ENDPOINT`,
+    /// `ERPX_MINIO_BUCKET`, `ERPX_MINIO_ACCESS_KEY`, `ERPX_MINIO_SECRET_KEY`
+    /// (optional `ERPX_MINIO_REGION`, `ERPX_MINIO_ENVIRONMENT`). When any
+    /// required setting is absent the test self-skips cleanly, matching the
+    /// admin-guard pattern: no network, no panic, explicit skip reason.
+    /// The object is deleted on every path through the destruction store,
+    /// which shares the derivative store's bucket/prefix/sha256 addressing.
+    #[tokio::test]
+    async fn real_minio_endpoint_roundtrip_or_self_skip_when_unconfigured() {
+        let configured = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+        let (endpoint, bucket, access, secret) = match (
+            configured("ERPX_MINIO_ENDPOINT"),
+            configured("ERPX_MINIO_BUCKET"),
+            configured("ERPX_MINIO_ACCESS_KEY"),
+            configured("ERPX_MINIO_SECRET_KEY"),
+        ) {
+            (Some(endpoint), Some(bucket), Some(access), Some(secret)) => {
+                (endpoint, bucket, access, secret)
+            }
+            _ => {
+                eprintln!(
+                    "SKIP real_minio_endpoint_roundtrip: ERPX_MINIO_ENDPOINT/ERPX_MINIO_BUCKET/ERPX_MINIO_ACCESS_KEY/ERPX_MINIO_SECRET_KEY not set (no local MinIO/S3 endpoint in this environment)"
+                );
+                return;
+            }
+        };
+        let region = configured("ERPX_MINIO_REGION").unwrap_or_else(|| "us-east-1".to_owned());
+        let environment =
+            configured("ERPX_MINIO_ENVIRONMENT").unwrap_or_else(|| "dev".to_owned());
+        let holding = HoldingId::new("acme").unwrap();
+        let endpoint_url = Url::parse(&endpoint).unwrap();
+        let store = MinioDerivativeByteStore::for_holding(
+            MinioDerivativeConfig {
+                endpoint: endpoint_url.clone(),
+                bucket: bucket.clone(),
+                access: access.clone(),
+                secret: secret.clone(),
+                region: region.clone(),
+            },
+            &environment,
+            &holding,
+        )
+        .unwrap();
+        let key = format!(
+            "acme/document-pages/roundtrip-{}",
+            uuid::Uuid::new_v4().simple()
+        );
+        let bytes = jpeg();
+        let digest = checksum(&bytes);
+        store.delete(&key).await.unwrap();
+        assert_eq!(store.stat(&key).await.unwrap(), None);
+        store.put(&key, &bytes, &digest).await.unwrap();
+        assert_eq!(
+            store.stat(&key).await.unwrap(),
+            Some(DerivativeByteStat {
+                bytes: bytes.len() as u64,
+                checksum_sha256: digest,
+            })
+        );
+        let destruction = crate::adapters::minio_destruction_store::MinioDestructionStore::for_holding(
+            crate::adapters::minio_destruction_store::MinioDestructionConfig {
+                endpoint: endpoint_url,
+                bucket,
+                access,
+                secret,
+                region,
+            },
+            &environment,
+            &holding,
+            None,
+        )
+        .unwrap();
+        destruction
+            .destroy_preserved(std::slice::from_ref(&key))
+            .await
+            .unwrap();
+        assert_eq!(store.stat(&key).await.unwrap(), None);
+    }
 }
