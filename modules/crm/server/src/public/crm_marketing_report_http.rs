@@ -7,6 +7,9 @@ pub use crate::adapters::crm_marketing_report_http::{
 pub use crate::application::crm_marketing_report::{
     CrmMarketingReportFuture, CrmMarketingReportPayload,
 };
+pub use crate::adapters::crm_marketing_report_postgres::{
+    PgCrmMarketingReport, read_crm_marketing_report,
+};
 pub use crate::domain::crm_marketing_report::{
-    CrmMarketingReportKind, CrmMarketingReportQuery,
+    CrmMarketingReportKind, CrmMarketingReportQuery, CrmMarketingReportScope,
 };
