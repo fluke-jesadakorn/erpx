@@ -2,8 +2,18 @@
 
 import { useState } from "react";
 import { workFetch } from "@erpx/work-projection-ui/public/client";
-import type { EzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
 import styles from "./ezze-demo.module.css";
+
+export type EzzeMetrics = {
+  salesCount: number;
+  salesMinor: number;
+  staffCount: number;
+  receivableCount: number;
+  receivableMinor: number;
+  payableCount: number;
+  payableMinor: number;
+  updatedAt: number;
+};
 
 type ReportState = {
   metrics: EzzeMetrics;

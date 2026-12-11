@@ -6,14 +6,12 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { MetricSourceGroup, MetricSourcePage, MetricSourceRow } from "@erpx/platform-runtime-server/domain/executive/metric-sources";
 
 /**
- * Native client for the Executive reads endpoints mounted by
- * `executive_reads_router` (composition):
- * GET `executive/ezze-demo/{metrics,documents}`,
- * POST `executive/ezze-demo/narrative`, and POST
- * `executive/metric-sources`. Mirrors the Benefits evidence client
- * in `evidence.ts` (configuration, forwarded proof headers, context echo);
- * the transport is inline because no native-sdk fn serves this path yet.
- * Fails closed: any configuration, transport or shape problem throws.
+ * Native client for the Executive reads endpoint mounted by
+ * `executive_reads_router` (composition): POST `executive/metric-sources`.
+ * Mirrors the Benefits evidence client in `evidence.ts` (configuration,
+ * forwarded proof headers, context echo); the transport is inline because
+ * no native-sdk fn serves this path yet. Fails closed: any configuration,
+ * transport or shape problem throws.
  */
 
 export type NativeRawMetricRow = {
@@ -204,80 +202,4 @@ export async function nativeMetricSources(actor: WorkContext, input: NativeMetri
     page: data.page as number,
     hasNext: data.hasNext as boolean,
   };
-}
-
-export type NativeEzzeMetrics = {
-  salesCount: number; salesMinor: number; staffCount: number;
-  receivableCount: number; receivableMinor: number;
-  payableCount: number; payableMinor: number; updatedAt: number;
-};
-
-export type NativeEzzeDocumentLine = {
-  id: string; number: string; party: string; date: string;
-  kind: "receivable" | "payable"; status: string; totalMinor: number;
-  description: string; quantityMillis: number; unitPriceMinor: number; lineTotalMinor: number;
-};
-
-export type NativeEzzeDocument = { header: NativeEzzeDocumentLine; lines: NativeEzzeDocumentLine[] };
-
-export type NativeEzzeNarrative =
-  | { status: "missing" | "unauthorized" | "unavailable" }
-  | { status: "generated"; content: string };
-
-const ezzeMetricFields = ["salesCount", "salesMinor", "staffCount", "receivableCount", "receivableMinor", "payableCount", "payableMinor", "updatedAt"] as const;
-
-function validEzzeMetrics(value: unknown): value is NativeEzzeMetrics {
-  return object(value) && ezzeMetricFields.every(field => integer(value[field]));
-}
-
-/** Synthetic Ezze demo aggregates from the native metrics endpoint. */
-export async function nativeEzzeMetrics(actor: WorkContext): Promise<NativeEzzeMetrics> {
-  const reply = await requestTarget(actor, "GET", "ezze-demo/metrics");
-  if (reply.status !== 200) {
-    const code = errorCode(reply.body);
-    fail(code ?? "NATIVE_EXECUTIVE_READS_UNAVAILABLE");
-  }
-  const data = requireContext(actor, reply.body);
-  if (!validEzzeMetrics(data)) fail("NATIVE_EXECUTIVE_READS_RESPONSE_INVALID");
-  return {
-    salesCount: data.salesCount, salesMinor: data.salesMinor, staffCount: data.staffCount,
-    receivableCount: data.receivableCount, receivableMinor: data.receivableMinor,
-    payableCount: data.payableCount, payableMinor: data.payableMinor, updatedAt: data.updatedAt,
-  };
-}
-
-function validEzzeLine(value: unknown): value is NativeEzzeDocumentLine {
-  return object(value) && text(value.id) && text(value.number) && text(value.party) && text(value.date)
-    && (value.kind === "receivable" || value.kind === "payable") && text(value.status) && integer(value.totalMinor)
-    && text(value.description) && integer(value.quantityMillis) && integer(value.unitPriceMinor) && integer(value.lineTotalMinor);
-}
-
-/** Grouped Ezze example documents from the native documents endpoint. */
-export async function nativeEzzeDocuments(actor: WorkContext): Promise<NativeEzzeDocument[]> {
-  const reply = await requestTarget(actor, "GET", "ezze-demo/documents");
-  if (reply.status !== 200) {
-    const code = errorCode(reply.body);
-    fail(code ?? "NATIVE_EXECUTIVE_READS_UNAVAILABLE");
-  }
-  const data = verifiedData(actor, reply.body);
-  if (!Array.isArray(data) || data.length > 100 || !data.every(document => object(document) && validEzzeLine(document.header)
-    && Array.isArray(document.lines) && document.lines.length > 0 && document.lines.length <= 1000
-    && document.lines.every(validEzzeLine))) fail("NATIVE_EXECUTIVE_READS_RESPONSE_INVALID");
-  return data as NativeEzzeDocument[];
-}
-
-/** Ezze briefing status union from the native narrative endpoint. */
-export async function nativeEzzeNarrative(actor: WorkContext, metrics: NativeEzzeMetrics): Promise<NativeEzzeNarrative> {
-  if (!validEzzeMetrics(metrics)) fail("NATIVE_EXECUTIVE_READS_REQUEST_INVALID");
-  const body = JSON.stringify({ metrics });
-  if (new TextEncoder().encode(body).length > 4096) fail("NATIVE_EXECUTIVE_READS_REQUEST_INVALID");
-  const reply = await requestTarget(actor, "POST", "ezze-demo/narrative", body);
-  if (reply.status !== 200) {
-    const code = errorCode(reply.body);
-    fail(code ?? "NATIVE_EXECUTIVE_READS_UNAVAILABLE");
-  }
-  const data = requireContext(actor, reply.body);
-  if (data.status === "generated" && text(data.content) && data.content.length <= 2400) return { status: "generated", content: data.content };
-  if (data.status === "missing" || data.status === "unauthorized" || data.status === "unavailable") return { status: data.status };
-  return fail("NATIVE_EXECUTIVE_READS_RESPONSE_INVALID");
 }

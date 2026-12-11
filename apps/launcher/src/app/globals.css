@@ -219,7 +219,6 @@
 @source "../../../../modules/collaboration/server/src/adapters/native-lane-16/client.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-leave-legacy.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-legal-event.ts";
-@source "../../../../modules/collaboration/server/src/adapters/native-legal-retention-authorization.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-notification-statement.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-organization-channels.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-organization-node-channels.ts";
@@ -362,7 +361,6 @@
 @source "../../../../modules/collaboration/server/src/public/native/native-finance-withholding.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-leave-legacy.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-legal-event.ts";
-@source "../../../../modules/collaboration/server/src/public/native/native-legal-retention-authorization.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-notification-statement.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-organization-relocation.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-payroll-decision-notification.ts";
@@ -1955,10 +1953,8 @@
 @source "../../../../modules/legal/server/src/adapters/pms-rollout-facts.ts";
 @source "../../../../modules/legal/server/src/adapters/purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/record-purchases.ts";
-@source "../../../../modules/legal/server/src/adapters/retention-execution.ts";
 @source "../../../../modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts";
 @source "../../../../modules/legal/server/src/adapters/runtime-mutation-authority.ts";
-@source "../../../../modules/legal/server/src/adapters/runtime-preservation-authority.ts";
 @source "../../../../modules/legal/server/src/adapters/work-purchases.ts";
 @source "../../../../modules/legal/server/src/application/access.ts";
 @source "../../../../modules/legal/server/src/application/integrations.ts";
@@ -1981,7 +1977,6 @@
 @source "../../../../modules/legal/server/src/public/rules/model.ts";
 @source "../../../../modules/legal/server/src/public/runtime-minio-mutation-authority.ts";
 @source "../../../../modules/legal/server/src/public/runtime-mutation-authority.ts";
-@source "../../../../modules/legal/server/src/public/runtime-preservation-authority.ts";
 @source "../../../../modules/legal/server/src/public/work-purchases.ts";
 @source "../../../../modules/legal/ui/src/lib/legal/features-domain.ts";
 @source "../../../../modules/legal/ui/src/lib/legal/features.ts";
@@ -3993,7 +3988,6 @@
 @source "../../../../platform/runtime/server/src/adapters/executive/context.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/crm-evidence.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/evidence.ts";
-@source "../../../../platform/runtime/server/src/adapters/executive/ezze-demo.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/generation.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/html-widget.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/learning-evidence.ts";
@@ -4025,7 +4019,6 @@
 @source "../../../../platform/runtime/server/src/adapters/runtime/read-metrics.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/read-request.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/redis-cache.ts";
-@source "../../../../platform/runtime/server/src/adapters/runtime/resources.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/sql.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/types.ts";
 @source "../../../../platform/runtime/server/src/adapters/simulation-only-adapters.ts";
@@ -4080,7 +4073,6 @@
 @source "../../../../platform/runtime/server/src/public/executive/crm-evidence.ts";
 @source "../../../../platform/runtime/server/src/public/executive/evidence-contract.ts";
 @source "../../../../platform/runtime/server/src/public/executive/evidence.ts";
-@source "../../../../platform/runtime/server/src/public/executive/ezze-demo.ts";
 @source "../../../../platform/runtime/server/src/public/executive/generation.ts";
 @source "../../../../platform/runtime/server/src/public/executive/html-widget.ts";
 @source "../../../../platform/runtime/server/src/public/executive/learning-evidence-contract.ts";
@@ -4123,7 +4115,6 @@
 @source "../../../../platform/runtime/server/src/public/runtime/read-request.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/redis-cache.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/request-memo.ts";
-@source "../../../../platform/runtime/server/src/public/runtime/resources.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/sql.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/types.ts";
 @source "../../../../platform/runtime/server/src/public/simulation-only-adapters.ts";

@@ -5534,7 +5534,6 @@
 @source "../../../../platform/runtime/server/src/adapters/crypto.ts";
 @source "../../../../platform/runtime/server/src/adapters/db/auth-schema.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/access.ts";
-@source "../../../../platform/runtime/server/src/adapters/executive/ezze-demo.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/html-widget.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/metric-sources.ts";
 @source "../../../../platform/runtime/server/src/adapters/executive/metrics.ts";
@@ -5582,7 +5581,6 @@
 @source "../../../../platform/runtime/server/src/public/crypto.ts";
 @source "../../../../platform/runtime/server/src/public/db/auth-schema.ts";
 @source "../../../../platform/runtime/server/src/public/executive/access.ts";
-@source "../../../../platform/runtime/server/src/public/executive/ezze-demo.ts";
 @source "../../../../platform/runtime/server/src/public/executive/html-widget.ts";
 @source "../../../../platform/runtime/server/src/public/executive/metric-projection-contract.ts";
 @source "../../../../platform/runtime/server/src/public/executive/metric-sources.ts";

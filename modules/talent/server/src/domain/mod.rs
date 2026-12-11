@@ -6,3 +6,4 @@ pub mod receipt;
 pub mod requisition;
 pub mod talent_application;
 pub mod talent_work;
+pub mod talent_workspace;

@@ -2023,13 +2023,11 @@ describe('native Legal fixed read cutover', () => {
     for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_purchase_authority_') || kind.startsWith('legal_rd_purchase_source_witness_')))
       expect(purchases).toContain(kind.toUpperCase());
     expect(access).toContain('LEGAL_RD_SETTINGS_ENABLED');
-    const [retention, signing, jobs, sourceWorker, preservation, minio, destruction] = await Promise.all([
+    const [retention, signing, jobs, sourceWorker, destruction] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/retention.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/signing.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/jobs.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/law-source-worker.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../../../modules/legal/server/src/adapters/runtime-preservation-authority.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../../../modules/legal/server/src/adapters/runtime-minio-preservation-authority.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/native-legal-read.ts', import.meta.url), 'utf8'),
     ]);
     for (const kind of [LEGAL_RD_RETENTION_POLICY, LEGAL_RD_RETENTION_POLICY_APPROVED, LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE, LEGAL_RD_RETENTION_DESTRUCTION, LEGAL_GUARD_RETENTION_POLICY_VERSION, LEGAL_GUARD_RETENTION_NO_HOLD])
@@ -2046,8 +2044,8 @@ describe('native Legal fixed read cutover', () => {
     expect(destruction).toContain('LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE');
     expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE');
     expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
-    expect(preservation).toContain('LEGAL_RD_RUNTIME_PRESERVATION');
-    expect(minio).toContain('LEGAL_RD_RUNTIME_MINIO_PRESERVATION');
+    expect(destruction).toContain('LEGAL_RD_RUNTIME_PRESERVATION');
+    expect(destruction).toContain('LEGAL_RD_RUNTIME_MINIO_PRESERVATION');
     for (const kind of [LEGAL_GUARD_LAW_REVIEW_RETIRING, LEGAL_GUARD_LAW_REVIEW_CURRENT, LEGAL_GUARD_TEXT_REVIEW_RETIRING, LEGAL_GUARD_TEXT_REVIEW_CURRENT])
       expect(corpus).toContain(kind.toUpperCase());
     expect(corpus).toContain('LEGAL_WRITE_LAW_REVIEW_UPDATE');

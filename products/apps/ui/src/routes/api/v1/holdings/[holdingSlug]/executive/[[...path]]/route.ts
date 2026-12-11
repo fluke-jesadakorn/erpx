@@ -1,3 +1,6 @@
+import { Agent, request as nativeRequest } from "node:http";
+import { headers as incomingHeaders } from "next/headers";
+import { nativeHoldingConfiguration } from "@erpx/platform-native-sdk/benefits";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {nativeWorkAll,WP_RD_WORK_CACHE_REVISIONS} from "@erpx/work-projection-server/adapters/native-work-plan";
 import { after } from "next/server";
@@ -10,13 +13,147 @@ import { filtersSchema, generateSchema, metricIds, shareSchema, sharePreviewSche
 import { createReport, reportLibrary, reportView, reportData, reportAccess, saveReport, saveSchema, saveShare, revokeShare, recipients, restoreReport, recipientPreviewContexts, previewShare, ownershipCandidates, transferReportOwnership } from "@erpx/platform-runtime-server/public/executive/reports";
 import { queueGeneration, generationHistory, cancelGeneration, drainExecutiveGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
 import { executiveAiContext } from "@erpx/platform-runtime-server/public/executive/context";
-import { generateEzzeNarrative, readEzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
 import { requireAuthor } from "@erpx/platform-runtime-server/public/executive/access";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { readExecutiveEvidence, searchExecutiveEvidence } from "@erpx/platform-runtime-server/public/executive/evidence";
 type Context={params:Promise<{holdingSlug:string;path?:string[]}>};
 const headers={"Cache-Control":"private, no-store"};
+// Native Ezze reads call the Executive endpoints directly (the fail-closed
+// transport shared with the retained metric-sources client). The native
+// backend owns the demo gate; configuration, transport or shape problems throw.
+type EzzeMetrics = {
+  salesCount: number; salesMinor: number; staffCount: number;
+  receivableCount: number; receivableMinor: number;
+  payableCount: number; payableMinor: number; updatedAt: number;
+};
+type EzzeNarrative =
+  | { status: "missing" | "unauthorized" | "unavailable" }
+  | { status: "generated"; content: string };
+const ezzeReadsEnv = "ERPX_NATIVE_EXECUTIVE_READS_CONFIG";
+function ezzeObject(value: unknown): value is Record<string, unknown> { return !!value && typeof value === "object" && !Array.isArray(value); }
+function ezzeText(value: unknown): value is string { return typeof value === "string" && value.length > 0; }
+function ezzeInteger(value: unknown): value is number { return typeof value === "number" && Number.isSafeInteger(value); }
+function ezzeSameSet(left: readonly string[], right: unknown) { return Array.isArray(right) && right.every(ezzeText) && left.length === right.length && new Set(left).size === new Set(right).size && left.every(value => right.includes(value)); }
+function ezzeFail(code: string): never { throw new Error(code); }
+function ezzeConfiguration() {
+  const raw = process.env[ezzeReadsEnv];
+  if (!raw) ezzeFail("NATIVE_EXECUTIVE_READS_CONFIGURATION_REQUIRED");
+  const profile = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ERPX_DEV_ORIGIN_PROFILE === "container-localhost" ? "contributor" : "public";
+  try {
+    return nativeHoldingConfiguration(raw, profile);
+  } catch {
+    return ezzeFail("NATIVE_EXECUTIVE_READS_CONFIGURATION_INVALID");
+  }
+}
+async function ezzeRequestTarget(actor: WorkContext, method: "GET" | "POST", suffix: string, body?: string): Promise<{ status: number; body: unknown }> {
+  const config = ezzeConfiguration();
+  const incoming = await incomingHeaders();
+  const target = config.holdings.find(candidate => new URL(candidate.origin).host === incoming.get("host") && candidate.holdingId === actor.holdingId && candidate.holdingSlug === actor.holdingSlug);
+  if (!target || !actor.authority || !actor.iam) ezzeFail("WORK_CONTEXT_CHANGED");
+  const origin = incoming.get("origin");
+  if (origin !== null && origin !== target.origin) ezzeFail("ORIGIN_FORBIDDEN");
+  const record: Record<string, string> = {
+    host: new URL(target.origin).host,
+    accept: "application/json",
+    "cache-control": "no-cache",
+    "x-erpx-context-company": actor.companyId,
+    "x-erpx-context-assignment": actor.assignmentId,
+    "x-erpx-context-revision": String(actor.authority.revision),
+    "x-erpx-context-assignment-version": String(actor.authority.assignmentVersion),
+  };
+  if (body !== undefined) record["content-type"] = "application/json";
+  const cookie = incoming.get("cookie");
+  if (cookie) {
+    if (Buffer.byteLength(cookie) > 8192) ezzeFail("NATIVE_EXECUTIVE_READS_UNAVAILABLE");
+    record.cookie = cookie;
+  }
+  if (origin) record.origin = origin;
+  if (actor.scope.kind !== "holding" && actor.scope.branchSlug) record["x-erpx-workspace-branch"] = actor.scope.branchSlug;
+  if (actor.scope.kind === "department") record["x-erpx-workspace-department"] = actor.scope.departmentSlug;
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/executive/${suffix}`, config.privateBaseUrl);
+  return new Promise((resolve, reject) => {
+    const agent = new Agent({ keepAlive: false, maxSockets: 1, maxTotalSockets: 1, proxyEnv: {} as import("node:http").ProxyEnv });
+    const outgoing = nativeRequest(url, { method, agent, headers: record, signal: AbortSignal.timeout(config.timeoutMs), maxHeaderSize: 8192 }, incomingResponse => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      incomingResponse.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > 2 * 1024 * 1024) outgoing.destroy(new Error("NATIVE_EXECUTIVE_READS_UNAVAILABLE"));
+        chunks.push(chunk);
+      });
+      incomingResponse.on("end", () => {
+        agent.destroy();
+        let value: unknown = null;
+        try {
+          value = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+        } catch {
+          reject(new Error("NATIVE_EXECUTIVE_READS_UNAVAILABLE"));
+          return;
+        }
+        resolve({ status: incomingResponse.statusCode ?? 502, body: value });
+      });
+      incomingResponse.on("error", error => { agent.destroy(); reject(error); });
+    });
+    outgoing.on("error", error => { agent.destroy(); reject(error.message === "NATIVE_EXECUTIVE_READS_UNAVAILABLE" ? error : new Error("NATIVE_EXECUTIVE_READS_UNAVAILABLE")); });
+    outgoing.end(body);
+  });
+}
+function ezzeVerifiedData(actor: WorkContext, body: unknown): unknown {
+  if (!ezzeObject(body) || !ezzeObject(body.context) || !(ezzeObject(body.data) || Array.isArray(body.data))) ezzeFail("NATIVE_EXECUTIVE_READS_RESPONSE_INVALID");
+  const c = body.context;
+  const expected = {
+    holdingId: actor.holdingId,
+    userId: actor.userId,
+    companyId: actor.companyId,
+    branchId: actor.branchId,
+    departmentId: actor.departmentId,
+    branchSlug: actor.scope.kind === "holding" ? null : actor.scope.branchSlug ?? null,
+    departmentSlug: actor.scope.kind === "department" ? actor.scope.departmentSlug : null,
+    assignmentId: actor.assignmentId,
+    assignmentVersion: actor.authority?.assignmentVersion,
+    revision: actor.authority?.revision,
+    role: actor.role,
+    assignmentScopeKind: actor.assignmentScope,
+  };
+  if (Object.entries(expected).some(([key, value]) => c[key] !== value) || !actor.iam || !ezzeSameSet(actor.modules, c.modules) || !ezzeSameSet(actor.iam.permissions, c.permissions) || !ezzeInteger(c.expiresAt) || c.expiresAt <= Date.now()) ezzeFail("WORK_CONTEXT_CHANGED");
+  return body.data;
+}
+function ezzeErrorCode(body: unknown): string | undefined {
+  return ezzeObject(body) && ezzeObject(body.error) && ezzeText(body.error.code) ? body.error.code : undefined;
+}
+const ezzeMetricFields = ["salesCount", "salesMinor", "staffCount", "receivableCount", "receivableMinor", "payableCount", "payableMinor", "updatedAt"] as const;
+function validEzzeMetrics(value: unknown): value is EzzeMetrics {
+  return ezzeObject(value) && ezzeMetricFields.every(field => ezzeInteger(value[field]));
+}
+async function nativeEzzeMetrics(actor: WorkContext): Promise<EzzeMetrics> {
+  const reply = await ezzeRequestTarget(actor, "GET", "ezze-demo/metrics");
+  if (reply.status !== 200) {
+    const code = ezzeErrorCode(reply.body);
+    ezzeFail(code ?? "NATIVE_EXECUTIVE_READS_UNAVAILABLE");
+  }
+  const data = ezzeVerifiedData(actor, reply.body) as Record<string, unknown>;
+  if (!validEzzeMetrics(data)) ezzeFail("NATIVE_EXECUTIVE_READS_RESPONSE_INVALID");
+  return {
+    salesCount: data.salesCount, salesMinor: data.salesMinor, staffCount: data.staffCount,
+    receivableCount: data.receivableCount, receivableMinor: data.receivableMinor,
+    payableCount: data.payableCount, payableMinor: data.payableMinor, updatedAt: data.updatedAt,
+  };
+}
+async function nativeEzzeNarrative(actor: WorkContext, metrics: EzzeMetrics): Promise<EzzeNarrative> {
+  if (!validEzzeMetrics(metrics)) ezzeFail("NATIVE_EXECUTIVE_READS_REQUEST_INVALID");
+  const body = JSON.stringify({ metrics });
+  if (new TextEncoder().encode(body).length > 4096) ezzeFail("NATIVE_EXECUTIVE_READS_REQUEST_INVALID");
+  const reply = await ezzeRequestTarget(actor, "POST", "ezze-demo/narrative", body);
+  if (reply.status !== 200) {
+    const code = ezzeErrorCode(reply.body);
+    ezzeFail(code ?? "NATIVE_EXECUTIVE_READS_UNAVAILABLE");
+  }
+  const data = ezzeVerifiedData(actor, reply.body) as Record<string, unknown>;
+  if (data.status === "generated" && ezzeText(data.content) && data.content.length <= 2400) return { status: "generated", content: data.content };
+  if (data.status === "missing" || data.status === "unauthorized" || data.status === "unavailable") return { status: data.status };
+  return ezzeFail("NATIVE_EXECUTIVE_READS_RESPONSE_INVALID");
+}
 export async function GET(request:Request,context:Context) {
   try {
     const {holdingSlug,path=[]}=await context.params,a=await requireWorkContext(holdingSlug),{write}=await holdingResources(a.holdingId),q=new URL(request.url).searchParams;
@@ -70,8 +207,8 @@ export async function POST(request:Request,context:Context) {
     if (path.length === 1 && path[0] === "ezze-demo") {
       // Native Executive owns the demo gate; denied reads fail closed here.
       const actor = await requireWorkContext(holdingSlug);
-      const metrics = await readEzzeMetrics(actor, request.headers.get("host"));
-      const narrative = await generateEzzeNarrative(actor, request.headers.get("host"), metrics);
+      const metrics = await nativeEzzeMetrics(actor);
+      const narrative = await nativeEzzeNarrative(actor, metrics);
       return Response.json({ data: { metrics, narrative } }, { headers });
     }
     const key=request.headers.get("Idempotency-Key");if(!key||!/^[a-zA-Z0-9_-]{8,100}$/.test(key))throw new ApiError(422,"COMMAND_KEY_REQUIRED","Use a valid Idempotency-Key.");

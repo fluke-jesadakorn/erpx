@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const srcRoot = resolve(__dirname, '../../../platform/runtime/server/src');
@@ -26,9 +26,11 @@ const tsFiles = () => {
 // r4 (BEFORE=54, blocked with evidence at e4cc41bc3: 58 distinct literals, no
 // safe family) is closed by the later rounds: every runtime-owned read now
 // composes the native-bound read-tail contract or plans a native control-plane
-// kind. No SELECT-bearing TypeScript remains: the dev-only ezze demo and
-// the dynamic metric-source drilldown over caller-supplied owner SQL both
-// delegate their reads to the native Executive endpoints and carry no SQL.
+// kind. No SELECT-bearing TypeScript remains: the dev-only ezze demo carrier
+// is deleted and its four consumers call the native Executive endpoints
+// directly, and the dynamic metric-source drilldown over caller-supplied
+// owner SQL delegates its reads to the native Executive endpoint; neither
+// carries SQL.
 describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () => {
   test('no file carries SELECT (0)', () => {
     const carriers = tsFiles()
@@ -38,48 +40,52 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     expect(carriers).toEqual([]);
   });
 
-  test('ezze-demo is native-only (no local gate) and delegates its reads to the native Executive endpoints', () => {
-    const ezze = src('executive/ezze-demo.ts');
-    expect(ezze).not.toContain('canViewEzzeDemo');
-    expect(ezze).not.toContain('EZZE_DEMO_ACCESS_REQUIRED');
-    expect(ezze).not.toContain('hasPermission');
-    expect(ezze).not.toContain('process.env.NODE_ENV');
-    expect(ezze).toContain('nativeEzzeMetrics');
-    expect(ezze).toContain('nativeEzzeDocuments');
-    expect(ezze).toContain('nativeEzzeNarrative');
-    expect(selectCount(ezze)).toBe(0);
-    const tables = [...ezze.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/g)].map(m => m[1]).sort();
-    expect(tables).toEqual([]);
-    for (const owned of ['holding_bindings', 'executive_', 'runtime_health', 'erpx_migrations']) {
-      expect(ezze).not.toContain(owned);
-    }
-    expect(ezze).not.toMatch(writePattern);
-    expect(ezze).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('ezze carrier is deleted: consumers call the native Executive endpoints directly', () => {
+    expect(existsSync(resolve(adapterDir, 'executive/ezze-demo.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/executive/ezze-demo.ts'))).toBe(false);
+    const pkg = JSON.parse(readFileSync(resolve(srcRoot, '../package.json'), 'utf8')) as { exports: Record<string, string> };
+    expect(pkg.exports['./public/executive/ezze-demo']).toBeUndefined();
+    const nativeReads = src('executive/native-reads.ts');
+    expect(nativeReads).not.toContain('nativeEzze');
+    expect(nativeReads).not.toContain('ezze-demo/');
+    expect(selectCount(nativeReads)).toBe(0);
   });
 
-  test('ezze consumers delegate access to native Executive reads (no local TS gate)', async () => {
+  test('ezze consumers call native Executive endpoints directly (no local TS gate)', async () => {
     const root = resolve(srcRoot, '../../../..');
     const route = readFileSync(resolve(root, 'products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/executive/[[...path]]/route.ts'), 'utf8');
     const screen = readFileSync(resolve(root, 'platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/screen.tsx'), 'utf8');
-    for (const consumer of [route, screen]) {
+    const presenter = readFileSync(resolve(root, 'platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/ezze-demo.tsx'), 'utf8');
+    const report = readFileSync(resolve(root, 'platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/ezze-report.tsx'), 'utf8');
+    for (const consumer of [route, screen, presenter, report]) {
+      expect(consumer).not.toContain('public/executive/ezze-demo');
       expect(consumer).not.toContain('canViewEzzeDemo');
       expect(consumer).not.toContain('ezze-dev.jesadakorn.com');
       expect(consumer).not.toContain('EZZE_DEMO_ACCESS_REQUIRED');
+      expect(consumer).not.toContain('readEzzeMetrics');
+      expect(consumer).not.toContain('generateEzzeNarrative');
+      expect(consumer).not.toContain('readEzzeExampleDocuments');
       expect(selectCount(consumer)).toBe(0);
     }
-    expect(route).not.toContain('process.env.NODE_ENV');
-    expect(route).toContain('readEzzeMetrics(actor');
-    expect(route).toContain('generateEzzeNarrative(actor');
-    expect(screen).toContain('readEzzeMetrics(actor, host)');
+    // Fail-closed direct native calls: config-gated transport in each server consumer.
+    expect(route).toContain('ERPX_NATIVE_EXECUTIVE_READS_CONFIG');
+    expect(route).toContain('ezze-demo/metrics');
+    expect(route).toContain('ezze-demo/narrative');
+    expect(route).toContain('nativeEzzeMetrics(actor)');
+    expect(route).toContain('nativeEzzeNarrative(actor, metrics)');
+    expect(presenter).toContain('ERPX_NATIVE_EXECUTIVE_READS_CONFIG');
+    expect(presenter).toContain('ezze-demo/metrics');
+    expect(presenter).toContain('ezze-demo/documents');
+    expect(presenter).toContain('nativeEzzeDocuments(actor)');
+    expect(screen).toContain('nativeEzzeMetrics(actor)');
+    expect(report).toContain('export type EzzeMetrics');
     // Single shared read: screen probe result is passed to both presenters
-    // (like EzzeReport initial={metrics}); ezze-demo.tsx reads no metrics.
-    const presenter = readFileSync(resolve(root, 'platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/ezze-demo.tsx'), 'utf8');
-    expect(presenter).not.toContain('readEzzeMetrics');
+    // (like EzzeReport initial={metrics}); the documents page reads documents.
     expect(presenter).toContain('EzzeFeedRail({ metrics }');
     expect(presenter).toContain('EzzeExecutivePage({ metrics }');
     expect(screen).toContain('<EzzeExecutivePage metrics={metrics}');
     expect(screen).toContain('<EzzeFeedRail metrics={metrics}');
-    // Native deny arrives as coded Error (native-reads fail(code)); http.ts maps it to 403, not 500.
+    // Native deny arrives as coded Error (consumer native clients fail(code)); http.ts maps it to 403, not 500.
     const http = src('http.ts');
     expect(http).toContain('message === "EZZE_DEMO_ACCESS_REQUIRED"');
     expect(http).toContain('new ApiError(403, "EZZE_DEMO_ACCESS_REQUIRED", "Select the Ezze Demo Owner work role.")');
@@ -136,10 +142,11 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
   // 1 domain metric-sources). Restored byte-identical (sha256 verified).
   // The Rust successor (adapters/executive_reads.rs + public facade) is now
   // exposed over composition HTTP (`executive_reads_ezze_router` mounted
-  // beside `executive_reads_router`) with a TS native client in
-  // native-reads.ts; the ezze and metric-source carriers delegate to it
-  // and carry no SQL.
-  test('retention audit: Rust successor exists; live consumers block deletion pending TS transport', () => {
+  // beside `executive_reads_router`). The ezze consumers (4) now call the
+  // native endpoints directly and the ezze carrier is deleted; the
+  // metric-source carrier still delegates to the native client in
+  // native-reads.ts and carries no SQL.
+  test('retention audit: Rust successor exists; ezze cut over, metric-source consumers block deletion', () => {
     const root = resolve(srcRoot, '../../../..');
     const walkFiles = (dir: string, exts: string[]) => {
       const found: string[] = [];
@@ -166,16 +173,17 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     const ezzeConsumers = [...walkFiles(resolve(root, 'platform/workplace/src'), ['.ts', '.tsx']),
       ...walkFiles(resolve(root, 'products/apps/ui/src'), ['.ts', '.tsx'])]
       .filter(f => readFileSync(f, 'utf8').includes('public/executive/ezze-demo'));
-    expect(ezzeConsumers.length).toBe(4);
+    expect(ezzeConsumers.length).toBe(0);
     const metricConsumers = walkFiles(resolve(root, 'modules'), ['.ts'])
       .filter(f => readFileSync(f, 'utf8').includes('public/executive/metric-sources'));
     expect(metricConsumers.length).toBe(30);
     const pkg = JSON.parse(readFileSync(
       resolve(root, 'platform/runtime/server/package.json'), 'utf8')) as { exports: Record<string, string> };
     for (const key of ['./adapters/executive/metric-sources', './domain/executive/metric-sources',
-      './public/executive/ezze-demo', './public/executive/metric-sources']) {
+      './public/executive/metric-sources']) {
       expect(pkg.exports[key], key).toBeDefined();
     }
+    expect(pkg.exports['./public/executive/ezze-demo']).toBeUndefined();
   }, 30_000);
 
   test('retirement:ts-statements records BEFORE=54 strictly lower to 0', () => {

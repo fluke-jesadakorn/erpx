@@ -1,0 +1,38 @@
+//! Stable owner surface for the Talent workspace read.
+//!
+//! Composition binds this port on its serializable Holding
+//! transaction: construct [`PgTalentWorkspace`] over the caller's
+//! connection and call [`talent_workspace`] with the selected-context
+//! [`TalentActor`]. The result is field-for-field the retained
+//! `createTalentWorkspace` shape — `requisitions`, `candidates`,
+//! `applications`, `people`, `actor_id`, `can_review` — and, unlike
+//! the work queue, authorization denial and owner-read refusals
+//! propagate as errors (see the application module).
+//!
+//! Binding-side gates the owner port deliberately does not
+//! re-decide, mirroring the retained `talentWorkspace` wrapper:
+//! the `talent` module gate, and the four-capability
+//! purchased-history gate. The latter has no native successor yet:
+//! no registered plan expresses the `withTalentPurchasedRead` list
+//! check over `recruit.positions`, `recruit.candidates`,
+//! `recruit.applications` and `recruit.offers` (purpose `history`),
+//! and the commerce-owned enforcement mode / purchased-access
+//! resolution behind `checkPurchasedCapability` and
+//! `talentPurchaseControls` (including the wrapper's `canWrite` and
+//! `purchases` additions) is not ported. The binding must apply
+//! that gate before invoking this read and surface denial as an
+//! error, never as rows.
+
+pub use crate::adapters::native_talent_read_sql::{
+    RD_RECRUITER_REFERENCES, RD_WORKSPACE_APPLICATIONS, RD_WORKSPACE_CANDIDATES,
+    RD_WORKSPACE_REQUISITIONS,
+};
+pub use crate::adapters::talent_workspace::PgTalentWorkspace;
+pub use crate::application::talent_workspace::{
+    TalentWorkspaceFuture, TalentWorkspaceRead, talent_workspace,
+};
+pub use crate::domain::requisition::RequisitionRow;
+pub use crate::domain::talent_workspace::{
+    TalentWorkspace, WorkspaceApplicationRow, WorkspaceCandidateRow, WorkspacePersonRow,
+    source_invalid,
+};
