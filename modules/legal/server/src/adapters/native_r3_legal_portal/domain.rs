@@ -237,7 +237,7 @@ const ROSTER_ENG_COMPANY_TAIL: &str = "::text company_id) engineering_subject)";
 /// with the validated artifact stamp. Single shared definition: rendered
 /// by `purchase_ports` and reconstructed byte-for-byte by the exact
 /// roster validator below.
-pub(super) const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+pub(crate) const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
     JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
     JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
     WHERE release.company_id=f.company_id AND release.revoked_at IS NULL

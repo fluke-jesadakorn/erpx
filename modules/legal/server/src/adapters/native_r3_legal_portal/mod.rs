@@ -25,7 +25,7 @@
 //! module never duplicates it and never falls back to TypeScript.
 
 mod application;
-mod domain;
+pub(crate) mod domain;
 mod http;
 mod postgres;
 mod purchase_ports;

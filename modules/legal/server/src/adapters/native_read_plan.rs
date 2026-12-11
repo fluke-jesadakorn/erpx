@@ -7,6 +7,7 @@
 //! prepares the returned statement on its own open unit, so every read keeps
 //! observing uncommitted effects under the same caller transaction and locks as
 //! the retired literal.
+use crate::adapters::native_r3_legal_portal::domain::BUILT_ROLLOUT_ACTIVE_TEMPLATE;
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -1792,49 +1793,6 @@ const RECORD_BUILT_KINDS: [&str; 8] = [
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT,
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT,
 ];
-
-/// Built-artifact rollout CASE template (copied from PMS `ROLLOUT_ACTIVE`,
-/// placeholder renamed): the legal branch uses the legal release scope and
-/// revisions table, the else branch the hotel scope; `__LEGAL_RELEASE__` is
-/// substituted from the compiled artifact stamp during validation only.
-const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
-    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
-    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
-    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
-    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEGAL_RELEASE__'
-    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
-    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
-    
-    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
-      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
-      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
-      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
-      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
-      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
-      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
-    JOIN company_release_revisions revision ON revision.company_id=release.company_id
-    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
-    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
-    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEGAL_RELEASE__'
-    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
-    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
-    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
-    FROM (SELECT release.company_id::text AS id) scope_company)
-    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
-      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
-      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
-      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
-      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
-      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
-      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
 
 fn artifact_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();

@@ -153,3 +153,7 @@ path = "../../../tests/integration/finance/rust-attachment-version-postgres.test
 [[test]]
 name = "tax_register_read_parity_postgres"
 path = "../../../tests/integration/finance/rust-tax-register-read-parity-postgres.test.rs"
+
+[[test]]
+name = "asset_accounting_postgres"
+path = "tests/asset_accounting_postgres.test.rs"
