@@ -459,7 +459,9 @@ pub fn pg_rfq_http_backend_with_staging<A>(
     actor_of: A,
     purchase: Option<Arc<dyn CommercePurchaseAccessPort>>,
     mode: CommerceEnforcementMode,
-    evidence: Option<Arc<dyn RfqEvidenceBindingPort>>,
+    evidence: Option<
+        Arc<dyn Fn(&RfqActor) -> Arc<dyn RfqEvidenceBindingPort> + Send + Sync>,
+    >,
     notice: Option<Arc<dyn RfqNoticePort>>,
 ) -> crate::adapters::native_r3_rfq_http::PgRfqHttpBackend<
     A,
@@ -471,11 +473,11 @@ where
         + Send
         + Sync,
 {
-    crate::adapters::native_r3_rfq_http::PgRfqHttpBackend::new(unit, actor_of, move |_actor| {
+    crate::adapters::native_r3_rfq_http::PgRfqHttpBackend::new(unit, actor_of, move |actor| {
         PgRfqWriteStaging::with_evidence_and_notice(
             purchase.clone(),
             mode,
-            evidence.clone(),
+            evidence.as_ref().map(|make| make(actor)),
             notice.clone(),
         )
     })

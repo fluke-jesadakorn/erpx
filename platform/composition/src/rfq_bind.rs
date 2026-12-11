@@ -20,6 +20,7 @@ use erpx_procurement_server::public::native_r3_rfq::{
     RfqActor, RfqFuture, RfqHttpRequest, RfqNoticePort,
 };
 use sqlx::PgConnection;
+use std::sync::Arc;
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -168,4 +169,102 @@ impl RfqNoticePort for RfqNoticeAdapter {
             crate::procurement_rfq_notice::notify_rfq(connection, key, &source).await
         })
     }
+}
+
+/// Files `supplier_quotation` binder adapter: converts the Procurement
+/// binding fields 1:1 to the Files mirror type and delegates on the
+/// caller's connection, converting the normalized binding back.
+pub struct RfqEvidenceAdapter(
+    erpx_files_server::public::rfq_evidence_binding::PgRfqEvidenceBinding,
+);
+
+fn rfq_evidence_mirror(
+    binding: &erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding,
+) -> erpx_files_server::public::rfq_evidence_binding::RfqEvidenceBinding {
+    erpx_files_server::public::rfq_evidence_binding::RfqEvidenceBinding {
+        target_id: binding.target_id.clone(),
+        offer_id: binding.offer_id.clone(),
+        expected_version: binding.expected_version,
+        command_id: binding.command_id.clone(),
+        attachment_set_ids: binding.attachment_set_ids.clone(),
+    }
+}
+
+fn rfq_evidence_unmirror(
+    binding: erpx_files_server::public::rfq_evidence_binding::RfqEvidenceBinding,
+) -> erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding {
+    erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding {
+        target_id: binding.target_id,
+        offer_id: binding.offer_id,
+        expected_version: binding.expected_version,
+        command_id: binding.command_id,
+        attachment_set_ids: binding.attachment_set_ids,
+    }
+}
+
+impl erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBindingPort
+    for RfqEvidenceAdapter
+{
+    fn prepare_evidence_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        binding: &'a erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding,
+    ) -> RfqFuture<
+        'a,
+        erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding,
+        Error,
+    > {
+        Box::pin(async move {
+            let prepared = self
+                .0
+                .prepare_evidence_on(connection, &rfq_evidence_mirror(binding))
+                .await?;
+            Ok(rfq_evidence_unmirror(prepared))
+        })
+    }
+
+    fn stage_evidence_guards_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        binding: &'a erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), Error> {
+        Box::pin(async move {
+            self.0
+                .stage_evidence_guards_on(connection, &rfq_evidence_mirror(binding))
+                .await
+        })
+    }
+
+    fn stage_evidence_steps_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        binding: &'a erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), Error> {
+        Box::pin(async move {
+            self.0
+                .stage_evidence_steps_on(connection, &rfq_evidence_mirror(binding))
+                .await
+        })
+    }
+}
+
+/// Per-actor evidence port factory for
+/// `pg_rfq_http_backend_with_staging`: builds the Files binder with
+/// the request actor's descriptor facts.
+pub fn rfq_evidence_port(
+    actor: &RfqActor,
+) -> Arc<
+    dyn erpx_procurement_server::public::native_r3_rfq::RfqEvidenceBindingPort,
+> {
+    Arc::new(RfqEvidenceAdapter(
+        erpx_files_server::public::rfq_evidence_binding::PgRfqEvidenceBinding::new(
+            erpx_files_server::public::generic_descriptor_policy::GenericDescriptorActor {
+                user_id: actor.user_id.clone(),
+                company_id: actor.company_id.as_str().to_owned(),
+                branch_id: actor.branch_id.clone(),
+                department_id: actor.department_id.clone(),
+                permissions: actor.permissions.clone(),
+            },
+        ),
+    ))
 }

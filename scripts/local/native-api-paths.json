@@ -52,6 +52,22 @@
       "path": "billing/evidence/scans/drain"
     },
     {
+      "method": "GET",
+      "path": "procurement-rfqs"
+    },
+    {
+      "method": "POST",
+      "path": "procurement-rfqs"
+    },
+    {
+      "method": "GET",
+      "path": "procurement-rfqs/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "procurement-rfqs/{id}"
+    },
+    {
       "method": "POST",
       "path": "attachments/{id}/derivatives"
     },

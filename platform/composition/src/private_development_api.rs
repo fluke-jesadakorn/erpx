@@ -6006,7 +6006,11 @@ async fn assemble_checked(
                                     holding.registration.holding_id.clone(),
                                 )),
                                 rfq_mode,
-                                None,
+                                Some(Arc::new(
+                                    |actor: &erpx_procurement_server::public::native_r3_rfq::RfqActor| {
+                                        crate::rfq_bind::rfq_evidence_port(actor)
+                                    },
+                                )),
                                 Some(Arc::new(crate::rfq_bind::RfqNoticeAdapter)),
                             ),
                         ),
