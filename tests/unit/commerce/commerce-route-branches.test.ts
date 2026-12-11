@@ -22,14 +22,11 @@ const stillOwned = [
   'commercePostingSetup', 'pricingWorkspace',
   'listInventoryReorderPolicies', 'commerceOverview',
   // POST setup writes (TS owner functions). Supply/sales posting-setup
-  // prerequisites views and chart/account/period creates moved to the
-  // native posting-prerequisites router; rates and sales defaults have
-  // no native equivalent and stay on TS here.
+  // prerequisites views and chart/account/period/rate creates plus sales
+  // defaults prepare/decide moved to the native posting-prerequisites
+  // router.
   'createSalesServiceProduct', 'initializeCommercePostingSetup',
-  'confirmSupplyPostingRate',
   'initializeSalesGoodsPostingSetup',
-  'confirmSalesPostingRate', 'prepareSalesPostingDefaults',
-  'decideSalesPostingDefaults',
   // POST order writes. The orders save branch stays whole because the
   // purchase kind still dispatches to the TS saveOrder in the same branch.
   'saveOrder', 'nativeCommerceOrderSave', 'changeOrderReservation',
@@ -65,12 +62,14 @@ describe('commerce catch-all route branch ownership', () => {
     expect(cutoverRoutes).toContain('tail[1] === "transition"');
   });
 
-  it('repoints posting prerequisites and chart/account/period creates to the native router, proven mounted and gated', () => {
+  it('repoints posting prerequisites and chart/account/period/rate creates + sales defaults to the native router, proven mounted and gated', () => {
     for (const token of [
       'supplyPostingPrerequisites', 'createSupplyPostingChart',
       'createSupplyPostingAccount', 'createSupplyPostingPeriod',
       'salesPostingSetup', 'createSalesPostingChart',
       'createSalesPostingAccount', 'createSalesPostingPeriod',
+      'confirmSupplyPostingRate', 'confirmSalesPostingRate',
+      'prepareSalesPostingDefaults', 'decideSalesPostingDefaults',
     ]) expect(route, token).not.toContain(token);
     expect(route).toContain('nativePostingPrerequisites');
     expect(route).toContain("ERPX_NATIVE_FINANCE_SETUP_CONFIG");
@@ -83,12 +82,11 @@ describe('commerce catch-all route branch ownership', () => {
       "'commerce/sales-posting-setup/charts'",
       "'commerce/sales-posting-setup/accounts'",
       "'commerce/sales-posting-setup/periods'",
+      "'commerce/posting-setup/rates'",
+      "'commerce/sales-posting-setup/rates'",
+      "'commerce/sales-posting-setup/defaults'",
     ]) expect(route, path).toContain(path);
-    // Rates and sales defaults have no native equivalent; they stay on TS.
-    expect(route).toContain('confirmSupplyPostingRate');
-    expect(route).toContain('confirmSalesPostingRate');
-    expect(route).toContain('prepareSalesPostingDefaults');
-    expect(route).toContain('decideSalesPostingDefaults');
+    expect(route).toContain('commerce/sales-posting-setup/defaults/${p[2]}/decide');
     const http = read('modules/finance/server/src/adapters/native_r3_posting_prereq_http.rs');
     for (const path of [
       '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/prerequisites"',
@@ -99,6 +97,10 @@ describe('commerce catch-all route branch ownership', () => {
       '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/charts"',
       '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/accounts"',
       '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/periods"',
+      '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/rates"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/rates"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/defaults"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/defaults/{default_id}/decide"',
     ]) expect(http, path).toContain(path);
     expect(gate).toContain('posting_prerequisites_router');
   });
