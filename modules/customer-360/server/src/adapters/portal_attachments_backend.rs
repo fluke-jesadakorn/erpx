@@ -842,23 +842,68 @@ mod tests {
     }
 
     impl PortalAttachmentCommands for FakeCommands {
-        fn sets_metadata<'a>(&'a self, work: &'a PortalAttachmentWorkActor, target_id: &'a str, expected: Option<i64>) -> PortalAttachmentsFuture<'a, serde_json::Value> {
-            Box::pin(async move { self.record(work, format!("sets:{target_id}:{}", expected.unwrap_or(-1))) })
+        fn sets_metadata<'a>(
+            &'a self,
+            work: &'a PortalAttachmentWorkActor,
+            target_id: &'a str,
+            expected: Option<i64>,
+        ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record(work, format!("sets:{target_id}:{}", expected.unwrap_or(-1)))
+            })
         }
-        fn link_status<'a>(&'a self, work: &'a PortalAttachmentWorkActor, link_id: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        fn link_status<'a>(
+            &'a self,
+            work: &'a PortalAttachmentWorkActor,
+            link_id: &'a str,
+        ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
             Box::pin(async move { self.record(work, format!("status:{link_id}")) })
         }
-        fn create_set<'a>(&'a self, work: &'a PortalAttachmentWorkActor, body: &'a PortalCreateSetBody, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        fn create_set<'a>(
+            &'a self,
+            work: &'a PortalAttachmentWorkActor,
+            body: &'a PortalCreateSetBody,
+            key: &'a str,
+        ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
             Box::pin(async move { self.record(work, format!("create:{}:{key}", body.target_id)) })
         }
-        fn reserve_file<'a>(&'a self, work: &'a PortalAttachmentWorkActor, set_id: &'a str, body: &'a PortalReserveFileBody, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
-            Box::pin(async move { self.record(work, format!("reserve:{set_id}:{}:{key}", body.filename)) })
+        fn reserve_file<'a>(
+            &'a self,
+            work: &'a PortalAttachmentWorkActor,
+            set_id: &'a str,
+            body: &'a PortalReserveFileBody,
+            key: &'a str,
+        ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record(work, format!("reserve:{set_id}:{}:{key}", body.filename))
+            })
         }
-        fn withdraw<'a>(&'a self, work: &'a PortalAttachmentWorkActor, link_id: &'a str, reason: &'a str, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        fn withdraw<'a>(
+            &'a self,
+            work: &'a PortalAttachmentWorkActor,
+            link_id: &'a str,
+            reason: &'a str,
+            key: &'a str,
+        ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
             Box::pin(async move { self.record(work, format!("withdraw:{link_id}:{reason}:{key}")) })
         }
-        fn upload<'a>(&'a self, work: &'a PortalAttachmentWorkActor, upload_id: &'a str, content_type: Option<&'a str>, bytes: &'a [u8]) -> PortalAttachmentsFuture<'a, serde_json::Value> {
-            Box::pin(async move { self.record(work, format!("upload:{upload_id}:{}:{}", content_type.unwrap_or_default(), String::from_utf8_lossy(bytes))) })
+        fn upload<'a>(
+            &'a self,
+            work: &'a PortalAttachmentWorkActor,
+            upload_id: &'a str,
+            content_type: Option<&'a str>,
+            bytes: &'a [u8],
+        ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record(
+                    work,
+                    format!(
+                        "upload:{upload_id}:{}:{}",
+                        content_type.unwrap_or_default(),
+                        String::from_utf8_lossy(bytes)
+                    ),
+                )
+            })
         }
     }
 
@@ -910,14 +955,27 @@ mod tests {
         let backend = commands_backend(repository.clone(), commands.clone());
         let headers = HeaderMap::new();
         for reply in [
-            backend.sets_metadata(HOST, SLUG, &headers, "b-1", Some(2)).await,
+            backend
+                .sets_metadata(HOST, SLUG, &headers, "b-1", Some(2))
+                .await,
             backend.link_status(HOST, SLUG, &headers, "link-1").await,
-            backend.create_set(HOST, SLUG, &headers, &create_body(), "cmd-0001").await,
-            backend.reserve_file(HOST, SLUG, &headers, "set-1", &reserve_body(), "cmd-0002").await,
-            backend.withdraw(HOST, SLUG, &headers, "link-1", "duplicate", "cmd-0003").await,
-            backend.upload(HOST, SLUG, &headers, "up-1", Some("text/plain"), b"data").await,
+            backend
+                .create_set(HOST, SLUG, &headers, &create_body(), "cmd-0001")
+                .await,
+            backend
+                .reserve_file(HOST, SLUG, &headers, "set-1", &reserve_body(), "cmd-0002")
+                .await,
+            backend
+                .withdraw(HOST, SLUG, &headers, "link-1", "duplicate", "cmd-0003")
+                .await,
+            backend
+                .upload(HOST, SLUG, &headers, "up-1", Some("text/plain"), b"data")
+                .await,
         ] {
-            assert_eq!(reply.unwrap(), serde_json::json!({"ok": true, "uploadIntentId": "up-1"}));
+            assert_eq!(
+                reply.unwrap(),
+                serde_json::json!({"ok": true, "uploadIntentId": "up-1"})
+            );
         }
         assert_eq!(
             commands.calls(),

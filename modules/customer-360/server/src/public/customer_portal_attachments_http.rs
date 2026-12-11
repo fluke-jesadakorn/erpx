@@ -21,11 +21,10 @@ pub use crate::application::portal_attachments::{
     PortalAttachmentFiles, PortalAttachmentRepository, PortalAttachmentTargetKind,
     PortalAttachmentWorkActor, PortalAttachmentsFuture, PortalBindingScope, PortalPreviewRow,
     PortalSharedFileRow, PortalSharedPreview, UnavailablePortalAttachmentCommands,
-    portal_attachment_binding_scope, portal_attachment_create_set,
-    portal_attachment_link_status, portal_attachment_reserve_file,
-    portal_attachment_sets_metadata, portal_attachment_shared_files,
-    portal_attachment_shared_preview, portal_attachment_target, portal_attachment_upload,
-    portal_attachment_withdraw,
+    portal_attachment_binding_scope, portal_attachment_create_set, portal_attachment_link_status,
+    portal_attachment_reserve_file, portal_attachment_sets_metadata,
+    portal_attachment_shared_files, portal_attachment_shared_preview, portal_attachment_target,
+    portal_attachment_upload, portal_attachment_withdraw,
 };
 pub use crate::domain::portal_attachments::{
     PortalCreateSetBody, PortalReserveFileBody, PortalWithdrawBody, encode_uri_component,
