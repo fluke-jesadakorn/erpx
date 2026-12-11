@@ -63883,7 +63883,8 @@
         "inventory"
       ],
       "files": [
-        "tests/unit/inventory/native-inventory-attachments-operational-facts.test.ts"
+        "tests/unit/inventory/native-inventory-attachments-operational-facts.test.ts",
+        "tests/unit/inventory/stock-counts-route-gone.test.ts"
       ],
       "fixture": "none",
       "requires": {
@@ -161343,7 +161344,8 @@
       "files": [
         "tests/unit/talent/native-talent-evidence-read.test.ts",
         "tests/unit/talent/native-talent-read-tail-followup.test.ts",
-        "tests/unit/talent/native-talent-requisition-transport.test.ts"
+        "tests/unit/talent/native-talent-requisition-transport.test.ts",
+        "tests/unit/talent/talent-route-gone.test.ts"
       ],
       "fixture": "none",
       "requires": {
