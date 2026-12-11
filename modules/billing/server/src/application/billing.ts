@@ -3,7 +3,7 @@ import {billingMonth,monthBounds,proratedSupport,type BillingView,type InvoiceLi
 import {monthBounds as targetMonthBounds} from "@erpx/billing-ui/lib/billing";
 import {stripeList,stripeUrl,testObject,type BillingStripe} from '@erpx/billing-server/domain/stripe';
 import {billingInput,type BillingActor,type BillingInput} from '@erpx/billing-server/domain/billing';
-import type {BillingReceipt,BillingAccount,BillingEnrollment,BillingPeriod,BillingPlan,BillingInvoiceRow,BillingPriceRow,BillingViewFacts} from '@erpx/billing-server/domain/billing';
+import type {BillingReceipt,BillingAccount,BillingEnrollment,BillingPeriod,BillingPlan,BillingInvoiceRow,BillingViewFacts} from '@erpx/billing-server/domain/billing';
 import type {TargetBillingPeriodView} from '@erpx/billing-server/domain/target';
 export interface BillingRepository {recordRatingRun(value0:string,value1:string,value2:string,value3:string,value4:string,value5:string,value6:string,value7:string,value8:number|null,value9:string,value10:string,value11:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 retainRatedPeriod(value0:string,value1:string,value2:string,value3:string,value4:string,value5:string,value6:number,value7:number,value8:string,value9:string,value10:string,value11:number|null,value12:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
@@ -32,14 +32,6 @@ automaticOpenInvoices(value0:string):Promise<{rows:BillingInvoiceRow[];rowCount:
 queueManualInvoice(value0:string,value1:string,value2:string,value3:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 withdrawConsent(value0:string):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 setPaymentMode(value0:string,value1:"manual" | "auto" | undefined):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
-lockPlanRevision():Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
-latestPlanRevision(value0:string | undefined):Promise<{rows:BillingPlan[];rowCount:number|null}>;
-insertPlanRevision(value0:string | undefined,value1:number,value2:string,value3:number | undefined,value4:string,value5:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
-selectedTargetPrice(value0:string | undefined,value1:string | undefined):Promise<{rows:BillingPriceRow[];rowCount:number|null}>;
-currentTargetPrice(value0:string | undefined):Promise<{rows:BillingPriceRow[];rowCount:number|null}>;
-sandboxHolding(value0:string):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
-approvedRollout(value0:string,value1:string | undefined):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
-assignTargetPrice(value0:string,value1:string | undefined,value2:string,value3:string | undefined,value4:number,value5:string,value6:unknown,value7:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 lockTargetSnapshot(value0:string,value1:string | undefined):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 targetRolloutEligible(value0:string,value1:string | undefined):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 approvedTargetPeriod(value0:string,value1:string | undefined):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
@@ -69,8 +61,9 @@ export function createBillingService(ports:BillingPorts){function fail(code:stri
 /**
  * Actions whose native owner command is the only authority.
  *
- * `cost`, `delete-cost`, `complete-costs`, `approve` and `void` all use the
- * owner `require_cost_command` gate, which requires exactly the platform
+ * `cost`, `delete-cost`, `complete-costs`, `approve`, `void`, `revise-plan`
+ * and `assign-target` all use the owner `require_cost_command` gate, which
+ * requires exactly the platform
  * `platform_admin` actor the retained command required, so dispatching them
  * natively preserves the authorized actor set. The invoice commands keep the
  * same closed/complete-period, CAS, receipt and issue/void outbox contract the
@@ -98,6 +91,8 @@ const nativeActions = new Set<BillingInput["action"]>([
   "review-target-capacity",
   "approve-target-extra",
   "rate-target",
+  "revise-plan",
+  "assign-target",
 ]);
 const adminActions = new Set([
   "cost",
@@ -347,48 +342,6 @@ async function billingCommand(
           await c.withdrawConsent(holdingId);
         }
         await c.setPaymentMode(holdingId,input.paymentMode);
-        break;
-      }
-      case "revise-plan": {
-        if (input.planId === "infrastructure" && input.supportSatang !== 0)
-          fail(
-            "INFRASTRUCTURE_SUPPORT_ZERO",
-            "Infrastructure Only must have zero Support.",
-          );
-        if (!input.planId || input.supportSatang === undefined)
-          fail("PLAN_REQUIRED", "Choose the plan and new Support price.");
-        await c.lockPlanRevision();
-        const old = (
-          await c.latestPlanRevision(input.planId)
-        ).rows[0];
-        if (Number(old.revision) !== input.planRevision)
-          fail(
-            "PLAN_VERSION_CONFLICT",
-            "The plan revision changed. Refresh and review the latest price.",
-          );
-        await c.insertPlanRevision(input.planId,Number(old.revision) + 1,old.name,input.supportSatang,billingMonth(monthBounds(billingMonth(now)).end),now);
-        break;
-      }
-      case "assign-target": {
-        if (!input.targetMonth || !input.targetMode)
-          fail("TARGET_ASSIGNMENT_REQUIRED", "Choose a target month and mode.");
-        const targetBounds = targetMonthBounds(input.targetMonth);
-        const price = input.priceId
-          ? (await c.selectedTargetPrice(input.priceId,input.targetMonth)).rows[0]
-          : (await c.currentTargetPrice(input.targetMonth)).rows[0];
-        if (!price) fail("TARGET_PRICE_MISSING", "No approved Sandbox price version applies to this month.");
-        if (input.targetMode === "sandbox_invoice") {
-          if (input.targetMonth < billingMonth(now))
-            fail("TARGET_BACKDATE_FORBIDDEN", "Sandbox invoice assignments cannot be backdated.");
-          const designated = (await c.sandboxHolding(holdingId)).rowCount;
-          const rollout = input.targetMonth > billingMonth(now) && (await c.approvedRollout(holdingId,input.targetMonth)).rowCount;
-          if (!designated && !rollout)
-            fail("TARGET_ROLLOUT_NOT_READY", "This Holding needs explicit Sandbox test designation or approved future-month rollout evidence.");
-        }
-        const serviceStartedAt = input.targetMonth < billingMonth(now)
-          ? targetBounds.start : Math.max(now, targetBounds.start);
-        const inserted = await c.assignTargetPrice(holdingId,input.targetMonth,price.id,input.targetMode,serviceStartedAt,actor.userId,input.reason,now);
-        if (!inserted.rowCount) fail("TARGET_ASSIGNMENT_EXISTS", "This month's assignment is immutable. Choose a later month.");
         break;
       }
       case "approve-target": {

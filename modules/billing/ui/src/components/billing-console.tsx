@@ -177,6 +177,8 @@ export function BillingConsole({
         "review-target-capacity",
         "approve-target-extra",
         "rate-target",
+        "revise-plan",
+        "assign-target",
       ].includes(action)
     )
       return null;
@@ -227,13 +229,21 @@ export function BillingConsole({
     };
     pending.current.set(digest, saved);
     try {
-      const response = await workFetch(api, {
+      const nativePath = platform
+        ? null
+        : action === "revise-plan"
+          ? `${api.split("?")[0]}/plans/revise`
+          : action === "assign-target"
+            ? `${api.split("?")[0]}/target/assign`
+            : null;
+      const { action: _dropped, ...nativePayload } = saved.payload;
+      const response = await workFetch(nativePath ?? api, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": saved.key,
         },
-        body: JSON.stringify(saved.payload),
+        body: JSON.stringify(nativePath ? nativePayload : saved.payload),
       });
       const body = await response.json();
       if (!response.ok) {

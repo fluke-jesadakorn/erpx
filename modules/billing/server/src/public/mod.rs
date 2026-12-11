@@ -5,6 +5,8 @@ pub mod access_event_http;
 pub mod billing_http;
 pub mod billing_owner_write;
 pub mod cost;
+pub mod enrollment_command;
+pub mod enrollment_command_http;
 pub mod forecast_http;
 pub mod forecast_read;
 pub mod holding_target_http;
