@@ -12,3 +12,4 @@ pub mod native_command;
 pub mod pipeline;
 pub mod sales_projection;
 pub mod workspace_detail;
+pub mod crm_marketing_analytics;

@@ -16,7 +16,8 @@ Scope: `modules/field-service/server/src`. Next/UI families are the
 | `GET/POST .../field-service/customer-preparation[/confirmations]` | Composition-owned; module domain ports only | Covered (composition-mounted) |
 | `GET/POST .../field-service/parts-setup/**` | Composition-owned; module `service_parts_posting` SQL port | Covered (composition-mounted) |
 | `GET/POST .../field-service/initial-physical-stock/**` | Composition-owned transport; module ports only | Covered (composition-mounted) |
-| `GET .../field-service/executive`, `executive-evidence/{action}`, `work`, `orders/{id}/source-record`, `billings/{key}`, `agreements/{reviews,creates}/{key}`, `requests/{key}`, `orders/{key}` | Composition-mounted reads; module SQL/domain ports (`executive`, `work`, `source_record`, `detail` billing link, `agreement_review/create`, `request_*`) | Covered (composition-mounted) |
+| `GET .../field-service/executive` | Module-local `field_executive_router` (`executive_http`: closed registered query keys + domain bounds, `{context,data}`/data-kind pin; SQL: `read_field_executive_candidates`/`read_field_evidence_candidates`) | Closed by `executive_http` |
+| `POST .../field-service/executive-evidence/{action}`, `GET .../work`, `orders/{id}/source-record`, `billings/{key}`, `agreements/{reviews,creates}/{key}`, `requests/{key}`, `orders/{key}` | Composition-mounted reads; module SQL/domain ports (`work`, `source_record`, `detail` billing link, `agreement_review/create`, `request_*`, `executive_evidence`) | Covered (composition-mounted) |
 | `GET/POST .../field-service/{operations,collaboration,inbox-candidates,inbox/{id}/state,support/{ticket_id}}`, `attachment-sets` | Composition/other-owner routes using module ports where applicable | Covered (composition-mounted, outside this crate's router scope) |
 
 The two module-local router gaps were workspace and detail: their SQL and
@@ -28,3 +29,14 @@ pattern (registered Host/Holding target, Origin check, no query/body,
 own creating the backend (session/scope + serializable SQL unit) and mounting
 the router. Parity pinned by `server/tests/workspace_detail_http.rs`
 (`workspace_detail_http` test) and adapter unit tests.
+
+The next module-local gap was executive: its SQL, query policy and aggregate
+already lived here (`adapters/executive.rs`, `domain/executive.rs`) but no
+in-crate HTTP handler did. `executive_http` closes it following the same
+pattern (registered Host/Holding target, Origin check, empty body), except
+the registered query keys are parsed in the application layer and admitted
+only through the domain bounds; the domain witness pins the retained
+`{context,data}` envelope and the data kind (`available`/`evidence`/`raw`).
+Parity pinned by `server/tests/executive_http.rs` (`executive_http` test)
+plus domain/application/adapter unit tests. Server TypeScript in this module
+was already zero files at census time; no TS was deleted by either slice.

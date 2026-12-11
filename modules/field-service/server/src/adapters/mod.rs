@@ -47,3 +47,5 @@ pub(crate) mod field_financial_work;
 pub(crate) mod record_purchases;
 
 pub(crate) mod workspace_detail_http;
+
+pub(crate) mod executive_http;

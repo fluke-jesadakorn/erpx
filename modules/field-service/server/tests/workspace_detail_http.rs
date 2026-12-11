@@ -52,7 +52,7 @@ impl FieldWorkspaceDetailBackend for Probe {
     }
 }
 
-fn state(detail_order: &str) -> (FieldWorkspaceDetailState, Arc<Mutex<Vec<String>>>) {
+fn probe_state(detail_order: &str) -> (FieldWorkspaceDetailState, Arc<Mutex<Vec<String>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let backend: Arc<dyn FieldWorkspaceDetailBackend> = Arc::new(Probe {
         seen: seen.clone(),
@@ -89,7 +89,7 @@ fn projection_pins_retained_envelope() {
 
 #[tokio::test]
 async fn workspace_handler_forwards_target_and_pins_cache() {
-    let (state, seen) = state("o1");
+    let (state, seen) = probe_state("o1");
     let response = state.workspace(&headers(), "acme").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -108,7 +108,7 @@ async fn workspace_handler_forwards_target_and_pins_cache() {
 
 #[tokio::test]
 async fn detail_handler_rejects_bad_id_wrong_slug_and_mismatched_order() {
-    let (state, seen) = state("o1");
+    let (state, seen) = probe_state("o1");
     // Closed id admission (retained reader: non-empty, no slash/backslash).
     let bad = state.detail(&headers(), "acme", "a/b").await;
     assert_eq!(bad.status(), StatusCode::NOT_FOUND);
@@ -120,7 +120,7 @@ async fn detail_handler_rejects_bad_id_wrong_slug_and_mismatched_order() {
     assert!(seen.lock().unwrap().is_empty());
 
     // Backend serves a different order than the path id: unavailable, not leaked.
-    let (state2, _) = state("other-order");
+    let (state2, _) = probe_state("other-order");
     let mismatched = state2.detail(&headers(), "acme", "o1").await;
     assert_eq!(mismatched.status(), StatusCode::SERVICE_UNAVAILABLE);
 

@@ -14,3 +14,4 @@ pub mod pipeline;
 pub mod sales_report;
 pub mod sales_projection;
 pub mod workspace_detail;
+pub mod crm_marketing_analytics;

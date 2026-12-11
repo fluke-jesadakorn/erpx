@@ -41,3 +41,15 @@ router (`crm_account_command_http_router`) and the lead-intake router
 (`read_sales_report`, `PgCrmAccountCreate`/`PgCrmIdentityFamily`,
 `PgCrmLeadCommands`) are owner-complete in-crate; only target
 registration and backend assembly remain.
+
+The marketing half of the retired `crmAnalytics`/`marketingAnalytics`
+application computation is now native-owned in-crate: the CRM half
+already lived in `domain::sales_report::report`, and the marketing
+candidate/first-touch/last-touch/ROI reduction now lives in
+`domain::crm_marketing_analytics::marketing_report` behind the
+access-gated `MarketingAnalyticsRepository` port
+(`application::crm_marketing_analytics`). Its SQL row families remain
+the existing `crm_rd_analytics_*` plans in
+`native_read_analytics_sql`; only composition binding of that port to
+the plans remains outstanding. The TypeScript stack is retained while
+its Next-route consumers remain mounted.
