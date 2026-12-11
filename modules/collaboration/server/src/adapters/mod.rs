@@ -107,6 +107,10 @@ pub mod web_push_provider;
 
 pub mod field_push_queue;
 
+pub mod generic_push_queue;
+
+pub mod generic_push_worker;
+
 pub(crate) mod field_reservation_notifications;
 
 pub mod field_inbox;

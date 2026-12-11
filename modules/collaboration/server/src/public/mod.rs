@@ -40,6 +40,8 @@ pub mod field_outbox;
 
 pub mod web_push;
 
+pub mod generic_push_worker;
+
 pub mod push_session;
 
 pub mod push_session_http;
