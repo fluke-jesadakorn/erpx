@@ -69,3 +69,4 @@ pub mod commerce_returns;
 pub mod commerce_returns_http;
 pub mod commerce_invoicing;
 pub mod commerce_invoicing_http;
+pub mod purchase_controls;

@@ -2,10 +2,18 @@
 //! No SQL lives here: the Postgres adapter owns every statement, and the owner
 //! DTOs/invariants live in `domain`.
 
-use super::domain::{PayGroupOption, forbidden, invalid, valid_id};
+use super::domain::{
+    HrHoliday, PayGroupOption, company_scope_required, forbidden, invalid, unavailable, valid_id,
+};
+use crate::adapters::native_r3_staff::{StaffDefaultsPort, StaffLevelsRead};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Map, Value, json};
-use std::{future::Future, pin::Pin, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub type CoreFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -85,6 +93,67 @@ pub trait PeopleCoreRead: Send + Sync {
         email: &str,
     ) -> CoreFuture<'_, Vec<super::domain::HirePerson>>;
     fn offer_application(&self, company: &str, offer: &str) -> CoreFuture<'_, Option<String>>;
+    fn holidays(&self, company: &str) -> CoreFuture<'_, Vec<HrHoliday>>;
+}
+
+/// Operations company-authority gate behind the `levels` topic.
+pub trait CompanyAuthorityPort: Send + Sync {
+    fn require_company_authority(&self, company: &str, user: &str) -> CoreFuture<'_, ()>;
+}
+
+/// Retained `leaveAdministration(actor)` data object (leave/calendars topics).
+pub trait LeaveAdministrationPort: Send + Sync {
+    fn administration(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Organization overview object (`templates`, `nodes`, `positions` fields).
+pub trait OrganizationOverviewPort: Send + Sync {
+    fn overview(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Retained `peopleTemplatesData` holding result.
+pub trait TemplatesPort: Send + Sync {
+    fn templates(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Retained `peopleLifecycleData` result; the owner reads its `settings`.
+pub trait LifecyclePort: Send + Sync {
+    fn lifecycle(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Retained `iamOverview` object (`users`, `assignments`, `roles` fields).
+pub trait IamOverviewPort: Send + Sync {
+    fn overview(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Retained `directoryOptions(actor)` editor nodes.
+pub trait DirectoryOptionsPort: Send + Sync {
+    fn options(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Retained full `staffSettings(actor)` object behind the editor branch.
+pub trait StaffSettingsPort: Send + Sync {
+    fn staff_settings(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
+/// Cross-owner ports for the HR settings branches this crate does not own
+/// SQL for. A missing port fails closed with `unavailable`, never a fallback.
+#[derive(Clone, Default)]
+pub struct PeopleCorePorts {
+    pub company_authority: Option<Arc<dyn CompanyAuthorityPort>>,
+    pub levels: Option<Arc<dyn StaffLevelsRead>>,
+    pub leave_defaults: Option<Arc<dyn StaffDefaultsPort>>,
+    pub leave_administration: Option<Arc<dyn LeaveAdministrationPort>>,
+    pub organization: Option<Arc<dyn OrganizationOverviewPort>>,
+    pub templates: Option<Arc<dyn TemplatesPort>>,
+    pub lifecycle: Option<Arc<dyn LifecyclePort>>,
+    pub iam: Option<Arc<dyn IamOverviewPort>>,
+    pub directory_options: Option<Arc<dyn DirectoryOptionsPort>>,
+    pub staff_settings: Option<Arc<dyn StaffSettingsPort>>,
+}
+
+fn need_port<T: ?Sized>(port: &Option<Arc<T>>) -> Result<&Arc<T>, BusinessError> {
+    port.as_ref().ok_or_else(unavailable)
 }
 
 pub fn now_ms() -> i64 {
@@ -98,20 +167,74 @@ fn has(permissions: &[String], permission: &str) -> bool {
     permissions.iter().any(|item| item == permission)
 }
 
-fn not_ported(topic: &str) -> BusinessError {
-    BusinessError::new(
-        FailureKind::Unavailable,
-        "PEOPLE_PAYROLL_R3_CORE_TOPIC_NOT_PORTED",
-        match topic {
-            "levels" | "templates" | "lifecycle" => {
-                "This HR settings topic still needs its owner port."
-            }
-            "leave" | "calendars" => {
-                "Leave administration is still owned by the TypeScript adapter."
-            }
-            _ => "This HR settings selection still needs its owner port.",
-        },
+fn hr_forbidden() -> BusinessError {
+    forbidden(
+        "HR_SETTINGS_FORBIDDEN",
+        "Your role cannot access this HR setting.",
     )
+}
+
+fn need_both(permissions: &[String]) -> Result<(), BusinessError> {
+    if has(permissions, "people.manage") && has(permissions, "organization.manage") {
+        Ok(())
+    } else {
+        Err(hr_forbidden())
+    }
+}
+
+fn need_people_manage(permissions: &[String]) -> Result<(), BusinessError> {
+    if has(permissions, "people.manage") {
+        Ok(())
+    } else {
+        Err(hr_forbidden())
+    }
+}
+
+/// IAM lifecycle owners: active holding assignments whose role can manage
+/// the directory, projected to `{id, name}` in overview order.
+fn lifecycle_owners(iam: &Value) -> Vec<Value> {
+    let Some(users) = iam.get("users").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let assignments = iam
+        .get("assignments")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let roles = iam
+        .get("roles")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let managing = |role_id: &Value| {
+        roles.iter().any(|role| {
+            role.get("id") == Some(role_id)
+                && role
+                    .get("permissions")
+                    .and_then(Value::as_array)
+                    .is_some_and(|permissions| {
+                        permissions.iter().any(|item| item == "iam.directory.manage")
+                    })
+        })
+    };
+    users
+        .iter()
+        .filter(|user| {
+            let Some(id) = user.get("id") else { return false };
+            assignments.iter().any(|assignment| {
+                assignment.get("user_id") == Some(id)
+                    && assignment.get("active") == Some(&json!(true))
+                    && assignment.get("scope_kind").and_then(Value::as_str) == Some("holding")
+                    && assignment.get("role").is_some_and(managing)
+            })
+        })
+        .filter_map(|user| {
+            Some(json!({
+                "id": user.get("id")?,
+                "name": user.get("name")?,
+            }))
+        })
+        .collect()
 }
 
 /// One validated HR settings selection. Mutually exclusive branches are
@@ -119,6 +242,7 @@ fn not_ported(topic: &str) -> BusinessError {
 #[derive(Clone, Debug)]
 pub struct HrInput {
     pub company: String,
+    pub user: String,
     pub branch: Option<String>,
     pub department: Option<String>,
     pub permissions: Vec<String>,
@@ -133,14 +257,33 @@ fn not_found(code: &'static str, message: &'static str) -> BusinessError {
     BusinessError::new(FailureKind::NotFound, code, message)
 }
 
-/// Exact `{topic, ...}` payloads for the owner-owned HR settings branches.
+/// Exact `{topic, ...}` payloads for the HR settings branches. The
+/// no-port overload keeps owner-SQL branches working; cross-owner branches
+/// fail closed until composition supplies `PeopleCorePorts`.
 pub async fn hr_settings_data(
     store: &dyn PeopleCoreRead,
     input: &HrInput,
 ) -> Result<Value, BusinessError> {
+    hr_settings_data_with_ports(store, &PeopleCorePorts::default(), input).await
+}
+
+pub async fn hr_settings_data_with_ports(
+    store: &dyn PeopleCoreRead,
+    ports: &PeopleCorePorts,
+    input: &HrInput,
+) -> Result<Value, BusinessError> {
     let company = input.company.as_str();
-    if !valid_id(company) {
+    let user = input.user.as_str();
+    if !valid_id(company) || !valid_id(user) {
         return Err(invalid());
+    }
+    // Retained `fullCompany` gate: topics and the topic list are Company-wide.
+    let company_wide = input.topic.is_some() || (!input.editor
+        && input.engagement.is_none()
+        && input.position.is_none()
+        && input.impact.is_empty());
+    if company_wide && (input.branch.is_some() || input.department.is_some()) {
+        return Err(company_scope_required());
     }
 
     if let Some(topic) = input.topic.as_deref() {
@@ -150,43 +293,118 @@ pub async fn hr_settings_data(
                 "groups": store.pay_group_options(company).await?,
                 "canManage": has(&input.permissions, "payroll.prepare"),
             })),
-            "levels" | "leave" | "calendars" | "templates" | "lifecycle" => {
-                if !has(&input.permissions, "people.manage") {
-                    return Err(forbidden(
-                        "HR_SETTINGS_FORBIDDEN",
-                        "Your role cannot access this HR setting.",
-                    ));
-                }
-                Err(not_ported(topic))
+            "levels" => {
+                need_both(&input.permissions)?;
+                need_port(&ports.company_authority)?
+                    .require_company_authority(company, user)
+                    .await?;
+                let levels = need_port(&ports.levels)?.levels(company).await?;
+                let defaults = need_port(&ports.leave_defaults)?
+                    .leave_defaults(company)
+                    .await?;
+                Ok(json!({
+                    "topic": "levels",
+                    "levels": levels,
+                    "defaults": defaults,
+                }))
+            }
+            "leave" | "calendars" => {
+                let data = need_port(&ports.leave_administration)?
+                    .administration(company, user)
+                    .await?;
+                let holidays = store.holidays(company).await?;
+                let mut object = match data {
+                    Value::Object(map) => map,
+                    _ => return Err(unavailable()),
+                };
+                object.insert("topic".into(), json!(topic));
+                object.insert("holidays".into(), json!(holidays));
+                Ok(Value::Object(object))
+            }
+            "templates" => {
+                need_both(&input.permissions)?;
+                let organization = need_port(&ports.organization)?
+                    .overview(company, user)
+                    .await?;
+                let holding = need_port(&ports.templates)?
+                    .templates(company, user)
+                    .await?;
+                Ok(json!({
+                    "topic": "templates",
+                    "templates": organization.get("templates").cloned().unwrap_or(Value::Null),
+                    "nodes": organization.get("nodes").cloned().unwrap_or(Value::Null),
+                    "holding": holding,
+                }))
+            }
+            "lifecycle" => {
+                need_both(&input.permissions)?;
+                let lifecycle = need_port(&ports.lifecycle)?
+                    .lifecycle(company, user)
+                    .await?;
+                let owners = if has(&input.permissions, "iam.read") {
+                    let iam = need_port(&ports.iam)?.overview(company, user).await?;
+                    lifecycle_owners(&iam)
+                } else {
+                    Vec::new()
+                };
+                Ok(json!({
+                    "topic": "lifecycle",
+                    "settings": lifecycle.get("settings").cloned().unwrap_or(Value::Null),
+                    "owners": owners,
+                }))
             }
             _ => Err(invalid()),
         };
     }
 
     if input.editor {
-        if !has(&input.permissions, "people.manage") {
-            return Err(forbidden(
-                "HR_SETTINGS_FORBIDDEN",
-                "Your role cannot access this HR setting.",
-            ));
-        }
-        return Err(not_ported("editor"));
+        need_people_manage(&input.permissions)?;
+        let editor_nodes = need_port(&ports.directory_options)?
+            .options(company, user)
+            .await?;
+        let staff_options = need_port(&ports.staff_settings)?
+            .staff_settings(company, user)
+            .await?;
+        let organization = if has(&input.permissions, "organization.manage") {
+            need_port(&ports.organization)?
+                .overview(company, user)
+                .await?
+        } else {
+            Value::Null
+        };
+        let lifecycle = need_port(&ports.lifecycle)?
+            .lifecycle(company, user)
+            .await?;
+        return Ok(json!({
+            "editorNodes": editor_nodes,
+            "staffOptions": staff_options,
+            "organization": organization,
+            "lifecycle": lifecycle,
+        }));
     }
     if let Some(position) = input.position.as_deref() {
-        if !valid_id(position)
-            || !has(&input.permissions, "people.manage")
-            || !has(&input.permissions, "organization.manage")
-        {
-            return Err(if !valid_id(position) {
-                invalid()
-            } else {
-                forbidden(
-                    "HR_SETTINGS_FORBIDDEN",
-                    "Your role cannot access this HR setting.",
-                )
-            });
+        if !valid_id(position) {
+            return Err(invalid());
         }
-        return Err(not_ported("position"));
+        need_both(&input.permissions)?;
+        let organization = need_port(&ports.organization)?
+            .overview(company, user)
+            .await?;
+        let found = organization
+            .get("positions")
+            .and_then(Value::as_array)
+            .and_then(|rows| {
+                rows.iter()
+                    .find(|row| row.get("id").and_then(Value::as_str) == Some(position))
+            })
+            .cloned()
+            .ok_or_else(|| {
+                not_found(
+                    "POSITION_NOT_FOUND",
+                    "This position is outside your workspace.",
+                )
+            })?;
+        return Ok(json!({ "position": found }));
     }
 
     if let Some(engagement) = input.engagement.as_deref() {
@@ -541,11 +759,106 @@ mod tests {
         fn offer_application(&self, _: &str, _: &str) -> CoreFuture<'_, Option<String>> {
             Box::pin(async { Ok(None) })
         }
+        fn holidays(&self, _: &str) -> CoreFuture<'_, Vec<HrHoliday>> {
+            Box::pin(async {
+                Ok(vec![HrHoliday {
+                    id: "h-1".into(),
+                    calendar_id: "c-1".into(),
+                    holiday_date: "2026-01-01".into(),
+                    name: "New Year".into(),
+                }])
+            })
+        }
+    }
+
+    struct FakePorts;
+
+    impl CompanyAuthorityPort for FakePorts {
+        fn require_company_authority(&self, _: &str, _: &str) -> CoreFuture<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    impl LeaveAdministrationPort for FakePorts {
+        fn administration(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async { Ok(json!({"policies": [], "source": "leave"})) })
+        }
+    }
+    impl OrganizationOverviewPort for FakePorts {
+        fn overview(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async {
+                Ok(json!({
+                    "templates": [{"id": "t-1"}],
+                    "nodes": [{"id": "n-1"}],
+                    "positions": [{"id": "pos-1", "name": "Lead"}],
+                }))
+            })
+        }
+    }
+    impl TemplatesPort for FakePorts {
+        fn templates(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async { Ok(json!({"holdingTemplates": []})) })
+        }
+    }
+    impl LifecyclePort for FakePorts {
+        fn lifecycle(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async { Ok(json!({"settings": {"review": true}})) })
+        }
+    }
+    impl IamOverviewPort for FakePorts {
+        fn overview(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async {
+                Ok(json!({
+                    "users": [{"id": "u-1", "name": "Ada"}, {"id": "u-2", "name": "Ben"}],
+                    "assignments": [
+                        {"user_id": "u-1", "active": true, "scope_kind": "holding", "role": "r-1"},
+                        {"user_id": "u-2", "active": true, "scope_kind": "company", "role": "r-1"},
+                    ],
+                    "roles": [{"id": "r-1", "permissions": ["iam.directory.manage"]}],
+                }))
+            })
+        }
+    }
+    impl DirectoryOptionsPort for FakePorts {
+        fn options(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async { Ok(json!({"nodes": []})) })
+        }
+    }
+    impl StaffSettingsPort for FakePorts {
+        fn staff_settings(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async { Ok(json!({"levels": []})) })
+        }
+    }
+    impl StaffLevelsRead for FakePorts {
+        fn levels<'a>(&'a self, _: &'a str) -> crate::adapters::native_r3_staff::StaffFuture<'a, Vec<Value>> {
+            Box::pin(async { Ok(vec![json!({"id": "lv-1"})]) })
+        }
+    }
+    impl StaffDefaultsPort for FakePorts {
+        fn leave_defaults<'a>(&'a self, _: &'a str) -> crate::adapters::native_r3_staff::StaffFuture<'a, Value> {
+            Box::pin(async { Ok(json!({"x": 1})) })
+        }
+    }
+
+    fn fake_ports() -> PeopleCorePorts {
+        let fake: Arc<FakePorts> = Arc::new(FakePorts);
+        PeopleCorePorts {
+            company_authority: Some(fake.clone()),
+            levels: Some(fake.clone()),
+            leave_defaults: Some(fake.clone()),
+            leave_administration: Some(fake.clone()),
+            organization: Some(fake.clone()),
+            templates: Some(fake.clone()),
+            lifecycle: Some(fake.clone()),
+            iam: Some(fake.clone()),
+            directory_options: Some(fake.clone()),
+            staff_settings: Some(fake),
+        }
     }
 
     fn input() -> HrInput {
         HrInput {
             company: "acme-co".into(),
+            user: "usr-1".into(),
             branch: None,
             department: None,
             permissions: vec![
@@ -578,6 +891,78 @@ mod tests {
         assert_eq!(data["groups"][0]["currency"], json!("THB"));
         assert_eq!(data["groups"][0]["id"], json!("pg-1"));
         assert_eq!(data["canManage"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn levels_topic_gates_both_permissions_and_shapes() {
+        let mut value = input();
+        value.topic = Some("levels".into());
+        let ports = fake_ports();
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        assert_eq!(data["topic"], json!("levels"));
+        assert_eq!(data["levels"][0]["id"], json!("lv-1"));
+        assert_eq!(data["defaults"]["x"], json!(1));
+        value.permissions.retain(|item| item != "organization.manage");
+        let error = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap_err();
+        assert_eq!(error.code, "HR_SETTINGS_FORBIDDEN");
+    }
+
+    #[tokio::test]
+    async fn leave_topic_merges_administration_and_holidays() {
+        let mut value = input();
+        value.branch = Some("br-1".into());
+        value.topic = Some("leave".into());
+        let error = hr_settings_data_with_ports(&Probe, &fake_ports(), &value).await.unwrap_err();
+        assert_eq!(error.code, "COMPANY_SCOPE_REQUIRED");
+        value.branch = None;
+        let data = hr_settings_data_with_ports(&Probe, &fake_ports(), &value).await.unwrap();
+        assert_eq!(data["topic"], json!("leave"));
+        assert_eq!(data["source"], json!("leave"));
+        assert_eq!(data["holidays"][0]["holiday_date"], json!("2026-01-01"));
+        assert_eq!(data["holidays"][0]["calendar_id"], json!("c-1"));
+    }
+
+    #[tokio::test]
+    async fn templates_lifecycle_editor_and_position_shapes() {
+        let ports = fake_ports();
+        let mut value = input();
+        value.topic = Some("templates".into());
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        assert_eq!(data["templates"][0]["id"], json!("t-1"));
+        assert_eq!(data["nodes"][0]["id"], json!("n-1"));
+        assert_eq!(data["holding"]["holdingTemplates"], json!([]));
+
+        value.topic = Some("lifecycle".into());
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        assert_eq!(data["settings"]["review"], json!(true));
+        assert_eq!(data["owners"], json!([]));
+        value.permissions.push("iam.read".into());
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        assert_eq!(data["owners"], json!([{"id": "u-1", "name": "Ada"}]));
+
+        let mut editor = input();
+        editor.editor = true;
+        editor.permissions.retain(|item| item != "organization.manage");
+        let data = hr_settings_data_with_ports(&Probe, &ports, &editor).await.unwrap();
+        assert_eq!(data["editorNodes"]["nodes"], json!([]));
+        assert_eq!(data["organization"], Value::Null);
+        assert_eq!(data["lifecycle"]["settings"]["review"], json!(true));
+
+        let mut position = input();
+        position.position = Some("pos-1".into());
+        let data = hr_settings_data_with_ports(&Probe, &ports, &position).await.unwrap();
+        assert_eq!(data["position"]["name"], json!("Lead"));
+        position.position = Some("pos-9".into());
+        let error = hr_settings_data_with_ports(&Probe, &ports, &position).await.unwrap_err();
+        assert_eq!(error.code, "POSITION_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn missing_ports_fail_closed_unavailable() {
+        let mut value = input();
+        value.topic = Some("templates".into());
+        let error = hr_settings_data(&Probe, &value).await.unwrap_err();
+        assert_eq!(error.kind, FailureKind::Unavailable);
     }
 
     #[tokio::test]

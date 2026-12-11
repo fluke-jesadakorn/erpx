@@ -61,6 +61,13 @@ pub fn command_key_required(code: &'static str) -> BusinessError {
     BusinessError::invalid(code, "Idempotency-Key is required.")
 }
 
+pub fn company_scope_required() -> BusinessError {
+    forbidden(
+        "COMPANY_SCOPE_REQUIRED",
+        "Choose the Company workspace to edit HR settings.",
+    )
+}
+
 /// Bounded identifier: only values that can be safely bound as SQL parameters.
 pub fn valid_id(value: &str) -> bool {
     RecordId::new(value).is_ok()
@@ -140,6 +147,15 @@ pub struct HrPolicy {
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct HrCalendar {
     pub id: String,
+    pub name: String,
+}
+
+/// Retained `hrHolidays` row shape (snake-case keys, as in TypeScript).
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct HrHoliday {
+    pub id: String,
+    pub calendar_id: String,
+    pub holiday_date: String,
     pub name: String,
 }
 

@@ -69,3 +69,4 @@ pub(crate) mod commerce_returns;
 pub(crate) mod commerce_returns_http;
 pub(crate) mod commerce_invoicing;
 pub(crate) mod commerce_invoicing_http;
+pub(crate) mod purchase_controls;

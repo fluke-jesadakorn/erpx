@@ -13,3 +13,4 @@ pub(crate) mod posting_setup;
 pub(crate) mod commerce_masters;
 pub(crate) mod commerce_returns;
 pub(crate) mod commerce_invoicing;
+pub(crate) mod purchase_controls;

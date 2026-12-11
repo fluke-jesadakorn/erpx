@@ -6,7 +6,7 @@
 use super::application::{CoreFuture, PeopleCoreRead};
 use super::domain::{
     HrAffectedPerson, HrAssignment, HrCalendar, HrCurrentPolicy, HrEligibility,
-    HrEngagement, HrEngagementGroup, HrPersonTotal, HrPolicy, HrShiftTotal,
+    HrEngagement, HrEngagementGroup, HrHoliday, HrPersonTotal, HrPolicy, HrShiftTotal,
     HirePerson, HireReceipt, HireSource, PayGroupOption, unavailable, valid_id,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
@@ -66,6 +66,11 @@ pub const SQL_MATCHING_PEOPLE: &str =
 
 pub const SQL_OFFER_APPLICATION: &str =
     "SELECT application_id FROM talent_offers WHERE id=$1 AND company_id=$2";
+
+/// Retained `people_payroll_rd_hr_holidays` registry statement (`?` → `$1`);
+/// the date is cast to text so the DTO carries the TypeScript string shape.
+pub const SQL_HR_HOLIDAYS: &str =
+    "SELECT h.id,h.calendar_id,h.holiday_date::text holiday_date,h.name FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id WHERE c.company_id=$1 ORDER BY h.holiday_date,h.name";
 
 fn text(row: &sqlx::postgres::PgRow, column: &str) -> Result<String, BusinessError> {
     row.try_get::<String, _>(column).map_err(|_| unavailable())
@@ -566,6 +571,30 @@ impl PeopleCoreRead for PgPeopleCoreRead {
             row.map(|row| text(&row, "application_id")).transpose()
         })
     }
+
+    fn holidays(&self, company: &str) -> CoreFuture<'_, Vec<HrHoliday>> {
+        let company = company.to_owned();
+        Box::pin(async move {
+            if !valid_id(&company) {
+                return Err(unavailable());
+            }
+            let rows = sqlx::query(SQL_HR_HOLIDAYS)
+                .bind(company.as_str())
+                .fetch_all(self.pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            rows.iter()
+                .map(|row| {
+                    Ok(HrHoliday {
+                        id: text(row, "id")?,
+                        calendar_id: text(row, "calendar_id")?,
+                        holiday_date: text(row, "holiday_date")?,
+                        name: text(row, "name")?,
+                    })
+                })
+                .collect()
+        })
+    }
 }
 
 #[cfg(test)]
@@ -591,6 +620,7 @@ mod tests {
             SQL_SAME_CURRENCY_GROUPS,
             SQL_MATCHING_PEOPLE,
             SQL_OFFER_APPLICATION,
+            SQL_HR_HOLIDAYS,
         ] {
             assert!(sql.starts_with("SELECT "));
             assert!(!sql.contains('?'), "owner SQL must use $n binds: {sql}");

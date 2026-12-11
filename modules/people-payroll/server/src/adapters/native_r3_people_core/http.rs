@@ -3,7 +3,8 @@
 //! owned here; every statement is executed by the Postgres adapter.
 
 use super::application::{
-    HrInput, PeopleCoreRead, hire_pay_group_workspace, hr_settings_data,
+    HrInput, PeopleCorePorts, PeopleCoreRead, hire_pay_group_workspace,
+    hr_settings_data_with_ports,
 };
 use super::domain::{
     HR_SETTINGS_PATH, PAY_GROUPS_PATH, command_key_required, configuration_invalid,
@@ -34,6 +35,29 @@ pub struct PeopleCoreTarget {
     pub holding_slug: String,
     pub origin: String,
     pub store: Arc<dyn PeopleCoreRead>,
+    pub ports: Arc<PeopleCorePorts>,
+}
+
+impl PeopleCoreTarget {
+    pub fn new(
+        host: String,
+        holding_slug: String,
+        origin: String,
+        store: Arc<dyn PeopleCoreRead>,
+    ) -> Self {
+        Self {
+            host,
+            holding_slug,
+            origin,
+            store,
+            ports: Arc::new(PeopleCorePorts::default()),
+        }
+    }
+
+    pub fn with_ports(mut self, ports: Arc<PeopleCorePorts>) -> Self {
+        self.ports = ports;
+        self
+    }
 }
 
 type Targets = BTreeMap<(String, String), PeopleCoreTarget>;
@@ -150,6 +174,7 @@ fn query_pairs(query: Option<&str>) -> Result<BTreeMap<String, String>, Business
 fn hr_input(
     query: Option<&str>,
     company: &str,
+    user: &str,
     branch: Option<String>,
     department: Option<String>,
     permissions: Vec<String>,
@@ -196,6 +221,7 @@ fn hr_input(
     }
     Ok(HrInput {
         company: company.to_owned(),
+        user: user.to_owned(),
         branch,
         department,
         permissions,
@@ -290,15 +316,17 @@ async fn hr_settings(
     let result = async move {
         let headers = request.headers().clone();
         let target = resolve(&state, &headers, &slug)?;
-        let (company, _user, permissions, branch, department) = context(&headers)?;
+        let (company, user, permissions, branch, department) = context(&headers)?;
         let input = hr_input(
             request.uri().query(),
             &company,
+            &user,
             branch,
             department,
             permissions,
         )?;
-        let data = hr_settings_data(target.store.as_ref(), &input).await?;
+        let data =
+            hr_settings_data_with_ports(target.store.as_ref(), &target.ports, &input).await?;
         Ok::<_, BusinessError>(serde_json::json!({ "data": data }))
     }
     .await;
@@ -428,6 +456,9 @@ mod tests {
         fn offer_application(&self, _: &str, _: &str) -> CoreFuture<'_, Option<String>> {
             Box::pin(async { Ok(None) })
         }
+        fn holidays(&self, _: &str) -> CoreFuture<'_, Vec<super::super::domain::HrHoliday>> {
+            Box::pin(async { Ok(vec![]) })
+        }
     }
 
     fn target(host: &str, slug: &str) -> PeopleCoreTarget {
@@ -436,6 +467,7 @@ mod tests {
             holding_slug: slug.into(),
             origin: format!("https://{host}"),
             store: Arc::new(Probe),
+            ports: Arc::new(PeopleCorePorts::default()),
         }
     }
 
@@ -461,14 +493,15 @@ mod tests {
         let mut input = hr_input(
             Some("topic=pay-groups&engagement=e-1"),
             "acme-co",
+            "usr-1",
             None,
             None,
             vec![],
         );
         assert!(input.is_err());
-        input = hr_input(Some("topic=unknown"), "acme-co", None, None, vec![]);
+        input = hr_input(Some("topic=unknown"), "acme-co", "usr-1", None, None, vec![]);
         assert!(input.is_err());
-        input = hr_input(Some("impact=e-1"), "acme-co", None, None, vec![]);
+        input = hr_input(Some("impact=e-1"), "acme-co", "usr-1", None, None, vec![]);
         assert!(input.is_ok());
         assert_eq!(input.unwrap().impact, vec!["e-1".to_owned()]);
     }
