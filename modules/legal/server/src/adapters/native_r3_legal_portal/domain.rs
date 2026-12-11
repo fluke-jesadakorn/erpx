@@ -285,7 +285,10 @@ fn roster_canonical(value: &str, min: u64, max: u64) -> Option<u64> {
     {
         return None;
     }
-    value.parse::<u64>().ok().filter(|n| (min..=max).contains(n))
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|n| (min..=max).contains(n))
 }
 
 fn roster_identifier(value: &str) -> bool {

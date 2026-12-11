@@ -646,8 +646,8 @@ mod tests {
         resolve_portal_purchase_predicate, resolve_strict_history_predicate,
     };
     use crate::adapters::native_r3_legal_portal::domain::{
-        PORTAL_COMPANY_EXPR, PORTAL_PURCHASE_CLOCK_EXPR, PortalOriginalPlan,
-        PortalPurchaseFragments, portal_original_plan, portal_purchase_predicate, valid_predicate,
+        portal_original_plan, portal_purchase_predicate, valid_predicate, PortalOriginalPlan,
+        PortalPurchaseFragments, PORTAL_COMPANY_EXPR, PORTAL_PURCHASE_CLOCK_EXPR,
     };
 
     const HISTORY_FRAGMENT: &str = "((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=i.company_id AND starts_at<=legal_portal_purchase_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=i.company_id AND retained_at<=legal_portal_purchase_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='legal' AND purchase.package_version=1)))";
@@ -1179,11 +1179,7 @@ mod tests {
         let suffix_start = fragment
             .find(" AND EXISTS(SELECT 1 FROM engineering_verification_contexts")
             .unwrap();
-        let two_entries = format!(
-            "{}{}",
-            &fragment[..third_start],
-            &fragment[suffix_start..]
-        );
+        let two_entries = format!("{}{}", &fragment[..third_start], &fragment[suffix_start..]);
         let stamp_at = fragment.rfind(&att.software_version).unwrap();
         let mismatched_version = format!(
             "{}{}{}",
@@ -1240,12 +1236,16 @@ mod tests {
         );
         let strict = resolve_strict_history_predicate(&ports).unwrap();
         assert!(valid_predicate(&strict));
-        assert!(!valid_predicate(
-            &strict.replacen(marker, &format!("{marker}{marker}"), 1)
-        ));
-        assert!(!valid_predicate(
-            &strict.replacen("legal-th-operations-v1", "legal-th-operations-v2", 1)
-        ));
+        assert!(!valid_predicate(&strict.replacen(
+            marker,
+            &format!("{marker}{marker}"),
+            1
+        )));
+        assert!(!valid_predicate(&strict.replacen(
+            "legal-th-operations-v1",
+            "legal-th-operations-v2",
+            1
+        )));
         assert_eq!(
             ports.scheduled_fragment(PORTAL_COMPANY_EXPR),
             Some(fragment)
