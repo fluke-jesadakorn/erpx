@@ -1,7 +1,7 @@
 //! Pure domain facts for the native CRM contact guest-history read.
 //!
 //! This is the owner slice behind `GET /api/v1/holdings/{holdingSlug}/crm`
-//! with `view=guest-history&id=<contactId>` (`crmContactHistory`). It is a read
+//! with `view=guest-history&id=<contactId>`. It is a read
 //! only: it never writes a guest link, stay or case event and does not touch
 //! the already-migrated `crm_case_events` history slice. Composition retains
 //! the Account session, selected Company/branch/department scope, `sales.crm`
@@ -9,8 +9,9 @@
 //! owner unit; this module enforces the actor read policy and every owner row
 //! before presentation.
 //!
-//! The serialized view is byte-for-byte the retained TypeScript
-//! `createCRMIdentityApplication(...).history(id)` payload: `contact`
+//! The serialized view is byte-for-byte the retired TypeScript
+//! guest-history payload (the native read has no TypeScript fallback):
+//! `contact`
 //! (`id`, `name`, `account_id`), `stays` (the first 200 guest-link
 //! reservation/stay rows) and `hasMore` (a camelCase field).
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};

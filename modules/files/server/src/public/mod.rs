@@ -1,5 +1,6 @@
 pub mod business_evidence;
 pub mod canonical_original;
+pub mod attachment_destruction;
 pub mod count_history_attachment_sources;
 pub mod legal_citation_metadata;
 pub mod legal_import_evidence;

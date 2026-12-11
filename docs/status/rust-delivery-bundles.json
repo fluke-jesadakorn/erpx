@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 35119,
+    "revision": 35123,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261211-g5-lead-r16",
       "agentId": "g5-lead",
       "startedAt": "2026-12-10T20:38:46.596Z",
-      "heartbeatAt": "2026-12-11T06:49:54.094Z",
-      "expiresAt": "2026-12-11T07:19:54.094Z",
+      "heartbeatAt": "2026-12-11T07:12:25.078Z",
+      "expiresAt": "2026-12-11T07:42:25.078Z",
       "generation": 348,
       "tokenHash": "6e51633a8bfcc21ac4532c290a4dc62234cef4b52d80fee80c536cc9e3c328c3"
     },
@@ -11425,8 +11425,8 @@
           "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
-        "registeredPackage": "erpx-server-organization",
-        "plannedPackage": "erpx-server-organization",
+        "registeredPackage": "erpx-organization-server",
+        "plannedPackage": "erpx-organization-server",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell."
       },
@@ -11869,8 +11869,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:41:09.860Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -12982,8 +12982,8 @@
           "nextAction": "Chrome signed Acme showed register, menu and stock and opened Cash shifts. Northstar Rotterdam shows Not ready; erpx_dev_h002_write has no POS settings or register. Use a scoped demo fixture through POS owner setup, then verify cash-shift and sale draft. Rust read payload still lacks full Next POS workspace parity."
         },
         "procedureRef": "executionPlan.sliceProcedure",
-        "registeredPackage": "erpx-server-pos",
-        "plannedPackage": "erpx-server-pos",
+        "registeredPackage": "erpx-pos-server",
+        "plannedPackage": "erpx-pos-server",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
         "retireTaskId": "retire.pos.pos-core"
@@ -14478,8 +14478,8 @@
           "nextAction": "24->23 committed; remaining 23 SELECT tokens need composition/presenter wiring for 20 native read kinds"
         },
         "procedureRef": "executionPlan.sliceProcedure",
-        "registeredPackage": "erpx-server-crm",
-        "plannedPackage": "erpx-server-crm",
+        "registeredPackage": "erpx-crm-server",
+        "plannedPackage": "erpx-crm-server",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
         "retireTaskId": "retire.crm"
@@ -15913,8 +15913,8 @@
           "nextAction": "Verified; claim released"
         },
         "procedureRef": "executionPlan.sliceProcedure",
-        "registeredPackage": "erpx-server-talent",
-        "plannedPackage": "erpx-server-talent",
+        "registeredPackage": "erpx-talent-server",
+        "plannedPackage": "erpx-talent-server",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
         "retireTaskId": "retire.talent.requisition-create"
@@ -17051,8 +17051,8 @@
           "nextAction": "PMS command ledger native and mounted; pms 0. Next: PMS refund command prep."
         },
         "procedureRef": "executionPlan.sliceProcedure",
-        "registeredPackage": "erpx-server-pms",
-        "plannedPackage": "erpx-server-pms",
+        "registeredPackage": "erpx-pms-server",
+        "plannedPackage": "erpx-pms-server",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell."
       },
@@ -19029,8 +19029,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:06:22.185Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -19189,8 +19189,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:07:13.497Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -20683,8 +20683,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:07:06.257Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -20729,8 +20729,8 @@
           "nextAction": "RETIRE r16 w04 opencode-go-free: TS scope -126 LOC (15792 to 15666), SELECT delta 0; deleted vs HEAD: application/position-moves.ts + domain/position-moves.ts (consumers 0, native successors in position_moves.rs). PASS cargo check erpx-organization-server, position_moves 10/10, position_moves_apply 6/6. Unit lane BLOCKED TEST_INVENTORY_MISMATCH. Lead DONE: dropped modules/organization/server/package.json dangling exports lines 251-252. Next lead: rerun PG position_moves_postgres when ERPX_TEST_ADMIN_URL set, organization.services.unit after catalogue fix."
         },
         "procedureRef": "executionPlan.sliceProcedure",
-        "registeredPackage": "erpx-server-organization",
-        "plannedPackage": "erpx-server-organization",
+        "registeredPackage": "erpx-organization-server",
+        "plannedPackage": "erpx-organization-server",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell."
       },
@@ -44192,8 +44192,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:35:33.756Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -45635,8 +45635,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:21:21.424Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": "4b1723460963f08f7c236e7fb223b3c1d56d269f",
@@ -46237,8 +46237,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:33:55.201Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": "206e4d621ca92801d8955fb41eff2c5e566c2a41",
@@ -49416,8 +49416,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:41:05.272Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -119860,8 +119860,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:21:48.093Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -119928,8 +119928,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:12:57.469Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -121487,8 +121487,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:09:24.813Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -153762,8 +153762,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:41:08.360Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -155602,8 +155602,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:21:19.948Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -156595,8 +156595,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:41:06.812Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -358024,8 +358024,8 @@
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-11T04:12:11.396Z",
-          "heartbeatAt": "2026-12-11T06:49:54.094Z",
-          "expiresAt": "2026-12-11T07:19:54.094Z",
+          "heartbeatAt": "2026-12-11T07:12:25.078Z",
+          "expiresAt": "2026-12-11T07:42:25.078Z",
           "generation": 348
         },
         "baseSha": null,
@@ -362208,7 +362208,7 @@
       }
     },
     "lastCoordinatorGeneration": 348,
-    "updatedAt": "2026-12-11T06:49:54.105Z",
+    "updatedAt": "2026-12-11T07:12:25.089Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",

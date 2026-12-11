@@ -7,6 +7,7 @@ pub mod local_original_store;
 pub mod minio_destruction_store;
 pub(crate) mod portal_support_evidence;
 pub mod postgres_original;
+pub mod postgres_attachment_destruction;
 #[cfg(feature = "preview-provider")]
 pub mod preview_engine;
 #[cfg(feature = "preview-provider")]

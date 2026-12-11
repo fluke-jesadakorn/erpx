@@ -96,12 +96,12 @@ describe("Learning certificate consumption and revocation", () => {
 });
 
 describe("Talent recruitment lifecycle with injected semantic ports", () => {
-  it("keeps terminal transitions and owner work blockers consistent", () => {
-    expect(talentWorkItems(actor, [{ id: "app", owner_id: "learner", owner_eligible: 0, status: "interview", updated_at: 1 }])[0]).toMatchObject({ queue: "todo", canAct: false, nextAction: "Record proposal", blocker: expect.stringContaining("no longer eligible") });
+  it("fails closed on the retired TS talentWorkItems path (native talent_work owns the mapping)", async () => {
+    await expect((async () => talentWorkItems(actor, [{ id: "app", owner_id: "learner", owner_eligible: 0, status: "interview", updated_at: 1 }]))()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
   });
   it("does not expose Talent work after access denial and preserves workspace projections", async () => {
     const rows = vi.fn(async () => []);
-    expect(await createTalentWork({ authorize: () => { throw new Error("privacy denied"); }, rows })(actor)).toEqual([]); expect(rows).not.toHaveBeenCalled();
+    await expect(createTalentWork({ authorize: () => { throw new Error("privacy denied"); }, rows })()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" }); expect(rows).not.toHaveBeenCalled();
     expect(await createTalentWorkspace({ authorize: vi.fn(), requisitions: rows, candidates: rows, applications: rows, people: rows })(actor)).toEqual({ requisitions: [], candidates: [], applications: [], people: [], actorId: "learner", canReview: true });
   });
 });

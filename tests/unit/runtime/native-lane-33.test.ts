@@ -112,7 +112,7 @@ describe("native lane 33 runtime holding-binding read contract", () => {
     }
   });
 
-  it("keeps the TypeScript owner SELECT count at its retained-builder floor", () => {
+  it("keeps the TypeScript owner SELECT count at zero after native retirement", () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -123,8 +123,8 @@ describe("native lane 33 runtime holding-binding read contract", () => {
     };
     walk(root);
     // The seven read-tail builders and both report guards now render from the
-    // native `read-tail-sources.json` contract; only the cross-owner dynamic
-    // metric-source builder retains statement text.
-    expect(total).toBe(8);
+    // native `read-tail-sources.json` contract, and the cross-owner dynamic
+    // metric-source builder no longer retains statement text either.
+    expect(total).toBe(0);
   });
 });

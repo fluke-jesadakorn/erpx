@@ -8,7 +8,9 @@ use crate::legal_owner_bridge::LegalWorkerIdentifiers;
 use crate::legal_owner_policy::{ActualExternalPolicy, LegalOwnerConfiguration, scope_error};
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_files_server::public::canonical_original::{LocalOriginalStore, MinioDestructionStore};
-use erpx_files_server::public::files_wave1b::sql as files_sql;
+use erpx_files_server::public::attachment_destruction::{
+    PgAttachmentDestruction, PgAttachmentDestructionPort,
+};
 use erpx_legal_server::public::legal_read_plan::{
     LEGAL_RD_RUNTIME_PRESERVATION, plan_legal_read,
 };
@@ -48,14 +50,11 @@ fn unavailable() -> Error {
     .into()
 }
 
-async fn files_query(kind: &str) -> Result<&'static str, Error> {
-    files_sql(kind).ok_or_else(unavailable)
-}
-
 pub struct ConcreteLegalDestructionBridge {
     configuration: LegalOwnerConfiguration,
     now: i64,
     files_root: Option<PathBuf>,
+    files: PgAttachmentDestruction,
 }
 
 impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
@@ -134,22 +133,16 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         item: &str,
         source: &str,
     ) -> Result<Option<LockedDestructionSource>, Error> {
-        let statement = files_query("RD_FILES_LEGAL_LOCKED_SOURCE").await?;
-        let row = sqlx::query(statement)
-            .bind(source)
-            .bind(company)
-            .bind(item)
-            .fetch_optional(&mut *c)
-            .await?;
-        row.map(|row| {
-            Ok(LockedDestructionSource {
-                object_key: row.try_get("object_key")?,
-                checksum: row.try_get("checksum_sha256")?,
-                state: row.try_get("source_state")?,
-                legal_hold: row.try_get::<i64, _>("legal_hold")? != 0,
-            })
-        })
-        .transpose()
+        Ok(self
+            .files
+            .locked_source(c, company, item, source)
+            .await?
+            .map(|fact| LockedDestructionSource {
+                object_key: fact.object_key,
+                checksum: fact.checksum,
+                state: fact.state,
+                legal_hold: fact.legal_hold,
+            }))
     }
 
     async fn link_current(
@@ -160,15 +153,7 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         source: &str,
         link: &str,
     ) -> Result<bool, Error> {
-        let statement = files_query("RD_FILES_LEGAL_LINK_CURRENT").await?;
-        Ok(sqlx::query(statement)
-            .bind(link)
-            .bind(source)
-            .bind(company)
-            .bind(item)
-            .fetch_optional(&mut *c)
-            .await?
-            .is_some())
+        self.files.link_current(c, company, item, source, link).await
     }
 
     async fn source_shared(
@@ -178,19 +163,7 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         item: &str,
         source: &str,
     ) -> Result<bool, Error> {
-        let statement = files_query("RD_FILES_LEGAL_SOURCE_SHARED").await?;
-        Ok(sqlx::query(statement)
-            .bind(source)
-            .bind(item)
-            .bind(company)
-            .bind(source)
-            .bind(item)
-            .bind(source)
-            .bind(item)
-            .bind(source)
-            .fetch_optional(&mut *c)
-            .await?
-            .is_some())
+        self.files.source_shared(c, company, item, source).await
     }
 
     async fn retained_ledger(
@@ -198,21 +171,18 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         c: &mut PgConnection,
         source: &str,
     ) -> Result<Vec<DestructionLedgerEntry>, Error> {
-        let statement = files_query("RD_FILES_LEGAL_RETAINED_LEDGER").await?;
-        let rows = sqlx::query(statement)
-            .bind(source)
-            .fetch_all(&mut *c)
-            .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(DestructionLedgerEntry {
-                    id: row.try_get("id")?,
-                    object_key: row.try_get("object_key")?,
-                    bytes: row.try_get("bytes")?,
-                    variant: row.try_get("variant")?,
-                })
+        Ok(self
+            .files
+            .retained_ledger(c, source)
+            .await?
+            .into_iter()
+            .map(|entry| DestructionLedgerEntry {
+                id: entry.id,
+                object_key: entry.object_key,
+                bytes: entry.bytes,
+                variant: entry.variant,
             })
-            .collect()
+            .collect())
     }
 
     async fn object_shared(
@@ -221,13 +191,7 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         source: &str,
         key: &str,
     ) -> Result<bool, Error> {
-        let statement = files_query("RD_FILES_LEGAL_OBJECT_SHARED").await?;
-        Ok(sqlx::query(statement)
-            .bind(key)
-            .bind(source)
-            .fetch_optional(&mut *c)
-            .await?
-            .is_some())
+        self.files.object_shared(c, source, key).await
     }
 
     async fn destroy(
@@ -309,32 +273,17 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         source: &str,
         now: i64,
     ) -> Result<(), Error> {
-        sqlx::query(
-            "UPDATE attachments SET source_state='destroyed',destroyed_at=$1 WHERE id=$2 AND company_id=$3 AND source_state='available' AND legal_hold=0",
-        )
-        .bind(now)
-        .bind(source)
-        .bind(company)
-        .execute(&mut *c)
-        .await?;
-        Ok(())
+        self.files.retire_source(c, company, source, now).await
     }
 
     async fn retire_ledger(
         &mut self,
         c: &mut PgConnection,
-        _company: &str,
+        company: &str,
         source: &str,
         now: i64,
     ) -> Result<(), Error> {
-        sqlx::query(
-            "UPDATE attachment_storage_ledger SET state='destroyed',destroyed_at=$1 WHERE attachment_id=$2 AND state='stored'",
-        )
-        .bind(now)
-        .bind(source)
-        .execute(&mut *c)
-        .await?;
-        Ok(())
+        self.files.retire_ledger(c, company, source, now).await
     }
 
     async fn record_retirement(
@@ -347,18 +296,9 @@ impl PgLegalDestructionBridge for ConcreteLegalDestructionBridge {
         details: &str,
         now: i64,
     ) -> Result<(), Error> {
-        sqlx::query(
-            "INSERT INTO attachment_events(id,company_id,attachment_id,actor_id,action,details_json,created_at) VALUES($1,$2,$3,'system:legal',$4,$5::jsonb,$6) ON CONFLICT(id) DO NOTHING",
-        )
-        .bind(event_id)
-        .bind(company)
-        .bind(source)
-        .bind(action)
-        .bind(details)
-        .bind(now)
-        .execute(&mut *c)
-        .await?;
-        Ok(())
+        self.files
+            .record_retirement(c, company, source, action, event_id, details, now)
+            .await
     }
 }
 
@@ -390,22 +330,16 @@ impl PgLegalDestructionManifestBridge for ConcreteLegalDestructionBridge {
         item: &str,
         source: &str,
     ) -> Result<Option<CurrentDestructionSource>, Error> {
-        let statement = files_query("RD_FILES_LEGAL_CANONICAL_SOURCE").await?;
-        let row = sqlx::query(statement)
-            .bind(source)
-            .bind(company)
-            .bind(item)
-            .fetch_optional(&mut *c)
-            .await?;
-        row.map(|row| {
-            Ok(CurrentDestructionSource {
-                object_key: row.try_get("object_key")?,
-                checksum: row.try_get("checksum_sha256")?,
-                state: row.try_get("source_state")?,
-                legal_hold: row.try_get::<i64, _>("legal_hold")? != 0,
-            })
-        })
-        .transpose()
+        Ok(self
+            .files
+            .canonical_source(c, company, item, source)
+            .await?
+            .map(|fact| CurrentDestructionSource {
+                object_key: fact.object_key,
+                checksum: fact.checksum,
+                state: fact.state,
+                legal_hold: fact.legal_hold,
+            }))
     }
 
     async fn stored_ledger(
@@ -413,21 +347,18 @@ impl PgLegalDestructionManifestBridge for ConcreteLegalDestructionBridge {
         c: &mut PgConnection,
         source: &str,
     ) -> Result<Vec<DestructionLedgerEntry>, Error> {
-        let statement = files_query("RD_FILES_LEGAL_STORED_LEDGER").await?;
-        let rows = sqlx::query(statement)
-            .bind(source)
-            .fetch_all(&mut *c)
-            .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(DestructionLedgerEntry {
-                    id: row.try_get("id")?,
-                    object_key: row.try_get("object_key")?,
-                    bytes: row.try_get("bytes")?,
-                    variant: row.try_get("variant")?,
-                })
+        Ok(self
+            .files
+            .stored_ledger(c, source)
+            .await?
+            .into_iter()
+            .map(|entry| DestructionLedgerEntry {
+                id: entry.id,
+                object_key: entry.object_key,
+                bytes: entry.bytes,
+                variant: entry.variant,
             })
-            .collect()
+            .collect())
     }
 }
 
@@ -529,6 +460,7 @@ pub async fn dispatch_legal_destruction_read(
         configuration,
         now,
         files_root: None,
+        files: PgAttachmentDestruction,
     };
     let result = read_legal_destruction_manifest(&mut transaction, &mut bridge, company, item).await;
     match result {
@@ -572,6 +504,7 @@ pub async fn dispatch_legal_destruction_validate(
         configuration,
         now,
         files_root: None,
+        files: PgAttachmentDestruction,
     };
     let result: Result<(), Error> = async {
         bridge.prepare(&mut transaction, company, destruction).await?;
@@ -635,6 +568,7 @@ async fn run_once_with_files_root(
         configuration,
         now,
         files_root,
+        files: PgAttachmentDestruction,
     };
     let mut identifiers = LegalWorkerIdentifiers;
     execute_with_sources(pool, bridge, company, &destruction, now, &mut identifiers).await

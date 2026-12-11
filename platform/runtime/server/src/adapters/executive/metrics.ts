@@ -6,7 +6,7 @@ import {legalMetricHistoryAccess} from "@erpx/legal-server/public/metric-purchas
 import {talentMetricHistoryAccess} from "@erpx/talent-server/public/metric-purchases";
 import {manufacturingMetricHistoryAccess} from "@erpx/manufacturing-server/public/metric-purchases";
 import {assetMetricHistoryAccess} from "@erpx/assets-server/public/metric-purchases";
-import { metricSourceSelection, type MetricSourceGroup, type MetricSourcePage } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { metricSourceSelection, type MetricSourceGroup, type MetricSourcePage } from '@erpx/platform-runtime-server/domain/executive/metric-sources';
 import "server-only";
 import { type Breakdown, type Filters, type MetricData, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -50,7 +50,7 @@ import { headers } from 'next/headers';
 import { nativeFieldExecutiveRequest, type NativeFieldExecutiveQuery } from '@erpx/platform-native-sdk/field-service-parts';
 import { nativeHoldingConfiguration } from '@erpx/platform-native-sdk/holding-target';
 import type { RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import type { MetricSourceRow } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import type { MetricSourceRow } from '@erpx/platform-runtime-server/domain/executive/metric-sources';
 import { readExecutiveMetricProjection as owner28 } from '@erpx/agent-server/public/executive-metric-projections';
 import { readExecutiveMetricProjection as owner29 } from '@erpx/legal-server/public/executive-metric-projections';
 import { executiveBillingWatermarks } from '@erpx/billing-server/public/executive-metric-watermarks';
