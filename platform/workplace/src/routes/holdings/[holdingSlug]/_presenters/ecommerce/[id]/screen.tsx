@@ -6,6 +6,7 @@ import { requireWorkContext, publicScope } from "@erpx/identity-access-server/pu
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { ecommerceDetail } from "@erpx/ecommerce-server/public/ecommerce";
+import { nativeEcommerceCheckoutDetailPage } from "@erpx/sales-ui/public/native-ecommerce-checkout-page";
 import { EcommerceCheckoutControls } from "@erpx/records-ui/components/loaders/modules--ecommerce-checkout-controls";
 import { PageContent, Card } from "@erpx/platform-ui/components/foundation";
 export const dynamic = "force-dynamic";
@@ -17,9 +18,16 @@ export default async function Page({
   const { holdingSlug, id } = await params,
     actor = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(actor));
-  const data = await ecommerceDetail(actor, id).catch((error) =>
+  // Checkout core comes from the native `{checkout}` reply only (503
+  // when unset, no TS fallback); order/links/purchase keep the
+  // separate TS read and its `checkout` field is discarded.
+  const native = await nativeEcommerceCheckoutDetailPage(actor, id).catch((error) =>
     pageError(error, holdingSlug),
   );
+  const { checkout: _tsCheckout, ...ownerParts } = await ecommerceDetail(actor, id).catch((error) =>
+    pageError(error, holdingSlug),
+  );
+  const data = { checkout: native.checkout, ...ownerParts };
   return (
     <PageContent as="div" className="ui-page-content">
       <Link href={canonicalUiHref(`${base}/ecommerce`)}>E-commerce</Link>

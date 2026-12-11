@@ -1,4 +1,5 @@
 import 'server-only';
+import { headers } from 'next/headers';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
 /**
@@ -26,7 +27,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * separate TS fetch under the native checkout core.
  */
 export type NativeEcommerceCheckoutDetail = Readonly<{
-  checkout: Record<string, unknown>;
+  checkout: Record<string, string | number | null>;
 }>;
 
 type CheckoutConfig = Readonly<{
@@ -147,12 +148,28 @@ function detail(payload: unknown, checkoutId: string): NativeEcommerceCheckoutDe
   ) {
     return responseInvalid();
   }
-  return { checkout };
+  return { checkout: checkout as Record<string, string | number | null> };
 }
 
 /** Native `{checkout}` detail read. Fails closed 503 without a registered target. */
 export async function nativeEcommerceCheckoutDetail(
   request: Request,
+  holdingSlug: string,
+  checkoutId: string,
+): Promise<NativeEcommerceCheckoutDetail> {
+  return nativeEcommerceCheckoutDetailFromHeaders(request.headers, holdingSlug, checkoutId);
+}
+
+/** Page (RSC) variant: reads the incoming headers via `next/headers`. */
+export async function nativeEcommerceCheckoutDetailForPage(
+  holdingSlug: string,
+  checkoutId: string,
+): Promise<NativeEcommerceCheckoutDetail> {
+  return nativeEcommerceCheckoutDetailFromHeaders(await headers(), holdingSlug, checkoutId);
+}
+
+async function nativeEcommerceCheckoutDetailFromHeaders(
+  source: Pick<Headers, 'get'>,
   holdingSlug: string,
   checkoutId: string,
 ): Promise<NativeEcommerceCheckoutDetail> {
@@ -165,16 +182,16 @@ export async function nativeEcommerceCheckoutDetail(
     const target = config.holdings.find((holding) => holding.holdingSlug === holdingSlug);
     if (!target) return unavailable();
     host = new URL(target.origin).host;
-    if (request.headers.get('host') !== host) {
+    if (source.get('host') !== host) {
       throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'The work context changed.');
     }
   } else {
-    const incoming = request.headers.get('host');
+    const incoming = source.get('host');
     if (!incoming) return unavailable();
     host = incoming;
   }
   const headers = new Headers({ host, accept: 'application/json' });
-  const cookie = request.headers.get('cookie');
+  const cookie = source.get('cookie');
   if (cookie) headers.set('cookie', cookie);
   for (const name of [
     'x-erpx-context-company',
@@ -184,7 +201,7 @@ export async function nativeEcommerceCheckoutDetail(
     'x-erpx-workspace-branch',
     'x-erpx-workspace-department',
   ]) {
-    const value = request.headers.get(name);
+    const value = source.get(name);
     if (value) headers.set(name, value);
   }
   let response: Response;
