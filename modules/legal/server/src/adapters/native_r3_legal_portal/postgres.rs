@@ -20,9 +20,9 @@ use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use super::application::{
     PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailSource, PortalDownloadSource,
-    PortalFuture, PortalPreferences, PortalReceipt, PortalRecoveryReceipt, PortalRecoveryStageFacts,
-    PortalSaveInput, PortalSource, PortalUploadInput, PortalUploadRecoverySource,
-    PortalUploadStore,
+    PortalFuture, PortalPreferences, PortalReceipt, PortalRecoveryReceipt,
+    PortalRecoveryStageFacts, PortalSaveInput, PortalSource, PortalUploadInput,
+    PortalUploadRecoverySource, PortalUploadStore,
 };
 use super::domain::{
     PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalRecoveryStageWire, PortalShareFactsWire,
@@ -53,9 +53,7 @@ impl PgPortalSource {
     /// Build the per-Holding dispatch table. Empty keys, an empty table and
     /// duplicate Holding ids are configuration errors, rejected before any
     /// route can serve a read on the wrong database.
-    pub fn for_holdings(
-        entries: Vec<(String, DatabasePool)>,
-    ) -> Result<Self, BusinessError> {
+    pub fn for_holdings(entries: Vec<(String, DatabasePool)>) -> Result<Self, BusinessError> {
         let mut pools = BTreeMap::new();
         for (holding_id, pool) in entries {
             if holding_id.is_empty() || pools.insert(holding_id, pool).is_some() {
@@ -98,11 +96,7 @@ fn purchase_sql(template: &str, predicate: &str) -> Result<String, BusinessError
     if !valid_predicate(predicate) {
         return Err(unavailable());
     }
-    Ok(template.replacen(
-        "WHERE TRUE AND",
-        &format!("WHERE {predicate} AND"),
-        1,
-    ))
+    Ok(template.replacen("WHERE TRUE AND", &format!("WHERE {predicate} AND"), 1))
 }
 
 /// The share-list statement under `predicate` (open or enforced).
@@ -152,9 +146,7 @@ impl PortalSource for PgPortalSource {
                         expires_at: r.try_get("expires_at").map_err(|_| corrupt())?,
                         user_id: r.try_get("user_id").map_err(|_| corrupt())?,
                         name: r.try_get("name").map_err(|_| corrupt())?,
-                        version: i64::from(
-                            r.try_get::<i32, _>("version").map_err(|_| corrupt())?,
-                        ),
+                        version: i64::from(r.try_get::<i32, _>("version").map_err(|_| corrupt())?),
                         checksum: r.try_get("checksum").map_err(|_| corrupt())?,
                     })
                 })
@@ -207,7 +199,9 @@ fn json_row(row: &sqlx::postgres::PgRow) -> Result<serde_json::Value, BusinessEr
     for column in row.columns() {
         let name = column.name();
         let value: Value = match name {
-            "version" => Value::from(i64::from(row.try_get::<i32, _>(name).map_err(|_| corrupt())?)),
+            "version" => Value::from(i64::from(
+                row.try_get::<i32, _>(name).map_err(|_| corrupt())?,
+            )),
             "created_at" | "expires_at" => {
                 Value::from(row.try_get::<i64, _>(name).map_err(|_| corrupt())?)
             }
@@ -216,7 +210,10 @@ fn json_row(row: &sqlx::postgres::PgRow) -> Result<serde_json::Value, BusinessEr
                 None => Value::Null,
             },
             "data" => row.try_get::<Value, _>(name).map_err(|_| corrupt())?,
-            _ => match row.try_get::<Option<String>, _>(name).map_err(|_| corrupt())? {
+            _ => match row
+                .try_get::<Option<String>, _>(name)
+                .map_err(|_| corrupt())?
+            {
                 Some(text) => Value::String(text),
                 None => Value::Null,
             },
@@ -233,9 +230,7 @@ pub struct PgPortalDetailSource {
 }
 
 impl PgPortalDetailSource {
-    pub fn for_holdings(
-        entries: Vec<(String, DatabasePool)>,
-    ) -> Result<Self, BusinessError> {
+    pub fn for_holdings(entries: Vec<(String, DatabasePool)>) -> Result<Self, BusinessError> {
         let mut pools = BTreeMap::new();
         for (holding_id, pool) in entries {
             if holding_id.is_empty() || pools.insert(holding_id, pool).is_some() {
@@ -575,10 +570,8 @@ pub const COMMAND_RECEIPT_SQL: &str =
     "SELECT user_id,request_hash,result_json FROM legal_portal_receipts WHERE id=$1";
 pub const UPLOAD_RECEIPT_SQL: &str =
     "SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=$1 AND user_id=$2";
-pub const ENABLED_SQL: &str =
-    "SELECT 1 FROM legal_settings WHERE company_id=$1 AND enabled";
-pub const ACCEPT_SQL: &str =
-    "UPDATE legal_shares SET user_id=$1,version=version+1 WHERE id=$2";
+pub const ENABLED_SQL: &str = "SELECT 1 FROM legal_settings WHERE company_id=$1 AND enabled";
+pub const ACCEPT_SQL: &str = "UPDATE legal_shares SET user_id=$1,version=version+1 WHERE id=$2";
 pub const COMMENT_SQL: &str = concat!(
     "INSERT INTO legal_comments(id,item_id,document_id,body,visibility,created_by,created_at) ",
     "VALUES($1,$2,$3,$4,'external',$5,$6)"
@@ -604,8 +597,7 @@ pub const INTERACTION_EVENT_SQL: &str = concat!(
     "INSERT INTO legal_events(id,item_id,action,actor_id,note,version,created_at) ",
     "SELECT $1,id,$2,$3,$4,version,$5 FROM legal_items WHERE id=$6"
 );
-pub const RECEIPT_INSERT_SQL: &str =
-    "INSERT INTO legal_portal_receipts VALUES($1,$2,$3,$4,$5)";
+pub const RECEIPT_INSERT_SQL: &str = "INSERT INTO legal_portal_receipts VALUES($1,$2,$3,$4,$5)";
 pub const ITEM_SQL: &str =
     "SELECT company_id,branch_id,department_id,version FROM legal_items WHERE id=$1";
 pub const AUDIT_SQL: &str = concat!(
@@ -628,8 +620,7 @@ pub const BIND_SET_SQL: &str = concat!(
     "UPDATE attachment_sets SET state='bound',bound_at=$1,bound_command_id=$2,updated_at=$3 ",
     "WHERE id=$4 AND state='draft' AND expected_target_version=$5"
 );
-pub const ADVANCE_UPLOAD_SQL: &str =
-    "UPDATE legal_items SET version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4";
+pub const ADVANCE_UPLOAD_SQL: &str = "UPDATE legal_items SET version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4";
 pub const BIND_EVENT_SQL: &str = concat!(
     "INSERT INTO attachment_events(id,company_id,attachment_id,link_id,set_id,actor_id,action,details_json,created_at) ",
     "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)"
@@ -688,7 +679,10 @@ fn share_full_row(row: &sqlx::postgres::PgRow) -> Result<PortalShareFullWire, Bu
         company_id: row.try_get("company_id").map_err(|_| corrupt())?,
         branch_id: row.try_get("branch_id").map_err(|_| corrupt())?,
         department_id: row.try_get("department_id").map_err(|_| corrupt())?,
-        item_version: i64::from(row.try_get::<i32, _>("item_version").map_err(|_| corrupt())?),
+        item_version: i64::from(
+            row.try_get::<i32, _>("item_version")
+                .map_err(|_| corrupt())?,
+        ),
         kind: row.try_get("kind").map_err(|_| corrupt())?,
     })
 }
@@ -792,8 +786,7 @@ async fn write_audit_outbox(
         .ok_or_else(|| store_invalid("Record unavailable."))?;
     let company_id: String = item.try_get("company_id").map_err(|_| corrupt())?;
     let branch_id: Option<String> = item.try_get("branch_id").map_err(|_| corrupt())?;
-    let department_id: Option<String> =
-        item.try_get("department_id").map_err(|_| corrupt())?;
+    let department_id: Option<String> = item.try_get("department_id").map_err(|_| corrupt())?;
     let version = i64::from(item.try_get::<i32, _>("version").map_err(|_| corrupt())?);
     let authority = serde_json::json!({
         "kind": "external-share",
@@ -854,7 +847,9 @@ pub struct PgPortalDownloadSource {
 
 impl PgPortalDownloadSource {
     pub fn for_holdings(entries: Vec<(String, DatabasePool)>) -> Result<Self, BusinessError> {
-        Ok(Self { pools: pools_for_holdings(entries)? })
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+        })
     }
 }
 
@@ -921,9 +916,7 @@ impl PortalDownloadSource for PgPortalDownloadSource {
                     id: r.try_get("id").map_err(|_| corrupt())?,
                     name: r.try_get("name").map_err(|_| corrupt())?,
                     object_key: r.try_get("object_key").map_err(|_| corrupt())?,
-                    attachment_link_id: r
-                        .try_get("attachment_link_id")
-                        .map_err(|_| corrupt())?,
+                    attachment_link_id: r.try_get("attachment_link_id").map_err(|_| corrupt())?,
                 })
             })
             .transpose()
@@ -951,15 +944,15 @@ impl PgPortalCommandStore {
         entries: Vec<(String, DatabasePool)>,
         clock: Arc<dyn Clock + Send + Sync>,
     ) -> Result<Self, BusinessError> {
-        Ok(Self { pools: pools_for_holdings(entries)?, clock })
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+            clock,
+        })
     }
 }
 
 impl PortalCommandStore for PgPortalCommandStore {
-    fn execute<'a>(
-        &'a self,
-        input: &'a PortalCommandInput,
-    ) -> PortalFuture<'a, serde_json::Value> {
+    fn execute<'a>(&'a self, input: &'a PortalCommandInput) -> PortalFuture<'a, serde_json::Value> {
         let pool = detail_pool(&self.pools, &input.context_key);
         let clock = self.clock.clone();
         let input = input.clone();
@@ -986,10 +979,13 @@ impl PortalCommandStore for PgPortalCommandStore {
                                     "This command key belongs to another request.",
                                 )));
                             }
-                            return parse_result(&prior.result_json).map_err(PgTransactionError::Business);
+                            return parse_result(&prior.result_json)
+                                .map_err(PgTransactionError::Business);
                         }
                         if !enabled_on(connection, &share.company_id).await? {
-                            return Err(PgTransactionError::Business(store_invalid("Legal is currently read-only.")));
+                            return Err(PgTransactionError::Business(store_invalid(
+                                "Legal is currently read-only.",
+                            )));
                         }
                         match input.action.as_str() {
                             "accept" => {
@@ -1022,11 +1018,11 @@ impl PortalCommandStore for PgPortalCommandStore {
                                         "Billing submissions require a counsel engagement share.",
                                     )));
                                 }
-                                let billing = input.billing.clone().ok_or_else(|| {
-                                    store_invalid("Invalid billing submission.")
-                                })?;
-                                let title: String =
-                                    billing.description.chars().take(200).collect();
+                                let billing = input
+                                    .billing
+                                    .clone()
+                                    .ok_or_else(|| store_invalid("Invalid billing submission."))?;
+                                let title: String = billing.description.chars().take(200).collect();
                                 let data = serde_json::json!({
                                     "entryType": billing.entry_type,
                                     "description": billing.description,
@@ -1104,7 +1100,11 @@ impl PortalCommandStore for PgPortalCommandStore {
                                     .await
                                     .map_err(|_| unavailable())?;
                             }
-                            _ => return Err(PgTransactionError::Business(store_invalid("Invalid portal command."))),
+                            _ => {
+                                return Err(PgTransactionError::Business(store_invalid(
+                                    "Invalid portal command.",
+                                )));
+                            }
                         }
                         sqlx::query(INTERACTION_EVENT_SQL)
                             .bind(input.interaction_id.clone())
@@ -1157,7 +1157,10 @@ impl PgPortalUploadStore {
         entries: Vec<(String, DatabasePool)>,
         clock: Arc<dyn Clock + Send + Sync>,
     ) -> Result<Self, BusinessError> {
-        Ok(Self { pools: pools_for_holdings(entries)?, clock })
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+            clock,
+        })
     }
 }
 
@@ -1189,10 +1192,7 @@ impl PortalUploadStore for PgPortalUploadStore {
         })
     }
 
-    fn execute<'a>(
-        &'a self,
-        input: &'a PortalUploadInput,
-    ) -> PortalFuture<'a, serde_json::Value> {
+    fn execute<'a>(&'a self, input: &'a PortalUploadInput) -> PortalFuture<'a, serde_json::Value> {
         let pool = detail_pool(&self.pools, &input.context_key);
         let clock = self.clock.clone();
         let input = input.clone();
@@ -1369,10 +1369,10 @@ pub struct PgPortalUploadRecoverySource {
 }
 
 impl PgPortalUploadRecoverySource {
-    pub fn for_holdings(
-        entries: Vec<(String, DatabasePool)>,
-    ) -> Result<Self, BusinessError> {
-        Ok(Self { pools: pools_for_holdings(entries)? })
+    pub fn for_holdings(entries: Vec<(String, DatabasePool)>) -> Result<Self, BusinessError> {
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+        })
     }
 }
 
@@ -1432,7 +1432,10 @@ mod tests {
         assert!(SHARES_SQL.contains("lower(s.email)=$1"));
         assert!(SHARES_SQL.contains("s.user_id=$2"));
         assert!(SHARES_SQL.contains("s.revoked_at IS NULL"));
-        assert!(SHARES_SQL.contains("s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint"));
+        assert!(
+            SHARES_SQL
+                .contains("s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
+        );
         assert!(SHARES_SQL.ends_with("ORDER BY s.created_at DESC LIMIT 100"));
         for write in [
             "INSERT INTO",
@@ -1474,7 +1477,13 @@ mod tests {
             ENVELOPES_SQL,
             BILLING_SQL,
         ] {
-            for write in ["INSERT INTO", "DELETE FROM", "UPDATE ", "FOR UPDATE", "LOCK TABLE"] {
+            for write in [
+                "INSERT INTO",
+                "DELETE FROM",
+                "UPDATE ",
+                "FOR UPDATE",
+                "LOCK TABLE",
+            ] {
                 assert!(!sql.contains(write), "{write} in {sql}");
             }
         }
@@ -1531,7 +1540,10 @@ mod tests {
             DOCUMENT_SQL,
             "SELECT id,name,object_key,attachment_link_id FROM legal_documents WHERE id=$1"
         );
-        assert_eq!(LOCK_SQL, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))");
+        assert_eq!(
+            LOCK_SQL,
+            "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
+        );
         assert_eq!(
             UPLOAD_RECEIPT_SQL,
             "SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=$1 AND user_id=$2"
@@ -1550,7 +1562,10 @@ mod tests {
         assert!(ACTIONABLE_ENVELOPE_SQL.contains("e.state='sent' AND s.state='pending'"));
         assert!(SIGNER_VIEW_SQL.contains("UPDATE legal_signers SET viewed_at=$1"));
         assert!(INTERACTION_EVENT_SQL.contains("SELECT $1,id,$2,$3,$4,version,$5"));
-        assert_eq!(RECEIPT_INSERT_SQL, "INSERT INTO legal_portal_receipts VALUES($1,$2,$3,$4,$5)");
+        assert_eq!(
+            RECEIPT_INSERT_SQL,
+            "INSERT INTO legal_portal_receipts VALUES($1,$2,$3,$4,$5)"
+        );
         assert!(AUDIT_SQL.contains("assignment_id,action,record_type"));
         assert!(OUTBOX_SQL.contains("legal.portal") || OUTBOX_SQL.contains("event_type"));
         assert!(EXTERNAL_UPLOAD_SQL.contains("attachment_link_id,attachment_source_id"));
@@ -1596,7 +1611,8 @@ mod tests {
         assert_eq!(shares_sql("TRUE").unwrap(), SHARES_SQL);
         assert_eq!(share_detail_sql("TRUE").unwrap(), SHARE_DETAIL_SQL);
         assert_eq!(share_full_sql("TRUE").unwrap(), SHARE_FULL_SQL);
-        let probe = "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
+        let probe =
+            "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
         let fragments = PortalPurchaseFragments {
             contracts: probe.into(),
             matters: probe.into(),
@@ -1626,7 +1642,10 @@ mod tests {
             "",
         ] {
             for build in [shares_sql, share_detail_sql, share_full_sql] {
-                assert_eq!(build(invalid).unwrap_err().code, "LEGAL_PORTAL_READ_UNAVAILABLE");
+                assert_eq!(
+                    build(invalid).unwrap_err().code,
+                    "LEGAL_PORTAL_READ_UNAVAILABLE"
+                );
             }
         }
     }

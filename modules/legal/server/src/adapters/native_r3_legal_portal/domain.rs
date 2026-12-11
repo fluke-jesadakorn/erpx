@@ -410,9 +410,7 @@ pub fn portal_original_plan(
 /// non-empty segment and let the owner SELECT miss; the bound only rejects
 /// segments that cannot be a stored share id.
 pub fn valid_share_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.encode_utf16().count() <= MAX_SHARE_ID_UNITS
-        && !value.contains('/')
+    !value.is_empty() && value.encode_utf16().count() <= MAX_SHARE_ID_UNITS && !value.contains('/')
 }
 
 /// Facts the detail aggregate is built from: the share row's consumed
@@ -444,7 +442,9 @@ pub const UPLOAD_DOCX_MEDIA: &str =
 
 pub fn valid_upload_media(media_type: &str, bytes: &[u8]) -> bool {
     (media_type == UPLOAD_PDF_MEDIA && bytes.starts_with(b"%PDF-"))
-        || (media_type == UPLOAD_DOCX_MEDIA && bytes.first() == Some(&b'P') && bytes.get(1) == Some(&b'K'))
+        || (media_type == UPLOAD_DOCX_MEDIA
+            && bytes.first() == Some(&b'P')
+            && bytes.get(1) == Some(&b'K'))
 }
 
 /// The upload-recovery continuation header values (`portal-upload-request`):
@@ -649,9 +649,15 @@ mod tests {
             r#"{"pinnedIds":null,"expectedVersion":0,"extra":1}"#,
             r#"{"pinnedIds":0,"expectedVersion":0}"#,
         ] {
-            assert!(serde_json::from_str::<QuickAccessBody>(json).is_err(), "{json}");
+            assert!(
+                serde_json::from_str::<QuickAccessBody>(json).is_err(),
+                "{json}"
+            );
         }
-        let big = format!(r#"{{"pinnedIds":["{}"],"expectedVersion":0}}"#, "x".repeat(241));
+        let big = format!(
+            r#"{{"pinnedIds":["{}"],"expectedVersion":0}}"#,
+            "x".repeat(241)
+        );
         let body: QuickAccessBody = serde_json::from_str(&big).unwrap();
         assert!(!valid_body(&body));
     }
@@ -712,7 +718,13 @@ mod tests {
 
     #[test]
     fn recovery_stage_predicate_and_fingerprint_match_the_retired_witness() {
-        assert!(stage_proves_not_applied(&stage(Some(2)), "sum", UPLOAD_PDF_MEDIA, 9, 3));
+        assert!(stage_proves_not_applied(
+            &stage(Some(2)),
+            "sum",
+            UPLOAD_PDF_MEDIA,
+            9,
+            3
+        ));
         for (candidate, item_version) in [
             (stage(Some(3)), 3),
             (stage(Some(4)), 3),
@@ -720,18 +732,52 @@ mod tests {
             (stage(Some(9_007_199_254_740_992)), i64::MAX),
         ] {
             assert!(!stage_proves_not_applied(
-                &candidate, "sum", UPLOAD_PDF_MEDIA, 9, item_version
+                &candidate,
+                "sum",
+                UPLOAD_PDF_MEDIA,
+                9,
+                item_version
             ));
         }
         let mut unscoped = stage(Some(2));
         unscoped.scope_matches = 0;
-        assert!(!stage_proves_not_applied(&unscoped, "sum", UPLOAD_PDF_MEDIA, 9, 3));
+        assert!(!stage_proves_not_applied(
+            &unscoped,
+            "sum",
+            UPLOAD_PDF_MEDIA,
+            9,
+            3
+        ));
         let mut bound = stage(Some(2));
         bound.recovery_draft = 0;
-        assert!(!stage_proves_not_applied(&bound, "sum", UPLOAD_PDF_MEDIA, 9, 3));
-        assert!(!stage_proves_not_applied(&stage(Some(2)), "other", UPLOAD_PDF_MEDIA, 9, 3));
-        assert!(!stage_proves_not_applied(&stage(Some(2)), "sum", UPLOAD_DOCX_MEDIA, 9, 3));
-        assert!(!stage_proves_not_applied(&stage(Some(2)), "sum", UPLOAD_PDF_MEDIA, 8, 3));
+        assert!(!stage_proves_not_applied(
+            &bound,
+            "sum",
+            UPLOAD_PDF_MEDIA,
+            9,
+            3
+        ));
+        assert!(!stage_proves_not_applied(
+            &stage(Some(2)),
+            "other",
+            UPLOAD_PDF_MEDIA,
+            9,
+            3
+        ));
+        assert!(!stage_proves_not_applied(
+            &stage(Some(2)),
+            "sum",
+            UPLOAD_DOCX_MEDIA,
+            9,
+            3
+        ));
+        assert!(!stage_proves_not_applied(
+            &stage(Some(2)),
+            "sum",
+            UPLOAD_PDF_MEDIA,
+            8,
+            3
+        ));
         assert_eq!(
             upload_fingerprint_input("s1", "Reply.pdf", UPLOAD_PDF_MEDIA, 9, "sum"),
             r#"["s1","Reply.pdf","application/pdf",9,"sum"]"#
@@ -740,10 +786,11 @@ mod tests {
 
     #[test]
     fn recovery_wire_shapes_are_the_exact_retired_results() {
-        let applied = serde_json::to_value(PortalUploadRecoveryWire::Applied(
-            PortalUploadAppliedWire { id: "k1".into() },
-        ))
-        .unwrap();
+        let applied =
+            serde_json::to_value(PortalUploadRecoveryWire::Applied(PortalUploadAppliedWire {
+                id: "k1".into(),
+            }))
+            .unwrap();
         assert_eq!(applied, serde_json::json!({"id":"k1"}));
         let not_applied = serde_json::to_value(PortalUploadRecoveryWire::NotApplied(
             PortalUploadNotAppliedEnvelope {
@@ -763,18 +810,29 @@ mod tests {
 
     fn fragments() -> PortalPurchaseFragments {
         PortalPurchaseFragments {
-            contracts: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
-            matters: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
-            obligations: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
-            documents: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
-            access: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
+            contracts:
+                "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))"
+                    .into(),
+            matters:
+                "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))"
+                    .into(),
+            obligations:
+                "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))"
+                    .into(),
+            documents:
+                "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))"
+                    .into(),
+            access:
+                "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))"
+                    .into(),
             scheduled: "TRUE".into(),
         }
     }
 
     #[test]
     fn enforced_predicate_composition_matches_the_retired_ts_shape() {
-        let probe = "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
+        let probe =
+            "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
         let item = portal_item_predicate("i", &fragments()).unwrap();
         assert_eq!(
             item,
@@ -791,10 +849,16 @@ mod tests {
         );
         assert!(valid_predicate(&enforced));
         // Tampered compositions fail closed.
-        assert!(!valid_predicate(&enforced.replace("legal_portal_purchase_clock", "other_clock")));
-        assert!(!valid_predicate(&format!("{enforced}; DROP TABLE legal_shares")));
+        assert!(!valid_predicate(
+            &enforced.replace("legal_portal_purchase_clock", "other_clock")
+        ));
+        assert!(!valid_predicate(&format!(
+            "{enforced}; DROP TABLE legal_shares"
+        )));
         assert!(!valid_predicate(&enforced[..enforced.len() - 1]));
-        assert!(!valid_predicate("EXISTS(WITH legal_portal_purchase_clock AS MATERIALIZED (SELECT 1) SELECT 1 FROM legal_portal_purchase_clock WHERE TRUE)"));
+        assert!(!valid_predicate(
+            "EXISTS(WITH legal_portal_purchase_clock AS MATERIALIZED (SELECT 1) SELECT 1 FROM legal_portal_purchase_clock WHERE TRUE)"
+        ));
     }
 
     #[test]
@@ -810,7 +874,8 @@ mod tests {
             Some("TRUE")
         );
         // Strict history is enforced even when the mode is disabled.
-        let strict = portal_purchase_predicate_for(Some(Disabled), true, "i", Some(&frags)).unwrap();
+        let strict =
+            portal_purchase_predicate_for(Some(Disabled), true, "i", Some(&frags)).unwrap();
         assert!(valid_predicate(&strict));
         assert_eq!(
             portal_purchase_predicate_for(Some(Enforced), false, "i", Some(&frags)).as_deref(),
@@ -818,16 +883,34 @@ mod tests {
         );
         // Unresolved mode, missing fragments, bad alias and hostile or
         // unbalanced fragments all fail closed on every branch.
-        assert_eq!(portal_purchase_predicate_for(None, false, "i", Some(&frags)), None);
-        assert_eq!(portal_purchase_predicate_for(None, true, "i", Some(&frags)), None);
-        assert_eq!(portal_purchase_predicate_for(Some(Enforced), false, "i", None), None);
-        assert_eq!(portal_purchase_predicate_for(Some(Disabled), true, "i", None), None);
-        assert_eq!(portal_purchase_predicate_for(Some(Enforced), false, "x", Some(&frags)), None);
-        assert_eq!(portal_purchase_predicate_for(Some(Enforced), false, "i; DROP", Some(&frags)), None);
+        assert_eq!(
+            portal_purchase_predicate_for(None, false, "i", Some(&frags)),
+            None
+        );
+        assert_eq!(
+            portal_purchase_predicate_for(None, true, "i", Some(&frags)),
+            None
+        );
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Enforced), false, "i", None),
+            None
+        );
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Disabled), true, "i", None),
+            None
+        );
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Enforced), false, "x", Some(&frags)),
+            None
+        );
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Enforced), false, "i; DROP", Some(&frags)),
+            None
+        );
         for hostile in [
             "TRUE; DROP TABLE legal_shares",
-            "((EXISTS(SELECT 1))", // unbalanced
-            "((EXISTS(SELECT 1 FROM t WHERE x=?)))", // bind placeholder
+            "((EXISTS(SELECT 1))",                    // unbalanced
+            "((EXISTS(SELECT 1 FROM t WHERE x=?)))",  // bind placeholder
             "((EXISTS(SELECT 1 FROM t WHERE x=$1)))", // bind placeholder
             "1=1 -- comment",
             "",
@@ -854,7 +937,15 @@ mod tests {
         for kind in ["request", "matter", "counsel", "ip"] {
             assert_eq!(legal_kind_capability(kind), "legal.matters");
         }
-        for kind in ["obligation", "compliance", "license", "corporate", "privacy", "rule", "standard"] {
+        for kind in [
+            "obligation",
+            "compliance",
+            "license",
+            "corporate",
+            "privacy",
+            "rule",
+            "standard",
+        ] {
             assert_eq!(legal_kind_capability(kind), "legal.obligations", "{kind}");
         }
     }
@@ -864,7 +955,13 @@ mod tests {
         let enforced = portal_purchase_predicate("i", &fragments()).unwrap();
         // Open purchase wins first, whatever the schedule looks like.
         assert_eq!(
-            portal_original_plan("TRUE", "EXISTS(SELECT 1 FROM engineering_verification_contexts)", false, false, true),
+            portal_original_plan(
+                "TRUE",
+                "EXISTS(SELECT 1 FROM engineering_verification_contexts)",
+                false,
+                false,
+                true
+            ),
             Some(PortalOriginalPlan::Open)
         );
         // Enforced purchase with a TRUE schedule selects the enforced kind.
@@ -883,8 +980,14 @@ mod tests {
         );
         // Production shape outside production, or with a non-FALSE
         // engineering predicate, is no plan at all.
-        assert_eq!(portal_original_plan(&prod_purchase, prod_scheduled, false, true, false), None);
-        assert_eq!(portal_original_plan(&prod_purchase, prod_scheduled, true, false, false), None);
+        assert_eq!(
+            portal_original_plan(&prod_purchase, prod_scheduled, false, true, false),
+            None
+        );
+        assert_eq!(
+            portal_original_plan(&prod_purchase, prod_scheduled, true, false, false),
+            None
+        );
         let eng_scheduled = "EXISTS(SELECT 1 FROM engineering_verification_contexts c WHERE c.company_id=i.company_id)";
         let mut eng_frags = fragments();
         eng_frags.scheduled = eng_scheduled.into();
@@ -893,15 +996,27 @@ mod tests {
             portal_original_plan(&eng_purchase, eng_scheduled, false, false, true),
             Some(PortalOriginalPlan::Eng)
         );
-        assert_eq!(PortalOriginalPlan::Eng.kind(), "legal_rd_portal_original_image_eng");
-        assert_eq!(portal_original_plan(&eng_purchase, eng_scheduled, false, false, false), None);
+        assert_eq!(
+            PortalOriginalPlan::Eng.kind(),
+            "legal_rd_portal_original_image_eng"
+        );
+        assert_eq!(
+            portal_original_plan(&eng_purchase, eng_scheduled, false, false, false),
+            None
+        );
         // A predicate not composed from this scheduled fragment never matches.
         assert_eq!(
             portal_original_plan(&enforced, prod_scheduled, true, true, false),
             None
         );
         assert_eq!(
-            portal_original_plan("EXISTS(SELECT 1)", "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal')", true, true, false),
+            portal_original_plan(
+                "EXISTS(SELECT 1)",
+                "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal')",
+                true,
+                true,
+                false
+            ),
             None
         );
     }

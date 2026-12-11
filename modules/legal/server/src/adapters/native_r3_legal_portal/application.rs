@@ -15,17 +15,16 @@ use sha2::{Digest, Sha256};
 use super::domain::{
     BODY_LIMIT, COMMAND_BODY_LIMIT, MAX_BILLING_MINUTES, MAX_BILLING_TEXT_UNITS,
     MAX_COMMAND_BODY_UNITS, MAX_UPLOAD_NAME_UNITS, PORTAL_COMPANY_EXPR, PORTAL_ITEM_ALIAS,
-    PORTAL_PURCHASE_CLOCK_EXPR, QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire,
-    PortalDetailWire, PortalDocumentWire, PortalEnforcementMode, PortalPurchaseFragments,
-    PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire, PortalShareWire,
-    PortalUploadAppliedWire, PortalUploadNotAppliedEnvelope, PortalUploadNotAppliedWire,
-    PortalUploadRecoveryWire, UPLOAD_BODY_LIMIT, portal_purchase_predicate_for,
+    PORTAL_PURCHASE_CLOCK_EXPR, PortalDetailWire, PortalDocumentWire, PortalEnforcementMode,
+    PortalPurchaseFragments, PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire,
+    PortalShareWire, PortalUploadAppliedWire, PortalUploadNotAppliedEnvelope,
+    PortalUploadNotAppliedWire, PortalUploadRecoveryWire, QUICK_ACCESS_SURFACE, QuickAccessBody,
+    QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT, portal_purchase_predicate_for,
     stage_proves_not_applied, upload_fingerprint_input, valid_body, valid_key, valid_predicate,
     valid_share_id, valid_slug, valid_upload_media, valid_uuid,
 };
 
-pub type PortalFuture<'a, T> =
-    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type PortalFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
     BusinessError::invalid(code, message)
@@ -86,10 +85,7 @@ pub struct PortalVerifyRequest<'a> {
 }
 
 pub trait PortalAuthority: Send + Sync {
-    fn verify<'a>(
-        &'a self,
-        request: PortalVerifyRequest<'a>,
-    ) -> PortalFuture<'a, PortalVerified>;
+    fn verify<'a>(&'a self, request: PortalVerifyRequest<'a>) -> PortalFuture<'a, PortalVerified>;
 }
 
 pub trait PortalSource: Send + Sync {
@@ -140,9 +136,7 @@ impl PortalPurchasePorts for UnavailablePortalPurchasePorts {
     }
 }
 
-fn purchase_fragments(
-    ports: &dyn PortalPurchasePorts,
-) -> Option<PortalPurchaseFragments> {
+fn purchase_fragments(ports: &dyn PortalPurchasePorts) -> Option<PortalPurchaseFragments> {
     let capability = |code: &str| {
         ports.capability_fragment(
             PORTAL_COMPANY_EXPR,
@@ -335,7 +329,9 @@ fn retention_frozen_error() -> BusinessError {
 
 /// Billing rows: a string `data` cell is parsed as JSON, exactly like the
 /// retired aggregate; unparseable text is corrupt, never passed through.
-fn normalize_billing(rows: Vec<serde_json::Value>) -> Result<Vec<serde_json::Value>, BusinessError> {
+fn normalize_billing(
+    rows: Vec<serde_json::Value>,
+) -> Result<Vec<serde_json::Value>, BusinessError> {
     rows.into_iter()
         .map(|row| {
             let Some(object) = row.as_object() else {
@@ -487,7 +483,9 @@ pub async fn portal_list<A: PortalAuthority + ?Sized, S: PortalSource + ?Sized>(
         return Err(unavailable());
     }
     let verified = verified(authority, &request).await?;
-    source.shares(&verified.actor, &verified.context_key, predicate).await
+    source
+        .shares(&verified.actor, &verified.context_key, predicate)
+        .await
 }
 
 /// `GET /api/legal-portal/{holdingSlug}/quick-access`.
@@ -521,7 +519,10 @@ pub async fn portal_quick_access_post<
         return Err(key_required());
     }
     if request.body.len() > BODY_LIMIT {
-        return Err(invalid("INPUT_TOO_LARGE", "Shorten the content before saving."));
+        return Err(invalid(
+            "INPUT_TOO_LARGE",
+            "Shorten the content before saving.",
+        ));
     }
     let body = parse_body(request.body)?;
     if !valid_body(&body) {
@@ -536,7 +537,9 @@ pub async fn portal_quick_access_post<
         },
     )
     .await?;
-    let shares = source.shares(&verified.actor, &verified.context_key, predicate).await?;
+    let shares = source
+        .shares(&verified.actor, &verified.context_key, predicate)
+        .await?;
     let input = PortalSaveInput {
         user_id: verified.actor.user_id.clone(),
         session_id: verified.actor.session_id.clone(),
@@ -629,7 +632,11 @@ pub struct PortalDownloadResult {
 }
 
 fn document_unavailable() -> BusinessError {
-    BusinessError::new(FailureKind::NotFound, "LEGAL_NOT_FOUND", "Document unavailable.")
+    BusinessError::new(
+        FailureKind::NotFound,
+        "LEGAL_NOT_FOUND",
+        "Document unavailable.",
+    )
 }
 
 fn attachment_link_required() -> BusinessError {
@@ -693,8 +700,7 @@ pub async fn portal_download<
         },
     )
     .await?;
-    let share =
-        share_full(source, &verified, predicate, request.share_id).await?;
+    let share = share_full(source, &verified, predicate, request.share_id).await?;
     let document = source
         .document(&verified.context_key, &share.document_id)
         .await?
@@ -702,7 +708,10 @@ pub async fn portal_download<
     if document.object_key.is_some() && document.attachment_link_id.is_none() {
         return Err(attachment_link_required());
     }
-    let link_id = document.attachment_link_id.clone().ok_or_else(attachment_link_required)?;
+    let link_id = document
+        .attachment_link_id
+        .clone()
+        .ok_or_else(attachment_link_required)?;
     let canonical = files
         .read_canonical(&PortalFileReadFacts {
             company_id: share.company_id.clone(),
@@ -728,7 +737,10 @@ pub async fn portal_download<
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn legal_invalid(message: &'static str) -> BusinessError {
@@ -772,10 +784,7 @@ pub struct PortalCommandInput {
 /// handler owns validation and the signing refusal, exactly like the
 /// retired application layer.
 pub trait PortalCommandStore: Send + Sync {
-    fn execute<'a>(
-        &'a self,
-        input: &'a PortalCommandInput,
-    ) -> PortalFuture<'a, serde_json::Value>;
+    fn execute<'a>(&'a self, input: &'a PortalCommandInput) -> PortalFuture<'a, serde_json::Value>;
 }
 
 pub struct PortalCommandRequest<'a> {
@@ -839,7 +848,9 @@ fn billing_input(
         .filter(|value| *value >= 0)
         .ok_or_else(|| legal_invalid("Invalid billing submission."))?;
     if entry_type == "time" && amount != 0 {
-        return Err(legal_invalid("Submit charges separately as a fee or invoice."));
+        return Err(legal_invalid(
+            "Submit charges separately as a fee or invoice.",
+        ));
     }
     Ok(PortalBillingInput {
         entry_type,
@@ -871,7 +882,10 @@ pub async fn portal_command<
         return Err(unavailable());
     }
     if request.body.len() > COMMAND_BODY_LIMIT {
-        return Err(invalid("INPUT_TOO_LARGE", "Shorten the content before saving."));
+        return Err(invalid(
+            "INPUT_TOO_LARGE",
+            "Shorten the content before saving.",
+        ));
     }
     let raw: serde_json::Value =
         serde_json::from_slice(request.body).map_err(|_| invalid_json())?;
@@ -886,7 +900,10 @@ pub async fn portal_command<
         .get("action")
         .and_then(serde_json::Value::as_str)
         .filter(|value| {
-            matches!(*value, "accept" | "comment" | "view" | "sign" | "decline" | "billing.submit")
+            matches!(
+                *value,
+                "accept" | "comment" | "view" | "sign" | "decline" | "billing.submit"
+            )
         })
         .ok_or_else(|| legal_invalid("Invalid portal command."))?
         .to_owned();
@@ -929,7 +946,9 @@ pub async fn portal_command<
     )
     .await?;
     let digest = sha256_hex(
-        serde_json::json!({"user": verified.actor.user_id, "input": raw}).to_string().as_bytes(),
+        serde_json::json!({"user": verified.actor.user_id, "input": raw})
+            .to_string()
+            .as_bytes(),
     );
     store
         .execute(&PortalCommandInput {
@@ -1028,10 +1047,7 @@ pub trait PortalUploadStore: Send + Sync {
         key: &'a str,
         actor_id: &'a str,
     ) -> PortalFuture<'a, Option<PortalReceipt>>;
-    fn execute<'a>(
-        &'a self,
-        input: &'a PortalUploadInput,
-    ) -> PortalFuture<'a, serde_json::Value>;
+    fn execute<'a>(&'a self, input: &'a PortalUploadInput) -> PortalFuture<'a, serde_json::Value>;
 }
 
 pub struct PortalUploadRequest<'a> {
@@ -1070,12 +1086,8 @@ pub async fn portal_upload<
     if !valid_predicate(predicate) {
         return Err(unavailable());
     }
-    let checksum = validated_upload_checksum(
-        request.key,
-        request.name,
-        request.media_type,
-        request.body,
-    )?;
+    let checksum =
+        validated_upload_checksum(request.key, request.name, request.media_type, request.body)?;
     let verified = verified(
         authority,
         &PortalReadRequest {
@@ -1085,8 +1097,7 @@ pub async fn portal_upload<
         },
     )
     .await?;
-    let share =
-        share_full(source, &verified, predicate, request.share_id).await?;
+    let share = share_full(source, &verified, predicate, request.share_id).await?;
     let digest = sha256_hex(
         serde_json::json!({
             "userId": verified.actor.user_id,
@@ -1268,10 +1279,14 @@ async fn upload_recovery_observation<
         if receipt.user_id != verified.actor.user_id || receipt.request_hash != digest {
             return Err(recovery_conflict("Upload key conflict."));
         }
-        let saved: serde_json::Value = serde_json::from_str(&receipt.result_json)
-            .map_err(|_| recovery_conflict("The original upload receipt could not be confirmed."))?;
+        let saved: serde_json::Value =
+            serde_json::from_str(&receipt.result_json).map_err(|_| {
+                recovery_conflict("The original upload receipt could not be confirmed.")
+            })?;
         if saved.as_object().is_none() || saved["id"] != serde_json::json!(request.key) {
-            return Err(recovery_conflict("The original upload receipt could not be confirmed."));
+            return Err(recovery_conflict(
+                "The original upload receipt could not be confirmed.",
+            ));
         }
         let witness = serde_json::json!({"current": share_json, "receipt": {
             "user_id": receipt.user_id,
@@ -1301,7 +1316,13 @@ async fn upload_recovery_observation<
     })
     .to_string();
     let proven = stage.as_ref().is_some_and(|stage| {
-        stage_proves_not_applied(stage, checksum, request.media_type, request.body.len(), share.item_version)
+        stage_proves_not_applied(
+            stage,
+            checksum,
+            request.media_type,
+            request.body.len(),
+            share.item_version,
+        )
     });
     if !proven {
         return Ok((None, witness));
@@ -1391,12 +1412,8 @@ async fn portal_upload_recovery_with_predicate<
     predicate: &str,
     request: PortalUploadRequest<'_>,
 ) -> Result<Option<PortalUploadRecoveryWire>, BusinessError> {
-    let checksum = validated_upload_checksum(
-        request.key,
-        request.name,
-        request.media_type,
-        request.body,
-    )?;
+    let checksum =
+        validated_upload_checksum(request.key, request.name, request.media_type, request.body)?;
     let verified = verified(
         authority,
         &PortalReadRequest {
@@ -1541,7 +1558,9 @@ mod tests {
 
     #[tokio::test]
     async fn list_binds_the_verified_actor_to_the_owner_select() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = Source {
             shares: vec![share("s1")],
             seen: Mutex::new(Vec::new()),
@@ -1571,7 +1590,9 @@ mod tests {
 
     #[tokio::test]
     async fn save_derives_available_ids_from_the_same_authorized_list() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = Source {
             shares: vec![share("s1"), share("s2")],
             seen: Mutex::new(Vec::new()),
@@ -1614,7 +1635,9 @@ mod tests {
 
     #[tokio::test]
     async fn guards_fail_before_any_owner_read_or_write() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = Source {
             shares: vec![share("s1")],
             seen: Mutex::new(Vec::new()),
@@ -1629,8 +1652,14 @@ mod tests {
         }
         let hs = headers();
         let cases = [
-            portal_list(&authority, &source, "TRUE OR 1=1", read("acme", &hs)).await.unwrap_err().code,
-            portal_list(&authority, &source, "TRUE", read("Acme", &hs)).await.unwrap_err().code,
+            portal_list(&authority, &source, "TRUE OR 1=1", read("acme", &hs))
+                .await
+                .unwrap_err()
+                .code,
+            portal_list(&authority, &source, "TRUE", read("Acme", &hs))
+                .await
+                .unwrap_err()
+                .code,
             portal_quick_access_post(
                 &authority,
                 &source,
@@ -1719,11 +1748,7 @@ mod tests {
             let share = self.share.clone();
             Box::pin(async move { Ok(share) })
         }
-        fn retention_frozen<'a>(
-            &'a self,
-            _: &'a str,
-            _: &'a str,
-        ) -> PortalFuture<'a, bool> {
+        fn retention_frozen<'a>(&'a self, _: &'a str, _: &'a str) -> PortalFuture<'a, bool> {
             self.calls.lock().unwrap().push("frozen".into());
             let frozen = self.frozen;
             Box::pin(async move { Ok(frozen) })
@@ -1777,19 +1802,15 @@ mod tests {
         fn record_view<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()> {
             self.seen.lock().unwrap().push(facts.clone());
             let fail = self.fail;
-            Box::pin(async move {
-                if fail {
-                    Err(unavailable())
-                } else {
-                    Ok(())
-                }
-            })
+            Box::pin(async move { if fail { Err(unavailable()) } else { Ok(()) } })
         }
     }
 
     #[tokio::test]
     async fn detail_orders_view_audit_before_counsel_billing() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = DetailSource {
             share: Some(detail_share("counsel")),
             frozen: false,
@@ -1814,7 +1835,10 @@ mod tests {
         .unwrap();
         assert_eq!(detail.share_id, "s1");
         assert_eq!(detail.kind, "counsel");
-        assert_eq!(detail.billing[0]["data"], serde_json::json!({"minutes":"5"}));
+        assert_eq!(
+            detail.billing[0]["data"],
+            serde_json::json!({"minutes":"5"})
+        );
         assert_eq!(
             source.calls.lock().unwrap().as_slice(),
             ["share", "frozen", "doc", "comments", "envelopes", "billing"]
@@ -1832,7 +1856,9 @@ mod tests {
 
     #[tokio::test]
     async fn detail_failures_are_fail_closed_and_skip_billing() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let hs = headers();
         let request = |share_id: &'static str| PortalDetailRequest {
             host: "legal.example.test",
@@ -1878,7 +1904,10 @@ mod tests {
             billing_rows: vec![],
             calls: Mutex::new(Vec::new()),
         };
-        let failing = Audit { seen: Mutex::new(Vec::new()), fail: true };
+        let failing = Audit {
+            seen: Mutex::new(Vec::new()),
+            fail: true,
+        };
         assert_eq!(
             portal_detail(&authority, &source, &failing, "TRUE", request("s1"))
                 .await
@@ -1994,7 +2023,9 @@ mod tests {
 
     #[tokio::test]
     async fn download_reads_bytes_then_rechecks_share_and_audits() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = DownloadSource {
             share: Some(full_share()),
             document: Some(PortalDocumentWire {
@@ -2030,7 +2061,9 @@ mod tests {
 
     #[tokio::test]
     async fn download_refuses_unmigrated_and_missing_documents() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let headers = HeaderMap::new();
         for (document, code) in [
             (
@@ -2095,10 +2128,7 @@ mod tests {
 
     const COMMAND_KEY: &str = "123e4567-e89b-12d3-a456-426614174000";
 
-    fn command_request<'a>(
-        headers: &'a HeaderMap,
-        body: &'a [u8],
-    ) -> PortalCommandRequest<'a> {
+    fn command_request<'a>(headers: &'a HeaderMap, body: &'a [u8]) -> PortalCommandRequest<'a> {
         PortalCommandRequest {
             host: "legal.example.test",
             holding_slug: "acme",
@@ -2110,12 +2140,16 @@ mod tests {
 
     #[tokio::test]
     async fn command_validates_actions_and_refuses_signing_before_the_store() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let store = CommandStore {
             seen: Mutex::new(Vec::new()),
             result: serde_json::json!({"id": "s1"}),
         };
-        let ids = Ids { next: std::sync::atomic::AtomicUsize::new(0) };
+        let ids = Ids {
+            next: std::sync::atomic::AtomicUsize::new(0),
+        };
         let headers = HeaderMap::new();
         for (body, code) in [
             (br#"{"shareId":"s1","action":"sign"}"#.as_slice(), "LEGAL_SIGNING_DISABLED"),
@@ -2233,10 +2267,7 @@ mod tests {
         }
     }
 
-    fn upload_request<'a>(
-        headers: &'a HeaderMap,
-        body: &'a [u8],
-    ) -> PortalUploadRequest<'a> {
+    fn upload_request<'a>(headers: &'a HeaderMap, body: &'a [u8]) -> PortalUploadRequest<'a> {
         PortalUploadRequest {
             host: "legal.example.test",
             holding_slug: "acme",
@@ -2251,15 +2282,22 @@ mod tests {
 
     #[tokio::test]
     async fn upload_stages_then_binds_and_replays_without_staging() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = DownloadSource {
             share: Some(full_share()),
             document: None,
             calls: Mutex::new(Vec::new()),
         };
         let stage = Stage::default();
-        let store = UploadStore { receipt: None, executed: Mutex::new(Vec::new()) };
-        let ids = Ids { next: std::sync::atomic::AtomicUsize::new(0) };
+        let store = UploadStore {
+            receipt: None,
+            executed: Mutex::new(Vec::new()),
+        };
+        let ids = Ids {
+            next: std::sync::atomic::AtomicUsize::new(0),
+        };
         let headers = HeaderMap::new();
         let body = b"%PDF-1.7 payload";
         // Wrong magic and oversize fail before staging.
@@ -2451,7 +2489,9 @@ mod tests {
 
     #[tokio::test]
     async fn recovery_proves_not_applied_from_the_exact_staged_draft_twice() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = recovery_source(b"%PDF-1.7 payload");
         let body = b"%PDF-1.7 payload";
         let recovery = RecoverySource::new(Some(recovery_stage(body, 2)));
@@ -2488,10 +2528,22 @@ mod tests {
         assert_eq!(*recovery.receipt_calls.lock().unwrap(), 2);
         let facts = recovery.facts.lock().unwrap();
         assert_eq!(facts.len(), 2);
-        assert_eq!(facts[0].set_id, format!("attachment-set-legal-portal-{COMMAND_KEY}"));
-        assert_eq!(facts[0].link_id, format!("attachment-link-legal-portal-{COMMAND_KEY}"));
-        assert_eq!(facts[0].upload_id, format!("attachment-upload-legal-portal-{COMMAND_KEY}"));
-        assert_eq!(facts[0].source_id, format!("attachment-attachment-upload-legal-portal-{COMMAND_KEY}"));
+        assert_eq!(
+            facts[0].set_id,
+            format!("attachment-set-legal-portal-{COMMAND_KEY}")
+        );
+        assert_eq!(
+            facts[0].link_id,
+            format!("attachment-link-legal-portal-{COMMAND_KEY}")
+        );
+        assert_eq!(
+            facts[0].upload_id,
+            format!("attachment-upload-legal-portal-{COMMAND_KEY}")
+        );
+        assert_eq!(
+            facts[0].source_id,
+            format!("attachment-attachment-upload-legal-portal-{COMMAND_KEY}")
+        );
         assert_eq!(
             facts[0].object_key,
             format!("legal/c1/i1/quarantine/attachment-upload-legal-portal-{COMMAND_KEY}/original")
@@ -2506,7 +2558,9 @@ mod tests {
 
     #[tokio::test]
     async fn recovery_replays_the_exact_receipt_and_refuses_conflicts() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = recovery_source(b"%PDF-1.7 payload");
         let body = b"%PDF-1.7 payload";
         let headers = HeaderMap::new();
@@ -2573,7 +2627,9 @@ mod tests {
 
     #[tokio::test]
     async fn recovery_unproven_and_changed_witnesses_fail_closed() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
         let source = recovery_source(b"%PDF-1.7 payload");
         let body = b"%PDF-1.7 payload";
         let headers = HeaderMap::new();
@@ -2696,7 +2752,10 @@ mod tests {
             Some(CAPABILITY_PROBE.into())
         }
         fn scheduled_fragment(&self, company_expr: &str) -> Option<String> {
-            self.calls.lock().unwrap().push(format!("scheduled|{company_expr}"));
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("scheduled|{company_expr}"));
             Some("TRUE".into())
         }
     }
@@ -2707,10 +2766,16 @@ mod tests {
         // Open branch: resolved disabled/shadow needs no fragments at all.
         let mut ports = PurchasePorts::new(Disabled);
         ports.missing = Some("legal.documents");
-        assert_eq!(resolve_portal_purchase_predicate(&ports, false).unwrap(), "TRUE");
+        assert_eq!(
+            resolve_portal_purchase_predicate(&ports, false).unwrap(),
+            "TRUE"
+        );
         assert!(ports.calls.lock().unwrap().is_empty());
         let ports = PurchasePorts::new(Shadow);
-        assert_eq!(resolve_portal_purchase_predicate(&ports, false).unwrap(), "TRUE");
+        assert_eq!(
+            resolve_portal_purchase_predicate(&ports, false).unwrap(),
+            "TRUE"
+        );
         // Strict history is enforced even in disabled mode, with the exact
         // port inputs the retired predicate used.
         let ports = PurchasePorts::new(Disabled);
@@ -2741,12 +2806,17 @@ mod tests {
         );
         // Enforced mode without strict resolves the same predicate.
         let ports = PurchasePorts::new(Enforced);
-        assert_eq!(resolve_portal_purchase_predicate(&ports, false).unwrap(), strict);
+        assert_eq!(
+            resolve_portal_purchase_predicate(&ports, false).unwrap(),
+            strict
+        );
         // Missing fragment, hostile fragment and unmounted ports fail closed.
         let mut ports = PurchasePorts::new(Enforced);
         ports.missing = Some("legal.access");
         assert_eq!(
-            resolve_portal_purchase_predicate(&ports, false).unwrap_err().code,
+            resolve_portal_purchase_predicate(&ports, false)
+                .unwrap_err()
+                .code,
             "LEGAL_PORTAL_UNAVAILABLE"
         );
         let mut ports = PurchasePorts::new(Enforced);
@@ -2798,8 +2868,12 @@ mod tests {
 
     #[tokio::test]
     async fn strict_recovery_reads_the_share_under_the_enforced_predicate() {
-        let authority = Authority { seen: Mutex::new(Vec::new()) };
-        let source = StrictSource { predicates: Mutex::new(Vec::new()) };
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
+        let source = StrictSource {
+            predicates: Mutex::new(Vec::new()),
+        };
         let body = b"%PDF-1.7 payload";
         let recovery = RecoverySource::new(Some(recovery_stage(body, 2)));
         let headers = HeaderMap::new();
@@ -2818,10 +2892,15 @@ mod tests {
         assert!(matches!(result, PortalUploadRecoveryWire::NotApplied(_)));
         let seen = source.predicates.lock().unwrap();
         assert_eq!(seen.len(), 2);
-        assert!(seen.iter().all(|predicate| predicate != "TRUE" && valid_predicate(predicate)));
+        assert!(
+            seen.iter()
+                .all(|predicate| predicate != "TRUE" && valid_predicate(predicate))
+        );
         drop(seen);
         // Unmounted ports fail before authority or any owner read.
-        let source = StrictSource { predicates: Mutex::new(Vec::new()) };
+        let source = StrictSource {
+            predicates: Mutex::new(Vec::new()),
+        };
         let recovery = RecoverySource::new(Some(recovery_stage(body, 2)));
         let seen_before = authority.seen.lock().unwrap().len();
         assert_eq!(

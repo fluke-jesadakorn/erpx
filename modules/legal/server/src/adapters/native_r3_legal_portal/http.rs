@@ -111,9 +111,10 @@ fn error_response(error: BusinessError) -> Response {
 
 fn private_json(value: serde_json::Value) -> Response {
     let mut response = (StatusCode::OK, Json(value)).into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
     response
 }
 
@@ -123,7 +124,9 @@ fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, 
     if values.next().is_some() {
         return Err(missing());
     }
-    first.map(|value| value.to_str().map_err(|_| missing())).transpose()
+    first
+        .map(|value| value.to_str().map_err(|_| missing()))
+        .transpose()
 }
 
 fn target<'a>(
@@ -134,7 +137,10 @@ fn target<'a>(
     let host = unique_header(headers, header::HOST)?
         .filter(|value| !value.is_empty())
         .ok_or_else(missing)?;
-    let entry = state.targets.get(&(host.to_owned(), slug.to_owned())).ok_or_else(missing)?;
+    let entry = state
+        .targets
+        .get(&(host.to_owned(), slug.to_owned()))
+        .ok_or_else(missing)?;
     Ok((host.to_owned(), entry))
 }
 
@@ -279,7 +285,10 @@ fn encode_filename(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         let plain = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
         if plain {
             encoded.push(byte as char);
         } else {
@@ -350,8 +359,7 @@ async fn download(
                 "attachment; filename=\"document\"; filename*=UTF-8''{}",
                 encode_filename(&downloaded.filename)
             );
-            let mut response =
-                (StatusCode::OK, Body::from(downloaded.bytes)).into_response();
+            let mut response = (StatusCode::OK, Body::from(downloaded.bytes)).into_response();
             let headers = response.headers_mut();
             if let Ok(value) = HeaderValue::from_str(&downloaded.media_type) {
                 headers.insert(header::CONTENT_TYPE, value);
@@ -441,10 +449,9 @@ async fn upload(
             .map(decode_name)
             .unwrap_or_else(|| "Document".to_owned());
         let media_type = unique_header(&headers, header::CONTENT_TYPE)?.unwrap_or("");
-        let recovery_requested = unique_header(
-            &headers,
-            HeaderName::from_static(UPLOAD_RECOVERY_HEADER),
-        )? == Some(UPLOAD_RECOVERY_VALUE);
+        let recovery_requested =
+            unique_header(&headers, HeaderName::from_static(UPLOAD_RECOVERY_HEADER))?
+                == Some(UPLOAD_RECOVERY_VALUE);
         let bytes = to_bytes(request.into_body(), UPLOAD_BODY_LIMIT + 1)
             .await
             .map_err(|_| too_large())?;
@@ -472,9 +479,7 @@ async fn upload(
         // a proven outcome replaces the error, no proof rethrows it, and a
         // recovery failure propagates. Without the port it fails closed.
         match outcome {
-            Err(error)
-                if error.code == "LEGAL_VERSION_CONFLICT" && recovery_requested =>
-            {
+            Err(error) if error.code == "LEGAL_VERSION_CONFLICT" && recovery_requested => {
                 let Some(recovery) = &state.upload_recovery else {
                     return Err(error);
                 };
@@ -496,9 +501,7 @@ async fn upload(
                 )
                 .await
                 {
-                    Ok(Some(wire)) => {
-                        serde_json::to_value(&wire).map_err(|_| portal_unavailable())
-                    }
+                    Ok(Some(wire)) => serde_json::to_value(&wire).map_err(|_| portal_unavailable()),
                     Ok(None) => Err(error),
                     Err(recovery_error) => Err(recovery_error),
                 }
@@ -553,7 +556,12 @@ pub fn router(
             || target.context_key.is_empty()
             || !valid_slug(&target.holding_slug)
             || configured
-                .insert((target.host, target.holding_slug), Entry { origin: target.origin })
+                .insert(
+                    (target.host, target.holding_slug),
+                    Entry {
+                        origin: target.origin,
+                    },
+                )
                 .is_some()
         {
             return Err(invalid(
@@ -606,7 +614,12 @@ pub fn router_with_detail(
             || target.context_key.is_empty()
             || !valid_slug(&target.holding_slug)
             || configured
-                .insert((target.host, target.holding_slug), Entry { origin: target.origin })
+                .insert(
+                    (target.host, target.holding_slug),
+                    Entry {
+                        origin: target.origin,
+                    },
+                )
                 .is_some()
         {
             return Err(invalid(
@@ -661,7 +674,12 @@ pub fn router_with_actions(
             || target.context_key.is_empty()
             || !valid_slug(&target.holding_slug)
             || configured
-                .insert((target.host, target.holding_slug), Entry { origin: target.origin })
+                .insert(
+                    (target.host, target.holding_slug),
+                    Entry {
+                        origin: target.origin,
+                    },
+                )
                 .is_some()
         {
             return Err(invalid(
@@ -752,19 +770,16 @@ fn build(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::application::{
         PortalActor, PortalFuture, PortalSaveInput, PortalVerified, PortalVerifyRequest,
     };
+    use super::*;
     use erpx_platform_runtime_server::public::http_support::body::Body;
     use std::sync::Mutex;
 
     struct Authority;
     impl PortalAuthority for Authority {
-        fn verify<'a>(
-            &'a self,
-            _: PortalVerifyRequest<'a>,
-        ) -> PortalFuture<'a, PortalVerified> {
+        fn verify<'a>(&'a self, _: PortalVerifyRequest<'a>) -> PortalFuture<'a, PortalVerified> {
             Box::pin(async move {
                 Ok(PortalVerified {
                     actor: PortalActor {
@@ -959,8 +974,15 @@ mod tests {
         )
     }
 
-    fn request(method: &str, origin: Option<&str>, key: Option<&str>, body: &'static [u8]) -> Request {
-        let mut builder = Request::builder().method(method).header(header::HOST, "legal.example.test");
+    fn request(
+        method: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        body: &'static [u8],
+    ) -> Request {
+        let mut builder = Request::builder()
+            .method(method)
+            .header(header::HOST, "legal.example.test");
         if let Some(origin) = origin {
             builder = builder.header(header::ORIGIN, origin);
         }
@@ -979,14 +1001,16 @@ mod tests {
             holding_slug: "acme".into(),
             context_key: "holding-1".into(),
         };
-        assert!(router(
-            vec![target.clone()],
-            "TRUE",
-            Arc::new(Authority),
-            Arc::new(Source),
-            pref.clone()
-        )
-        .is_ok());
+        assert!(
+            router(
+                vec![target.clone()],
+                "TRUE",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref.clone()
+            )
+            .is_ok()
+        );
         for (targets, predicate) in [
             (vec![], "TRUE"),
             (vec![target.clone()], "TRUE OR 1=1"),
@@ -1000,9 +1024,15 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                router(targets, predicate, Arc::new(Authority), Arc::new(Source), pref.clone())
-                    .unwrap_err()
-                    .code,
+                router(
+                    targets,
+                    predicate,
+                    Arc::new(Authority),
+                    Arc::new(Source),
+                    pref.clone()
+                )
+                .unwrap_err()
+                .code,
                 "LEGAL_PORTAL_CONFIG_INVALID"
             );
         }
@@ -1066,13 +1096,26 @@ mod tests {
         assert_eq!(preferences.saved.lock().unwrap().len(), 1);
 
         for (origin, key, expected) in [
-            (Some("https://evil.example.test"), Some("key-1"), StatusCode::FORBIDDEN),
-            (Some("https://legal.example.test"), None, StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                Some("https://evil.example.test"),
+                Some("key-1"),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                Some("https://legal.example.test"),
+                None,
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
         ] {
             let response = quick_post(
                 State(shared.clone()),
                 Path("acme".to_owned()),
-                request("POST", origin, key, br#"{"pinnedIds":null,"expectedVersion":0}"#),
+                request(
+                    "POST",
+                    origin,
+                    key,
+                    br#"{"pinnedIds":null,"expectedVersion":0}"#,
+                ),
             )
             .await;
             assert_eq!(response.status(), expected);
@@ -1095,26 +1138,30 @@ mod tests {
             holding_slug: "acme".into(),
             context_key: "holding-1".into(),
         };
-        assert!(router_with_detail(
-            vec![target.clone()],
-            "TRUE",
-            Arc::new(Authority),
-            Arc::new(Source),
-            pref.clone(),
-            Arc::new(DetailSource),
-            Arc::new(Audit::default()),
-        )
-        .is_ok());
-        assert!(router_with_detail(
-            vec![target],
-            "TRUE OR 1=1",
-            Arc::new(Authority),
-            Arc::new(Source),
-            pref,
-            Arc::new(DetailSource),
-            Arc::new(Audit::default()),
-        )
-        .is_err());
+        assert!(
+            router_with_detail(
+                vec![target.clone()],
+                "TRUE",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref.clone(),
+                Arc::new(DetailSource),
+                Arc::new(Audit::default()),
+            )
+            .is_ok()
+        );
+        assert!(
+            router_with_detail(
+                vec![target],
+                "TRUE OR 1=1",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref,
+                Arc::new(DetailSource),
+                Arc::new(Audit::default()),
+            )
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -1278,7 +1325,10 @@ mod tests {
 
     fn sha256_hex(bytes: &[u8]) -> String {
         use sha2::{Digest, Sha256};
-        Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 
     struct ActionRecovery {
@@ -1354,7 +1404,9 @@ mod tests {
         Arc::new(StateData {
             targets: BTreeMap::from([(
                 ("legal.example.test".to_owned(), "acme".to_owned()),
-                Entry { origin: "https://legal.example.test".to_owned() },
+                Entry {
+                    origin: "https://legal.example.test".to_owned(),
+                },
             )]),
             predicate: Arc::from("TRUE"),
             authority: Arc::new(Authority),
@@ -1379,7 +1431,9 @@ mod tests {
         Arc::new(StateData {
             targets: BTreeMap::from([(
                 ("legal.example.test".to_owned(), "acme".to_owned()),
-                Entry { origin: "https://legal.example.test".to_owned() },
+                Entry {
+                    origin: "https://legal.example.test".to_owned(),
+                },
             )]),
             predicate: Arc::from("TRUE"),
             authority: Arc::new(Authority),
@@ -1400,11 +1454,7 @@ mod tests {
 
     const ACTION_KEY: &str = "123e4567-e89b-12d3-a456-426614174000";
 
-    fn action_request(
-        method: &str,
-        content_type: Option<&str>,
-        body: &'static [u8],
-    ) -> Request {
+    fn action_request(method: &str, content_type: Option<&str>, body: &'static [u8]) -> Request {
         let mut builder = Request::builder()
             .method(method)
             .header(header::HOST, "legal.example.test")
@@ -1427,12 +1477,18 @@ mod tests {
         .await;
         assert_eq!(response.status(), StatusCode::OK);
         let headers = response.headers().clone();
-        assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "application/pdf");
+        assert_eq!(
+            headers.get(header::CONTENT_TYPE).unwrap(),
+            "application/pdf"
+        );
         assert_eq!(
             headers.get(header::CONTENT_DISPOSITION).unwrap(),
             "attachment; filename=\"document\"; filename*=UTF-8''Draft%20v1.pdf"
         );
-        assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "private, no-store");
+        assert_eq!(
+            headers.get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
         assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         assert_eq!(body.as_ref(), b"%PDF-bytes");
@@ -1482,21 +1538,21 @@ mod tests {
             serde_json::json!({"data":{"id":ACTION_KEY}})
         );
         // Wrong origin is forbidden before any port runs.
-        let mut evil =
-            action_request("POST", None, br#"{"shareId":"s1","action":"accept"}"#);
+        let mut evil = action_request("POST", None, br#"{"shareId":"s1","action":"accept"}"#);
         evil.headers_mut().insert(
             header::ORIGIN,
             HeaderValue::from_static("https://evil.example.test"),
         );
-        let forbidden =
-            command(State(shared.clone()), Path("acme".to_owned()), evil).await;
+        let forbidden = command(State(shared.clone()), Path("acme".to_owned()), evil).await;
         assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
         // Missing key is the retired 422 before the store runs.
         let no_key = Request::builder()
             .method("POST")
             .header(header::HOST, "legal.example.test")
             .header(header::ORIGIN, "https://legal.example.test")
-            .body(Body::from(br#"{"shareId":"s1","action":"accept"}"#.to_vec()))
+            .body(Body::from(
+                br#"{"shareId":"s1","action":"accept"}"#.to_vec(),
+            ))
             .expect("request");
         let refused = command(State(shared), Path("acme".to_owned()), no_key).await;
         assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -1507,8 +1563,7 @@ mod tests {
         let proven = conflict_state(Some(Arc::new(ActionRecovery {
             expected_target_version: 2,
         })));
-        let mut with_header =
-            action_request("POST", Some("application/pdf"), b"%PDF-1.7");
+        let mut with_header = action_request("POST", Some("application/pdf"), b"%PDF-1.7");
         with_header.headers_mut().insert(
             HeaderName::from_static("x-legal-upload-recovery"),
             HeaderValue::from_static("status-v1"),
@@ -1555,8 +1610,7 @@ mod tests {
             }))),
             conflict_state(None),
         ] {
-            let mut request =
-                action_request("POST", Some("application/pdf"), b"%PDF-1.7");
+            let mut request = action_request("POST", Some("application/pdf"), b"%PDF-1.7");
             request.headers_mut().insert(
                 HeaderName::from_static("x-legal-upload-recovery"),
                 HeaderValue::from_static("status-v1"),
@@ -1585,27 +1639,31 @@ mod tests {
             holding_slug: "acme".into(),
             context_key: "holding-1".into(),
         };
-        assert!(router_with_actions(
-            vec![target.clone()],
-            "TRUE",
-            Arc::new(Authority),
-            Arc::new(Source),
-            pref.clone(),
-            Arc::new(DetailSource),
-            Arc::new(Audit::default()),
-            action_ports(),
-        )
-        .is_ok());
-        assert!(router_with_actions(
-            vec![target],
-            "TRUE",
-            Arc::new(Authority),
-            Arc::new(Source),
-            pref,
-            Arc::new(DetailSource),
-            Arc::new(Audit::default()),
-            PortalActionPorts::default(),
-        )
-        .is_ok());
+        assert!(
+            router_with_actions(
+                vec![target.clone()],
+                "TRUE",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref.clone(),
+                Arc::new(DetailSource),
+                Arc::new(Audit::default()),
+                action_ports(),
+            )
+            .is_ok()
+        );
+        assert!(
+            router_with_actions(
+                vec![target],
+                "TRUE",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref,
+                Arc::new(DetailSource),
+                Arc::new(Audit::default()),
+                PortalActionPorts::default(),
+            )
+            .is_ok()
+        );
     }
 }
