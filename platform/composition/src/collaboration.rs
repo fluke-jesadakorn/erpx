@@ -5311,6 +5311,76 @@ impl<C: Clock + Send + Sync + 'static> CollaborationWorkService<C> {
     }
 }
 
+impl<C: Clock + Send + Sync + 'static> CollaborationWorkService<C> {
+    /// Native `GET /collaboration?format=csv` export: mints the retained
+    /// `collaboration-export-<uuid>` key, renders only the actor-visible
+    /// workspace and commits one `collaboration.export` receipt.
+    pub async fn export(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+    ) -> Result<
+        erpx_collaboration_server::public::collaboration_work::CollaborationExportData,
+        Error,
+    > {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        let expected = company.clone();
+        let key = erpx_platform_shared_server::public::CommandKey::new(format!(
+            "collaboration-export-{}",
+            uuid::Uuid::new_v4()
+        ))?;
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                move || {
+                    let mut request = selection;
+                    if request.company_id != expected {
+                        return Err(scope_error());
+                    }
+                    request.mutation = false;
+                    Ok(request)
+                },
+                WorkAuthorizationRequest {
+                    permission: "records.read".into(),
+                    module: Some("collaboration".into()),
+                    destination: "collaboration".into(),
+                    api: true,
+                },
+                CollaborationSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let key = key.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope_error().into());
+                        }
+                        let now = clock.now().get();
+                        let scope = collaboration_scope(current, &company, now)?;
+                        let mut sources = CollaborationSourceResolver {
+                            company: company.clone(),
+                        };
+                        erpx_collaboration_server::public::collaboration_work::export_scope_workspace(
+                            connection,
+                            scope,
+                            &mut sources,
+                            &key,
+                        )
+                        .await
+                    })
+                },
+            )
+            .await
+    }
+}
+
 pub struct CollaborationWorkBackend<C> {
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
@@ -5383,6 +5453,22 @@ impl<C: Clock + Send + Sync + 'static>
             let (proof, selection) = self.context(request.headers)?;
             self.service
                 .command(request.host, proof, selection, request.change, request.key)
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn export<'a>(
+        &'a self,
+        request: erpx_collaboration_server::public::collaboration_work_http::CollaborationWorkHttpExportRequest<'a>,
+    ) -> erpx_collaboration_server::public::collaboration_work_http::CollaborationWorkHttpFuture<
+        'a,
+        erpx_collaboration_server::public::collaboration_work::CollaborationExportData,
+    > {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .export(request.host, proof, selection)
                 .await
                 .map_err(business)
         })

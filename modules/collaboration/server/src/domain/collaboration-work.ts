@@ -3,10 +3,6 @@ import { sourceRecordKind } from '@erpx/platform-shared-server/index';
 import type { AuthorizedSourceRecord } from '@erpx/records-server/public/source-record-contract';
 export type Row = Record<string, string | number | boolean | null>;
 export const sourceType = sourceRecordKind, reason = z.string().trim().min(3).max(3000), version = z.number().int().positive();
-export const csvCell = (value: unknown) => {
-    const text = String(value ?? "");
-    return `"${/^[=+@\-\t\r]/.test(text) ? "'" : ""}${text.replaceAll('"', '""')}"`;
-};
 export type Source = AuthorizedSourceRecord & {
     type: z.infer<typeof sourceType>;
     id: string;

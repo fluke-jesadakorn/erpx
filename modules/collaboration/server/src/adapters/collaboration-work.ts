@@ -47,7 +47,6 @@ function application(db: SqlDatabase) {
     return createCollaborationWorkApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => randomUUID() }, sha256: (value) => createHash('sha256').update(value, 'utf8').digest('hex'), requirePermission: (...args) => requirePermission(...args), readSourceRecord: (...args) => inward(() => readSourceRecord(...args)), sourceRecordGuards: (...args) => inward(() => sourceRecordGuards(db, ...args)) });
 }
 export async function collaborationWorkspace(a: WorkContext) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationWorkspace(a)); }
-export async function collaborationExport(a: WorkContext) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationExport(a)); }
 export async function collaborationActionDetail(a: WorkContext, id: string) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationActionDetail(a, id)); }
 export async function collaborationActionWork(a:WorkContext){
  if(!hasModuleAccess(a.modules,'collaboration'))return [];

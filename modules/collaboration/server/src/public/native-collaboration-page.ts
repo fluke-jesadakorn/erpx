@@ -131,3 +131,49 @@ export async function nativeCollaborationWorkspace(request: Request, holdingSlug
       }
     | undefined;
 }
+
+export async function nativeCollaborationExport(request: Request, holdingSlug: string) {
+  const config = configuration();
+  const headers = new Headers({ accept: 'text/csv' });
+  const cookie = request.headers.get('cookie');
+  if (cookie) headers.set('cookie', cookie);
+  for (const name of [
+    'x-erpx-context-company',
+    'x-erpx-context-assignment',
+    'x-erpx-context-revision',
+    'x-erpx-context-assignment-version',
+    'x-erpx-workspace-branch',
+    'x-erpx-workspace-department',
+  ]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  let response: Response;
+  try {
+    response = await fetch(
+      `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}/collaboration?format=csv`,
+      { method: 'GET', headers, cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
+    );
+  } catch {
+    throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.');
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as
+      | { error?: { code?: string; message?: string } }
+      | null;
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'NATIVE_COLLABORATION_FAILED',
+      payload?.error?.message ?? 'The Collaboration request failed.',
+    );
+  }
+  const body = await response.text();
+  return new Response(body, {
+    headers: {
+      'Content-Type': response.headers.get('content-type') ?? 'text/csv; charset=utf-8',
+      'Content-Disposition': response.headers.get('content-disposition') ?? 'attachment; filename="erpx-collaboration.csv"',
+      ...(response.headers.get('etag') ? { ETag: response.headers.get('etag') as string } : {}),
+      'Cache-Control': 'private, no-store',
+    },
+  });
+}

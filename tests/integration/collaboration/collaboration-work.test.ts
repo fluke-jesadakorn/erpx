@@ -9,7 +9,6 @@ import {orderSchema,saveMaster,saveOrder} from '@erpx/commerce-server/public/com
 import {readSourceRecord} from '@erpx/records-server/public/source-record-policy';
 import {seedSupportTicket} from '../../support/helpers/support-ticket-seed';
 import {
-  collaborationExport,
   collaborationActionWork,
   collaborationWorkspace,
 } from "@erpx/collaboration-server/public/collaboration-work";
@@ -290,48 +289,6 @@ it("surfaces an ineligible assignee and permits reviewed reassignment without ch
       .run(),
   ).rejects.toThrow("COLLABORATION_ACTION_SOURCE_IMMUTABLE");
 });
-it("exports visible relations and action cards with a recorded command receipt", async () => {
-  await seedRelation(
-    f.owner,
-    {
-      sourceType: "commerce_order",
-      sourceId: order,
-      targetType: "support_ticket",
-      targetId: ticket,
-      relation: "related",
-      reason: "Include the linked customer case in the handoff export",
-    },
-    key(),
-  );
-  await seedCard(
-    f.owner,
-    {
-      sourceType: "support_ticket",
-      sourceId: ticket,
-      title: "Confirm customer installation window",
-      ownerId: f.claimant.userId,
-      dueAt: Date.now() + 60000,
-      reason: "Export the accountable next action for the team review",
-    },
-    key(),
-  );
-  const result = await collaborationExport(f.owner);
-  expect(result).toMatchObject({ format: "csv", rows: 2 });
-  expect(result.content).toContain('"relation"');
-  expect(result.content).toContain('"action_card"');
-  expect(result.content).toContain('"Cross-record customer issue"');
-  expect(
-    await db
-      .prepare(
-        "SELECT operation,record_id FROM command_receipts WHERE command_id=?",
-      )
-      .bind(result.commandId)
-      .first(),
-  ).toMatchObject({
-    operation: "collaboration.export",
-    record_id: result.commandId,
-  });
-});
 it("hides unreadable source-backed content and links from lists, exports, Work and commands",async()=>{
  f.it.modules=["collaboration"];
  const created=await seedCard(f.owner,{sourceType:"support_ticket",sourceId:ticket,title:"Private support installation details",ownerId:f.claimant.userId,dueAt:Date.now()+60000,reason:"Restricted source follow-up evidence"},key());
@@ -339,7 +296,6 @@ it("hides unreadable source-backed content and links from lists, exports, Work a
  const view=await collaborationWorkspace(f.it);
  expect(view.cards).toEqual([]);expect(view.relations).toEqual([]);expect(JSON.stringify(view)).not.toContain("Private support installation details");
  expect(await collaborationActionWork(f.it)).toEqual([]);
- const exported=await collaborationExport(f.it);expect(exported.rows).toBe(0);expect(exported.content).not.toContain("Private support installation details");expect(exported.content).not.toContain(ticket);
  await expect(changeCard(f.it,String(created.id),{action:"complete",expectedVersion:1,evidence:"Unreadable source cannot be used",reason:"Source authority denies this action"},key())).rejects.toMatchObject({status:404});
  await db.prepare("UPDATE assignments SET revoked_at=? WHERE id=?").bind(Date.now(),f.claimant.assignmentId).run();
  expect((await collaborationWorkspace(f.claimant)).cards).toEqual([]);expect(await collaborationActionWork(f.claimant)).toEqual([]);

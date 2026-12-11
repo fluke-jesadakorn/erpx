@@ -4,7 +4,7 @@ import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
-import { sourceType, csvCell, type Row, type Source, type Card } from '@erpx/collaboration-server/domain/collaboration-work';
+import { sourceType, type Row, type Source, type Card } from '@erpx/collaboration-server/domain/collaboration-work';
 export interface CollaborationWorkRepository {
     recordRelations(actor: WorkContext): Promise<{
         results: Row[];
@@ -81,82 +81,6 @@ export function createCollaborationWorkApplication<Effect>(ports: CollaborationW
             canReview: hasPermission(a, "records.review"),
         };
     }
-    async function collaborationExport(a: WorkContext) {
-        const data = await collaborationWorkspace(a), rows: string[][] = [
-            [
-                "kind",
-                "id",
-                "status",
-                "source_type",
-                "source_id",
-                "source_title",
-                "target_type",
-                "target_id",
-                "target_title",
-                "relation",
-                "title",
-                "owner_id",
-                "owner_name",
-                "due_at",
-                "version",
-                "reason",
-            ],
-        ];
-        for (const relation of data.relations) {
-            const left = await visibleSource(a, sourceType.parse(relation.source_type), String(relation.source_id)), right = await visibleSource(a, sourceType.parse(relation.target_type), String(relation.target_id));
-            if (!left || !right)
-                continue;
-            rows.push([
-                "relation",
-                String(relation.id),
-                String(relation.status),
-                left.type,
-                left.id,
-                left.title,
-                right.type,
-                right.id,
-                right.title,
-                String(relation.relation),
-                "",
-                "",
-                "",
-                "",
-                String(relation.version),
-                String(relation.reason),
-            ]);
-        }
-        for (const card of data.cards) {
-            const linked = await visibleSource(a, sourceType.parse(card.source_type), String(card.source_id));
-            if (!linked)
-                continue;
-            rows.push([
-                "action_card",
-                String(card.id),
-                String(card.status),
-                linked.type,
-                linked.id,
-                linked.title,
-                "",
-                "",
-                "",
-                "",
-                String(card.title),
-                String(card.owner_id),
-                String(card.owner_name ?? ""),
-                String(card.due_at),
-                String(card.version),
-                "",
-            ]);
-        }
-        const content = rows.map((row) => row.map(csvCell).join(",")).join("\r\n"), commandId = `collaboration-export-${ports.identifiers.next()}`, result = {
-            commandId,
-            format: "csv" as const,
-            rows: rows.length - 1,
-            content,
-            sha256: ports.sha256(content),
-        };
-        return ports.commands.commit(a, commandId, "collaboration.export", { format: "csv" }, commandId, 1, result, []);
-    }
     async function collaborationActionDetail(a: WorkContext, id: string) {
         const data = await collaborationWorkspace(a), card = data.cards.find((x) => x.id === id);
         if (!card)
@@ -206,5 +130,5 @@ export function createCollaborationWorkApplication<Effect>(ports: CollaborationW
             };
         });
     }
-    return { collaborationWorkspace, collaborationExport, collaborationActionDetail, collaborationActionWork };
+    return { collaborationWorkspace, collaborationActionDetail, collaborationActionWork };
 }

@@ -6,9 +6,8 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { ApiError, errorResponse, boundedCommandBody } from "@erpx/platform-runtime-server/public/http";
 import {
   nativeFieldCollaborationCommand,
-  collaborationExport,
 } from "@erpx/collaboration-server/public/collaboration-work";
-import { nativeCollaborationCommand, nativeCollaborationWorkspace } from "@erpx/collaboration-server/public/native-collaboration-page";
+import { nativeCollaborationCommand, nativeCollaborationWorkspace, nativeCollaborationExport } from "@erpx/collaboration-server/public/native-collaboration-page";
 function failure(e:unknown){return errorResponse(e instanceof NativePartsSetupError?new ApiError(e.status,e.code,e.message):e);}
 type C = { params: Promise<{ holdingSlug: string }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -17,17 +16,7 @@ export async function GET(r: Request, c: C) {
     const a = await requireWorkContext((await c.params).holdingSlug);
     if (new URL(r.url).searchParams.get("format") === "csv") {
       if(a.modules.includes('field_service'))throw new ApiError(503,'NATIVE_FIELD_EXPORT_UNAVAILABLE','A complete native collaboration export is not available.');
-      // Retained CSV presentation reader: the native workspace port answers JSON
-      // only. This branch is a separate export format, not a workspace fallback.
-      const result = await collaborationExport(a);
-      return new Response(result.content, {
-        headers: {
-          "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": 'attachment; filename="erpx-collaboration.csv"',
-          "Cache-Control": "private, no-store",
-          ETag: result.sha256,
-        },
-      });
+      return nativeCollaborationExport(r, (await c.params).holdingSlug);
     }
     const native=await nativeCollaborationWorkspace(r,(await c.params).holdingSlug);
     if(!native)throw new ApiError(503,'NATIVE_COLLABORATION_RESPONSE_INVALID','Collaboration workspace unavailable.');
