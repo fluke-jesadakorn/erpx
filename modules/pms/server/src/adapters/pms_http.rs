@@ -3785,6 +3785,201 @@ mod tests {
         assert_eq!(value["data"]["id"], "pay-1");
     }
 
+    fn staff_request_host(
+        host: &str,
+        uri: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        body: &str,
+    ) -> super::Request {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+        let mut builder = super::Request::builder()
+            .header(super::header::HOST, host)
+            .header(super::header::CONTENT_TYPE, "application/json")
+            .uri(uri);
+        if let Some(origin) = origin {
+            builder = builder.header(super::header::ORIGIN, origin);
+        }
+        if let Some(key) = key {
+            builder = builder.header("idempotency-key", key);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    /// Backend whose Stripe creation always surfaces the retained
+    /// provider-mismatch conflict (the W61 application guard outcome).
+    struct StripeMismatchBackend;
+
+    impl super::PmsHttpBackend for StripeMismatchBackend {
+        fn read<'a>(
+            &'a self,
+            _request: super::PmsHttpReadRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            Box::pin(async {
+                Err(super::BusinessError::new(
+                    super::FailureKind::Unavailable,
+                    "TEST_READ_ONLY",
+                    "read not used",
+                ))
+            })
+        }
+
+        fn create_stripe_payment<'a>(
+            &'a self,
+            _request: super::PmsHttpCreateStripePaymentRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            Box::pin(async {
+                Err(super::BusinessError::new(
+                    super::FailureKind::Conflict,
+                    "PMS_PROVIDER_PAYMENT_MISMATCH",
+                    "Provider payment needs review",
+                ))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn stripe_payment_http_gates_origin_idempotency_unknown_host() {
+        let create_body =
+            r#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#;
+        // Missing Origin: the retained route exact-origin gate refuses.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                None,
+                Some("key-1"),
+                create_body,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        // Mismatched Origin is refused on the create route.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://attacker.example"),
+                Some("key-1"),
+                create_body,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        // Missing Origin is refused on the refund route too.
+        let response = super::stripe_refund_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-refunds",
+                None,
+                None,
+                r#"{"action":"approve","id":"pay-1"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        // Unknown registered Host: 404 before origin, key or body checks.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request_host(
+                "other.example",
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://acme.example"),
+                Some("key-1"),
+                create_body,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        // Unknown Holding slug on a known Host: the same 404.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("nope".to_owned()),
+            staff_request(
+                "/api/v1/holdings/nope/pms/stripe-payments",
+                Some("https://acme.example"),
+                Some("key-1"),
+                create_body,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        // Idempotency fail: missing key is the retained 422.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://acme.example"),
+                None,
+                create_body,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "IDEMPOTENCY_KEY_REQUIRED");
+        // Success: validated fields reach the backend untouched.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://acme.example"),
+                Some("key-1"),
+                create_body,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["amountMinor"], 500);
+        assert_eq!(value["data"]["idempotencyKey"], "key-1");
+    }
+
+    #[tokio::test]
+    async fn stripe_payment_http_provider_mismatch_surfaces_conflict() {
+        let state = std::sync::Arc::new(super::PmsHttpState {
+            targets: std::collections::BTreeMap::from([(
+                ("acme.example".to_owned(), "acme".to_owned()),
+                super::PmsHttpTarget {
+                    host: "acme.example".to_owned(),
+                    holding_slug: "acme".to_owned(),
+                    origin: "https://acme.example".to_owned(),
+                    backend: std::sync::Arc::new(StripeMismatchBackend),
+                },
+            )]),
+        });
+        let response = super::create_stripe_payment_command(
+            super::State(state),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://acme.example"),
+                Some("key-1"),
+                r#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::CONFLICT);
+        assert_eq!(value["error"]["code"], "PMS_PROVIDER_PAYMENT_MISMATCH");
+    }
+
     #[tokio::test]
     async fn staff_and_stripe_defaults_fail_closed() {
         use super::PmsHttpBackend as _;

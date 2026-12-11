@@ -9,3 +9,4 @@ pub mod production_profiles;
 pub mod specification;
 pub mod native_r3_posting_setup;
 pub mod native_r3_posting_prereq;
+pub mod production_order_command;

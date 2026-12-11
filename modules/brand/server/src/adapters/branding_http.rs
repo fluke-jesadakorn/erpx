@@ -701,6 +701,9 @@ pub fn branding_http_router(targets: Vec<BrandingHttpTarget>) -> Result<Router, 
             return Err(configuration_invalid());
         }
     }
+    if map.is_empty() {
+        return Err(configuration_invalid());
+    }
     Ok(Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/branding-browser",

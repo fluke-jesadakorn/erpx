@@ -79,3 +79,7 @@ path = "../../../tests/unit/manufacturing/rust-order-events-http.test.rs"
 [[test]]
 name = "manufacturing_posting_setup_http"
 path = "tests/rust-posting-setup-http.test.rs"
+
+[[test]]
+name = "manufacturing_production_order_command_http"
+path = "tests/rust-production-order-command-http.test.rs"

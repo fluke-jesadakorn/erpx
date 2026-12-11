@@ -42,5 +42,9 @@ path = "../../../tests/integration/brand/rust-branding-postgres.test.rs"
 name = "brand_identity_http_local"
 path = "tests/brand-identity-http.test.rs"
 
+[[test]]
+name = "branding_http_local"
+path = "tests/branding-http.test.rs"
+
 [lints]
 workspace = true
