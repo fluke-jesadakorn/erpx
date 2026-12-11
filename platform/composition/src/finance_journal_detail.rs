@@ -406,7 +406,7 @@ fn setup_company_scope() -> BusinessError {
     )
 }
 
-fn command_actor(
+pub(crate) fn command_actor(
     current: &AuthorizedWorkContext,
 ) -> Result<SalesInvoiceCommandActor, BusinessError> {
     let selection = current.selection();
