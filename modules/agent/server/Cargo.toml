@@ -63,5 +63,13 @@ path = "../../../tests/integration/agent/rust-agent-gateway-postgres.test.rs"
 name = "agent_assistant_view"
 path = "../../../tests/unit/agent/rust-agent-assistant-view.test.rs"
 
+[[test]]
+name = "assistant_ask_http"
+path = "tests/assistant-ask-http.test.rs"
+
+[[test]]
+name = "agent_guided_intake_ports"
+path = "../../../tests/unit/agent/rust-guided-intake-ports.rs"
+
 [lints]
 workspace = true

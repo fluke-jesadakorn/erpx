@@ -226,6 +226,16 @@ pub trait PmsHttpBackend: Send + Sync {
     /// `/pms` path. Rooms/housekeeping/front-desk list views never reach
     /// this method: the ingress refuses them and the native subpaths own
     /// them. Composition must opt in explicitly; the default fails closed.
+    /// An in-crate Pg backend cannot supply this yet: the request carries
+    /// no Account proof, Company scope or actor (composition's authorizer
+    /// owns that execution), there is no Rust port assembling the
+    /// selection views (dashboard/list/choices/calendar/detail/setup/
+    /// report) or the cross-owner sections (branches, Finance
+    /// accounts/charts/parties/ledger, Commerce products/warehouses,
+    /// staff assignments), and the room-board projection renders those
+    /// sections empty, so serving it here would degrade the retained TS
+    /// payload. Composition opts in once those ports exist behind its
+    /// authorizer-bound unit.
     fn workspace<'a>(
         &'a self,
         _request: PmsHttpWorkspaceRequest<'a>,
@@ -2542,5 +2552,107 @@ mod tests {
                 .code,
             "PMS_WORKSPACE_COMMAND_INVALID"
         );
+    }
+
+    /// Backend that opts into nothing beyond the required room-board
+    /// read. The workspace defaults must fail closed for every view
+    /// until composition owns the authorizer-bound execution.
+    struct ReadOnlyBackend;
+
+    impl super::PmsHttpBackend for ReadOnlyBackend {
+        fn read<'a>(
+            &'a self,
+            _request: super::PmsHttpReadRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            Box::pin(async {
+                Err(super::BusinessError::new(
+                    super::FailureKind::Unavailable,
+                    "TEST_READ_ONLY",
+                    "read not used",
+                ))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn workspace_default_fails_closed_for_every_view() {
+        use super::PmsHttpBackend as _;
+        use crate::domain::pms_workspace::PmsWorkspaceChoicesKind;
+        let backend = ReadOnlyBackend;
+        let headers = super::HeaderMap::new();
+        let mut views = vec![
+            PmsWorkspaceView::Complete,
+            PmsWorkspaceView::Dashboard,
+            PmsWorkspaceView::Setup,
+            PmsWorkspaceView::Report,
+            PmsWorkspaceView::Choices {
+                kind: PmsWorkspaceChoicesKind::Guest,
+                q: String::new(),
+                selected_id: None,
+            },
+            PmsWorkspaceView::Choices {
+                kind: PmsWorkspaceChoicesKind::Block,
+                q: "ann".to_owned(),
+                selected_id: Some("g-1".to_owned()),
+            },
+            PmsWorkspaceView::Calendar {
+                from: "2026-01-01".to_owned(),
+                to: "2026-01-31".to_owned(),
+            },
+            PmsWorkspaceView::Detail {
+                id: "rec-1".to_owned(),
+            },
+        ];
+        for section in [
+            PmsWorkspaceListSection::Reservations,
+            PmsWorkspaceListSection::GuestAccounts,
+            PmsWorkspaceListSection::Cashier,
+            PmsWorkspaceListSection::Inventory,
+            PmsWorkspaceListSection::Guests,
+            PmsWorkspaceListSection::NightAudit,
+        ] {
+            views.push(PmsWorkspaceView::List {
+                section,
+                from: None,
+                to: None,
+                page: 0,
+                q: String::new(),
+                status: String::new(),
+                building: String::new(),
+                floor: String::new(),
+                type_id: None,
+                selected_id: None,
+            });
+        }
+        for view in views {
+            let selection = PmsWorkspaceSelection {
+                view,
+                ..Default::default()
+            };
+            let error = backend
+                .workspace(super::PmsHttpWorkspaceRequest {
+                    host: "acme.example",
+                    holding_slug: "acme",
+                    headers: &headers,
+                    selection,
+                })
+                .await
+                .expect_err("unimplemented workspace must fail closed");
+            assert_eq!(error.code, "PMS_WORKSPACE_UNAVAILABLE");
+            assert_eq!(error.kind, super::FailureKind::Unavailable);
+        }
+        let error = backend
+            .workspace_command(super::PmsHttpWorkspaceCommandRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                operation: "night.start",
+                idempotency_key: "k1".to_owned(),
+                command: serde_json::json!({}),
+            })
+            .await
+            .expect_err("unimplemented workspace command must fail closed");
+        assert_eq!(error.code, "PMS_WORKSPACE_COMMAND_UNAVAILABLE");
+        assert_eq!(error.kind, super::FailureKind::Unavailable);
     }
 }

@@ -59,3 +59,5 @@ pub mod native_lane_13;
 pub mod native_lane_14;
 pub mod native_return_lines;
 pub mod native_employee_request_order;
+pub(crate) mod sales_service_products;
+pub(crate) mod sales_service_products_http;
