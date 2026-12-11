@@ -29,7 +29,7 @@ import {
   createCart,
   createChannel,
   createListing,
-  ecommerceDetail,
+  ecommerceCheckoutParts,
   ecommerceWorkspace,
 } from "@erpx/ecommerce-server/public/ecommerce";
 
@@ -124,20 +124,20 @@ it("collects a Sales-backed checkout and completes its reviewed return and bank 
  await confirmRefundInstruction(fixture.payer,String(instruction.id),refundConfirmationSchema.parse(confirmation),confirmationKey);
  await expect(confirmRefundInstruction(fixture.payer,String(instruction.id),refundConfirmationSchema.parse(confirmation),confirmationKey)).resolves.toMatchObject({status:'confirmed'});
  expect((await refundWorkspace(fixture.payer,refundId)).owner).toMatchObject({status:'settled',outstanding_minor:0});
- const after=await ecommerceDetail(owner,checkoutId);
+ const after=await ecommerceCheckoutParts(owner,checkoutId),checkoutRow=await db.prepare('SELECT version FROM ecommerce_checkouts WHERE id=?').bind(checkoutId).first<{version:number}>();if(!checkoutRow)throw Error('ACTUAL_ECOMMERCE_CHECKOUT_REQUIRED');
  expect(after.returnLinks).toHaveLength(1);expect(after.order.returns).toMatchObject([{id:returnId,status:'posted',refund_minor:2500}]);
  const sums=await db.prepare("SELECT SUM(l.debit_minor) debit,SUM(l.credit_minor) credit FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND j.status='posted'").bind(fixture.company).first();expect(sums!.debit).toBe(sums!.credit);
  await expect(db.prepare('DELETE FROM ecommerce_return_links WHERE checkout_id=?').bind(checkoutId).run()).rejects.toThrow('ECOMMERCE_HISTORY_IMMUTABLE');
  const retained=await ecommerceSettlementObservation();expect(retained.observations.find(row=>row.moduleId==='finance')?.outstanding).toBe(0);expect(retained.observations.find(row=>row.moduleId==='inventory')?.outstanding).toBeGreaterThan(0);
  const qualityId=String(await db.prepare("SELECT h.id FROM inventory_quality_holds h JOIN commerce_return_lot_allocations allocation ON allocation.id=h.source_id JOIN commerce_return_lines line ON line.id=allocation.return_line_id WHERE h.source_type='customer_return' AND line.return_id=?").bind(returnId).first('id'));
  await seedNativeQualityRelease(db,{companyId:fixture.company,holdId:qualityId,releasedBy:fixture.head.userId,inspectorId:fixture.reviewer.userId,reason:'Third person reviewed the actual returned lot and original passing inspection'});
- await changeEcommerce(owner,'checkout',checkoutId,{action:'sync-fulfillment',expectedVersion:Number(after.checkout.version),reason:'Retain the final actual fulfilled Sales order and reviewed return identities'},key());const native=await db.prepare('SELECT cart.channel_id,line.listing_id FROM ecommerce_checkouts checkout JOIN ecommerce_carts cart ON cart.id=checkout.cart_id JOIN ecommerce_cart_lines line ON line.cart_id=cart.id WHERE checkout.id=?').bind(checkoutId).first<{channel_id:string;listing_id:string}>();if(!native)throw Error('ACTUAL_RETURNED_ECOMMERCE_SOURCE_REQUIRED');await retireNativeStorefront(native.channel_id,native.listing_id);expect((await ecommerceSettlementObservation()).total).toBe(0);const withdrawal=await ecommerceWithdrawal();await ecommerceWithdrawalReview(withdrawal);await ecommerceWithdrawalReview(withdrawal,true);expect((await readCompanyPackageGrants(db,fixture.company)).find(row=>row.packageId==='sales')?.state).toBe('active');expect((await ecommerceDetail(owner,checkoutId)).returnLinks).toHaveLength(1);
+ await changeEcommerce(owner,'checkout',checkoutId,{action:'sync-fulfillment',expectedVersion:Number(checkoutRow.version),reason:'Retain the final actual fulfilled Sales order and reviewed return identities'},key());const native=await db.prepare('SELECT cart.channel_id,line.listing_id FROM ecommerce_checkouts checkout JOIN ecommerce_carts cart ON cart.id=checkout.cart_id JOIN ecommerce_cart_lines line ON line.cart_id=cart.id WHERE checkout.id=?').bind(checkoutId).first<{channel_id:string;listing_id:string}>();if(!native)throw Error('ACTUAL_RETURNED_ECOMMERCE_SOURCE_REQUIRED');await retireNativeStorefront(native.channel_id,native.listing_id);expect((await ecommerceSettlementObservation()).total).toBe(0);const withdrawal=await ecommerceWithdrawal();await ecommerceWithdrawalReview(withdrawal);await ecommerceWithdrawalReview(withdrawal,true);expect((await readCompanyPackageGrants(db,fixture.company)).find(row=>row.packageId==='sales')?.state).toBe('active');expect((await ecommerceCheckoutParts(owner,checkoutId)).returnLinks).toHaveLength(1);
 });
 
 it("keeps stale, cross-scope and concurrent checkout commands from leaving Sales or return side effects",async()=>{
  const checkout=await submittedCheckout(),id=String(checkout.id),orderId=String(checkout.salesOrderId);
  const hidden={...owner,branchId:'other-branch',departmentId:null};
- await expect(ecommerceDetail(hidden,id)).rejects.toMatchObject({status:404});
+ await expect(ecommerceCheckoutParts(hidden,id)).rejects.toMatchObject({status:404});
  expect((await ecommerceWorkspace(hidden)).checkouts).toHaveLength(0);
  await expect(changeEcommerce(reviewer,'checkout',id,{action:'approve-order',expectedVersion:99,reason:'Wrong parent source version'},key())).rejects.toMatchObject({code:'ECOMMERCE_SOURCE_CHANGED'});
  expect((await getOrder(owner,orderId)).order).toMatchObject({state:'submitted',version:2});
@@ -357,7 +357,7 @@ it("reviews channels and listings, locks checkout into Sales, and reserves share
       .bind(checkout.salesOrderId)
       .first("quantity_milli"),
   ).toBe(2000);
-  const detail = await ecommerceDetail(owner, String(checkout.id));
+  const detail = await ecommerceCheckoutParts(owner, String(checkout.id));
   expect(detail.order.order).toMatchObject({ state: "confirmed", version: 4 });
 });
 
@@ -400,7 +400,7 @@ it("fulfills only reserved stock and syncs immutable delivery evidence", async (
     key(),
   );
   expect(synced.status).toBe("fulfilled");
-  const detail = await ecommerceDetail(owner, String(checkout.id));
+  const detail = await ecommerceCheckoutParts(owner, String(checkout.id));
   expect(detail.fulfillmentLinks).toHaveLength(1);
   expect(
     await db
@@ -489,7 +489,7 @@ it('requires the actual Ecommerce add-on and retains exact history and existing 
  const checkout=await submittedCheckout(),checkoutId=String(checkout.id);await ecommercePurchase('sales-ecommerce','draining');
  await expect(createChannel(owner,{...input,name:'Forbidden new storefront'},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});await expect(createCart(owner,{channelId:id,partyId:party,warehouseId:warehouse,currency:'THB'},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});await expect(changeEcommerce(reviewer,'checkout',checkoutId,{action:'approve-order',expectedVersion:1,reason:'A new reservation cannot start while draining'},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});
  expect(await createChannel(owner,input,command)).toEqual(created);expect(await changeEcommerce(reviewer,'channel',id,activate,activateKey)).toMatchObject({status:'active',version:2});await expect(createChannel(owner,{...input,name:'Changed exact captured request'},command)).rejects.toThrow();
- const synced=await changeEcommerce(owner,'checkout',checkoutId,{action:'sync-fulfillment',expectedVersion:1,reason:'Retain the current original Sales source while draining'},key());expect(synced).toMatchObject({status:'submitted',version:2});expect((await ecommerceDetail(owner,checkoutId)).checkout).toMatchObject({version:2});
+ const synced=await changeEcommerce(owner,'checkout',checkoutId,{action:'sync-fulfillment',expectedVersion:1,reason:'Retain the current original Sales source while draining'},key());expect(synced).toMatchObject({status:'submitted',version:2});expect(await db.prepare('SELECT version FROM ecommerce_checkouts WHERE id=?').bind(checkoutId).first()).toMatchObject({version:2});
  const retired=await changeEcommerce(reviewer,'channel',id,{action:'retire',expectedVersion:2,reason:'Stop new publication while retaining original channel history'},key());expect(retired).toMatchObject({status:'retired',version:3});expect(await createChannel(owner,input,command)).toEqual(created);
  expect((await readCompanyPackageGrants(db,fixture.company)).map(row=>row.packageId)).toEqual(['sales','sales-ecommerce']);
  await db.prepare('UPDATE assignments SET revoked_at=? WHERE id=?').bind(Date.now(),owner.assignmentId).run();await expect(createChannel(owner,input,command)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});await expect(ecommerceWorkspace(owner)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});
@@ -540,7 +540,7 @@ it('withdraws only the Ecommerce add-on after normal cart abandonment and indepe
 });
 
 it('settles actual retained Ecommerce child Sales cancellation before inactive without granting full Finance or Supply',async()=>{
- await ecommercePurchase('sales');await ecommercePurchase();vi.stubEnv('ERPX_COMMERCE_PACKAGE_ENFORCEMENT','enforced');vi.stubEnv('ERPX_FINANCE_PACKAGE_ENFORCEMENT','enforced');const checkout=await submittedCheckout(),id=String(checkout.id),orderId=String(checkout.salesOrderId);await ecommercePurchase('sales-ecommerce','draining');const request=await ecommerceWithdrawal();expect((await ecommerceSettlementObservation()).observations.find(row=>row.moduleId==='sales')?.outstanding).toBeGreaterThan(0);await expect(ecommerceWithdrawalReview(request)).rejects.toThrow('PACKAGE_OBLIGATIONS_REMAIN');await transitionOrder(reviewer,orderId,{action:'return',expectedVersion:2},key());await transitionOrder(fixture.owner,orderId,{action:'cancel',expectedVersion:3},key());const synchronized={action:'sync-fulfillment',expectedVersion:1,reason:'The actual original Sales order was cancelled through its owner'},syncKey=key();await changeEcommerce(owner,'checkout',id,synchronized,syncKey);const native=await db.prepare('SELECT cart.channel_id,line.listing_id FROM ecommerce_checkouts checkout JOIN ecommerce_carts cart ON cart.id=checkout.cart_id JOIN ecommerce_cart_lines line ON line.cart_id=cart.id WHERE checkout.id=?').bind(id).first<{channel_id:string;listing_id:string}>();if(!native)throw Error('ACTUAL_ECOMMERCE_NATIVE_SOURCE_REQUIRED');await retireNativeStorefront(native.channel_id,native.listing_id);expect((await ecommerceSettlementObservation()).total).toBe(0);await ecommerceWithdrawalReview(request);await ecommerceWithdrawalReview(request,true);expect((await ecommerceDetail(owner,id)).checkout).toMatchObject({status:'cancelled',version:2});expect(await changeEcommerce(owner,'checkout',id,synchronized,syncKey)).toMatchObject({status:'cancelled',version:2});expect((await readCompanyPackageGrants(db,fixture.company)).map(row=>row.packageId)).toEqual(['sales','sales-ecommerce']);
+ await ecommercePurchase('sales');await ecommercePurchase();vi.stubEnv('ERPX_COMMERCE_PACKAGE_ENFORCEMENT','enforced');vi.stubEnv('ERPX_FINANCE_PACKAGE_ENFORCEMENT','enforced');const checkout=await submittedCheckout(),id=String(checkout.id),orderId=String(checkout.salesOrderId);await ecommercePurchase('sales-ecommerce','draining');const request=await ecommerceWithdrawal();expect((await ecommerceSettlementObservation()).observations.find(row=>row.moduleId==='sales')?.outstanding).toBeGreaterThan(0);await expect(ecommerceWithdrawalReview(request)).rejects.toThrow('PACKAGE_OBLIGATIONS_REMAIN');await transitionOrder(reviewer,orderId,{action:'return',expectedVersion:2},key());await transitionOrder(fixture.owner,orderId,{action:'cancel',expectedVersion:3},key());const synchronized={action:'sync-fulfillment',expectedVersion:1,reason:'The actual original Sales order was cancelled through its owner'},syncKey=key();await changeEcommerce(owner,'checkout',id,synchronized,syncKey);const native=await db.prepare('SELECT cart.channel_id,line.listing_id FROM ecommerce_checkouts checkout JOIN ecommerce_carts cart ON cart.id=checkout.cart_id JOIN ecommerce_cart_lines line ON line.cart_id=cart.id WHERE checkout.id=?').bind(id).first<{channel_id:string;listing_id:string}>();if(!native)throw Error('ACTUAL_ECOMMERCE_NATIVE_SOURCE_REQUIRED');await retireNativeStorefront(native.channel_id,native.listing_id);expect((await ecommerceSettlementObservation()).total).toBe(0);await ecommerceWithdrawalReview(request);await ecommerceWithdrawalReview(request,true);expect(await db.prepare('SELECT status,version FROM ecommerce_checkouts WHERE id=?').bind(id).first()).toMatchObject({status:'cancelled',version:2});expect(await changeEcommerce(owner,'checkout',id,synchronized,syncKey)).toMatchObject({status:'cancelled',version:2});expect((await readCompanyPackageGrants(db,fixture.company)).map(row=>row.packageId)).toEqual(['sales','sales-ecommerce']);
 });
 
 it('rolls back a late native Ecommerce obligation with the normal Commercial inactive receipt after final owner effects',async()=>{

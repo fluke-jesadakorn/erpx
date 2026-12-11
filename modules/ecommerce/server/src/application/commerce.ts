@@ -147,14 +147,11 @@ export function createEcommerceApplication(ports: {
     const order = await repository.salesOrder(scoped(checkout), String(checkout.sales_order_id), true);
     return { checkout, order, fulfillmentLinks: await repository.fulfillmentLinks(id), returnLinks: await repository.returnLinks(id) };
   }
-  async function ecommerceDetail(id: string) {
-    return checkoutDetailParts(id);
-  }
   // Parts-only detail for callers that already hold the native `{checkout}`
   // core: no TS-constructed checkout record in the reply.
   async function ecommerceCheckoutParts(id: string) {
     const { order, fulfillmentLinks, returnLinks } = await checkoutDetailParts(id);
     return { order, fulfillmentLinks, returnLinks };
   }
-  return { ecommerceWorkspace, createChannel, createListing, createCart, addCartLine, checkoutCart, changeEcommerce, ecommerceDetail, ecommerceCheckoutParts };
+  return { ecommerceWorkspace, createChannel, createListing, createCart, addCartLine, checkoutCart, changeEcommerce, ecommerceCheckoutParts };
 }

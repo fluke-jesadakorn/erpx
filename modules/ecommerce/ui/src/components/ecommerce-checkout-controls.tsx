@@ -5,7 +5,7 @@ import {ecommerceCommandAllowed} from '@erpx/ecommerce-ui/lib/purchase-controls'
 
 import { Button, Field, Select, TextArea, TextInput } from "@erpx/platform-ui/components/foundation";
 
-import type { ecommerceDetail } from "@erpx/ecommerce-server/public/ecommerce";
+import type { ecommerceCheckoutParts } from "@erpx/ecommerce-server/public/ecommerce";
 import { Card } from "@erpx/platform-ui/components/foundation";
 
 export function EcommerceCheckoutControls({
@@ -13,7 +13,7 @@ export function EcommerceCheckoutControls({
   data:currentData,
 }: {
   base: string;
-  data: Awaited<ReturnType<typeof ecommerceDetail>>;
+  data: Awaited<ReturnType<typeof ecommerceCheckoutParts>> & { checkout: Record<string, string | number | null> };
 }) {
   const {snapshot:data,rootProps}=useCRMSnapshot(currentData),purchase=currentData.purchase,command=useCRMCommand(base,'ecommerce',input=>ecommerceCommandAllowed(purchase,input)),{send,busy}=command,sourceVersion=JSON.stringify([currentData.checkout.version,currentData.order.fulfillments.map(row=>[row.id,row.version])]);
   const checkout = data.checkout;
