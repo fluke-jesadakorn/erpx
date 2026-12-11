@@ -11,6 +11,7 @@ pub mod supplier_promise_history;
 pub mod supplier_promise_history_http;
 pub mod supplier_bill_detail;
 pub mod supplier_bill_detail_http;
+pub mod supplier_bill_id_http;
 pub mod commerce_request_link;
 
 pub mod finance_supplier_bill_match;

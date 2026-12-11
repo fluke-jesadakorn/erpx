@@ -93,3 +93,7 @@ workspace = true
 [[test]]
 name = "supplier_bill_policy_http"
 path = "../../../tests/unit/procurement/rust-supplier-bill-policy-http.test.rs"
+
+[[test]]
+name = "supplier_bill_id_http"
+path = "tests/rust-supplier-bill-id-http.test.rs"
