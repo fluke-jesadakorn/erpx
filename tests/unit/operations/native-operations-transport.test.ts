@@ -288,8 +288,9 @@ describe('native Operations work task image read plans',()=>{
     const completed=adapter('work-task-purchases.ts');
     expect(completed).not.toContain("const taskImageSql=`SELECT jsonb_build_object('task',to_jsonb(t)-'updated_at'");
     expect(completed).not.toContain("operationsApprovalImageSql('approvals'");
-    expect(completed).toContain('operations_rd_work_task_image');
-    expect(completed).toContain('completedImage=await taskImage(database,command.id,actor.companyId)');
+    expect(completed).not.toContain('operations_rd_work_task_image');
+    expect(completed).not.toContain('withWorkTaskPurchasedCommand');
+    expect(completed).not.toContain('completedImage=await taskImage(database,command.id,actor.companyId)');
   });
   it('registers both image reads in the native allow-list with the exact frozen literals',()=>{
     const source=registry();
@@ -300,8 +301,9 @@ describe('native Operations work task image read plans',()=>{
     expect(source).toContain("'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(a)");
     expect(source).toContain("'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(instance)");
   });
-  it('keeps the surrounding locks untouched while the image reads are native',()=>{
-    expect(adapter('work-task-purchases.ts')).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
+  it('retires the work-task purchase locks with withWorkTaskPurchasedCommand',()=>{
+    expect(adapter('work-task-purchases.ts')).not.toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
+    expect(adapter('work-task-purchases.ts')).not.toContain('nativeOperationsLock(');
   });
 });
 
@@ -332,7 +334,7 @@ describe('native Operations caller-unit plans',()=>{
     expect(prepare).toHaveBeenLastCalledWith('UPDATE staff_tasks SET version=version+1,updated_at=? WHERE id=? AND version=?');
   });
   it('retires every former inline lock and routes batches through the owner plan',()=>{
-    for(const name of ['project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts','work-task-purchases.ts']) {
+    for(const name of ['project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts']) {
       expect(adapter(name)).not.toContain('LOCK TABLE');
       expect(adapter(name)).toContain('nativeOperationsLock(');
     }
@@ -347,7 +349,7 @@ describe('native Operations caller-unit plans',()=>{
     expect(adapter('project-structure-sources.ts')).toContain('operations_rd_project_structure_tasks');
     expect(adapter('handover.ts')).toContain('operations_rd_publish_handover_accessible');
     expect(adapter('task-attachment-read.ts')).toContain('operations_rd_task_attachment_image');
-    expect(adapter('work-task-purchases.ts')).toContain('operations_rd_work_task_references_image');
+    expect(adapter('work-task-purchases.ts')).not.toContain('operations_rd_work_task_references_image');
     expect(adapter('identity-policy-version-guard.ts')).toContain('operations_rd_guard_policy_version');
     expect(adapter('attachments-service-facts.ts')).toContain('operations_rd_guard_staff_task_version');
   });

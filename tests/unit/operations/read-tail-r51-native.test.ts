@@ -14,18 +14,6 @@ const registry = () => src('native_operations_read_sql.rs');
 
 const plans = [
   {
-    id: 'operations_rd_handover_recovery_receipt',
-    ts: 'operations_rd_handover_recovery_receipt',
-    rust: 'RD_HANDOVER_RECOVERY_RECEIPT',
-    binds: 3,
-    values: ['key', 'key-publish', 'post-draft-key'],
-    sql: 'SELECT 1 FROM command_receipts WHERE command_id IN(?,?) UNION ALL SELECT 1 FROM social_post_drafts WHERE id=?',
-    selects: 2,
-    caller: 'handover.ts',
-    callerBind: '[key,`${key}-publish`,`post-draft-${key}`]',
-    page: false,
-  },
-  {
     id: 'operations_rd_workflow_document_detail',
     ts: 'operations_rd_workflow_document_detail',
     rust: 'RD_WORKFLOW_DOCUMENT_DETAIL',
@@ -49,22 +37,10 @@ const plans = [
     callerBind: '[companyId,after]',
     page: true,
   },
-  {
-    id: 'operations_rd_work_task_replay_receipt',
-    ts: 'operations_rd_work_task_replay_receipt',
-    rust: 'RD_WORK_TASK_REPLAY_RECEIPT',
-    binds: 3,
-    values: ['command-key', 'userId', 'companyId'],
-    sql: "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
-    selects: 1,
-    caller: 'work-task-purchases.ts',
-    callerBind: '[command.key,actor.userId,actor.companyId]',
-    page: false,
-  },
 ] as const;
 
 describe('operations read-tail r51 native read plans', () => {
-  it('pins the four TS read-kind ids and their Rust registry/facade declarations', async () => {
+  it('pins the two TS read-kind ids and their Rust registry/facade declarations', async () => {
     const native = await registry();
     const facade = await readFile(new URL('../../../modules/operations/server/src/public/native_operations_read.rs', import.meta.url), 'utf8');
     for (const plan of plans) {
@@ -95,7 +71,7 @@ describe('operations read-tail r51 native read plans', () => {
     }
   });
 
-  it('keeps the four retired SELECT literals byte-identical in Rust and absent from TS callers', async () => {
+  it('keeps the two retired SELECT literals byte-identical in Rust and absent from TS callers', async () => {
     const native = await registry();
     const callers = new Map<string, string>();
     for (const plan of plans) {
@@ -106,7 +82,9 @@ describe('operations read-tail r51 native read plans', () => {
     }
     expect((await src('workflow-document-sources.ts')).match(/SELECT /g)).toBeNull();
     expect((await src('handover.ts')).match(/command_receipts WHERE command_id IN/g)).toBeNull();
+    expect(await src('handover.ts')).not.toContain('operations_rd_handover_recovery_receipt');
     expect((await src('work-task-purchases.ts')).match(/authority_json::jsonb->>'companyId'/g)).toBeNull();
+    expect(await src('work-task-purchases.ts')).not.toContain('operations_rd_work_task_replay_receipt');
   });
 
   it('sends exactly the pinned kind and values to the owner plan and runs on the caller unit', async () => {

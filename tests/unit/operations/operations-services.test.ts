@@ -680,7 +680,8 @@ describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
  });
  test('the routine reference image is owner-planned and keeps no local literal',()=>{
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/work-task-purchases.ts',import.meta.url),'utf8');
-  expect(src).toContain('operations_rd_work_task_references_image');
+  expect(src).not.toContain('operations_rd_work_task_references_image');
+  expect(src).not.toContain('withWorkTaskPurchasedCommand');
   expect(src).not.toContain('operationsChildJsonByBoundId');
   expect(src).not.toContain("(SELECT to_jsonb(t) FROM routine_templates t WHERE t.id=?");
   expect(src).not.toContain("(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=?");
@@ -780,11 +781,12 @@ describe('Operations read-tail r39 retirement',()=>{
     expect(records).not.toContain('EXISTS(SELECT 1 FROM${operationsActorScopeInput(');
     expect(records).not.toContain('${packageClockSql} now_ms');
   });
-  test('task image reads are owner-planned and the locks remain',()=>{
+  test('task image reads retire with withWorkTaskPurchasedCommand',()=>{
     const completed=source('work-task-purchases.ts');
-    expect(completed).toContain('operations_rd_work_task_image');
+    expect(completed).not.toContain('operations_rd_work_task_image');
     expect(completed).not.toContain('taskImageSql');
-    expect(completed).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
+    expect(completed).not.toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
+    expect(completed).not.toContain('withWorkTaskPurchasedCommand');
   });
   test('retirement:ts-statements stays strictly below the r39 BEFORE=117 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');

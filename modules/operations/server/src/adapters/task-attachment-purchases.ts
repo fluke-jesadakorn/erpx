@@ -18,7 +18,6 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import type {AttachmentOperation} from '@erpx/files-server/public/attachments/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {staffGuard} from '@erpx/operations-server/adapters/staff-policy';
-import {workTaskOwnsAttachmentAction} from '@erpx/operations-server/adapters/work-task-purchases';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {
   nativeOperationsGuard,
@@ -112,7 +111,7 @@ function socialSourceGuard(database:SqlDatabase,key:string,actor:WorkContext,s:{
 }
 export async function workTaskAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation?:AttachmentOperation):Promise<WorkTaskAttachmentPurchase|null>{
  const mode=await appsPackageEnforcementMode();if(type!=='staff_task'||mode==='disabled')return null;
- const ownedAction=workTaskOwnsAttachmentAction(database,actor,id),row=await witness(database,ownedAction,id,actor.companyId);
+ const ownedAction=false,row=await witness(database,ownedAction,id,actor.companyId);
  if(!row)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original task evidence owner is unavailable.');
  // The existing Project owner separately licenses its actual foundation.
  if(row.project_id)return null;

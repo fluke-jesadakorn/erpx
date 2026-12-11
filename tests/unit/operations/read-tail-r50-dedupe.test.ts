@@ -62,7 +62,8 @@ describe('operations read-tail r50 closed-head retirement', () => {
     ]);
     expect(guard.match(/export const operationsTableExists/g)).toHaveLength(1);
     expect(guard.match(/export const operationsOwnerVersionExists/g)).toHaveLength(1);
-    expect(purchases).toContain('operations_rd_work_task_references_image');
+    expect(purchases).not.toContain('operations_rd_work_task_references_image');
+    expect(purchases).not.toContain('withWorkTaskPurchasedCommand');
     expect(purchases).not.toContain('operationsChildJsonByBoundId');
     expect(source).not.toContain('(SELECT to_jsonb(');
   });

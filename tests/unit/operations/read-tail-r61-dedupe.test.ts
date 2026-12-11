@@ -20,7 +20,8 @@ describe('operations read-tail r61 jsonb image head retirement', () => {
     ]);
     expect(attachment).toContain('operations_rd_task_attachment_image');
     expect(attachment).not.toContain('operationsJsonbImageHead');
-    expect(purchases).toContain('operations_rd_work_task_references_image');
+    expect(purchases).not.toContain('operations_rd_work_task_references_image');
+    expect(purchases).not.toContain('withWorkTaskPurchasedCommand');
     expect(purchases).not.toContain('operationsJsonbImageHead');
     for (const text of [attachment, purchases]) expect(text).not.toContain("`SELECT jsonb_build_object('");
     expect(attachment.match(/SELECT jsonb_build_object/g) ?? []).toHaveLength(0);
