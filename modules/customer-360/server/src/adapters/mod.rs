@@ -7,6 +7,7 @@ pub mod notes;
 pub mod notes_http;
 pub mod portal;
 pub mod portal_http;
+pub mod portal_quick_access_http;
 pub mod timeline;
 pub mod timeline_activity;
 pub mod timeline_activity_http;

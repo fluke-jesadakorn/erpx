@@ -31,3 +31,5 @@ pub(crate) mod wave2_postgres;
 
 pub mod native_read;
 pub mod native_lane_37;
+pub mod platform_overview;
+pub mod usage_report;

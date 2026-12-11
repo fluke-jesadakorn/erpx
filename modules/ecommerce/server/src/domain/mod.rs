@@ -1,4 +1,5 @@
 pub mod actor;
+pub mod cart;
 pub mod catalog;
 pub mod channel;
 pub mod command;

@@ -1,4 +1,5 @@
 //! The Ecommerce owner's supported Rust interface.
+pub mod cart;
 pub mod catalog;
 pub mod channel;
 pub mod ecommerce_http;

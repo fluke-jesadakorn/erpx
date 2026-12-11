@@ -16,5 +16,6 @@ pub mod onboarding_command;
 pub mod onboarding_command_http;
 pub mod storage_quota;
 pub mod native_lane_34;
+pub mod beta_settings;
 
 pub(crate) mod assistant_quota_sql;

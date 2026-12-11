@@ -2,6 +2,7 @@ pub mod access;
 pub mod access_sources;
 pub(crate) mod customer_authority_wave3;
 pub mod duplicates;
+pub mod executive;
 pub mod identity;
 pub mod portal_enrollment;
 pub mod portal_invitation_delivery;

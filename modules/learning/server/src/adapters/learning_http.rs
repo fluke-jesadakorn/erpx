@@ -10,8 +10,8 @@ use super::native_lane_31::{
 };
 use crate::domain::eligibility_facts::{BenefitConsumptionCommand, EligibilityQuery};
 use crate::domain::learning::{
-    AssignmentChange, AssignmentRequest, CertificateRevocation, CourseChange, CourseRequest,
-    request_invalid,
+    AssignmentAction, AssignmentChange, AssignmentRequest, Attendance, CertificateRevocation,
+    CourseAction, CourseChange, CourseRequest, request_invalid, trim_js,
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
@@ -464,6 +464,10 @@ pub fn learning_http_router(targets: Vec<LearningHttpTarget>) -> Result<Router, 
     }
     Ok(Router::new()
         .route(
+            "/api/v1/holdings/{holding_slug}/learning",
+            get(read_exact).post(command_exact),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/learning/workspace",
             get(read_workspace),
         )
@@ -822,6 +826,307 @@ async fn consume_benefit(
                     input,
                     idempotency_key: key,
                 },
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Exact Next path dispatch: `GET|POST .../learning` (the retained
+// `products/learn` route). GET mirrors its `?id=` detail / bare workspace
+// dispatch; POST mirrors the browser `entity` dispatch translated by the
+// retained native-learning-command bridge into the subpath commands above.
+// Purchase preflight stays with the composition backend, exactly as on the
+// subpath routes; no SQL is duplicated here.
+// ---------------------------------------------------------------------------
+
+fn exact_query(request: &Request) -> Result<(Option<String>, bool), BusinessError> {
+    let Some(query) = request.uri().query().filter(|value| !value.is_empty()) else {
+        return Ok((None, false));
+    };
+    if query.len() > 8192 {
+        return Err(malformed());
+    }
+    let mut id = None;
+    let mut personal = None;
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            return Err(malformed());
+        }
+        let (key, value) = pair.split_once('=').ok_or_else(malformed)?;
+        match key {
+            "id" if id.is_none() => id = Some(percent_decode(value)?),
+            "personal" if personal.is_none() => {
+                personal = Some(match value {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err(malformed()),
+                });
+            }
+            _ => return Err(malformed()),
+        }
+    }
+    Ok((
+        id.filter(|value| !value.is_empty()),
+        personal.unwrap_or(false),
+    ))
+}
+
+fn route_string(value: &Value) -> Result<String, BusinessError> {
+    let text = value.as_str().ok_or_else(malformed)?;
+    let length = text.encode_utf16().count();
+    if !(1..=200).contains(&length) {
+        return Err(malformed());
+    }
+    Ok(text.to_owned())
+}
+
+fn route_text(value: &Value, maximum: usize) -> Result<String, BusinessError> {
+    let text = value.as_str().ok_or_else(malformed)?;
+    if trim_js(text).is_empty() || text.len() > maximum || text.chars().any(char::is_control) {
+        return Err(malformed());
+    }
+    Ok(text.to_owned())
+}
+
+fn route_integer(value: &Value, minimum: i64) -> Result<i64, BusinessError> {
+    let number = value.as_i64().ok_or_else(malformed)?;
+    if number < minimum {
+        return Err(malformed());
+    }
+    Ok(number)
+}
+
+fn route_id(body: &Value) -> Result<Option<String>, BusinessError> {
+    match body.get("id") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let id = route_string(value)?;
+            if !valid_id(&id) {
+                return Err(malformed());
+            }
+            Ok(Some(id))
+        }
+    }
+}
+
+fn exact_command(body: &Value, key: String) -> Result<LearningHttpCommand, BusinessError> {
+    let entity = body.get("entity").and_then(Value::as_str);
+    let id = route_id(body)?;
+    match entity {
+        Some("course") => match id {
+            None => Ok(LearningHttpCommand::CreateCourse {
+                input: CourseRequest {
+                    title: route_text(body.get("title").ok_or_else(malformed)?, 160)?,
+                    description: route_text(body.get("description").ok_or_else(malformed)?, 3_000)?,
+                    provider: route_text(body.get("provider").ok_or_else(malformed)?, 160)?,
+                    duration_minutes: route_integer(
+                        body.get("durationMinutes").ok_or_else(malformed)?,
+                        1,
+                    )?,
+                    required_for: match body.get("requiredFor") {
+                        Some(Value::String(text)) if !trim_js(text).is_empty() => {
+                            Some(text.clone())
+                        }
+                        _ => None,
+                    },
+                },
+                idempotency_key: key,
+            }),
+            Some(course_id) => {
+                let action = match body.get("action").and_then(Value::as_str) {
+                    Some("publish") => CourseAction::Publish,
+                    Some("reject") => CourseAction::Reject,
+                    Some("retire") => CourseAction::Retire,
+                    _ => return Err(malformed()),
+                };
+                Ok(LearningHttpCommand::ChangeCourse {
+                    course_id,
+                    input: CourseChange {
+                        action,
+                        expected_version: route_integer(
+                            body.get("expectedVersion").ok_or_else(malformed)?,
+                            1,
+                        )?,
+                        reason: route_text(body.get("reason").ok_or_else(malformed)?, 3_000)?,
+                    },
+                    idempotency_key: key,
+                })
+            }
+        },
+        Some("certificate") => {
+            let certificate_id = id.ok_or_else(malformed)?;
+            Ok(LearningHttpCommand::RevokeCertificate {
+                certificate_id,
+                input: CertificateRevocation {
+                    expected_assignment_version: route_integer(
+                        body.get("expectedAssignmentVersion")
+                            .ok_or_else(malformed)?,
+                        1,
+                    )?,
+                    reason: route_text(body.get("reason").ok_or_else(malformed)?, 2_000)?,
+                },
+                idempotency_key: key,
+            })
+        }
+        _ => match id {
+            None => Ok(LearningHttpCommand::CreateAssignment {
+                input: AssignmentRequest {
+                    course_id: route_string(body.get("courseId").ok_or_else(malformed)?)?,
+                    course_version: route_integer(
+                        body.get("courseVersion").ok_or_else(malformed)?,
+                        1,
+                    )?,
+                    learner_id: route_string(body.get("learnerId").ok_or_else(malformed)?)?,
+                    due_date: route_string(body.get("dueDate").ok_or_else(malformed)?)?,
+                    reason: route_text(body.get("reason").ok_or_else(malformed)?, 3_000)?,
+                },
+                idempotency_key: key,
+            }),
+            Some(assignment_id) => {
+                let action = match body.get("action").and_then(Value::as_str) {
+                    Some("start") => AssignmentAction::Start,
+                    Some("complete") => AssignmentAction::Complete,
+                    Some("waive") => AssignmentAction::Waive,
+                    Some("cancel") => AssignmentAction::Cancel,
+                    _ => return Err(malformed()),
+                };
+                let attachments = match body.get("attachmentSetIds") {
+                    None | Some(Value::Null) => Vec::new(),
+                    Some(Value::Array(items)) if items.len() <= 20 => items
+                        .iter()
+                        .map(|item| item.as_str().map(ToOwned::to_owned))
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(malformed)?,
+                    Some(_) => return Err(malformed()),
+                };
+                if action == AssignmentAction::Complete && !attachments.is_empty() {
+                    return Err(BusinessError::invalid(
+                        "LEARNING_ATTACHMENTS_UNAVAILABLE",
+                        "Native Learning completion does not yet bind private attachments.",
+                    ));
+                }
+                let base = AssignmentChange {
+                    action,
+                    expected_version: route_integer(
+                        body.get("expectedVersion").ok_or_else(malformed)?,
+                        1,
+                    )?,
+                    reason: route_text(body.get("reason").ok_or_else(malformed)?, 3_000)?,
+                    attendance: None,
+                    score_bps: None,
+                    evidence: None,
+                    certificate_valid_from: None,
+                    certificate_expires_on: None,
+                    attachment_set_ids: Vec::new(),
+                };
+                let input = if action == AssignmentAction::Complete {
+                    AssignmentChange {
+                        attendance: Some(match body.get("attendance").and_then(Value::as_str) {
+                            Some("attended") => Attendance::Attended,
+                            Some("absent") => Attendance::Absent,
+                            _ => return Err(malformed()),
+                        }),
+                        score_bps: Some(route_integer(
+                            body.get("scoreBps").ok_or_else(malformed)?,
+                            0,
+                        )?),
+                        evidence: Some(route_text(
+                            body.get("evidence").ok_or_else(malformed)?,
+                            3_000,
+                        )?),
+                        certificate_valid_from: match body.get("certificateValidFrom") {
+                            Some(Value::String(text)) => Some(text.clone()),
+                            _ => None,
+                        },
+                        certificate_expires_on: match body.get("certificateExpiresOn") {
+                            Some(Value::String(text)) => Some(text.clone()),
+                            _ => None,
+                        },
+                        ..base
+                    }
+                } else {
+                    base
+                };
+                Ok(LearningHttpCommand::ChangeAssignment {
+                    assignment_id,
+                    input,
+                    idempotency_key: key,
+                })
+            }
+        },
+    }
+}
+
+async fn read_exact(
+    State(state): State<Arc<LearningHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        let (id, personal) = exact_query(&request)?;
+        let headers = request.headers().clone();
+        ensure_empty_body(request).await?;
+        let command = match id {
+            Some(assignment_id) => {
+                if !valid_id(&assignment_id) {
+                    return Err(missing());
+                }
+                LearningHttpCommand::Detail { assignment_id }
+            }
+            None => LearningHttpCommand::Workspace { personal },
+        };
+        target
+            .backend
+            .execute(LearningHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn command_exact(
+    State(state): State<Arc<LearningHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        ensure_no_query(&request)?;
+        if unique_header(request.headers(), header::ORIGIN)?
+            .is_some_and(|origin| origin != target.origin)
+        {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "LEARNING_ORIGIN_FORBIDDEN",
+                "Use the registered Holding origin.",
+            ));
+        }
+        let key = strict_key(request.headers())?;
+        let headers = request.headers().clone();
+        let body = strict_body(request).await?;
+        let command = exact_command(&body, key)?;
+        target
+            .backend
+            .execute(LearningHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command,
             })
             .await
     }

@@ -4,6 +4,7 @@ pub mod access_sources;
 pub mod customer_authority_wave3;
 pub mod duplicates;
 pub mod duplicates_http;
+pub mod executive;
 pub mod identity;
 pub mod identity_http;
 pub mod owner_read;

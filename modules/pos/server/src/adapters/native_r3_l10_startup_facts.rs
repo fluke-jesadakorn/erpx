@@ -12,12 +12,13 @@
 //!
 //! It is additive and unique. It does not replace the TS GET route: the
 //! prerequisites and posting-mapping reads still execute cross-owner SQL and
-//! MAC/context-key derivation in TypeScript. See the worker report for the
-//! exact blocker and the `pub mod`/mount lines for integration.
+//! MAC/context-key derivation in TypeScript. Composition mounts this router
+//! for registered Holdings; the full startup GET stays retained until the
+//! Finance and Commerce owner reads move.
 
 use erpx_platform_runtime_server::public::http_support::{
-    header, routing::get, HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request,
-    Response, Router, State, StatusCode, serde_json,
+    header, routing::get, serde_json, HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path,
+    Request, Response, Router, State, StatusCode,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -114,11 +115,13 @@ impl StartupFacts {
 pub type FactsFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 pub trait StartupFactsRead: Send + Sync {
+    /// `branch` is the retained `scope.branch` / `scope.branch2` value: both
+    /// bind the actor branch, and `None` at Company scope binds SQL NULL so
+    /// `$2::text IS NULL` admits every Branch register.
     fn load<'a>(
         &'a self,
         company: &'a str,
-        branch: &'a str,
-        branch2: &'a str,
+        branch: Option<&'a str>,
     ) -> FactsFuture<'a, StartupFacts>;
 }
 
@@ -138,12 +141,10 @@ impl StartupFactsRead for PgStartupFactsRead {
     fn load<'a>(
         &'a self,
         company: &'a str,
-        branch: &'a str,
-        branch2: &'a str,
+        branch: Option<&'a str>,
     ) -> FactsFuture<'a, StartupFacts> {
         let company = company.to_owned();
-        let branch = branch.to_owned();
-        let branch2 = branch2.to_owned();
+        let branch = branch.map(str::to_owned);
         let pool = self.pool.clone();
         Box::pin(async move {
             let settings = sqlx::query(SETTINGS_SQL)
@@ -165,8 +166,8 @@ impl StartupFactsRead for PgStartupFactsRead {
                 .transpose()?;
             let rows = sqlx::query(REGISTERS_SQL)
                 .bind(&company)
-                .bind(&branch)
-                .bind(&branch2)
+                .bind(branch.clone())
+                .bind(branch)
                 .fetch_all(&pool)
                 .await
                 .map_err(|_| unavailable())?;
@@ -194,7 +195,6 @@ impl StartupFactsRead for PgStartupFactsRead {
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
 const CONTEXT_BRANCH: HeaderName = HeaderName::from_static("x-erpx-workspace-branch");
-const CONTEXT_BRANCH2: HeaderName = HeaderName::from_static("x-erpx-context-branch");
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FactsTarget {
@@ -239,7 +239,10 @@ fn bounded(value: serde_json::Value) -> Response {
     response
 }
 
-fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Result<Option<&'a str>, BusinessError> {
+fn unique_header<'a>(
+    headers: &'a HeaderMap,
+    name: HeaderName,
+) -> Result<Option<&'a str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
@@ -254,7 +257,9 @@ fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Result<Option<
         .transpose()
 }
 
-fn state(targets: Vec<(FactsTarget, Arc<dyn StartupFactsRead>)>) -> Result<FactsState, BusinessError> {
+fn state(
+    targets: Vec<(FactsTarget, Arc<dyn StartupFactsRead>)>,
+) -> Result<FactsState, BusinessError> {
     let mut configured = BTreeMap::new();
     for (target, reader) in targets {
         if target.host.is_empty()
@@ -269,7 +274,9 @@ fn state(targets: Vec<(FactsTarget, Arc<dyn StartupFactsRead>)>) -> Result<Facts
     if configured.is_empty() {
         return Err(invalid("POS_STARTUP_FACTS_CONFIG_INVALID"));
     }
-    Ok(FactsState { targets: configured })
+    Ok(FactsState {
+        targets: configured,
+    })
 }
 
 pub fn router(pool: DatabasePool, targets: Vec<FactsTarget>) -> Result<Router, BusinessError> {
@@ -328,13 +335,8 @@ async fn read(
             .to_owned();
         let branch = unique_header(request.headers(), CONTEXT_BRANCH)?
             .filter(|value| valid_id(value))
-            .unwrap_or("")
-            .to_owned();
-        let branch2 = unique_header(request.headers(), CONTEXT_BRANCH2)?
-            .filter(|value| valid_id(value))
-            .unwrap_or("")
-            .to_owned();
-        Ok::<_, BusinessError>(reader.load(&company, &branch, &branch2).await?.value())
+            .map(str::to_owned);
+        Ok::<_, BusinessError>(reader.load(&company, branch.as_deref()).await?.value())
     }
     .await;
     match result {
@@ -385,8 +387,14 @@ mod tests {
         assert_eq!(value["data"]["workspace"]["accountingPrepared"], true);
         assert_eq!(value["data"]["workspace"]["accountingApproved"], false);
         assert_eq!(value["data"]["workspace"]["registers"][0]["id"], "reg-1");
-        assert_eq!(value["data"]["workspace"]["registers"][0]["branchId"], "branch-1");
-        assert_eq!(value["data"]["workspace"]["registers"][0]["warehouseId"], "warehouse-1");
+        assert_eq!(
+            value["data"]["workspace"]["registers"][0]["branchId"],
+            "branch-1"
+        );
+        assert_eq!(
+            value["data"]["workspace"]["registers"][0]["warehouseId"],
+            "warehouse-1"
+        );
         assert_eq!(value["data"]["workspace"]["registers"][0]["active"], true);
         assert_eq!(value["data"]["workspace"]["registers"][0]["version"], 2);
     }
@@ -418,10 +426,14 @@ mod tests {
         fn load<'a>(
             &'a self,
             _company: &'a str,
-            _branch: &'a str,
-            _branch2: &'a str,
+            _branch: Option<&'a str>,
         ) -> FactsFuture<'a, StartupFacts> {
-            Box::pin(async { Ok(StartupFacts { settings: None, registers: vec![] }) })
+            Box::pin(async {
+                Ok(StartupFacts {
+                    settings: None,
+                    registers: vec![],
+                })
+            })
         }
     }
 }

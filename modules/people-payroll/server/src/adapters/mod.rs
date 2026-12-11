@@ -79,6 +79,7 @@ pub mod native_r3_expenses;
 pub mod native_r3_self_service;
 pub mod native_r3_people_core;
 pub mod native_r3_leave_requests;
+pub mod native_r3_overtime_requests;
 pub mod native_r3_people_country_packs;
 
 pub(crate) mod assistant_quota_sql;

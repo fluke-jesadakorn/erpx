@@ -4,6 +4,7 @@ pub mod access_sources_http;
 pub mod access_sources_postgres;
 pub mod duplicates;
 pub mod duplicates_http;
+pub mod executive_postgres;
 pub mod identity_http;
 pub mod identity_postgres;
 pub mod owner_read_sql;

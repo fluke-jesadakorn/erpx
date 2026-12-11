@@ -4,7 +4,8 @@
 //! assignment, the assigned learner's start/completion evidence, reviewer
 //! waiver/cancellation, the completion certificate/eligibility handoff,
 //! reviewer certificate revocation, Company/branch/department-scoped
-//! workspace/detail reads, bounded current/historical eligibility handoff
+//! workspace/detail reads (including the exact `.../learning` GET `?id=` and
+//! POST `entity` dispatch), bounded current/historical eligibility handoff
 //! facts, the native Benefits consumption receipt writer/read model, and
 //! Files/Records evidence binding for completion/waiver certificates.
 //!

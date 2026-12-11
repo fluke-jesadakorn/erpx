@@ -4,6 +4,12 @@ pub use crate::adapters::ecommerce_http::{
     EcommerceHttpFuture, EcommerceHttpResponse, EcommerceHttpState, EcommerceHttpTarget,
     EcommerceReviewHttpRequest, ecommerce_router,
 };
+pub use crate::adapters::ecommerce_cart_http::{
+    EcommerceCartAbandonHttpRequest, EcommerceCartCreateHttpRequest, EcommerceCartHttpBackend,
+    EcommerceCartHttpState, EcommerceCartHttpTarget, EcommerceCartLineHttpRequest,
+    EcommerceCheckoutActionHttpRequest, EcommerceCheckoutCreateHttpRequest,
+    ecommerce_cart_router,
+};
 pub use crate::adapters::ecommerce_listing_http::{
     EcommerceListingChangeHttpRequest, EcommerceListingCreateHttpRequest,
     EcommerceListingHttpBackend, EcommerceListingHttpState, EcommerceListingHttpTarget,

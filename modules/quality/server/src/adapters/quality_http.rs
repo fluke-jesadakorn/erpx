@@ -810,7 +810,7 @@ fn detail(value: &QualityDetail, public_transport: bool) -> Value {
     })
 }
 
-fn detail_core(value: &QualityDetailCore) -> Value {
+pub(crate) fn detail_core(value: &QualityDetailCore) -> Value {
     json!({"data": {
         "hold": hold_json(&value.hold.hold, &value.hold.product, value.hold.decision, value.hold.next_action),
         "inspections": value.inspections.iter().map(inspection).collect::<Vec<_>>(),

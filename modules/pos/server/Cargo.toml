@@ -18,6 +18,9 @@ reqwest.workspace=true
 ring.workspace=true
 rustls.workspace=true
 webpki-roots.workspace=true
+[dev-dependencies]
+tokio.workspace=true
+tower.workspace=true
 [[test]]
 name = "cash_movement"
 path = "../../../tests/unit/pos/rust-cash-movement.test.rs"
@@ -84,6 +87,10 @@ path = "../../../tests/unit/pos/rust-pos-room-charges.test.rs"
 [[test]]
 name = "pos_customer_search"
 path = "../../../tests/unit/pos/rust-pos-customer-search.test.rs"
+
+[[test]]
+name = "pos_missing_routes_http"
+path = "tests/missing_routes_http.rs"
 
 [[test]]
 name = "pos_stripe"
