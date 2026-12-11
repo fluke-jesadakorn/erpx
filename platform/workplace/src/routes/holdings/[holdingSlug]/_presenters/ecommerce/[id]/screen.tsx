@@ -5,7 +5,7 @@ import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { requireWorkContext, publicScope } from "@erpx/identity-access-server/public/authorization";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
-import { ecommerceDetail } from "@erpx/ecommerce-server/public/ecommerce";
+import { ecommerceCheckoutParts } from "@erpx/ecommerce-server/public/ecommerce";
 import { nativeEcommerceCheckoutDetailPage } from "@erpx/sales-ui/public/native-ecommerce-checkout-page";
 import { EcommerceCheckoutControls } from "@erpx/records-ui/components/loaders/modules--ecommerce-checkout-controls";
 import { PageContent, Card } from "@erpx/platform-ui/components/foundation";
@@ -19,12 +19,12 @@ export default async function Page({
     actor = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(actor));
   // Checkout core comes from the native `{checkout}` reply only (503
-  // when unset, no TS fallback); order/links/purchase keep the
-  // separate TS read and its `checkout` field is discarded.
+  // when unset, no TS fallback); order/links/purchase come from
+  // `ecommerceCheckoutParts` merged under the native checkout.
   const native = await nativeEcommerceCheckoutDetailPage(actor, id).catch((error) =>
     pageError(error, holdingSlug),
   );
-  const { checkout: _tsCheckout, ...ownerParts } = await ecommerceDetail(actor, id).catch((error) =>
+  const ownerParts = await ecommerceCheckoutParts(actor, id).catch((error) =>
     pageError(error, holdingSlug),
   );
   const data = { checkout: native.checkout, ...ownerParts };

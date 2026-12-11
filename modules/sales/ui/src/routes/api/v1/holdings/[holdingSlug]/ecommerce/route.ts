@@ -8,7 +8,7 @@ import {
   checkoutCart,
   createCart,
   createChannel,
-  ecommerceDetail,
+  ecommerceCheckoutParts,
   ecommerceWorkspace,
 } from "@erpx/ecommerce-server/public/ecommerce";
 import { nativeEcommerceCheckoutDetail } from "../../../../../../adapters/server/native-ecommerce-checkout";
@@ -36,10 +36,10 @@ export async function GET(request: Request, context: Context) {
     // the workspace branch above is unaffected and there is no TS
     // checkout fallback. The retired TS view also carried `order`,
     // `fulfillmentLinks`, `returnLinks` and `purchase`, which journey
-    // and snapshot consumers still read, so those parts keep a
-    // separate TS fetch; its `checkout` field is discarded.
+    // and snapshot consumers still read, so those parts come from
+    // `ecommerceCheckoutParts` merged under the native checkout.
     const native = await nativeEcommerceCheckoutDetail(request, holdingSlug, id);
-    const { checkout: _tsCheckout, ...ownerParts } = await ecommerceDetail(actor, id);
+    const ownerParts = await ecommerceCheckoutParts(actor, id);
     return Response.json(
       canonicalDestinationLinks({
         data: { checkout: native.checkout, ...ownerParts },
