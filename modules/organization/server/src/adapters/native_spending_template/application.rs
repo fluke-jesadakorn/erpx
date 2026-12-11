@@ -2,6 +2,7 @@
 
 use crate::adapters::native_spending_template::domain::{
     SpendingEnvelope, SpendingInput, SpendingQuery, SpendingResult, forbidden, invalid,
+    selector_required, supervisor_required,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::{future::Future, pin::Pin};
@@ -9,12 +10,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
-/// Facts gathered and effects applied by the owner store in one unit.
+/// Facts gathered and effects applied by the owner store in one unit. The
+/// selector, inactive-position and supervisor facts are mutually exclusive
+/// in the store's per-exception interleave; `replay` carries the stored
+/// result when the idempotency key already committed this exact request.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveOutcome {
     pub authority: bool,
+    pub selector_invalid: bool,
     pub inactive_position: Option<String>,
+    pub supervisor_required: bool,
     pub guard_ok: bool,
+    pub replay: Option<(String, i64)>,
 }
 
 pub trait SpendingStore: Send + Sync {
@@ -23,6 +30,7 @@ pub trait SpendingStore: Send + Sync {
         query: &'a SpendingQuery,
         input: &'a SpendingInput,
         exceptions_json: &'a str,
+        key: &'a str,
         now: i64,
     ) -> StoreFuture<'a, SaveOutcome>;
 }
@@ -60,9 +68,14 @@ pub fn exceptions_json(exceptions: &[crate::adapters::native_spending_template::
     serde_json::Value::Array(rows).to_string()
 }
 
-/// Validate, run the owner save, then map facts to the retained errors: no
-/// authority is forbidden, an inactive selector position is invalid, and a
-/// stale expected version conflicts (the version guard).
+/// Validate, run the owner save, then map facts to the retained errors in
+/// the retained per-exception order: no authority is forbidden, a bad
+/// selector is invalid, an inactive selector position is invalid, a named
+/// supervisor without a supervisor is invalid, and a stale expected version
+/// conflicts (the version guard). An exact idempotent replay returns the
+/// stored result before the guard is consulted, as `replayCommand` does in
+/// the retained commit; a different fingerprint under the same key surfaces
+/// from the store as `IDEMPOTENCY_CONFLICT`.
 pub async fn handle<S: SpendingStore + ?Sized>(
     store: &S,
     query: &SpendingQuery,
@@ -78,12 +91,23 @@ pub async fn handle<S: SpendingStore + ?Sized>(
     query.validate()?;
     input.validate()?;
     let json = exceptions_json(&input.exceptions);
-    let outcome = store.save(query, input, &json, now_millis()).await?;
+    let outcome = store.save(query, input, &json, key, now_millis()).await?;
     if !outcome.authority {
         return Err(forbidden());
     }
+    if outcome.selector_invalid {
+        return Err(selector_required());
+    }
     if outcome.inactive_position.is_some() {
         return Err(position_invalid());
+    }
+    if outcome.supervisor_required {
+        return Err(supervisor_required());
+    }
+    if let Some((id, version)) = outcome.replay {
+        return Ok(SpendingEnvelope {
+            data: SpendingResult { id, version },
+        });
     }
     if !outcome.guard_ok {
         return Err(changed());
@@ -106,7 +130,7 @@ mod tests {
     }
 
     impl SpendingStore for Stub {
-        fn save<'a>(&'a self, _: &'a SpendingQuery, _: &'a SpendingInput, _: &'a str, _: i64) -> StoreFuture<'a, SaveOutcome> {
+        fn save<'a>(&'a self, _: &'a SpendingQuery, _: &'a SpendingInput, _: &'a str, _: &'a str, _: i64) -> StoreFuture<'a, SaveOutcome> {
             let outcome = self.outcome.clone();
             Box::pin(async move { outcome })
         }
@@ -139,7 +163,14 @@ mod tests {
     }
 
     fn ok() -> SaveOutcome {
-        SaveOutcome { authority: true, inactive_position: None, guard_ok: true }
+        SaveOutcome {
+            authority: true,
+            selector_invalid: false,
+            inactive_position: None,
+            supervisor_required: false,
+            guard_ok: true,
+            replay: None,
+        }
     }
 
     #[tokio::test]
@@ -173,17 +204,70 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unnamed_supervisor_and_overlong_key_fail_before_store() {
-        let mut bad = input();
-        bad.exceptions[0].action = "named_supervisor".into();
+    async fn unnamed_supervisor_and_overlong_key_fail() {
+        // The supervisor rule is a store fact in the per-exception
+        // interleave, after the position check; the handler maps it to the
+        // retained error.
+        let unnamed = SaveOutcome { supervisor_required: true, ..ok() };
         assert_eq!(
-            handle(&Stub { outcome: Ok(ok()) }, &query(), &bad, "command-key-1").await.unwrap_err().code,
+            handle(&Stub { outcome: Ok(unnamed) }, &query(), &input(), "command-key-1").await.unwrap_err().code,
             "SUPERVISOR_REQUIRED"
         );
         let long_key = "k".repeat(181);
         assert_eq!(
             handle(&Stub { outcome: Ok(ok()) }, &query(), &input(), &long_key).await,
             Err(invalid())
+        );
+    }
+
+    #[tokio::test]
+    async fn interleaved_facts_keep_selector_position_supervisor_order() {
+        // Combined facts resolve in the retained loop order: selector
+        // before position before supervisor, matching `saveSpendingTemplate`
+        // where an earlier inactive position beats a later unnamed
+        // supervisor.
+        let combined = SaveOutcome {
+            inactive_position: Some("pos-1".into()),
+            supervisor_required: true,
+            ..ok()
+        };
+        assert_eq!(
+            handle(&Stub { outcome: Ok(combined) }, &query(), &input(), "command-key-1").await.unwrap_err().code,
+            "POSITION_INVALID"
+        );
+        let combined = SaveOutcome {
+            selector_invalid: true,
+            inactive_position: Some("pos-1".into()),
+            supervisor_required: true,
+            ..ok()
+        };
+        assert_eq!(
+            handle(&Stub { outcome: Ok(combined) }, &query(), &input(), "command-key-1").await.unwrap_err().code,
+            "EXCEPTION_SELECTOR_REQUIRED"
+        );
+    }
+
+    #[tokio::test]
+    async fn exact_replay_returns_the_stored_result_before_the_guard() {
+        let replayed = SaveOutcome {
+            guard_ok: false,
+            replay: Some(("acme-co".into(), 3)),
+            ..ok()
+        };
+        let envelope = handle(&Stub { outcome: Ok(replayed) }, &query(), &input(), "command-key-1")
+            .await
+            .unwrap();
+        assert_eq!(envelope.data.id, "acme-co");
+        assert_eq!(envelope.data.version, 3);
+        let conflict = BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        );
+        assert_eq!(conflict.kind, FailureKind::Conflict);
+        assert_eq!(
+            handle(&Stub { outcome: Err(conflict.clone()) }, &query(), &input(), "command-key-1").await,
+            Err(conflict)
         );
     }
 

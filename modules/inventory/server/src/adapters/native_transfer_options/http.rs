@@ -176,9 +176,11 @@ mod tests {
         ScopeDenied,
     }
 
+    type Seen = Arc<StdMutex<Vec<(String, String)>>>;
+
     struct FakeBackend {
         mode: Mode,
-        seen: Arc<StdMutex<Vec<(String, String)>>>,
+        seen: Seen,
     }
 
     impl InventoryTransferOptionsHttpBackend for FakeBackend {
@@ -205,7 +207,7 @@ mod tests {
         }
     }
 
-    fn target(mode: Mode) -> (TransferOptionsTarget, Arc<StdMutex<Vec<(String, String)>>>) {
+    fn target(mode: Mode) -> (TransferOptionsTarget, Seen) {
         let seen = Arc::new(StdMutex::new(Vec::new()));
         (
             TransferOptionsTarget {
@@ -265,6 +267,18 @@ mod tests {
         let (first, _) = target(Mode::Options);
         let (second, _) = target(Mode::Options);
         assert!(router(vec![first, second]).is_err());
+        let (mut hostless, _) = target(Mode::Options);
+        hostless.host = String::new();
+        match router(vec![hostless]) {
+            Err(error) => assert_eq!(
+                error.code,
+                "INVENTORY_TRANSFER_OPTIONS_CONFIG_INVALID"
+            ),
+            Ok(_) => panic!("hostless target must be rejected"),
+        }
+        let (mut bad_slug, _) = target(Mode::Options);
+        bad_slug.holding_slug = "Acme".into();
+        assert!(router(vec![bad_slug]).is_err());
     }
 
     #[tokio::test]
@@ -298,6 +312,22 @@ mod tests {
 
         let post = call(addr, "POST", PATH, HOST).await;
         assert_eq!(post.status, 405);
+
+        let invalid = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/Acme/stock-transfers/options",
+            HOST,
+        )
+        .await;
+        assert_eq!(invalid.status, 422);
+        assert_eq!(
+            invalid.json,
+            serde_json::json!({"error": {
+                "code": "INVENTORY_TRANSFER_OPTIONS_REQUEST_INVALID",
+                "message": "Use one bounded native Inventory transfer-options read.",
+            }})
+        );
     }
 
     #[tokio::test]

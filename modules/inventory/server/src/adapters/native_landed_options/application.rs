@@ -405,5 +405,9 @@ mod tests {
         assert_eq!(text_of(&row, "chart_id").as_deref(), Some("chart-1"));
         assert_eq!(text_of(&row, "warehouse_id").as_deref(), Some("7"));
         assert_eq!(text_of(&row, "missing"), None);
+        let non_scalar = serde_json::json!({"flag": true, "nothing": null, "nested": {"id": 1}});
+        assert_eq!(text_of(&non_scalar, "flag"), None);
+        assert_eq!(text_of(&non_scalar, "nothing"), None);
+        assert_eq!(text_of(&non_scalar, "nested"), None);
     }
 }

@@ -16,4 +16,7 @@ pub use domain::{
     SpendingEnvelope, SpendingException, SpendingInput, SpendingQuery, SpendingResult, valid_id,
 };
 pub use http::{LaneTarget, router, router_for_holdings};
-pub use postgres::{ACTIVE_POSITION_SQL, AUTHORITY_SQL, GUARD_SQL, PUBLISH_SQL, PgSpendingTemplate};
+pub use postgres::{
+    ACTIVE_POSITION_SQL, AUTHORITY_SQL, GUARD_SQL, OPERATION, PUBLISH_SQL, RECEIPT_INSERT_SQL,
+    RECEIPT_READ_SQL, PgSpendingTemplate,
+};

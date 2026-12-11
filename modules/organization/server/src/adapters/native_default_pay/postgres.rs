@@ -18,6 +18,8 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use sha2::{Digest, Sha256};
+use sqlx::Row;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const POSITION_SQL: &str = "SELECT id FROM organization_positions WHERE id=$1 AND company_id=$2 AND active=1 AND ($3::text IS NULL OR branch_id=$4) AND ($5::text IS NULL OR department_id=$6)";
@@ -37,6 +39,46 @@ pub const AUTHORITY_SQL: &str = concat!(
     " AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
     " AND valid_from<=$4 AND valid_until>$5",
 );
+pub const RECEIPT_READ_SQL: &str =
+    "SELECT request_hash,result_json FROM command_receipts WHERE command_id=$1 FOR UPDATE";
+pub const RECEIPT_INSERT_SQL: &str = "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(command_id) DO NOTHING";
+/// The retained commit operation for this save (`savePay` replay/commit).
+pub const OPERATION: &str = "position.pay-default.save";
+
+/// Receipt fingerprint over the identity facts the native ingress carries
+/// and the exact save input, mirroring the retained `replayCommand`
+/// fingerprint shape in `savePay`. As there, the input is the pay-default
+/// body and the record is `position-pay-{key}`; the position id is not part
+/// of the fingerprint. Role and authority revision are not carried by the
+/// native headers, so receipts written here are read back only on this
+/// native path.
+pub fn fingerprint(query: &DefaultPayQuery, input: &DefaultPayInput, record_id: &str) -> String {
+    let source = serde_json::json!({
+        "actor": query.user,
+        "assignment": query.assignment,
+        "company": query.company,
+        "branch": query.branch,
+        "department": query.department,
+        "operation": OPERATION,
+        "recordId": record_id,
+        "input": {
+            "payGroupId": input.pay_group_id,
+            "currency": input.currency,
+            "monthlyAmount": input.monthly_amount,
+            "expectedVersion": input.expected_version,
+        },
+    })
+    .to_string();
+    format!("{:x}", Sha256::digest(source.as_bytes()))
+}
+
+fn idempotency_conflict() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "IDEMPOTENCY_CONFLICT",
+        "This command key belongs to a different request.",
+    )
+}
 
 fn unavailable() -> BusinessError {
     BusinessError::new(
@@ -68,6 +110,7 @@ impl DefaultPayStore for PgDefaultPay {
         position_id: &'a str,
         input: &'a DefaultPayInput,
         record_id: &'a str,
+        key: &'a str,
     ) -> StoreFuture<'a, SaveOutcome> {
         let unit = PgUnitOfWork::new(self.pool.clone());
         let company = query.company.clone();
@@ -77,10 +120,12 @@ impl DefaultPayStore for PgDefaultPay {
         let department = query.department.clone();
         let position = position_id.to_owned();
         let record = record_id.to_owned();
+        let key = key.to_owned();
         let pay_group = input.pay_group_id.clone();
         let currency = input.currency.clone();
         let monthly_amount = input.monthly_amount;
         let expected = input.expected_version;
+        let digest = fingerprint(query, input, record_id);
         Box::pin(async move {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let company = company.clone();
@@ -90,8 +135,10 @@ impl DefaultPayStore for PgDefaultPay {
                 let department = department.clone();
                 let position = position.clone();
                 let record = record.clone();
+                let key = key.clone();
                 let pay_group = pay_group.clone();
                 let currency = currency.clone();
+                let digest = digest.clone();
                 Box::pin(async move {
                     let now = now_millis();
                     let authority = sqlx::query_scalar::<_, i32>(AUTHORITY_SQL)
@@ -109,6 +156,46 @@ impl DefaultPayStore for PgDefaultPay {
                             authority: false,
                             facts_ok: false,
                             guard_ok: false,
+                            replay: None,
+                        });
+                    }
+                    // Idempotent replay read-back before the facts and
+                    // version guard, as in `savePay`'s `replay` call: an
+                    // exact fingerprint returns the stored result, a
+                    // different fingerprint under this key conflicts. This
+                    // also covers a same-key retry against another
+                    // position, whose insert would otherwise fail on the
+                    // record primary key.
+                    let receipt = sqlx::query(RECEIPT_READ_SQL)
+                        .bind(key.as_str())
+                        .fetch_optional(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable())?;
+                    if let Some(row) = receipt {
+                        let saved: String =
+                            row.try_get("request_hash").map_err(|_| unavailable())?;
+                        if saved != digest {
+                            return Err(idempotency_conflict().into());
+                        }
+                        let raw: Option<String> =
+                            row.try_get("result_json").map_err(|_| unavailable())?;
+                        let value: serde_json::Value = raw
+                            .and_then(|text| serde_json::from_str(&text).ok())
+                            .ok_or_else(unavailable)?;
+                        let id = value
+                            .get("id")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned)
+                            .ok_or_else(unavailable)?;
+                        let version = value
+                            .get("version")
+                            .and_then(serde_json::Value::as_i64)
+                            .ok_or_else(unavailable)?;
+                        return Ok(SaveOutcome {
+                            authority: true,
+                            facts_ok: true,
+                            guard_ok: true,
+                            replay: Some((id, version)),
                         });
                     }
                     let position_row = sqlx::query_scalar::<_, String>(POSITION_SQL)
@@ -126,6 +213,7 @@ impl DefaultPayStore for PgDefaultPay {
                             authority: true,
                             facts_ok: false,
                             guard_ok: false,
+                            replay: None,
                         });
                     }
                     let group_row = sqlx::query_scalar::<_, String>(PAY_GROUP_SQL)
@@ -140,6 +228,7 @@ impl DefaultPayStore for PgDefaultPay {
                             authority: true,
                             facts_ok: false,
                             guard_ok: false,
+                            replay: None,
                         });
                     }
                     let current = sqlx::query_scalar::<_, i64>(VERSION_SQL)
@@ -153,6 +242,7 @@ impl DefaultPayStore for PgDefaultPay {
                             authority: true,
                             facts_ok: true,
                             guard_ok: false,
+                            replay: None,
                         });
                     }
                     sqlx::query(INSERT_SQL)
@@ -167,11 +257,36 @@ impl DefaultPayStore for PgDefaultPay {
                         .bind(now)
                         .execute(&mut *connection)
                         .await
-                        .map_err(|_| unavailable())?;
+                        .map_err(|error| match &error {
+                            sqlx::Error::Database(database)
+                                if database.code().as_deref() == Some("23505") =>
+                            {
+                                idempotency_conflict()
+                            }
+                            _ => unavailable(),
+                        })?;
+                    let result_json =
+                        serde_json::json!({"id": record, "version": expected + 1}).to_string();
+                    let inserted = sqlx::query(RECEIPT_INSERT_SQL)
+                        .bind(key.as_str())
+                        .bind(OPERATION)
+                        .bind(user.as_str())
+                        .bind(digest.as_str())
+                        .bind(record.as_str())
+                        .bind(result_json.as_str())
+                        .bind(now)
+                        .execute(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable())?
+                        .rows_affected();
+                    if inserted != 1 {
+                        return Err(idempotency_conflict().into());
+                    }
                     Ok(SaveOutcome {
                         authority: true,
                         facts_ok: true,
                         guard_ok: true,
+                        replay: None,
                     })
                 })
             })
@@ -217,5 +332,49 @@ mod tests {
         assert_eq!(VERSION_SQL.matches('$').count(), 2);
         assert_eq!(INSERT_SQL.matches('$').count(), 9);
         assert_eq!(AUTHORITY_SQL.matches('$').count(), 5);
+        assert_eq!(RECEIPT_READ_SQL.matches('$').count(), 1);
+        assert_eq!(RECEIPT_INSERT_SQL.matches('$').count(), 7);
+    }
+
+    fn query() -> DefaultPayQuery {
+        DefaultPayQuery {
+            company: "acme-co".into(),
+            user: "user-1".into(),
+            assignment: "assignment-1".into(),
+            permissions: vec![
+                "people.manage".into(),
+                "people.compensation.read".into(),
+            ],
+            scope: "holding".into(),
+            branch: None,
+            department: None,
+        }
+    }
+
+    fn input() -> DefaultPayInput {
+        DefaultPayInput {
+            pay_group_id: "group-1".into(),
+            currency: "THB".into(),
+            monthly_amount: 5_000_000,
+            expected_version: 2,
+        }
+    }
+
+    #[test]
+    fn fingerprint_is_stable_and_input_sensitive() {
+        let record = "position-pay-command-key-1";
+        let digest = fingerprint(&query(), &input(), record);
+        assert_eq!(digest.len(), 64);
+        assert_eq!(digest, fingerprint(&query(), &input(), record));
+        let mut changed = input();
+        changed.monthly_amount = 6_000_000;
+        assert_ne!(digest, fingerprint(&query(), &changed, record));
+        let mut changed_actor = query();
+        changed_actor.user = "user-2".into();
+        assert_ne!(digest, fingerprint(&changed_actor, &input(), record));
+        assert_ne!(
+            digest,
+            fingerprint(&query(), &input(), "position-pay-command-key-2")
+        );
     }
 }

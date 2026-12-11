@@ -157,5 +157,18 @@ mod tests {
             OPTIONS_PATH,
             "/api/v1/holdings/{holding_slug}/stock-transfers/options"
         );
+        assert_eq!(unavailable().code, "INVENTORY_TRANSFER_OPTIONS_UNAVAILABLE");
+        assert_eq!(unavailable().kind, FailureKind::Unavailable);
+        assert_eq!(
+            unavailable().message,
+            "The native Inventory transfer-options reader is unavailable."
+        );
+        let invalid = invalid_request("INVENTORY_TRANSFER_OPTIONS_REQUEST_INVALID");
+        assert_eq!(invalid.code, "INVENTORY_TRANSFER_OPTIONS_REQUEST_INVALID");
+        assert_eq!(invalid.kind, FailureKind::InvalidInput);
+        assert_eq!(
+            invalid.message,
+            "Use one bounded native Inventory transfer-options read."
+        );
     }
 }

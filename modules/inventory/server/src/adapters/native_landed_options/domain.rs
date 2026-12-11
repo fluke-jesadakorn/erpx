@@ -178,5 +178,18 @@ mod tests {
             FOR_ORDER_PATH,
             "/api/v1/holdings/{holding_slug}/landed-costs/for-order/{order_id}"
         );
+        assert_eq!(unavailable().code, "INVENTORY_LANDED_OPTIONS_UNAVAILABLE");
+        assert_eq!(unavailable().kind, FailureKind::Unavailable);
+        assert_eq!(
+            unavailable().message,
+            "The native Inventory landed-cost options reader is unavailable."
+        );
+        let invalid = invalid_request("INVENTORY_LANDED_OPTIONS_REQUEST_INVALID");
+        assert_eq!(invalid.code, "INVENTORY_LANDED_OPTIONS_REQUEST_INVALID");
+        assert_eq!(invalid.kind, FailureKind::InvalidInput);
+        assert_eq!(
+            invalid.message,
+            "Use one bounded native Inventory landed-cost options read."
+        );
     }
 }

@@ -170,6 +170,6 @@ mod tests {
         options_port::<PgTransferOptionsReadPort>();
         let port = PgTransferOptionsReadPort::new();
         let _port: &dyn TransferOptionsReadPort = &port;
-        assert_eq!(PgTransferOptionsReadPort::default(), PgTransferOptionsReadPort::new());
+        assert_eq!(PgTransferOptionsReadPort, PgTransferOptionsReadPort::new());
     }
 }

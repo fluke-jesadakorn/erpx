@@ -18,4 +18,7 @@ pub use domain::{
     DefaultPayEnvelope, DefaultPayInput, DefaultPayQuery, DefaultPayResult, valid_id,
 };
 pub use http::{LaneTarget, router, router_for_holdings};
-pub use postgres::{AUTHORITY_SQL, INSERT_SQL, PAY_GROUP_SQL, POSITION_SQL, VERSION_SQL, PgDefaultPay};
+pub use postgres::{
+    AUTHORITY_SQL, INSERT_SQL, OPERATION, PAY_GROUP_SQL, POSITION_SQL, RECEIPT_INSERT_SQL,
+    RECEIPT_READ_SQL, VERSION_SQL, PgDefaultPay,
+};

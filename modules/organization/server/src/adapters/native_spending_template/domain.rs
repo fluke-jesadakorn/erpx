@@ -2,7 +2,6 @@
 
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::Serialize;
-use std::collections::BTreeSet;
 
 pub const MAX_ID: usize = 200;
 pub const MAX_EXCEPTIONS: usize = 100;
@@ -89,8 +88,12 @@ impl SpendingQuery {
 }
 
 impl SpendingInput {
-    /// Parity with `spendingTemplateSchema` plus the application selector and
-    /// supervisor rules.
+    /// Parity with `spendingTemplateSchema` shape bounds only. The selector
+    /// uniqueness and named-supervisor rules are not shape facts: the
+    /// retained application interleaves them per exception with the
+    /// active-position check (selector, position, supervisor), so the owner
+    /// store evaluates them in that order and this validation must not
+    /// pre-empt an earlier exception's position failure.
     pub fn validate(&self) -> Result<(), BusinessError> {
         if self.expected_version < 1
             || self.expected_version > MAX_SAFE
@@ -99,14 +102,7 @@ impl SpendingInput {
         {
             return Err(invalid());
         }
-        let mut seen: BTreeSet<(Option<String>, Option<String>)> = BTreeSet::new();
         for exception in &self.exceptions {
-            if exception.position_id.is_none() && exception.request_kind.is_none() {
-                return Err(selector_required());
-            }
-            if !seen.insert((exception.position_id.clone(), exception.request_kind.clone())) {
-                return Err(selector_required());
-            }
             if exception.position_id.as_deref().is_some_and(|value| !valid_id(value))
                 || exception.supervisor_user_id.as_deref().is_some_and(|value| !valid_id(value))
                 || !matches!(exception.request_kind.as_deref(), None | Some("expense" | "purchase" | "payment"))
@@ -115,22 +111,19 @@ impl SpendingInput {
             {
                 return Err(invalid());
             }
-            if exception.action == "named_supervisor" && exception.supervisor_user_id.is_none() {
-                return Err(supervisor_required());
-            }
         }
         Ok(())
     }
 }
 
-fn selector_required() -> BusinessError {
+pub fn selector_required() -> BusinessError {
     BusinessError::invalid(
         "EXCEPTION_SELECTOR_REQUIRED",
         "Use a unique position or request type for each exception.",
     )
 }
 
-fn supervisor_required() -> BusinessError {
+pub fn supervisor_required() -> BusinessError {
     BusinessError::invalid(
         "SUPERVISOR_REQUIRED",
         "Choose an independent supervisor for this exception.",
@@ -186,20 +179,21 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_and_empty_selectors_fail() {
+    fn selector_and_supervisor_rules_are_deferred_to_the_store_interleave() {
+        // Shape validation accepts these inputs; the owner store rejects
+        // them per exception in selector, position, supervisor order so an
+        // earlier inactive position still wins over a later supervisor gap.
         let mut dup = input();
         dup.exceptions.push(dup.exceptions[0].clone());
-        assert_eq!(dup.validate().unwrap_err().code, "EXCEPTION_SELECTOR_REQUIRED");
+        assert!(dup.validate().is_ok());
         let mut empty = input();
         empty.exceptions[0].position_id = None;
-        assert_eq!(empty.validate().unwrap_err().code, "EXCEPTION_SELECTOR_REQUIRED");
-    }
-
-    #[test]
-    fn named_supervisor_without_supervisor_fails() {
+        assert!(empty.validate().is_ok());
         let mut bad = input();
         bad.exceptions[0].supervisor_user_id = None;
-        assert_eq!(bad.validate().unwrap_err().code, "SUPERVISOR_REQUIRED");
+        assert!(bad.validate().is_ok());
+        assert_eq!(selector_required().code, "EXCEPTION_SELECTOR_REQUIRED");
+        assert_eq!(supervisor_required().code, "SUPERVISOR_REQUIRED");
     }
 
     #[test]

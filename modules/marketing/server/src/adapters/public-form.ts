@@ -8,7 +8,7 @@ import {prepareMarketingCreativeGuards,approvedMarketingCreative} from "@erpx/fi
 import {commercePackageEnforcementMode,checkPurchasedCapability} from "@erpx/commercial-server/public/purchase-command-boundary";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {withPublicMarketingFormRead} from '@erpx/marketing-server/adapters/public-form-read';
-import {nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
+import {nativeMarketingLock} from './native-marketing-read';
 import {nativeMarketingGuard} from './native-marketing-guard';
 import {readNativePublicFormSource} from './native-public-form-source';
 import { LANE40_FORM_CONTENT_ROW, readMarketingLane40ForCompany } from './native-lane-40/client';
@@ -30,10 +30,9 @@ async form(id){
   return readNativePublicFormSource(holdingSlug,id);},
 });}
 export async function marketingFormReadiness(db:SqlDatabase,holdingSlug:string,companyId:string,configuration:unknown){try{return await application(db,holdingSlug).readiness(companyId,configuration);}catch(error){return translate(error);}}
-async function load(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){
+async function load(db:SqlDatabase,holdingSlug:string,id:string){
  const database=db;
  const mode=await commercePackageEnforcementMode(),form=await application(database,holdingSlug).load(id);
- const retained=mode!=='disabled'&&submissionKey?await nativeMarketingReadFirst<unknown>('marketing-public-submission-receipt-witness',{submissionKey,companyId:form.company_id,assetId:form.id,version:form.version},database):null;
- await checkPurchasedCapability(database,mode,{companyId:form.company_id,capability:'sales.marketing',purpose:retained?'history':'new-work'});await assertProductionModuleEnabled(database,form.company_id,'marketing');return form;
+ await checkPurchasedCapability(database,mode,{companyId:form.company_id,capability:'sales.marketing',purpose:'new-work'});await assertProductionModuleEnabled(database,form.company_id,'marketing');return form;
 }
-export async function loadPublicMarketingForm(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){try{return await withPublicMarketingFormRead(db,id,submissionKey,database=>load(database,holdingSlug,id,submissionKey));}catch(error){return translate(error);}}
+export async function loadPublicMarketingForm(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){try{return await withPublicMarketingFormRead(db,id,submissionKey,database=>load(database,holdingSlug,id));}catch(error){return translate(error);}}

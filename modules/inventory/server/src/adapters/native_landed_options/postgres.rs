@@ -192,6 +192,6 @@ mod tests {
         finance_port::<PgLandedOptionsFinancePort>();
         let port = PgLandedOptionsFinancePort::new();
         let _port: &dyn LandedOptionsFinancePort = &port;
-        assert_eq!(PgLandedOptionsFinancePort::default(), PgLandedOptionsFinancePort::new());
+        assert_eq!(PgLandedOptionsFinancePort, PgLandedOptionsFinancePort::new());
     }
 }

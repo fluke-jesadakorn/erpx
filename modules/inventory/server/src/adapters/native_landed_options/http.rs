@@ -393,6 +393,42 @@ mod tests {
 
         let post = call(addr, "POST", OPTIONS, HOST).await;
         assert_eq!(post.status, 405);
+
+        let bad_order = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/acme/landed-costs/for-order/bad%20id",
+            HOST,
+        )
+        .await;
+        assert_eq!(bad_order.status, 422);
+        assert_eq!(
+            bad_order.json["error"]["code"],
+            "INVENTORY_LANDED_OPTIONS_REQUEST_INVALID"
+        );
+
+        let bad_slug = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/Acme/landed-costs/for-order/order-1",
+            HOST,
+        )
+        .await;
+        assert_eq!(bad_slug.status, 422);
+        assert_eq!(
+            bad_slug.json["error"]["code"],
+            "INVENTORY_LANDED_OPTIONS_REQUEST_INVALID"
+        );
+
+        let missing_order = call(addr, "GET", FOR_ORDER, "northstar.example.test").await;
+        assert_eq!(missing_order.status, 404);
+        assert_eq!(
+            missing_order.json,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
+
+        let post_order = call(addr, "POST", FOR_ORDER, HOST).await;
+        assert_eq!(post_order.status, 405);
     }
 
     #[tokio::test]

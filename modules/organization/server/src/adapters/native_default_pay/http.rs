@@ -247,7 +247,7 @@ mod tests {
     use crate::adapters::native_default_pay::application::{SaveOutcome, StoreFuture};
 
     struct Stub {
-        outcome: SaveOutcome,
+        outcome: Result<SaveOutcome, BusinessError>,
     }
 
     impl DefaultPayStore for Stub {
@@ -257,9 +257,10 @@ mod tests {
             _: &'a str,
             _: &'a DefaultPayInput,
             _: &'a str,
+            _: &'a str,
         ) -> StoreFuture<'a, SaveOutcome> {
             let outcome = self.outcome.clone();
-            Box::pin(async move { Ok(outcome) })
+            Box::pin(async move { outcome })
         }
     }
 
@@ -268,11 +269,24 @@ mod tests {
             authority: true,
             facts_ok: true,
             guard_ok: true,
+            replay: None,
         }
     }
 
     fn router_with(outcome: SaveOutcome) -> Router {
-        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome });
+        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome: Ok(outcome) });
+        router_with_stores(vec![(
+            LaneTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+            },
+            store,
+        )])
+        .unwrap()
+    }
+
+    fn router_with_error(error: BusinessError) -> Router {
+        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome: Err(error) });
         router_with_stores(vec![(
             LaneTarget {
                 host: "acme.example.test".into(),
@@ -478,9 +492,34 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn exact_replay_returns_the_stored_result_and_mismatch_conflicts() {
+        let replayed = SaveOutcome {
+            replay: Some(("position-pay-command-key-1".into(), 7)),
+            ..ok_outcome()
+        };
+        let (addr, server) = spawn(router_with(replayed)).await;
+        let (status, body) = http(addr, request("acme.example.test", FULL, Some("command-key-1"))).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["id"], "position-pay-command-key-1");
+        assert_eq!(body["data"]["version"], 7);
+        stop(server).await;
+
+        let conflict = BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        );
+        let (addr, server) = spawn(router_with_error(conflict)).await;
+        let (status, body) = http(addr, request("acme.example.test", FULL, Some("command-key-1"))).await;
+        assert_eq!(status, 409);
+        assert_eq!(body["error"]["code"], "IDEMPOTENCY_CONFLICT");
+        stop(server).await;
+    }
+
     #[test]
     fn target_configuration_requires_distinct_exact_holdings() {
-        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome: ok_outcome() });
+        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome: Ok(ok_outcome()) });
         let target = LaneTarget {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),

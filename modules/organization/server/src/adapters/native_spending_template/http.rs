@@ -259,14 +259,21 @@ mod tests {
     }
 
     impl SpendingStore for Stub {
-        fn save<'a>(&'a self, _: &'a SpendingQuery, _: &'a SpendingInput, _: &'a str, _: i64) -> StoreFuture<'a, SaveOutcome> {
+        fn save<'a>(&'a self, _: &'a SpendingQuery, _: &'a SpendingInput, _: &'a str, _: &'a str, _: i64) -> StoreFuture<'a, SaveOutcome> {
             let outcome = self.outcome.clone();
             Box::pin(async move { Ok(outcome) })
         }
     }
 
     fn ok_outcome() -> SaveOutcome {
-        SaveOutcome { authority: true, inactive_position: None, guard_ok: true }
+        SaveOutcome {
+            authority: true,
+            selector_invalid: false,
+            inactive_position: None,
+            supervisor_required: false,
+            guard_ok: true,
+            replay: None,
+        }
     }
 
     fn router_with(outcome: SaveOutcome) -> Router {
@@ -459,9 +466,19 @@ mod tests {
                 "COMPANY_AUTHORITY_REQUIRED",
             ),
             (
+                SaveOutcome { selector_invalid: true, ..ok_outcome() },
+                422,
+                "EXCEPTION_SELECTOR_REQUIRED",
+            ),
+            (
                 SaveOutcome { inactive_position: Some("pos-1".into()), ..ok_outcome() },
                 422,
                 "POSITION_INVALID",
+            ),
+            (
+                SaveOutcome { supervisor_required: true, ..ok_outcome() },
+                422,
+                "SUPERVISOR_REQUIRED",
             ),
             (
                 SaveOutcome { guard_ok: false, ..ok_outcome() },
@@ -475,6 +492,20 @@ mod tests {
             assert_eq!(body["error"]["code"], code);
             stop(server).await;
         }
+    }
+
+    #[tokio::test]
+    async fn exact_replay_returns_the_stored_result_with_200() {
+        let replayed = SaveOutcome {
+            replay: Some(("acme-co".into(), 7)),
+            ..ok_outcome()
+        };
+        let (addr, server) = spawn(router_with(replayed)).await;
+        let (status, body) = http(addr, request("acme.example.test", Some("command-key-1"))).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["id"], "acme-co");
+        assert_eq!(body["data"]["version"], 7);
+        stop(server).await;
     }
 
     #[test]
