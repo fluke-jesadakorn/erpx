@@ -1,5 +1,6 @@
 pub mod access_event;
 pub mod actor;
+pub mod admin_command;
 pub mod billing_owner_write;
 pub mod command;
 pub mod forecast_read;

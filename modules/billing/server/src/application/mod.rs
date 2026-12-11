@@ -1,4 +1,5 @@
 pub mod access_event;
+pub mod admin_command;
 pub mod billing_owner_write;
 pub mod cost;
 pub mod invoice;
