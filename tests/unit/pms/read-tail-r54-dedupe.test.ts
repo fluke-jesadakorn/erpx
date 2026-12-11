@@ -114,7 +114,7 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
     expect(await src('adapters/pms-read-tail-r20-sql.ts')).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT');
     expect(await src(R29)).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
     expect(rust).toContain("SELECT id FROM pms_booking_payments WHERE property_id=? AND status='payment_pending' LIMIT 1");
-    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50, 53]) {
+    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -126,8 +126,8 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(245);
     expect(bare).toBeLessThan(247);
   });

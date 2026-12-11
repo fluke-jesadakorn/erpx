@@ -116,7 +116,8 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
     const fin = await src('adapters/pms/finance.ts');
     expect(fin).toContain("'pms_rd_finance_transfers', [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db");
     expect(fin).not.toContain('pmsRecordPropertyJoinSql');
-    expect(await src('adapters/pms-read-tail-r45-sql.ts')).toContain('FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id');
+    expect(await src('adapters/native_read_sql.rs')).toContain('FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id');
+    expect(await src('adapters/pms-read-tail-r45-sql.ts')).not.toContain('pms_transfer_requests');
     expect(await src('adapters/native_read_sql.rs')).toContain('t.updated_at DESC LIMIT 100');
     expect(fin).not.toContain("pmsPropertyScopeSql('transfers')");
 
@@ -129,7 +130,7 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? FOR UPDATE');
     expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
-    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39]) {
+    for (const n of [20, 22, 27, 29, 31, 34, 37, 39]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -141,8 +142,8 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(302);
   });
 });

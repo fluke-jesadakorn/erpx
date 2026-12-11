@@ -77,7 +77,6 @@ describe('pms read-tail r31 closed-family dedupe', () => {
     expect(registry).toContain('SELECT id,kind,data_json::jsonb data FROM pms_records WHERE property_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))'); // retired r26 chosen-records fragment
     const prior = [
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
-      ['adapters/pms-read-tail-r21-sql.ts', 'PMS_RECIPIENT_CROSS_JOIN_SQL'],
       ['adapters/pms-read-tail-r27-sql.ts', 'PMS_PURCHASE_CLOCK_CTE_SQL'],
       ['adapters/pms-read-tail-r29-sql.ts', 'PMS_POSTINGS_PROJECTION_SQL'],
     ];
@@ -98,8 +97,8 @@ describe('pms read-tail r31 closed-family dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(358);
     expect(bare).toBeLessThan(360);
   });

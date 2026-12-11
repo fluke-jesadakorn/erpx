@@ -82,17 +82,18 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
     const rollout = await src('adapters/feature-availability.ts');
     expect(rollout).toContain("nativePmsLockStatement('pms_lock_feature_rollout'");
     expect(rollout).not.toContain('FOR SHARE');
-    const r21 = await src('adapters/pms-read-tail-r21-sql.ts');
-    expect(r21.split('CROSS JOIN (SELECT ?::text user_id) recipient').length - 1).toBe(1);
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry.split('CROSS JOIN (SELECT ?::text user_id) recipient').length - 1).toBe(2);
+    expect((await tsFiles(dir)).map((file) => file.split('/').pop())).not.toContain('pms-read-tail-r21-sql.ts');
     expect(await src('adapters/collaboration-home-sources.ts')).toContain("nativePmsGuard('pms_guard_collaboration_source'");
     expect(await src('adapters/collaboration-home-sources.ts')).not.toContain('PMS_GUARD_COLLABORATION_SOURCE');
-    expect(await src('adapters/pms-read-tail-r21-sql.ts')).toContain('PMS_RECIPIENT_CROSS_JOIN_SQL');
+    expect(registry).not.toContain('PMS_RECIPIENT_CROSS_JOIN_SQL');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r21 after=474 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(60);
+    expect(count).toBe(55);
     expect(count).toBeLessThan(474);
   });
 });

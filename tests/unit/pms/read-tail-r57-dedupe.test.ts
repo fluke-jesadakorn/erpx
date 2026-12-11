@@ -106,7 +106,7 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
     expect(await src('adapters/pms-read-tail-r29-sql.ts')).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
     // The guest-id sibling family retired to the native registry.
     expect(rust).toContain('SELECT data->>\'guestId\' FROM stays UNION SELECT data->>\'guestId\' FROM chosen');
-    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50, 53]) {
+    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -118,8 +118,8 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(242);
     expect(bare).toBeLessThan(244);
   });

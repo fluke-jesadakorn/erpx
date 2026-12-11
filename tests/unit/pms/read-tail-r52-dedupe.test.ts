@@ -65,7 +65,7 @@ describe('pms read-tail r52 dead-export retirement', () => {
   });
 
   it('retains every other r18-r51 SQL helper module', async () => {
-    const rounds = [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50];
+    const rounds = [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49, 50];
     expect(rounds).not.toContain(17);
     expect(rounds).not.toContain(23);
     expect(rounds).not.toContain(26);
@@ -105,8 +105,8 @@ describe('pms read-tail r52 dead-export retirement', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

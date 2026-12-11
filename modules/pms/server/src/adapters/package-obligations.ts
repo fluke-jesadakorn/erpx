@@ -4,7 +4,6 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { packageSettlementSource, type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
 import { pmsPaymentIdentityUnionSql } from "./finance-record-sources";
-import { PMS_CORRECTION_FACT_HEAD_SQL } from "./pms-read-tail-r42-sql";
 import {nativePmsLockRun,nativePmsReadAll} from "./native-pms-read";
 
 type Input = { companyId: string; packageId: string; packageVersion: number; moduleId: string; now: number };

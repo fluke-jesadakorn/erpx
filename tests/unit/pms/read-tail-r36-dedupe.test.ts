@@ -127,7 +127,7 @@ describe('pms read-tail r36 point-read head dedupe', () => {
   it('leaves locks in the Rust registry, surviving fragments and the native read registry untouched', async () => {
     expect(PROP + REC.exists).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
-    for (const n of [20, 21, 22, 27, 29, 31, 34]) {
+    for (const n of [20, 22, 27, 29, 31, 34]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -139,8 +139,8 @@ describe('pms read-tail r36 point-read head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(332);
   });
 });

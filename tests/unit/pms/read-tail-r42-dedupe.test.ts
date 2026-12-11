@@ -1,7 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { PMS_CORRECTION_FACT_HEAD_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r42-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -26,7 +25,7 @@ const HEAD_SHA = {
 const GENERATED = {
   stayRoom: HEAD.stayRoom,
   stayReservation: HEAD.stayReservation,
-  correctionFact: PMS_CORRECTION_FACT_HEAD_SQL,
+  correctionFact: HEAD.correctionFact,
   orderedRecords: HEAD.orderedRecords,
 } as const;
 
@@ -46,13 +45,14 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     }
   });
 
-  it('declares each closed union exactly once in the shared module', async () => {
-    const shared = await src(SHARED);
-    expect(shared.split('pmsStayExistsHeadSql').length - 1).toBe(0);
-    expect(shared.split('PMS_CORRECTION_FACT_HEAD_SQL').length - 1).toBe(1);
-    expect(shared.split('PMS_ORDERED_RECORDS_TAIL_SQL').length - 1).toBe(0);
-    // No caller SQL is accepted by any closed union.
-    expect(shared).not.toMatch(/\(\s*\w+\s*:\s*string\s*\)\s*=>/);
+  it('retires the correction-fact head to the native package-obligation read', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain(SHARED.split('/').pop());
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain("SELECT 'correction',c.id,c.version,c.status FROM pms_charge_corrections c JOIN properties p ON p.id=c.property_id WHERE c.status='pending'");
+    const pkg = await src('adapters/package-obligations.ts');
+    expect(pkg).toContain('"pms_rd_package_obligation_facts", [input.companyId], database');
+    expect(pkg).not.toContain('PMS_CORRECTION_FACT_HEAD_SQL');
   });
 
   it('generates all four byte-identical heads with unchanged bind counts', () => {
@@ -98,7 +98,7 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
   });
 
   it('leaves locks, feature availability, native room board and r18-r41 fragments untouched', async () => {
-    expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect((await tsFiles(dir)).map((file) => file.split('/').pop())).not.toContain(SHARED.split('/').pop());
     const stripe = await src('adapters/pms-stripe.ts');
     expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company'");
@@ -119,15 +119,15 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     expect(fa).not.toContain('${companyExpression}');
     expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
     expect(fa).toContain('activeRolloutPredicate(\'f\')');
-    const shared = await src(SHARED);
-    expect(shared).not.toContain('company_feature_rollouts');
-    expect(shared).not.toContain('scheduledFeaturePredicate');
+    const pkgSource = await src('adapters/package-obligations.ts');
+    expect(pkgSource).not.toContain('company_feature_rollouts');
+    expect(pkgSource).not.toContain('scheduledFeaturePredicate');
 
     expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
     const board = await src('adapters/room_board.rs');
     expect(board).toContain("EXISTS (SELECT 1 FROM pms_records st WHERE st.property_id=r.property_id AND st.kind='stay' AND st.data_json::jsonb->>'roomId'=r.id AND st.data_json::jsonb->>'state'='in_house'))::bigint occupied");
     expect(board.split("EXISTS(SELECT 1 FROM pms_records st WHERE st.property_id=r.property_id").length - 1).toBe(0);
-    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39]) {
+    for (const n of [20, 22, 27, 29, 31, 34, 37, 39]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -139,8 +139,8 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(302);
   });
 });

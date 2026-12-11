@@ -134,7 +134,7 @@ describe('pms read-tail r50 settled projection head dedupe', () => {
     expect(rust).toContain('FOR UPDATE OF p');
     expect(rust).toContain('FOR SHARE');
     expect(rust).toContain('LOCK TABLE');
-    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49]) {
+    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -146,8 +146,8 @@ describe('pms read-tail r50 settled projection head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(255);
     expect(bare).toBeLessThan(257);
   });

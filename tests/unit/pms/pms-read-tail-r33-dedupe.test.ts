@@ -53,7 +53,7 @@ describe('pms read-tail r33 POS property-config native read retirement', () => {
     expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     expect(await src(REGISTRY)).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
-    for (const n of [20, 21, 22, 27, 29, 31]) {
+    for (const n of [20, 22, 27, 29, 31]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -65,8 +65,8 @@ describe('pms read-tail r33 POS property-config native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(345);
   });
 });

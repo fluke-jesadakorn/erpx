@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { pmsSourcesSql } from '../../../modules/pms/server/src/adapters/pms/source-policy';
-import { PMS_RECIPIENT_CROSS_JOIN_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r21-sql';
+const PMS_RECIPIENT_CROSS_JOIN_SQL = 'CROSS JOIN (SELECT ?::text user_id) recipient';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -85,7 +85,7 @@ describe('pms read-tail r35 point-read head dedupe', () => {
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE');
     expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
-    for (const n of [20, 21, 22, 27, 29, 31, 34]) {
+    for (const n of [20, 22, 27, 29, 31, 34]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -97,8 +97,8 @@ describe('pms read-tail r35 point-read head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(337);
   });
 });

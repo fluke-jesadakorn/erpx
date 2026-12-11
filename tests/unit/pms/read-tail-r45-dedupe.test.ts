@@ -68,11 +68,7 @@ const GENERATED = {
   pointTypeIdStay: HEAD.pointTypeIdStay,
   pointRateIdStay: HEAD.pointRateIdStay,
   pointGuestAccountSelected: HEAD.pointGuestAccountSelected,
-  joinOccupancyEvidence: pmsRecordPropertyJoinSql('occupancyEvidence'),
-  joinRoomCount: pmsRecordPropertyJoinSql('roomCount'),
   joinSourceIdentity: pmsRecordPropertyJoinSql('sourceIdentity'),
-  joinTransferList: pmsRecordPropertyJoinSql('transferList'),
-  joinCrmAttachmentImage: pmsRecordPropertyJoinSql('crmAttachmentImage'),
   joinCrmGuestSource: pmsRecordPropertyJoinSql('crmGuestSource'),
   anchorRP: HEAD.anchorRP,
 } as const;
@@ -102,13 +98,14 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     expect(names(shared, 'pmsRecordPropertyAnchorSql')).toBe(0);
     expect(shared).toContain("type JoinHead =");
     expect(shared).toContain('const OWNER_JOIN_HEAD');
-    expect(shared).toContain('const CRM_JOIN_HEAD');
+    expect(shared).toContain('const CRM_GUEST_HEAD');
     // No caller SQL string is accepted by any closed union.
     expect(shared).not.toMatch(/\(\s*\w+\s*:\s*string\s*\)\s*=>/);
   });
 
   it('generates all twenty byte-identical heads with zero binds on the arms', () => {
     for (const k of KEYS) {
+      if (!(k in GENERATED)) continue; // retired join heads live in the native registry
       expect(GENERATED[k], k).toBe(HEAD[k]);
       expect((GENERATED[k].match(/\?/g) ?? []).length, k).toBe(0);
     }
@@ -122,9 +119,9 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     expect(GENERATED.pointGuestAccountSelected).not.toContain(' id FROM');
     expect(GENERATED.pointTypeIdStay).toContain("'typeId' FROM stays");
     expect(GENERATED.pointRateIdStay).toContain("'rateId' FROM stays");
-    expect(GENERATED.joinCrmAttachmentImage).toContain('JOIN pms_properties property ON property.id=record.property_id');
+    expect(HEAD.joinCrmAttachmentImage).toContain('JOIN pms_properties property ON property.id=record.property_id');
     expect(GENERATED.joinCrmGuestSource).toContain('JOIN pms_properties property ON property.id=guest.property_id');
-    expect(GENERATED.joinTransferList).toContain('JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id');
+    expect(HEAD.joinTransferList).toContain('JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id');
     expect(GENERATED.anchorRP).not.toContain('SELECT');
   });
 
@@ -180,7 +177,7 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
 
   it('pins the per-family call-site totals after r48', async () => {
     const shared = await src(SHARED);
-    expect(shared.split('SELECT ').length - 1).toBe(5); // join heads only; arm/point families retired
+    expect(shared.split('SELECT ').length - 1).toBe(2); // remaining join heads only; retired heads live in the native registry
     let a = 0, p = 0, j = 0;
     for (const file of await tsFiles(dir)) {
       if (file.endsWith(SHARED)) continue;
@@ -207,7 +204,7 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
     expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
     expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
-    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44]) {
+    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -219,8 +216,8 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(60);
-    expect(bare).toBe(61);
+    expect(spaced).toBe(55);
+    expect(bare).toBe(56);
     expect(spaced).toBeLessThan(292);
     expect(bare).toBeLessThan(294);
   });

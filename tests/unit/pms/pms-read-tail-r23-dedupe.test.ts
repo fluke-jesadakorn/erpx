@@ -51,7 +51,6 @@ describe('pms read-tail r23 byte-identical scope-read fragment retirement', () =
     expect(registry).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
     const prior = [
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
-      ['adapters/pms-read-tail-r21-sql.ts', 'PMS_RECIPIENT_CROSS_JOIN_SQL'],
     ];
     for (const [file, constant] of prior) {
       expect((await src(file)).split(constant).length - 1).toBe(1);
@@ -63,7 +62,7 @@ describe('pms read-tail r23 byte-identical scope-read fragment retirement', () =
   it('lowers the pms owner SELECT KPI strictly below the r22 after=468 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(60);
+    expect(count).toBe(55);
     expect(count).toBeLessThan(468);
   });
 });

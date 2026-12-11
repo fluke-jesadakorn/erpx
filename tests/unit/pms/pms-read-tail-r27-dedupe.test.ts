@@ -50,7 +50,6 @@ describe('pms read-tail r27 purchase-clock CTE dedupe', () => {
     expect(existsSync(new URL('adapters/pms-read-tail-r17-sql.ts', dir).pathname)).toBe(false);
     const prior = [
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
-      ['adapters/pms-read-tail-r21-sql.ts', 'PMS_RECIPIENT_CROSS_JOIN_SQL'],
     ];
     for (const [file, constant] of prior) {
       expect((await src(file)).split(constant).length - 1).toBe(1);

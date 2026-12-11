@@ -70,7 +70,6 @@ describe('pms read-tail r26 byte-identical id-source dedupe', () => {
     expect(await exists('adapters/pms-read-tail-r17-sql.ts')).toBe(false);
     const prior = [
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
-      ['adapters/pms-read-tail-r21-sql.ts', 'PMS_RECIPIENT_CROSS_JOIN_SQL'],
     ];
     for (const [file, constant] of prior) {
       expect((await src(file)).split(constant).length - 1).toBe(1);

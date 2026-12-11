@@ -22,9 +22,11 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r21 parameterized recipient cross-join dedupe', () => {
-  it('declares the shared SQL fragment exactly once', async () => {
-    const shared = await src(SHARED);
-    expect(shared.split(RECIPIENT).length - 1).toBe(1);
+  it('retires the shared SQL fragment to the native registry', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain(SHARED.split('/').pop());
+    const registry = await src(REGISTRY);
+    expect(registry.split(RECIPIENT).length - 1).toBe(2);
   });
 
   it('routes every source reader through the shared fragment with no inline literal', async () => {
@@ -66,7 +68,7 @@ describe('pms read-tail r21 parameterized recipient cross-join dedupe', () => {
   it('lowers the pms owner SELECT KPI strictly below the r20 after=477 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(60);
+    expect(count).toBe(55);
     expect(count).toBeLessThan(477);
   });
 });
