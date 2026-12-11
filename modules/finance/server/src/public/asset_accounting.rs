@@ -10,6 +10,9 @@ pub use crate::adapters::asset_accounting_backend::{
     UnavailableAssetAccountingPorts, UnavailableAssetPostingPrerequisites, unavailable,
 };
 pub use crate::adapters::asset_accounting_memory::InMemoryAssetAccountingPorts;
+pub use crate::adapters::asset_accounting_postgres::{
+    PgAssetAccountingPorts, PgAssetAccountingPortsOptions,
+};
 pub use crate::application::assets_accounting::{
     AssetAccountingActor, AssetAccountingAuthorityPort, AssetAccountingPorts,
     AssetAccountingService, AssetPermission, AssetPostingPrerequisitePort, CommitActivate,
