@@ -44,8 +44,10 @@ describe('Support read-tail r21 workspace list family', () => {
         expect(bridge).not.toContain('SUPPORT_RD_SALES_TICKET_WORKSPACE');
         expect(bridge).toContain("'support_rd_incident_workspace': 8");
         expect(bridge).toContain("'support_rd_sales_ticket_workspace': 5");
-        expect(incidents).toContain('nativeSupportReadAll<Row>("support_rd_incident_workspace", [...args(a), ...supportIncidentReadPredicate(a).bindings], write)');
-        expect(incidents).toContain('nativeSupportReadAll<Row>("support_rd_sales_ticket_workspace", args(a), write)');
+        expect(incidents).not.toContain('incidentWorkspace');
+        expect(incidents).not.toContain('support_rd_incident_workspace');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_workspace(');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_workspace_tickets(');
         expect(incidents).not.toContain('scopedWorkspaceListSql');
         expect(incidents).not.toContain('readTailR43ColumnsFromSql');
         expect(incidents).not.toMatch(/SELECT t\.\* FROM support_incidents|SELECT t\.id,t\.title/);
@@ -57,12 +59,15 @@ describe('Support read-tail r21 workspace list family', () => {
         expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
         expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
-        expect(incidents).toContain('await runtime.requirePurchase("support.incidents")');
+        expect(incidents).not.toContain('incidentWorkspace');
+        expect(incidents).not.toContain('incidentDetail');
         expect(incidents).toContain('await runtime.purchase("support.incidents")');
-        expect(incidents).toContain('support_rd_incident_ticket_links');
-        expect(incidents).toContain("nativeSupportEventHistory<Row>(a, 'incident', id)");
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_TICKET_LINKS: &str = "support_rd_incident_ticket_links";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_links(');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_history(');
         expect(incidents).not.toContain('SUPPORT_RD_INCIDENT_EVENT_HISTORY');
-        expect(incidents).toContain('support_rd_incident_ticket_candidates');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_TICKET_CANDIDATES: &str = "support_rd_incident_ticket_candidates";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_candidates(');
         expect(incidents).not.toMatch(/LOCK TABLE|FOR SHARE/);
     });
 

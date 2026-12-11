@@ -34,7 +34,6 @@ const literalized: ReadonlyArray<readonly [string, string, string, string | null
     ['SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED', 'support_rd_ticket_source_pos_ids_enforced', sourcePolicy, "'support_rd_ticket_source_pos_ids_enforced': 8,"],
     ['SUPPORT_RD_TICKET_SOURCE_PMS_IDS', 'support_rd_ticket_source_pms_ids', sourcePolicy, "'support_rd_ticket_source_pms_ids': 13,"],
     ['SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED', 'support_rd_ticket_source_pms_ids_enforced', sourcePolicy, "'support_rd_ticket_source_pms_ids_enforced': 13,"],
-    ['SUPPORT_RD_EVIDENCE_ITEMS', 'support_rd_evidence_items', evidence, "'support_rd_evidence_items': 1,"],
     ['SUPPORT_RD_EVIDENCE_ELIGIBILITY', 'support_rd_evidence_eligibility', evidence, "'support_rd_evidence_eligibility': 2,"],
     ['SUPPORT_GD_EVIDENCE_MANAGER', 'support_gd_evidence_manager', evidence, "'support_gd_evidence_manager': 8,"],
     ['SUPPORT_GD_EVIDENCE_OWNER', 'support_gd_evidence_owner', evidence, "'support_gd_evidence_owner': 8,"],

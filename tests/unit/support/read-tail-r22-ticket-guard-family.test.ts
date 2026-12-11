@@ -54,12 +54,15 @@ describe('Support read-tail r22 ticket guard family', () => {
         expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
         expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
-        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
+        expect(src('adapters/support-incidents.ts')).not.toContain('read_incident_workspace');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_workspace(');
         expect(ticketRead).not.toContain('ticketEligibilitySelect');
         expect(evidence).toContain('support_rd_evidence_eligibility');
         expect(ticketRead).toContain("nativeSupportLock('support_lock_ticket_source_row'");
         expect(ticketRead).toContain('await runtime.requirePurchase("support.tickets")');
-        expect(evidence).toContain('await runtime.requirePurchase("support.evidence")');
+        expect(evidence).not.toContain('supportEvidence(');
+        expect(readFileSync(resolve(srcRoot, '../../../../platform/composition/src/support_ticket_read.rs'), 'utf8')).toContain('"support.evidence"');
         expect(evidence).toContain('nativeSupportReadRuntime');
         expect(evidence).not.toMatch(/LOCK TABLE/);
     });

@@ -88,7 +88,9 @@ describe('Support read-tail r23 active-assignment family', () => {
         expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
         expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
-        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
+        expect(src('adapters/support-incidents.ts')).not.toContain('read_incident_workspace');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_workspace(');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/support-evidence.ts')).toContain('support_rd_evidence_eligibility');

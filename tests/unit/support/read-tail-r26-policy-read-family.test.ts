@@ -42,7 +42,9 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(sla).toContain('ERPX_NATIVE_SUPPORT_READ_CONFIG');
         expect(sla).not.toContain('SUPPORT_RD_SLA_POLICY_POINT');
         expect(sla).not.toContain('supportPolicySelect');
-        expect(support).toContain('support_rd_sla_policy_approved');
+        expect(support).not.toContain('supportDetail');
+        expect(registry).toContain('pub const RD_SLA_POLICY_APPROVED: &str = "support_rd_sla_policy_approved";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_sla_policies(');
         expect(support).not.toContain('supportPolicySelect');
         expect(() => src('adapters/support-policy-read-sources.ts')).toThrow();
         expect(sla).not.toContain(beforePolicy);
@@ -51,7 +53,8 @@ describe('Support SLA policy native read port (r28)', () => {
 
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
         expect(sla).toContain('NATIVE_SUPPORT_SLA_POLICY_READ_UNAVAILABLE');
-        expect(support).toContain('requirePurchase("support.tickets")');
+        expect(support).not.toContain('supportDetail');
+        expect(readFileSync(resolve(srcRoot, '../../../../platform/composition/src/support_ticket_read.rs'), 'utf8')).toContain('"support.tickets"');
         expect(src('adapters/support-ticket-read.ts')).toContain("nativeSupportLock('support_lock_ticket_source_row'");
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
@@ -59,7 +62,9 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
         expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
-        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
+        expect(src('adapters/support-incidents.ts')).not.toContain('read_incident_workspace');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_workspace(');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/support-evidence.ts')).toContain('support_rd_evidence_eligibility');

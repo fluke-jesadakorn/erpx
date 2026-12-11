@@ -159,11 +159,12 @@ describe('Support evidence read-tail r18 canonical eligibility witness', () => {
     expect(condition('EVIDENCE_OWNER')).toBe(ticketGuardExistsSql(`${predicate} AND ${eligible} AND t.owner_id=?`));
   });
 
-  it('composes the witness in both evidence readers with no local copy', async () => {
+  it('composes the witness in the retained evidence guard with no local copy', async () => {
     const source = await src('adapters/support-evidence.ts');
     expect(source.match(/nativeSupportReadFirst\('support_rd_evidence_eligibility'/g)).toHaveLength(1);
-    expect(source.match(/eligible\(runtime, a, id\)/g)).toHaveLength(2);
-    expect(source.match(/eligible\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(source.match(/eligible\(runtime, a, id\)/g)).toHaveLength(1);
+    expect(source).not.toContain('supportEvidence(');
+    expect(source.match(/eligible\(/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
     expect(source).toContain('nativeSupportGuard');
     expect(source).not.toContain("prepare(`SELECT 1 AS ok FROM support_tickets");
   });

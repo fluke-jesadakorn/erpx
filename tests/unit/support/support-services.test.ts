@@ -18,7 +18,7 @@ describe("Support service team policy through typed ports", () => {
     it("uses retained coverage for inactive teams without reading live coverage", async () => { const coverage = vi.fn(async () => []); const data = await createServiceTeamOptions({ owner: async () => true, nodes: async () => [], teams: async () => [{ ...team, active: 0, configuration_json: JSON.stringify({ name: "Support team", active: false, expectedVersion: 4, members: [{ userId: "lead", responsibility: "lead" }], coverage: [{ category: "it", scopeKind: "branch", scopeNodeId: "branch" }] }) }], members: async () => [], history: async () => [], handlers: async () => [], coverage })(actor); expect(data.teams[0].coverage).toEqual([{ category: "it", scope_kind: "branch", scope_node_id: "branch" }]); expect(coverage).not.toHaveBeenCalled(); });
 });
 import { createGetSupportTicket } from "@erpx/support-server/application/support";
-import { createSupportEvidenceGuard, createSupportEvidence } from "@erpx/support-server/application/support-evidence";
+import { createSupportEvidenceGuard } from "@erpx/support-server/application/support-evidence";
 import type { SupportCommandPorts, SupportCommand, SupportMutation, SupportRow } from "@erpx/support-server/application/command";
 const mutation: SupportMutation = { native: { guard: "current" } };
 const ticket: SupportRow = { id: "ticket", status: "open", source_kind: "sales_order", created_by: actor.userId, owner_id: actor.userId, owner_eligible: 1, branch_id: "branch", department_id: null, version: 4 };
@@ -34,20 +34,23 @@ describe("Support evidence ownership", () => {
         const guard = vi.fn(async () => mutation), eligible = vi.fn(async () => true);
         await expect(createSupportEvidenceGuard({ ...runtime(), ticket: async () => managed, eligible, guard })(actor, "ticket", 4, "key")).rejects.toMatchObject({ code: "SOURCE_WORKSPACE_REQUIRED" });
         expect(guard).not.toHaveBeenCalled(); expect(eligible).not.toHaveBeenCalled();
-        expect(await createSupportEvidence({ ticket: async () => managed, items: async () => [{ id: "retained" }], eligible, readOnly: () => false })(actor, "ticket")).toEqual({ items: [{ id: "retained" }], canChange: false, canShare: false });
+        const { createNativeSupportReader } = await import("../../../modules/support/ui/src/adapters/server/native-support-read");
+        const seen: string[] = [];
+        const reader = createNativeSupportReader(JSON.stringify({ privateBaseUrl: "http://127.0.0.1:3105", timeoutMs: 1000, holdings: [{ origin: "https://acme.example.test", holdingSlug: "acme", holdingId: "h001" }] }), async (url: URL) => { seen.push(url.href); return new Response(JSON.stringify({ data: { items: [{ id: "retained" }], canChange: false, canShare: false } }), { status: 200, headers: { "content-type": "application/json" } }); });
+        expect(await reader.evidence(new Headers({ host: "acme.example.test" }), "acme", "ticket")).toEqual({ items: [{ id: "retained" }], canChange: false, canShare: false });
+        expect(seen).toEqual(["http://127.0.0.1:3105/api/v1/holdings/acme/support/evidence?id=ticket"]);
+        expect(readFileSync(new URL("../../../modules/support/server/src/application/support-evidence.ts", import.meta.url), "utf8")).not.toContain("createSupportEvidence(");
     });
     it("freezes evidence as soon as resolution is proposed", async () => { const guard = vi.fn(async () => mutation); await expect(createSupportEvidenceGuard({ ...runtime(), ticket: async () => ({ ...ticket, status: "resolved" }), eligible: async () => true, guard })(actor, "ticket", 4, "key")).rejects.toMatchObject({ code: "SUPPORT_EVIDENCE_LOCKED" }); expect(guard).not.toHaveBeenCalled(); });
     it("checks current evidence eligibility before capturing transaction guards", async () => { const guard = vi.fn(async () => mutation); await expect(createSupportEvidenceGuard({ ...runtime(), ticket: async () => ticket, eligible: async () => false, guard })(actor, "ticket", 4, "key")).rejects.toMatchObject({ code: "SUPPORT_EVIDENCE_ASSIGNMENT" }); expect(guard).not.toHaveBeenCalled(); });
-    it("makes retained evidence read-only when rollback mode is active", async () => { expect(await createSupportEvidence({ ticket: async () => ticket, items: async () => [{ id: "file" }], eligible: async () => true, readOnly: () => true })(actor, "ticket")).toEqual({ items: [{ id: "file" }], canChange: false, canShare: false }); });
+    it("makes retained evidence read-only when rollback mode is active", async () => { const composition = readFileSync(new URL("../../../platform/composition/src/support_ticket_read.rs", import.meta.url), "utf8"); expect(composition).toContain("!attachments_read_only()"); expect(composition).toContain('source_kind != "field_service"'); });
 });
 describe("Temporary Support capability lifecycle retired to the native session owner", () => {
     const srcText = (name: string) => readFileSync(new URL(`../../../modules/support/server/src/${name}`, import.meta.url), "utf8");
     it("removes the TS workspace and session-context factories", () => {
         expect(srcText("application/support.ts")).not.toContain("createSupportWorkspace");
-        expect(srcText("application/support-sessions.ts")).toContain("export {};");
-        expect(srcText("application/support-sessions.ts")).not.toContain("createSupportSessionContext");
-        expect(srcText("application/support-sla.ts")).toContain("export {};");
-        expect(srcText("application/support-sla.ts")).not.toContain("createSupportSlaWorkspace");
+        expect(existsSync(new URL("../../../modules/support/server/src/application/support-sessions.ts", import.meta.url))).toBe(false);
+        expect(existsSync(new URL("../../../modules/support/server/src/application/support-sla.ts", import.meta.url))).toBe(false);
     });
     it("removes the TS session projection and action schemas from the domain", () => {
         const domain = srcText("domain/support-sessions.ts");

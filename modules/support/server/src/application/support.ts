@@ -1,10 +1,8 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SupportRow, SupportMutation, SupportCommandPorts } from "@erpx/support-server/application/command";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { AuthorizedSourceRecord } from "@erpx/records-server/public/source-record-policy";
 import { supportWorkItems } from "@erpx/support-server/domain/support";
-import { type SupportClock } from "@erpx/support-server/domain/support-clock";
 function supportRead(ports: Pick<SupportCommandPorts, "authorize">, a: WorkContext) { ports.authorize(a, hasPermission(a, "support.read") ? "support.read" : "records.read"); }
 interface SupportReadPorts {
     authorize: SupportCommandPorts["authorize"];
@@ -15,22 +13,6 @@ interface SupportReadPorts {
 export function createGetSupportTicket(ports: SupportReadPorts) { return async (a: WorkContext, id: string) => { supportRead(ports, a); const r = await ports.ticket(a, id); if (!r)
     throw ports.error(hasPermission(a, 'support.read') ? 404 : 403, 'SUPPORT_TICKET_NOT_FOUND', 'Ticket not found in this scope.'); if (!await ports.sourceVisible(a, r))
     throw ports.error(404, 'SUPPORT_TICKET_NOT_FOUND', 'Ticket source is unavailable in this scope.'); return r; }; }
-export function createSupportDetail(ports: {
-    ticket(a: WorkContext, id: string): Promise<SupportRow>;
-    now(): number;
-    incidents(id: string): Promise<SupportRow[]>;
-    recipients(a: WorkContext, id: string): Promise<{
-        id: string;
-        name: string;
-    }[]>;
-    history(id: string): Promise<SupportRow[]>;
-    notes(a: WorkContext, orderId: string | number): Promise<SupportRow[]>;
-    policies(companyId: string): Promise<{
-        id: string;
-        name: string;
-        version: number;
-    }[]>;
-}) { return async (a: WorkContext, id: string) => { const row = await ports.ticket(a, id); return { incidents: hasPermission(a, 'support.read') ? await ports.incidents(id) : [], now: ports.now(), row, recipients: hasPermission(a, 'support.read') ? await ports.recipients(a, id) : [], history: await ports.history(id), notes: hasPermission(a, 'support.manage') && row.order_id ? await ports.notes(a, row.order_id) : [], canWork: hasPermission(a, 'support.work') && row.owner_id === a.userId && Number(row.owner_eligible) > 0, canManage: hasPermission(a, 'support.manage'), canReport: row.source_kind !== 'sales_order' && row.created_by === a.userId && hasPermission(a, 'records.write'), canConfirm: hasPermission(a, 'support.manage') && !samePerson(a, row.owner_id) && !samePerson(a, row.resolved_by), canReadOrder: !!row.order_id && hasPermission(a, 'commerce.read'), slaClock: row.sla_clock_json ? JSON.parse(String(row.sla_clock_json)) as SupportClock : null, slaPolicies: hasPermission(a, 'support.manage') && row.status === 'open' && !row.sla_clock_json ? await ports.policies(a.companyId) : [] }; }; }
 export function createSupportWork(ports: {
     tickets(a: WorkContext): Promise<SupportRow[]>;
     sourceVisible(a: WorkContext, row: SupportRow): Promise<boolean>;

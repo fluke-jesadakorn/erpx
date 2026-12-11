@@ -94,8 +94,11 @@ describe('Support read-tail r42 incident work native kind', () => {
         expect(workSource).toContain('await runtime.purchase("support.incidents")');
         expect(workSource).toContain('if (!access.history) return []');
         expect(workSource).toContain('createIncidentWork(');
-        expect(workSource).toContain('support_rd_incident_workspace');
-        expect(workSource).toContain('support_rd_sales_ticket_workspace');
+        expect(workSource).not.toContain('support_rd_incident_workspace');
+        expect(workSource).not.toContain('incidentWorkspace');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_SALES_TICKET_WORKSPACE: &str = "support_rd_sales_ticket_workspace";');
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_incident_workspace(');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(src('adapters/support-ticket-read.ts')).toContain('support_lock_ticket_source_row');

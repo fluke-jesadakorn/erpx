@@ -186,8 +186,11 @@ describe('support service-team coverage native read', () => {
     const incidents = await source('modules/support/server/src/adapters/support-incidents.ts');
     expect(detail).not.toContain('FROM support_ticket_events WHERE ticket_id=?');
     expect(incidents).not.toContain('FROM support_incident_events WHERE incident_id=?');
-    expect(detail).toContain("nativeSupportEventHistory<Row>(a, 'ticket', id)");
-    expect(incidents).toContain("nativeSupportEventHistory<Row>(a, 'incident', id)");
+    expect(detail).not.toContain('supportDetail');
+    expect(incidents).not.toContain('incidentDetail');
+    const readRs = await source('modules/support/server/src/adapters/support_ticket_read.rs');
+    expect(readRs).toContain('pub async fn read_ticket_history(');
+    expect(readRs).toContain('pub async fn read_incident_history(');
     expect(detail).not.toContain('SUPPORT_RD_TICKET_EVENT_HISTORY');
     expect(incidents).not.toContain('SUPPORT_RD_INCIDENT_EVENT_HISTORY');
   });
@@ -258,8 +261,11 @@ describe('support service-team coverage native read', () => {
     const incidents = await source('modules/support/server/src/adapters/support-incidents.ts');
     expect(detail).not.toContain('FROM support_incident_tickets l JOIN support_incidents i');
     expect(incidents).not.toContain('FROM support_incident_tickets l JOIN support_tickets t');
-    expect(detail).toContain('support_rd_ticket_incident_links');
-    expect(incidents).toContain('support_rd_incident_ticket_links');
+    expect(detail).not.toContain('supportDetail');
+    expect(incidents).not.toContain('incidentDetail');
+    const readRs = await source('modules/support/server/src/adapters/support_ticket_read.rs');
+    expect(readRs).toContain('pub async fn read_ticket_incidents(');
+    expect(readRs).toContain('pub async fn read_incident_links(');
   });
 
   it('plans ticket and incident link reads in Rust with owner-scoped binds', async () => {
@@ -411,7 +417,9 @@ describe('support service-team coverage native read', () => {
   it('carries no retired incident ticket candidate SQL in the switched adapter', async () => {
     const adapter = await source('modules/support/server/src/adapters/support-incidents.ts');
     expect(adapter).not.toContain('source_kind=\'sales_order\' AND id NOT IN(SELECT ticket_id FROM support_incident_tickets');
-    expect(adapter).toContain('support_rd_incident_ticket_candidates');
+    expect(adapter).not.toContain('incidentDetail');
+    const readRs = await source('modules/support/server/src/adapters/support_ticket_read.rs');
+    expect(readRs).toContain('pub async fn read_incident_candidates(');
   });
 
   it('carries no retired SLA workspace ticket SQL in the switched adapter', async () => {

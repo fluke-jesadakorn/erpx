@@ -62,8 +62,11 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
 
   test('the incident workspace is native and the portal customer head stays renderer-backed', () => {
     const incidents = src('support-incidents.ts');
-    expect(incidents).toContain('support_rd_incident_workspace');
-    expect(incidents).toContain('support_rd_sales_ticket_workspace');
+    expect(incidents).not.toContain('support_rd_incident_workspace');
+    expect(incidents).not.toContain('incidentWorkspace');
+    expect(src('native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');
+    expect(src('native_support_read_sql.rs')).toContain('pub const RD_SALES_TICKET_WORKSPACE: &str = "support_rd_sales_ticket_workspace";');
+    expect(src('support_ticket_read.rs')).toContain('pub async fn read_incident_workspace(');
     expect(incidents).not.toContain("from './read-tail-r43-sql'");
     expect(incidents).not.toContain('readTailR43ColumnsFromSql');
     expect(incidents).not.toContain('`SELECT ${columns} FROM ${table} t WHERE');

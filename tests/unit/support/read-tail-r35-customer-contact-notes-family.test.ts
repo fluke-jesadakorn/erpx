@@ -26,15 +26,15 @@ function selectCount() {
 }
 
 describe('Support read-tail r35 customer-contact-notes native kind', () => {
-    test('the detail notes wrapper is a bridge call with two binds and no private SELECT', () => {
+    test('the detail notes read is Rust-owned and the TS wrapper is gone', () => {
         expect(support).not.toContain('SUPPORT_RD_CUSTOMER_CONTACT_NOTES');
         expect(support).not.toContain('SUPPORT_RD_SLA_POLICY_APPROVED');
-        expect(support).toContain(
-            'notes: async (a, orderId) => { const write = await runtime.database(); return (await nativeSupportReadAll<Row>("support_rd_customer_contact_notes", [orderId, a.companyId], write)).results; },'
-        );
+        expect(support).not.toContain('supportDetail');
+        expect(support).not.toContain(kind);
+        expect(src('adapters/support_ticket_read.rs')).toContain('pub async fn read_customer_contact_notes(');
+        expect(src('adapters/support_ticket_read.rs')).toContain("FROM customer_contact_notes WHERE order_id=$1 AND company_id=$2 AND status='active'");
         expect(support).not.toContain(retiredSelect);
         expect(support).not.toContain('salesProjectionSources');
-        expect(support.match(/support_rd_customer_contact_notes/g) ?? []).toHaveLength(1);
         expect(retiredSelect.match(/\?/g) ?? []).toHaveLength(2);
         expect(retiredSelect).toContain("order_id=? AND company_id=? AND status='active' ORDER BY occurred_at DESC");
     });
