@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 const adapter = (name: string) => new URL(`../../../modules/manufacturing/server/src/adapters/${name}`, import.meta.url);
+const financeAdapter = (name: string) => new URL(`../../../modules/finance/server/src/adapters/${name}`, import.meta.url);
 const publicSrc = (name: string) => new URL(`../../../modules/manufacturing/server/src/public/${name}`, import.meta.url);
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -42,7 +43,7 @@ const FAMILY: readonly {
 ];
 
 /** Post-deletion whole-file pin for the surviving native statement plus locks. */
-const FINANCE_AFTER_SHA256 = 'e6349d8fb8172eb87898d516ffbbe99d1981f0ad7d8d954d44d73172bfbcfc2f'; // W206 deletion: TS journal emitters removed (SHA recomputed)
+const FINANCE_AFTER_SHA256 = '7e10143f07bebb772bd9095b992587865f9ed026e7a9fba91a634ce008599392'; // W286 cutover: finance locks deleted (SHA recomputed) // W206 deletion: TS journal emitters removed (SHA recomputed)
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
 const NATIVE_COMMAND_SHA256 = '220677362548a286cac095fc31419fd76934913ad7bded60c850a8cb4ea7b2c3'; // recomputed: pin was stale at HEAD (witness file untouched here) // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
 const COMMAND_CALLER_SHA256 = '2745782df4b78ea73a462917f90e3b2475eb48d15cb262b28d4d4b9582f74497'; // recomputed: pin was stale at HEAD (witness file untouched here)
@@ -94,8 +95,15 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     expect(sha256(caller)).toBe(COMMAND_CALLER_SHA256);
     expect(caller).toContain('manufacturing_lock_order');
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(finance).toContain('"manufacturing_lock_planning_sources"');
-    expect(finance).toContain('"manufacturing_lock_sources"');
+    expect(finance).not.toContain('manufacturingFinanceSourceReadLocks'); // W286 cutover: deleted; Finance owns the native lock calls
+    for (const financeName of ['document-purchases.ts', 'attachment-purchases.ts']) {
+      const consumer = await readFile(financeAdapter(financeName), 'utf8');
+      expect(consumer).toContain('nativeManufacturingLock("manufacturing_lock_planning_sources"');
+      expect(consumer).toContain('nativeManufacturingLock("manufacturing_lock_sources"');
+    }
+    const nativeCmd = await readFile(publicSrc('native_command.rs'), 'utf8');
+    expect(nativeCmd).toContain('LOCK_PLANNING_SOURCES: &str = "manufacturing_lock_planning_sources"');
+    expect(nativeCmd).toContain('LOCK_SOURCES: &str = "manufacturing_lock_sources"');
     expect(finance).not.toContain('MANUFACTURING_LOCK_SOURCES');
     const helper = await readFile(adapter('finance-record-sources.ts'), 'utf8');
     expect(helper).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);

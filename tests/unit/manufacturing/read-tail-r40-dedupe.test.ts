@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 const srcRoot = resolve(__dirname, '../../../modules/manufacturing/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const financeSrc = (name: string) => readFileSync(resolve(__dirname, '../../../modules/finance/server/src/adapters', name), 'utf8');
+const nativeCmd = () => readFileSync(resolve(srcRoot, 'public/native_command.rs'), 'utf8');
 const records = () => readFileSync(resolve(__dirname, '../../../modules/records/server/src/adapters/records.ts'), 'utf8');
 
 /** Cutover lane540: path-resolved census of the remaining bridge-kind prod
@@ -30,10 +32,15 @@ describe('manufacturing read-tail r40 literalized bridge kinds (lane540)', () =>
 
   it('literalizes the finance planning and sources lock kinds (lane732)', () => {
     const finance = src('finance-record-sources.ts');
-    expect(finance).toContain('"manufacturing_lock_planning_sources"');
-    expect(finance).toContain('"manufacturing_lock_sources"');
+    expect(finance).not.toContain('manufacturingFinanceSourceReadLocks'); // W286 cutover: deleted; Finance owns the native lock calls
     expect(finance).not.toContain('MANUFACTURING_LOCK_SOURCES');
     expect(finance).not.toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    for (const financeName of ['document-purchases.ts', 'attachment-purchases.ts']) {
+      expect(financeSrc(financeName)).toContain('nativeManufacturingLock("manufacturing_lock_planning_sources"');
+      expect(financeSrc(financeName)).toContain('nativeManufacturingLock("manufacturing_lock_sources"');
+    }
+    expect(nativeCmd()).toContain('LOCK_PLANNING_SOURCES: &str = "manufacturing_lock_planning_sources"');
+    expect(nativeCmd()).toContain('LOCK_SOURCES: &str = "manufacturing_lock_sources"');
     expect(src('purchases.ts')).toContain('"manufacturing_lock_sources"');
     expect(src('purchases.ts')).not.toContain('MANUFACTURING_LOCK_SOURCES');
   });
@@ -78,7 +85,10 @@ describe('manufacturing read-tail r40 literalized bridge kinds (lane540)', () =>
       "'guard-attachment-order-version'",
     ]) expect(bridge).toContain(literal);
     expect(bridge).not.toContain("MANUFACTURING_LOCK_SOURCES = 'manufacturing_lock_sources'");
-    expect(src('finance-record-sources.ts')).toContain('"manufacturing_lock_sources"');
+    expect(src('finance-record-sources.ts')).not.toContain('manufacturingFinanceSourceReadLocks'); // W286 cutover: deleted; Finance owns the native lock calls
+    expect(financeSrc('document-purchases.ts')).toContain('nativeManufacturingLock("manufacturing_lock_sources"');
+    expect(financeSrc('attachment-purchases.ts')).toContain('nativeManufacturingLock("manufacturing_lock_sources"');
+    expect(nativeCmd()).toContain('LOCK_SOURCES: &str = "manufacturing_lock_sources"');
     expect(src('finance-record-sources.ts')).not.toContain('MANUFACTURING_LOCK_SOURCES');
     expect(src('purchases.ts')).toContain('"manufacturing_lock_sources"');
     expect(src('purchases.ts')).not.toContain('MANUFACTURING_LOCK_SOURCES');
@@ -94,6 +104,6 @@ describe('manufacturing read-tail r40 literalized bridge kinds (lane540)', () =>
       }
     };
     walk(srcRoot);
-    expect(total).toBe(12);
+    expect(total).toBe(10); // W286 cutover: manufacturingFinanceSourceReadLocks deleted, 12->10
   });
 });

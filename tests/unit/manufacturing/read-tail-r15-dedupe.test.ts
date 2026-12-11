@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 const adapter = (name: string) => new URL(`../../../modules/manufacturing/server/src/adapters/${name}`, import.meta.url);
+const financeAdapter = (name: string) => new URL(`../../../modules/finance/server/src/adapters/${name}`, import.meta.url);
 const registry = new URL('../../../modules/manufacturing/server/src/public/native_command.rs', import.meta.url);
 
 /** Native commerce output-product join, expanded exactly as the retired r15
@@ -53,16 +54,22 @@ describe('manufacturing read-tail r15 order-join family retirement', () => {
     const target = await readFile(adapter('production-command-sources.ts'), 'utf8');
     expect(target).toContain('manufacturing_lock_order');
     const locks = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(locks).toContain('"manufacturing_lock_planning_sources"');
-    expect(locks).toContain('"manufacturing_lock_sources"');
-    expect(locks).not.toContain('MANUFACTURING_LOCK_SOURCES');
+    expect(locks).not.toContain('manufacturingFinanceSourceReadLocks'); // W286 cutover: deleted; Finance owns the native lock calls
+    for (const financeName of ['document-purchases.ts', 'attachment-purchases.ts']) {
+      const finance = await readFile(financeAdapter(financeName), 'utf8');
+      expect(finance).toContain('nativeManufacturingLock("manufacturing_lock_planning_sources"');
+      expect(finance).toContain('nativeManufacturingLock("manufacturing_lock_sources"');
+    }
+    const native = await readFile(registry, 'utf8');
+    expect(native).toContain('LOCK_PLANNING_SOURCES: &str = "manufacturing_lock_planning_sources"');
+    expect(native).toContain('LOCK_SOURCES: &str = "manufacturing_lock_sources"');
   });
 
   it('keeps the manufacturing owner SELECT KPI at the post-retirement baseline', async () => {
     const files = await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url));
     let count = 0;
     for (const file of files) count += (await readFile(file, 'utf8')).split('SELECT').length - 1;
-    expect(count).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // attachment-image native cut 30->28; executive-cost native cut 28->27 // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(count).toBe(10); // W286 cutover: manufacturingFinanceSourceReadLocks deleted, 12->10 // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // attachment-image native cut 30->28; executive-cost native cut 28->27 // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(count).toBeLessThan(99);
   });
 });

@@ -6,6 +6,8 @@ vi.mock('server-only', () => ({}));
 
 const srcRoot = resolve(__dirname, '../../../modules/manufacturing/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const financeSrc = (name: string) => readFileSync(resolve(__dirname, '../../../modules/finance/server/src/adapters', name), 'utf8');
+const nativeCmd = () => readFileSync(resolve(srcRoot, 'public/native_command.rs'), 'utf8');
 
 /** The former TS journal statement and its private emitters were deleted
  * after the W206 Finance repoint to the native journal source statement
@@ -26,7 +28,13 @@ describe('manufacturing read-tail r27 journal projection family', () => {
     const source = src('finance-record-sources.ts');
     expect(source).toContain('export function manufacturingFinanceJournalSourceStatement()');
     expect(source).toContain('nativeManufacturingPlan("finance-journal-sources")');
-    expect(source).toContain('export function manufacturingFinanceSourceReadLocks(database:SqlDatabase)');
+    expect(source).not.toContain('manufacturingFinanceSourceReadLocks'); // W286 cutover: deleted; Finance owns the native lock calls
+    for (const financeName of ['document-purchases.ts', 'attachment-purchases.ts']) {
+      expect(financeSrc(financeName)).toContain('nativeManufacturingLock("manufacturing_lock_planning_sources"');
+      expect(financeSrc(financeName)).toContain('nativeManufacturingLock("manufacturing_lock_sources"');
+    }
+    expect(nativeCmd()).toContain('LOCK_PLANNING_SOURCES: &str = "manufacturing_lock_planning_sources"');
+    expect(nativeCmd()).toContain('LOCK_SOURCES: &str = "manufacturing_lock_sources"');
     expect(source).not.toContain('.replace(');
     expect(source.match(/prepare\(/g) ?? []).toHaveLength(0); // locks now plan through the owner contract
   });
@@ -35,7 +43,8 @@ describe('manufacturing read-tail r27 journal projection family', () => {
     expect(src('purchases.ts')).not.toContain('manufacturingExistsSelect'); // retired: sole caller manufacturingSelectedAssignmentExists inlines the probe
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r20-sql.ts'))).toBe(false); // r20 retired to its native RD plans
     expect(src('purchases.ts')).not.toContain('export const manufacturingJsonbAggSql'); // lane170 proved-correct fix: emitter deleted to native RD plans (cf. r29/r37 absence pins; zero hits in owner TS)
-    expect(src('finance-record-sources.ts')).toContain('"manufacturing_lock_planning_sources"');
+    expect(financeSrc('document-purchases.ts')).toContain('nativeManufacturingLock("manufacturing_lock_planning_sources"');
+    expect(nativeCmd()).toContain('LOCK_PLANNING_SOURCES: &str = "manufacturing_lock_planning_sources"');
     expect(src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
     expect(src('production-command-sources.ts')).toContain('manufacturing_lock_order');
     expect(src('attachment-read.ts')).toContain('manufacturing_lock_attachment_sources');
