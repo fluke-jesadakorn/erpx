@@ -28,10 +28,9 @@ batch(writes:PortalAttachmentWrite[]):Promise<unknown>;
 };
 export type PortalAttachmentRepository=PortalAttachmentUnit&{transaction<Result>(work:(unit:PortalAttachmentUnit)=>Promise<Result>):Promise<Result>};
 type PortalAttachmentPolicy={version:number;classification:"public"|"internal"|"confidential"|"restricted";retentionPolicyKey:string|null;requiredCount:number;maxFiles:number};
-type PortalAttachmentStorage={put(key:string,bytes:Uint8Array,mediaType:string,checksum:string):Promise<unknown>;head(key:string):Promise<{customMetadata:Record<string,string>}|null>;get(key:string):Promise<{arrayBuffer():Promise<ArrayBuffer>}|null>};
-export function createPortalAttachmentApplication(ports:{repository:PortalAttachmentRepository;storage:PortalAttachmentStorage;clock:Clock;identifiers:IdentifierSource;hash(bytes:Uint8Array):string;reservationMs:number;readOnly():boolean;uploadsFrozen():boolean;readiness():Promise<[{enabled:boolean;ready:boolean},{ready:boolean}]>;policy():PortalAttachmentPolicy;assertMedia(policy:PortalAttachmentPolicy,mediaType:string,bytes:number):void;detectMedia(bytes:Uint8Array,mediaType:string):PortalMediaType|null;scan(id:string):Promise<string>;error(status:number,code:string,message:string):Error;errorCode(error:unknown):string|null}){
+type PortalAttachmentStorage={put(key:string,bytes:Uint8Array,mediaType:string,checksum:string):Promise<unknown>;head(key:string):Promise<{customMetadata:Record<string,string>}|null>};
+export function createPortalAttachmentApplication(ports:{repository:PortalAttachmentRepository;storage:PortalAttachmentStorage;clock:Clock;identifiers:IdentifierSource;hash(bytes:Uint8Array):string;reservationMs:number;readOnly():boolean;uploadsFrozen():boolean;readiness():Promise<[{enabled:boolean;ready:boolean},{ready:boolean}]>;policy():PortalAttachmentPolicy;assertMedia(policy:PortalAttachmentPolicy,mediaType:string,bytes:number):void;detectMedia(bytes:Uint8Array,mediaType:string):PortalMediaType|null;scan(id:string):Promise<string>;error(status:number,code:string,message:string):Error}){
 const PORTAL_PURPOSE="legal_portal_submission";
-const denied=()=>ports.error(503,"FILE_UNAVAILABLE","The private file is temporarily unavailable.");
 async function stagePortalAttachment(
   actorId: string,
   scope: PortalScope,
@@ -158,40 +157,4 @@ async function stagePortalAttachment(
   };
 }
 
-async function portalAttachmentBytes(
-  input: {
-    companyId: string;
-    itemId: string;
-    linkId: string;
-    actorId: string;
-    purposeKey: "legal_document";
-  },
-) {
-  const row = await ports.repository.readableSource({linkId:input.linkId,companyId:input.companyId,itemId:input.itemId,purposeKey:input.purposeKey});
-  if (!row)
-    throw ports.error(
-      404,
-      "ATTACHMENT_LINK_NOT_FOUND",
-      "File link not found.",
-    );
-  try {
-    const object = await ports.storage.get(row.object_key);
-    if (!object)
-      throw denied();
-    const bytes = new Uint8Array(await object.arrayBuffer());
-    if (ports.hash(bytes) !== row.checksum_sha256)
-      throw ports.error(
-        409,
-        "LEGAL_INTEGRITY",
-        "Document integrity check failed.",
-      );
-    await ports.repository.allowedRead({fact0:`attachment-access-${ports.identifiers.next()}`,companyId:input.companyId,attachment_id:row.attachment_id,link_id:row.link_id,actorId:input.actorId,now:ports.clock.now()});
-    return { bytes, mediaType: row.media_type, filename: row.original_name };
-  } catch (error) {
-    await ports.repository.deniedRead({fact0:`attachment-access-${ports.identifiers.next()}`,companyId:input.companyId,attachment_id:row.attachment_id,link_id:row.link_id,actorId:input.actorId,fact5:ports.errorCode(error)??"ACCESS_DENIED",now:ports.clock.now()})
-      .catch(() => {});
-    throw error;
-  }
-}
-
-return {stagePortalAttachment,portalAttachmentBytes};}
+return {stagePortalAttachment};}

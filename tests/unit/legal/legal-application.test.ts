@@ -257,9 +257,9 @@ it("reserved and pending portal bytes both count toward Company storage before o
  const application=await portalAttachmentApplication({repository:repository<PortalAttachmentPorts["repository"]>({existing:async()=>null,usedStorage:async()=>8,pendingStorage:async()=>2,storageAllowance:async()=>({storage_bytes:10})})});
  await expect(application.stagePortalAttachment("outside",{companyId:"company",branchId:null,departmentId:null,itemId:"item",itemVersion:1,shareId:"share"},"original.pdf","application/pdf",new Uint8Array([1]),portalKey)).rejects.toThrow("STORAGE_QUOTA");
 });
-it("a canonical portal source checksum failure records denial and never records an allowed read",async()=>{
- const codes:string[]=[];const application=await portalAttachmentApplication({hash:()=>"different",repository:repository<PortalAttachmentPorts["repository"]>({readableSource:async()=>({link_id:"link",attachment_id:"source",object_key:"original",media_type:"application/pdf",original_name:"original.pdf",checksum_sha256:"digest",source_state:"available"}),deniedRead:async facts=>{codes.push(facts.fact5);return {results:[]};}}),storage:repository<PortalAttachmentPorts["storage"]>({get:async()=>({arrayBuffer:async()=>new ArrayBuffer(1)})})});
- await expect(application.portalAttachmentBytes({companyId:"company",itemId:"item",linkId:"link",actorId:"outside",purposeKey:"legal_document"})).rejects.toThrow("LEGAL_INTEGRITY");expect(codes).toEqual(["LEGAL_INTEGRITY"]);
+it("the TS portal attachment byte read is retired; the native owner serves it (deletion pin)",async()=>{
+ const application=await portalAttachmentApplication();
+ expect(application).not.toHaveProperty("portalAttachmentBytes");
 });
 it("a changed Legal import digest cannot open its unit of work",async()=>{
  const application=await operationsApplication();
