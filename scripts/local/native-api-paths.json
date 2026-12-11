@@ -346,6 +346,14 @@
     {
       "method": "POST",
       "path": "planning/package-obligations"
+    },
+    {
+      "method": "POST",
+      "path": "people/organization/spending-template"
+    },
+    {
+      "method": "POST",
+      "path": "people/organization/positions/{position_id}/default-pay"
     }
   ],
   "platform": [

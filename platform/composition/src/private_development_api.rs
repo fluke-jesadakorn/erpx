@@ -5110,6 +5110,16 @@ async fn assemble_checked(
         let mut planning_obligations_targets: Vec<
             erpx_planning_server::public::package_obligations::PlanningPackageObligationsTarget,
         > = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut org_spending_template_targets: Vec<(
+            erpx_organization_server::public::native_spending_template::LaneTarget,
+            DatabasePool,
+        )> = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut org_default_pay_targets: Vec<(
+            erpx_organization_server::public::native_default_pay::LaneTarget,
+            DatabasePool,
+        )> = Vec::new();
         let mut notification_statement_targets = Vec::new();
         let mut notification_statement_system_targets = Vec::new();
         let mut notification_statement_companies = Vec::new();
@@ -6467,6 +6477,20 @@ async fn assemble_checked(
                             ),
                         },
                     );
+                    org_spending_template_targets.push((
+                        erpx_organization_server::public::native_spending_template::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    ));
+                    org_default_pay_targets.push((
+                        erpx_organization_server::public::native_default_pay::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    ));
                 }
                 #[cfg(feature = "existing-business")]
                 {
@@ -9852,6 +9876,24 @@ async fn assemble_checked(
                     planning_obligations_targets,
                 )
                 .map_err(|_| "PRIVATE_API_PLANNING_PACKAGE_OBLIGATIONS_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !org_spending_template_targets.is_empty() {
+            router = router.merge(
+                erpx_organization_server::public::native_spending_template::router_for_holdings(
+                    org_spending_template_targets,
+                )
+                .map_err(|_| "PRIVATE_API_ORGANIZATION_SPENDING_TEMPLATE_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !org_default_pay_targets.is_empty() {
+            router = router.merge(
+                erpx_organization_server::public::native_default_pay::router_for_holdings(
+                    org_default_pay_targets,
+                )
+                .map_err(|_| "PRIVATE_API_ORGANIZATION_DEFAULT_PAY_CONFIGURATION_INVALID")?,
             );
         }
         if !notification_statement_targets.is_empty() {
