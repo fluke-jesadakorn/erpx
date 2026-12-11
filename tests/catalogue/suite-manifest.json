@@ -81594,7 +81594,8 @@
       ],
       "id": "manage_erpx.beta-policy-projection-dedupe.unit",
       "files": [
-        "tests/unit/manage_erpx/beta-policy-projection-dedupe.test.ts"
+        "tests/unit/manage_erpx/beta-policy-projection-dedupe.test.ts",
+        "tests/unit/manage_erpx/beta-native-handlers.test.ts"
       ],
       "framework": "vitest"
     },
@@ -107743,7 +107744,8 @@
       "files": [
         "tests/unit/pms/native-pms-read-plan.test.ts",
         "tests/unit/pms/native-pms-dynamic-read.test.ts",
-        "tests/unit/pms/pms-route-branches.test.ts"
+        "tests/unit/pms/pms-route-branches.test.ts",
+        "tests/unit/pms/pms-workspace-native.test.ts"
       ],
       "framework": "vitest"
     },
@@ -165291,7 +165293,8 @@
       ],
       "id": "workflow.approval-point-reads-native.unit",
       "files": [
-        "tests/unit/workflow/approval-point-reads-native.test.ts"
+        "tests/unit/workflow/approval-point-reads-native.test.ts",
+        "tests/unit/workflow/approvals-native-parity.test.ts"
       ],
       "framework": "vitest"
     },

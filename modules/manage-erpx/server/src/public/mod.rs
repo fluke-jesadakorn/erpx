@@ -13,6 +13,7 @@ pub use crate::adapters::identity_snapshot_sources::{
     beta_policy_projection, beta_team_invitations_from, IDENTITY_SNAPSHOT_SOURCES_JSON,
 };
 
+pub mod beta_http;
 pub mod onboarding;
 pub mod onboarding_http;
 

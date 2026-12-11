@@ -13,6 +13,9 @@ pub mod approval_decision_guards;
 pub mod approval_open_guards;
 pub mod approval_oversight;
 pub mod approval_oversight_http;
+pub mod staff_approvals;
+pub mod staff_approvals_http;
+pub mod staff_approvals_postgres;
 pub mod task_route;
 
 pub mod journal_post_flow;
