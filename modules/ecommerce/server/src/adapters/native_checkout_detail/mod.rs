@@ -7,13 +7,21 @@
 //! own owner reads.
 
 mod application;
+mod backend;
 mod domain;
 mod http;
 mod postgres;
 
 pub use application::{CheckoutDetailFuture, CheckoutDetailRead, read_checkout_detail};
+pub use backend::{
+    CheckoutDetailBackend, CheckoutDetailSessionPort, FailClosedCheckoutDetailSession,
+    HeaderCheckoutDetailSession, LocalCheckoutDetailBackend, UnavailableCheckoutDetailRead,
+};
 pub use domain::{
     CheckoutDetailScope, CheckoutRow, not_found, project, unavailable, valid_id, validate_scope,
 };
-pub use http::{CheckoutDetailTarget, router, router_for_holdings};
+pub use http::{
+    CheckoutDetailBackendTarget, CheckoutDetailTarget, router, router_for_backends,
+    router_for_holdings,
+};
 pub use postgres::{PgCheckoutDetailRead, checkout_detail_sql};

@@ -23,7 +23,8 @@
 //! composition verifies the account proof and Holding scope, projects
 //! the authorized work context onto [`InventoryFlowActor`], resolves the
 //! enforcement mode and the queued-authority outcome, binds the
-//! Commercial purchase reader, the marked-count authority port, the
+//! Commercial purchase reader, the marked-count authority port (the
+//! owner-local `PgMarkedCountAuthorityPort` by default), the
 //! Workflow history reader and the options reader, then calls these
 //! functions on its own connection. This module never opens a
 //! transaction, never accepts a predicate and fails closed with

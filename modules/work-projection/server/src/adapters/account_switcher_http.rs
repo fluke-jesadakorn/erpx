@@ -93,11 +93,15 @@ pub struct SwitcherRoles {
 }
 
 /// Front daily-workspace scope parsed by TS `frontParts()` (`:38-42`).
+/// `company_id` is the workspace Company the TS leg read from the matched
+/// launcher choice (`workspace.companyId`); without it the Front role port
+/// cannot resolve the Company inside the Holding unit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FrontRoleScope {
     pub holding: String,
     pub app: String,
     pub location: String,
+    pub company_id: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -430,6 +434,7 @@ pub fn front_parts(workspace: &SwitcherWorkspace) -> Result<FrontRoleScope, Busi
         holding: parts[0].clone(),
         app: workspace.product_id.clone(),
         location: parts[2..].join("/"),
+        company_id: workspace.company_id.clone(),
     })
 }
 

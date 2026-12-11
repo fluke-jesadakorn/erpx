@@ -7,6 +7,7 @@
 //! Both ports run on the caller's connection: no transaction is opened
 //! here and no predicate is accepted from a caller.
 
+pub use crate::adapters::marked_count_authority::PgMarkedCountAuthorityPort;
 use crate::adapters::native_count_reads::application::{
     CountHistoryReadPort, CountOptionsData, CountOptionsReadPort,
 };
@@ -300,8 +301,17 @@ mod tests {
     fn pg_ports_construct_and_satisfy_their_traits() {
         fn history_port<T: CountHistoryReadPort>() {}
         fn options_port<T: CountOptionsReadPort>() {}
+        fn marked_port<T: crate::adapters::marked_count_authority::MarkedCountAuthorityPort>() {}
         history_port::<PgCountHistoryReadPort>();
         options_port::<PgCountOptionsReadPort>();
+        marked_port::<PgMarkedCountAuthorityPort>();
+        let marked = PgMarkedCountAuthorityPort::new();
+        let _marked: &dyn crate::adapters::marked_count_authority::MarkedCountAuthorityPort =
+            &marked;
+        assert_eq!(
+            PgMarkedCountAuthorityPort::default(),
+            PgMarkedCountAuthorityPort::new()
+        );
         let history = PgCountHistoryReadPort::new();
         let _history: &dyn CountHistoryReadPort = &history;
         let options = PgCountOptionsReadPort::new();

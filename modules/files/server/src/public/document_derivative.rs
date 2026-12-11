@@ -15,7 +15,8 @@ pub use crate::adapters::document_derivative_postgres::{
     ExpenseDerivativeAuthority, PgDocumentDerivativePorts,
 };
 pub use crate::adapters::document_derivative_byte_store::{
-    InMemoryDocumentDerivativeByteStore, UnavailableDocumentDerivativeByteStore,
+    InMemoryDocumentDerivativeByteStore, MinioDerivativeByteStore, MinioDerivativeConfig,
+    UnavailableDocumentDerivativeByteStore,
 };
 pub use crate::application::document_derivative::{
     save_document_page, DocumentDerivativeByteStore, DocumentDerivativePorts, SaveDocumentPage,

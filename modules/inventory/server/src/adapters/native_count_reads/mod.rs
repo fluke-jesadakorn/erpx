@@ -30,7 +30,7 @@ pub use http::{
 };
 pub use postgres::{
     CURRENCY_KIND, HISTORY_KIND, PRODUCTS_KIND, PgCountHistoryReadPort, PgCountOptionsReadPort,
-    SQL_FUNCTIONAL_CURRENCY, SQL_HISTORY, SQL_PRODUCTS_ACTIVE, SQL_STOCK_OPTIONS,
-    SQL_WAREHOUSES_ACTIVE, STOCK_KIND, WAREHOUSES_KIND, currency_statement, history_statement,
-    products_statement, stock_statement, warehouses_statement,
+    SQL_FUNCTIONAL_CURRENCY, SQL_HISTORY, SQL_PRODUCTS_ACTIVE,
+    SQL_STOCK_OPTIONS, SQL_WAREHOUSES_ACTIVE, STOCK_KIND, WAREHOUSES_KIND, currency_statement,
+    history_statement, products_statement, stock_statement, warehouses_statement,
 };

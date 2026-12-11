@@ -11,8 +11,83 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createWorkSnapshot, type WorkSnapshotPorts } from "@erpx/work-projection-server/application/work-items";
 import { mergeWorkItems, type WorkSnapshot } from "@erpx/work-projection-server/domain/work-items";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import { headers } from "next/headers";
+import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 export { mergeWorkItems };
 export type { WorkSnapshot };
+type NativeCrmWorkConfiguration = Readonly<{ privateBaseUrl: string; timeoutMs: number }>;
+const nativeCrmWorkReservedPorts = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
+function nativeCrmWorkConfiguration(): NativeCrmWorkConfiguration {
+    const raw = process.env.ERPX_NATIVE_CRM_WORK_CONFIG;
+    if (raw === undefined) throw new ApiError(503, "NATIVE_CRM_WORK_UNAVAILABLE", "The native CRM work service is unavailable.");
+    let value: NativeCrmWorkConfiguration;
+    try { value = JSON.parse(raw) as NativeCrmWorkConfiguration; } catch { throw new ApiError(503, "NATIVE_CRM_WORK_CONFIGURATION_INVALID", "CRM work transport is misconfigured."); }
+    let base: URL;
+    try { base = new URL(value.privateBaseUrl); } catch { throw new ApiError(503, "NATIVE_CRM_WORK_CONFIGURATION_INVALID", "CRM work transport is misconfigured."); }
+    const port = Number(base.port);
+    if (base.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(base.hostname) || !base.port || nativeCrmWorkReservedPorts.has(port) || (port >= 3200 && port <= 3299) || base.username || base.password || value.privateBaseUrl !== base.origin || !Number.isInteger(value.timeoutMs) || value.timeoutMs < 250 || value.timeoutMs > 30_000)
+        throw new ApiError(503, "NATIVE_CRM_WORK_CONFIGURATION_INVALID", "CRM work transport is misconfigured.");
+    return value;
+}
+const crmWorkRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const crmWorkText = (value: unknown, max = 4096): value is string => typeof value === "string" && new TextEncoder().encode(value).length <= max;
+const crmWorkIdentifier = (value: unknown): value is string => crmWorkText(value, 200) && value.length > 0;
+const crmWorkInteger = (value: unknown, min = 0): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= min;
+const CRM_WORK_KEYS = ["id", "type", "title", "detail", "href", "status", "updatedAt", "queue", "responsibleQueue", "nextAction", "dueAt", "blocker", "relationships"] as const;
+function crmWorkItem(value: unknown): value is WorkItem {
+    if (!crmWorkRecord(value)) return false;
+    if (Object.keys(value).some(key => !(CRM_WORK_KEYS as readonly string[]).includes(key) && key !== "canAct" && key !== "actionKind")) return false;
+    return CRM_WORK_KEYS.every(key => Object.hasOwn(value, key)) &&
+        crmWorkIdentifier(value.id) &&
+        (value.type === "crm_lead" || value.type === "crm_activity") &&
+        crmWorkText(value.title) && value.title.length > 0 &&
+        crmWorkText(value.detail, 8192) &&
+        crmWorkText(value.href) && value.href.length > 0 &&
+        crmWorkText(value.status, 120) && value.status.length > 0 &&
+        crmWorkInteger(value.updatedAt) &&
+        ["todo", "waiting", "completed"].includes(String(value.queue)) &&
+        crmWorkText(value.responsibleQueue) && value.responsibleQueue.length > 0 &&
+        crmWorkText(value.nextAction) && value.nextAction.length > 0 &&
+        crmWorkInteger(value.dueAt, Number.MIN_SAFE_INTEGER) &&
+        (value.blocker === null || crmWorkText(value.blocker)) &&
+        Array.isArray(value.relationships) && value.relationships.length <= 8 &&
+        value.relationships.every(relationship => ["requested", "assigned", "approval", "team"].includes(String(relationship))) &&
+        (value.canAct === undefined || typeof value.canAct === "boolean") &&
+        (value.actionKind === undefined || ["work", "approval", "override"].includes(String(value.actionKind)));
+}
+function crmWorkItems(value: unknown): WorkItem[] {
+    if (!Array.isArray(value) || value.length > 5000 || !value.every(crmWorkItem))
+        throw new ApiError(503, "NATIVE_CRM_WORK_RESPONSE_INVALID", "The native CRM work reply is invalid.");
+    return value;
+}
+export async function nativeCrmWork(actor: WorkContext): Promise<WorkItem[]> {
+    const config = nativeCrmWorkConfiguration();
+    if (!actor.holdingSlug) throw new ApiError(503, "NATIVE_CRM_WORK_UNAVAILABLE", "The native CRM work service is unavailable.");
+    const incoming = await headers().catch(() => new Headers());
+    const host = incoming.get("host");
+    if (!host) throw new ApiError(503, "NATIVE_CRM_WORK_UNAVAILABLE", "The native CRM work service is unavailable.");
+    const sent = new Headers({ host, accept: "application/json", "cache-control": "no-cache" });
+    const cookie = incoming.get("cookie");
+    if (cookie) sent.set("cookie", cookie);
+    sent.set("x-erpx-context-company", actor.companyId);
+    sent.set("x-erpx-context-assignment", actor.assignmentId);
+    if (actor.authority) {
+        sent.set("x-erpx-context-revision", String(actor.authority.revision));
+        sent.set("x-erpx-context-assignment-version", String(actor.authority.assignmentVersion));
+    }
+    if (actor.scope.kind !== "holding" && actor.scope.branchSlug) sent.set("x-erpx-workspace-branch", actor.scope.branchSlug);
+    if (actor.scope.kind === "department") sent.set("x-erpx-workspace-department", actor.scope.departmentSlug);
+    let response: Response;
+    try {
+        response = await fetch(`${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/crm/work`, { method: "GET", headers: sent, cache: "no-store", signal: AbortSignal.timeout(config.timeoutMs) });
+    } catch { throw new ApiError(503, "NATIVE_CRM_WORK_UNAVAILABLE", "The native CRM work service is unavailable."); }
+    const payload: unknown = await response.clone().json().catch(() => null);
+    if (!response.ok) {
+        const error = crmWorkRecord(payload) && crmWorkRecord(payload.error) ? payload.error : undefined;
+        throw new ApiError(response.status, typeof error?.code === "string" && error.code ? error.code : "NATIVE_CRM_WORK_FAILED", typeof error?.message === "string" && error.message ? error.message : "The CRM work request failed.");
+    }
+    return crmWorkItems(payload);
+}
 function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
     return {
         source: async (name, actor) => {
@@ -22,7 +97,7 @@ function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
                 case "organizationChangeWork": return (await import("@erpx/organization-server/public/organization-work")).organizationChangeWork(write, actor);
                 case "companyBusinessAcceptanceWork": return (await import("@erpx/finance-server/public/company-business-acceptance")).companyBusinessAcceptanceWork(write, actor);
                 case "posWork": return (await import("@erpx/pos-server/public/pos")).posWork(actor);
-                case "crmWork": return (await import("@erpx/crm-server/public/crm")).crmWork(actor);
+                case "crmWork": return nativeCrmWork(actor);
                 case "supportAlertWork": return (await import("@erpx/support-server/public/support-sla-alerts")).supportAlertWork(actor);
                 case "incidentWork": return (await import("@erpx/support-server/public/support-incidents")).incidentWork(actor);
                 case "supportPolicyWork": return (await import("@erpx/support-server/public/support-sla")).supportPolicyWork(actor);

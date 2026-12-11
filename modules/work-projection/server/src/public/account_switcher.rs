@@ -15,6 +15,10 @@ pub use crate::adapters::account_switcher_backend::{
     SwitcherLauncherPort, SwitcherOriginPort, SwitcherProviderPort, SwitcherSessionPort,
     SwitcherWorkRolePort,
 };
+pub use crate::adapters::account_switcher_postgres::{
+    PgAccountSwitcherHolding, PgAccountSwitcherPorts, PolicySwitcherOrigins,
+    UnavailableSwitcherLauncherPort, launcher_unavailable, product_policy_unavailable,
+};
 pub use crate::adapters::account_switcher_http::{
     account_switcher_router, front_parts, parse_role_selection, query_param,
     AccountSwitcherBackend, AccountSwitcherFuture, AccountSwitcherHttpState, AccountSwitcherTarget,

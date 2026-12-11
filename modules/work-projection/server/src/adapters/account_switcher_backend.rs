@@ -521,6 +521,7 @@ mod tests {
             holding: "acme".into(),
             app: "pos".into(),
             location: "holding".into(),
+            company_id: "c1".into(),
         };
         let front = backend.front_role_state(&headers, &scope).await.unwrap();
         assert!(front.roles[0].selected);

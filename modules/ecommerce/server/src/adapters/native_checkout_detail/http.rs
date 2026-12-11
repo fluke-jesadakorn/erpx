@@ -7,23 +7,17 @@
 //! relation name is accepted from the wire and every failure maps to a
 //! named error.
 
-use crate::adapters::native_checkout_detail::application::{
-    CheckoutDetailRead, read_checkout_detail,
+use crate::adapters::native_checkout_detail::backend::{
+    CheckoutDetailBackend, HeaderCheckoutDetailSession, LocalCheckoutDetailBackend,
 };
-use crate::adapters::native_checkout_detail::domain::{CheckoutDetailScope, valid_id};
-use crate::adapters::native_checkout_detail::postgres::PgCheckoutDetailRead;
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
-    State, StatusCode, header, routing::get, serde_json,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-
-const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
-const WORKSPACE_BRANCH: HeaderName = HeaderName::from_static("x-erpx-workspace-branch");
-const WORKSPACE_DEPARTMENT: HeaderName = HeaderName::from_static("x-erpx-workspace-department");
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CheckoutDetailTarget {
@@ -31,15 +25,23 @@ pub struct CheckoutDetailTarget {
     pub holding_slug: String,
 }
 
+/// One registered Holding target bound to its owner-local backend.
+/// Composition mounts only this target plus [`router_for_backends`].
+pub struct CheckoutDetailBackendTarget {
+    pub host: String,
+    pub holding_slug: String,
+    pub backend: Arc<dyn CheckoutDetailBackend>,
+}
+
 struct AppState {
-    targets: BTreeMap<(String, String), Arc<dyn CheckoutDetailRead>>,
+    targets: BTreeMap<(String, String), Arc<dyn CheckoutDetailBackend>>,
 }
 
 fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
 }
 
-fn invalid() -> BusinessError {
+pub(crate) fn invalid() -> BusinessError {
     BusinessError::invalid(
         "ECOMMERCE_CHECKOUT_DETAIL_REQUEST_INVALID",
         "Use one bounded Ecommerce checkout scope.",
@@ -61,7 +63,10 @@ fn valid_slug(slug: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
-fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Result<Option<&'a str>, BusinessError> {
+fn unique_header<'a>(
+    headers: &'a HeaderMap,
+    name: HeaderName,
+) -> Result<Option<&'a str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
@@ -105,40 +110,12 @@ fn bounded(body: serde_json::Value) -> Response {
     response
 }
 
-/// The authorized scope from headers plus the path checkout identity.
-fn scope_from_headers(
-    headers: &HeaderMap,
-    checkout_id: &str,
-) -> Result<CheckoutDetailScope, BusinessError> {
-    if !valid_id(checkout_id) {
-        return Err(invalid());
-    }
-    let company = unique_header(headers, CONTEXT_COMPANY)?
-        .filter(|value| valid_id(value))
-        .ok_or_else(invalid)?
-        .to_owned();
-    let branch = unique_header(headers, WORKSPACE_BRANCH)?
-        .filter(|value| valid_id(value))
-        .map(str::to_owned);
-    if unique_header(headers, WORKSPACE_BRANCH)?.is_some() && branch.is_none() {
-        return Err(invalid());
-    }
-    let department = unique_header(headers, WORKSPACE_DEPARTMENT)?
-        .filter(|value| valid_id(value))
-        .map(str::to_owned);
-    if unique_header(headers, WORKSPACE_DEPARTMENT)?.is_some() && department.is_none() {
-        return Err(invalid());
-    }
-    Ok(CheckoutDetailScope {
-        checkout_id: checkout_id.to_owned(),
-        company_id: company,
-        branch_id: branch,
-        department_id: department,
-    })
-}
-
-/// Build the router with one shared pool.
-pub fn router(pool: DatabasePool, targets: Vec<CheckoutDetailTarget>) -> Result<Router, BusinessError> {
+/// Build the router with one shared pool, the header session port and
+/// the Postgres detail read per registered Holding target.
+pub fn router(
+    pool: DatabasePool,
+    targets: Vec<CheckoutDetailTarget>,
+) -> Result<Router, BusinessError> {
     router_for_holdings(
         targets
             .into_iter()
@@ -147,19 +124,39 @@ pub fn router(pool: DatabasePool, targets: Vec<CheckoutDetailTarget>) -> Result<
     )
 }
 
-/// Build the router with one dedicated reader/pool per Holding, keyed by
+/// Build the router with one dedicated pool per Holding, keyed by
 /// `(host, holding_slug)`. Duplicate or malformed targets fail closed.
 pub fn router_for_holdings(
     targets: Vec<(CheckoutDetailTarget, DatabasePool)>,
 ) -> Result<Router, BusinessError> {
+    router_for_backends(
+        targets
+            .into_iter()
+            .map(|(target, pool)| CheckoutDetailBackendTarget {
+                host: target.host,
+                holding_slug: target.holding_slug,
+                backend: Arc::new(LocalCheckoutDetailBackend::pg(
+                    pool,
+                    Arc::new(HeaderCheckoutDetailSession),
+                )),
+            })
+            .collect(),
+    )
+}
+
+/// Build the router from owner-local backends, keyed by
+/// `(host, holding_slug)`. Duplicate or malformed targets fail closed.
+pub fn router_for_backends(
+    targets: Vec<CheckoutDetailBackendTarget>,
+) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
-    for (target, pool) in targets {
+    for target in targets {
         if target.host.is_empty()
             || !valid_slug(&target.holding_slug)
             || configured
                 .insert(
                     (target.host.clone(), target.holding_slug.clone()),
-                    Arc::new(PgCheckoutDetailRead::new(pool)) as Arc<dyn CheckoutDetailRead>,
+                    target.backend,
                 )
                 .is_some()
         {
@@ -174,7 +171,9 @@ pub fn router_for_holdings(
             "/api/v1/holdings/{holding_slug}/ecommerce/checkouts/{checkout_id}",
             get(read),
         )
-        .with_state(Arc::new(AppState { targets: configured })))
+        .with_state(Arc::new(AppState {
+            targets: configured,
+        })))
 }
 
 async fn read(
@@ -194,13 +193,12 @@ async fn read(
             .filter(|host| !host.is_empty())
             .ok_or_else(missing)?
             .to_owned();
-        let reader = state
+        let backend = state
             .targets
             .get(&(host, slug))
             .ok_or_else(missing)?
             .clone();
-        let scope = scope_from_headers(&headers, &checkout_id)?;
-        read_checkout_detail(reader.as_ref(), &scope).await
+        backend.checkout_detail(&headers, &checkout_id).await
     }
     .await;
     match result {
@@ -212,6 +210,7 @@ async fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::native_checkout_detail::backend::scope_from_headers;
     use erpx_platform_runtime_server::public::http_support::HeaderValue as HeaderVal;
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
@@ -282,12 +281,51 @@ mod tests {
     }
 
     #[test]
+    fn router_for_backends_requires_distinct_exact_targets() {
+        fn target(host: &str, holding_slug: &str) -> CheckoutDetailBackendTarget {
+            CheckoutDetailBackendTarget {
+                host: host.to_owned(),
+                holding_slug: holding_slug.to_owned(),
+                backend: Arc::new(LocalCheckoutDetailBackend::fail_closed()),
+            }
+        }
+        for targets in [
+            Vec::new(),
+            vec![
+                target("acme.example.test", "acme"),
+                target("acme.example.test", "acme"),
+            ],
+            vec![target("acme.example.test", "Acme")],
+            vec![target("", "acme")],
+        ] {
+            assert_eq!(
+                router_for_backends(targets).err().unwrap().code,
+                "ECOMMERCE_CHECKOUT_DETAIL_CONFIG_INVALID"
+            );
+        }
+        assert!(router_for_backends(vec![target("acme.example.test", "acme")]).is_ok());
+        assert!(
+            router_for_backends(vec![
+                target("acme.example.test", "acme"),
+                target("northstar.example.test", "northstar"),
+            ])
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn validation_helpers_reject_bad_targets() {
         assert!(valid_slug("acme"));
         assert!(!valid_slug("Acme"));
-        assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
         assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
-        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(
             configuration_invalid().code,
             "ECOMMERCE_CHECKOUT_DETAIL_CONFIG_INVALID"
