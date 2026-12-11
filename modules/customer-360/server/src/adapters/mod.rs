@@ -6,6 +6,8 @@ pub mod executive_timeline;
 pub mod notes;
 pub mod notes_http;
 pub mod portal;
+pub mod portal_attachments;
+pub mod portal_attachments_backend;
 pub mod portal_attachments_http;
 pub mod portal_http;
 pub mod portal_quick_access_http;
