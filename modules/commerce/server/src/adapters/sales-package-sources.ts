@@ -23,7 +23,7 @@ const SALES_PACKAGE_KINDS={
  stockMoves:'commerce_rd_sales_package_stock_moves',
  returnStockMoves:'commerce_rd_sales_package_return_stock_moves',
 } as const;
-export type SalesCommerceSettlementSources=Readonly<{[K in keyof typeof SALES_PACKAGE_KINDS]:string}>;
+type SalesCommerceSettlementSources=Readonly<{[K in keyof typeof SALES_PACKAGE_KINDS]:string}>;
 export async function salesCommerceSettlementSourcesAsync():Promise<SalesCommerceSettlementSources>{
  const entries=await Promise.all((Object.entries(SALES_PACKAGE_KINDS) as [keyof typeof SALES_PACKAGE_KINDS,string][]).map(async([key,kind])=>[key,(await nativeCommerceReadPlan(kind,[])).sql] as const));
  return Object.fromEntries(entries) as SalesCommerceSettlementSources;
