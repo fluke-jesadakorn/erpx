@@ -87,11 +87,6 @@ export async function POST(request:Request,{params}:Context){
 export async function GET(request:Request,{params}:Context){
  try{
   const {holdingSlug,path}=await params;
-  if(path.join('/')==='checkout/return'){
-   // Presentation only. No query string, callback flag or customer identity
-   // establishes payment; the cashier polls the actual native provider source.
-   return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment update</title><body><main><h1>Payment update</h1><p>You can return to your cashier. They will confirm the payment with Stripe and give you a receipt.</p><p>If you cancelled checkout, tell your cashier before trying another payment.</p></main></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
-  }
   if(path[0]==='images'&&path.length===2)return posProductImage(await requireWorkContext(holdingSlug),path[1],new URL(request.url).searchParams.get('original')==='1');
   if(path.join('/')==='day/report'){
    const actor=await requireWorkContext(holdingSlug),url=new URL(request.url);
