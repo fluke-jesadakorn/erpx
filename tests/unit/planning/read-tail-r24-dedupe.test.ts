@@ -19,7 +19,7 @@ const readOnly = (sql: string) => {
 
 describe('Planning read-tail r24 scoped single-row head fold', () => {
   test('retired row SQL is now owned by the native Planning route', () => {
-    const sources = src('production-command-sources-read.ts');
+    const sources = src('scenarios.ts');
     expect(sources).not.toContain(SCENARIO_ROW);
     expect(sources).not.toContain(RECOMMENDATION_ROW);
     expect(sources).not.toContain('planningScopedBranchRow(');
@@ -64,7 +64,7 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     };
     walk(srcRoot);
     expect(locks).toBe(0);
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts', 'capacity.ts']) {
+    for (const name of ['scenarios.ts', 'capacity.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {

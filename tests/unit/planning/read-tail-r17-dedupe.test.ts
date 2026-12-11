@@ -53,7 +53,7 @@ describe('Planning read-tail r17 parameterized projection/FROM head', () => {
   });
 
   test('executive projection builders are retired and the call sites are native-owned', () => {
-    const current = src('production-command-sources-read.ts');
+    const current = src('scenarios.ts');
     expect(current).toContain('nativePlanningLane36ExecutiveShortage(companyId,branchId,recordId,from,to)'); // executive-shortage single row is lane-36 native-owned
     expect(current).not.toContain('nativeExecutiveShortage(');
     expect(current).toContain('nativePlanningLane36ExecutiveRecommendation(companyId,branchId,recordId,from,to,eligibilityKind)'); // executive-recommendation single row is lane-36 native-owned
@@ -93,8 +93,8 @@ describe('Planning read-tail r17 parameterized projection/FROM head', () => {
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
-    const read = src('production-command-sources-read.ts');
-    expect(read).toContain('command-sources.scenarios');
+    const read = src('scenarios.ts');
+    expect(read).toContain('nativePlanningLane36Scenarios(companyId,branchId)');
     expect(read).toContain('nativePlanningLane36Scenario(companyId,branchId,id)'); // scenario single row is lane-36 native-owned
     expect(read).not.toContain('nativeScenario(');
     expect(read).toContain('nativePlanningGuard(');

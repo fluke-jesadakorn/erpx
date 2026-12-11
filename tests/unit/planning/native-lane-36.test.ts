@@ -229,16 +229,16 @@ describe('Planning r3 native guard plan transport', () => {
   });
 
   it('retires every command-source and resource guard call site to the owner plan', () => {
-    const commands = src('production-command-sources-read.ts');
-    const resources = src('resources-read.ts');
-    for (const name of ['production-command-sources-read.ts', 'resources-read.ts']) {
+    const commands = src('scenarios.ts');
+    const resources = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+    for (const name of ['scenarios.ts', 'resources.rs']) {
       const text = src(name);
       expect(text).not.toMatch(/\bassertion\(/);
       expect(text).not.toMatch(/productionResourcesExists\(|planningCommandExistsGuard\(|planningAllocatedMinutes|calendarVersionGuard/);
-      expect(text).toContain('nativePlanningGuard(');
     }
-    expect(commands.match(/nativePlanningGuard\(/g)).toHaveLength(5);
-    expect(resources.match(/nativePlanningGuard\(/g)).toHaveLength(7);
+    expect(commands).toContain('nativePlanningGuard(');
+    expect(commands.match(/nativePlanningGuard\(/g)).toHaveLength(7);
+    expect(src('resources.rs')).toContain('PgPlanningResources');
     for (const kind of [
       'command-sources.guard-routing-resource',
       'command-sources.guard-comparison',

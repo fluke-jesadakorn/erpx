@@ -14,8 +14,8 @@ const nativeBinds = (sql: string) =>
 
 describe('Planning r26 scenarios-list native cutover', () => {
   test('scenarios is served by the owner route and emits no TS SQL', () => {
-    const caller = src('production-command-sources-read.ts');
-    expect(caller).toContain("nativePlanningReadAll<Row>('command-sources.scenarios',[companyId,branchId,branchId2],db)");
+    const caller = src('scenarios.ts');
+    expect(caller).toContain('nativePlanningLane36Scenarios(companyId,branchId)');
     expect(caller).not.toContain('nativeScenarios(');
     expect(caller).toContain('nativePlanningLane36Scenario(companyId,branchId,id)'); // singular scenario is lane-36 native-owned
     expect(caller).not.toContain('nativeScenario(');
@@ -24,9 +24,9 @@ describe('Planning r26 scenarios-list native cutover', () => {
     expect(caller).not.toMatch(/prepare\(`?\s*SELECT p\.\*/);
   });
 
-  test('the RD transport admits scenarios as a closed list kind; the lane-36 branch is retired', () => {
+  test('the scenarios list kind is retired from the RD transport; lane-36 owns the list', () => {
     const read = src('native-planning-read.ts');
-    expect(read).not.toContain('PLANNING_RD_SCENARIOS'); expect(read).toContain("'command-sources.scenarios',");
+    expect(read).not.toContain('PLANNING_RD_SCENARIOS'); expect(read).not.toContain("'command-sources.scenarios',"); // W304: list retired from the TS bridge; scenarios.ts delegates to lane-36
     expect(read).not.toContain("export const PLANNING_RD_SCENARIO = 'command-sources.scenario';"); // singular RD token retired zero-caller; lane-36 rows route owns the scenario row
     expect(read).not.toContain('PLANNING_RD_SCENARIO,');
     expect(pub('read_source.rs')).not.toContain('pub const RD_SCENARIO: &str = "command-sources.scenario";'); // Rust kind retired with the TS token (lane 199 lead)
@@ -51,7 +51,7 @@ describe('Planning r26 scenarios-list native cutover', () => {
   test('the registry binds the retired kind to the native statement oracle', () => {
     const registry = pub('read_source.rs');
     expect(registry).toContain('include_str!("../adapters/native_lane_36/postgres.rs")');
-    expect(registry).toContain('if entry.kind == RD_SCENARIOS');
+    expect(registry).toContain('matches!(entry.kind, RD_SCENARIOS | RD_RESOURCES | RD_CALENDAR)');
     expect(registry).toContain('native_binds(entry.sql)');
   });
 

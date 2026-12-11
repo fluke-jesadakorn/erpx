@@ -43,11 +43,10 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
     expect(capacity).toContain('native-planning-read');
     expect(capacity).not.toContain('SELECT ');
 
-    const resources = src('resources-read.ts');
-    expect(resources).toContain('resources.guard-no-active-allocation');
-    expect(resources).toContain('guardNoActiveAllocation');
-    expect(resources).toContain('native-planning-read');
-    expect(resources).not.toContain('SELECT ');
+    const resources = src('resources.rs');
+    expect(registry).toContain('resources.guard-no-active-allocation');
+    expect(resources).toContain('has_active_allocation');
+    expect(resources).toContain('PgPlanningResources');
   });
 
   test('r1-r21 helpers, the single lock statement and native readers stay untouched', () => {
@@ -69,12 +68,13 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
     };
     walk(srcRoot);
     expect(locks).toBe(0);
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts', 'capacity.ts']) {
+    for (const name of ['scenarios.ts', 'capacity.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
+    for (const name of ['scenarios.ts']) {
       expect(src(name)).toContain('nativePlanningGuard(');
     }
+    expect(src('resources.rs')).toContain('PgPlanningResources');
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {
       if (entry.endsWith('.rs')) {
         const text = readFileSync(resolve(srcRoot, 'adapters', entry), 'utf8');

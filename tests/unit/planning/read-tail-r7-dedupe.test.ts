@@ -26,9 +26,9 @@ describe('Planning read-tail r7 parameterized command-source guard family', () =
   });
 
   test('every former guard site composes the owner plan and keeps its own descriptor/binds', () => {
-    const text = src('production-command-sources-read.ts');
+    const text = src('scenarios.ts');
     for (const literal of [COMPARISON, UNRELEASED, INDEPENDENT]) expect(text).not.toContain(literal);
-    expect(text.match(/nativePlanningGuard\(/g) ?? []).toHaveLength(5); // five guard call sites
+    expect(text.match(/nativePlanningGuard\(/g) ?? []).toHaveLength(7); // five command-source guard call sites plus the two retained allocated guards (W304)
     expect(text).toContain('native-planning-read');
     expect(text).toContain('[comparisonScenarioId, companyId, value2, specificationId, value3]');
     expect(text).toContain('[id, companyId, expectedVersion]');
@@ -45,7 +45,7 @@ describe('Planning read-tail r7 parameterized command-source guard family', () =
   test('r4/r5/r6 helpers and all lock statements stay untouched', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
-    expect(src('resources-read.ts')).toContain('resources.guard-calendar-version');
+    expect(src('native-planning-read.ts')).toContain('resources.guard-calendar-version');
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');

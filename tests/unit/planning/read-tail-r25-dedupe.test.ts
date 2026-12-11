@@ -56,11 +56,11 @@ describe('Planning read-tail r25 scoped branch-list head fold', () => {
   });
 
   test('all three callers are native-owned with unchanged scope arguments', () => {
-    const sources = src('production-command-sources-read.ts');
-    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.scenarios',[companyId,branchId,branchId2],db)");
-    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.recommendations',[companyId,branchId,branchId2],db)");
-    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.resources',[companyId,branchId,branchId2],db)");
-    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.calendar',[companyId,branchId,branchId2],db)");
+    const sources = src('scenarios.ts');
+    expect(sources).toContain('nativePlanningLane36Scenarios(companyId,branchId)');
+    expect(sources).toContain('nativePlanningLane36Recommendations(companyId,branchId)');
+    expect(sources).toContain('nativePlanningLane36Resources(companyId,branchId)');
+    expect(sources).toContain('nativePlanningLane36Calendar(companyId,branchId)');
     expect(sources).not.toContain('nativeResources(');
     expect(sources).not.toContain('nativeCalendar(');
     expect(sources).not.toContain(SCENARIOS);
@@ -96,7 +96,7 @@ describe('Planning read-tail r25 scoped branch-list head fold', () => {
     };
     walk(srcRoot);
     expect(locks).toBe(0);
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts', 'capacity.ts']) {
+    for (const name of ['scenarios.ts', 'capacity.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {

@@ -60,11 +60,12 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
     };
     walk(srcRoot);
     expect(locks).toBe(0);
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
+    for (const name of ['scenarios.ts']) {
       const text = src(name);
       expect(text).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
       expect(text).toContain('nativePlanningGuard(');
     }
+    expect(src('resources.rs')).toContain('PgPlanningResources');
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {
       if (entry.endsWith('.rs')) {
         const text = readFileSync(resolve(srcRoot, 'adapters', entry), 'utf8');

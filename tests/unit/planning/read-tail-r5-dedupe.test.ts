@@ -33,13 +33,16 @@ describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
   });
 
   test('both inlined guard families are gone from the owner sources', () => {
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
+    for (const name of ['scenarios.ts']) {
       const text = src(name);
       for (const literal of oracle) expect(text).not.toContain(literal);
       expect(text).toContain('nativePlanningGuard(');
       expect(text).toContain('guard-'); // literalized guard kinds
       expect(text).toContain('native-planning-read');
     }
+    const nativeResources = src('resources.rs');
+    for (const literal of oracle) expect(nativeResources).not.toContain(literal);
+    expect(nativeResources).toContain('PgPlanningResources');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
     expect(src('native-planning-read.ts')).not.toContain('PLANNING_GUARD_RESOURCE_VERSION'); expect(src('native-planning-read.ts')).toContain("'resources.guard-resource-version'");
@@ -48,12 +51,11 @@ describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
 
   test('the TS guard helper is deleted and no lock text entered the native kinds', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
-    expect(src('resources-read.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
-    expect(src('production-command-sources-read.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
+    expect(src('scenarios.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
   });
 
   test('all lock statements stay untouched with the read-only purchase source locks intact', () => {
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
+    for (const name of ['scenarios.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');

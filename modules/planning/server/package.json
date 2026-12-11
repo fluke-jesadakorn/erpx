@@ -26,10 +26,7 @@
     "./domain/resources": "./src/domain/resources.ts",
     "./domain/capacity": "./src/domain/capacity.ts",
     "./domain/scenarios": "./src/domain/scenarios.ts",
-    "./adapters/production-command-sources-read": "./src/adapters/production-command-sources-read.ts",
-    "./adapters/native-planning-read": "./src/adapters/native-planning-read.ts",
-    "./adapters/resources-read": "./src/adapters/resources-read.ts",
-    "./public/native/production-command-sources-read": "./src/public/native/production-command-sources-read.ts"
+    "./adapters/native-planning-read": "./src/adapters/native-planning-read.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

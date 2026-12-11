@@ -32,8 +32,8 @@ describe('Planning read-tail r18 parameterized single-line projection/FROM head'
   });
 
   test('calendar and comparison are native-owned; the builder lives only in its oracle', () => {
-    const current = src('production-command-sources-read.ts');
-    expect(current).toContain("nativePlanningReadAll<Row>('command-sources.calendar',[companyId,branchId,branchId2],db)");
+    const current = src('scenarios.ts');
+    expect(current).toContain('nativePlanningLane36Calendar(companyId,branchId)');
     expect(current).not.toContain('nativeCalendar(');
     expect(current).toContain('nativePlanningLane36Comparison(companyId,branch_id===null?null:String(branch_id),comparisonScenarioId,specificationId)');
     expect(current).not.toContain(ORIG_CALENDAR_SQL);
@@ -70,7 +70,7 @@ describe('Planning read-tail r18 parameterized single-line projection/FROM head'
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
-    const read = src('production-command-sources-read.ts');
+    const read = src('scenarios.ts');
     expect(read).toContain('nativePlanningLane36Comparison(companyId,branch_id===null?null:String(branch_id),comparisonScenarioId,specificationId)');
     expect(read).toContain('nativePlanningLane36ExecutiveShortage(companyId,branchId,recordId,from,to)'); // executive-shortage single row is lane-36 native-owned
     expect(read).not.toContain('nativeExecutiveShortage(');

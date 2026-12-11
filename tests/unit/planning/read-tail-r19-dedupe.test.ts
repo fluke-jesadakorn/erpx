@@ -70,7 +70,7 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
     expect(capacity).toContain('"capacity.calendar"');
     expect(capacity).toContain('"capacity.allocated-minutes"');
     expect(capacity).not.toContain('LOCK TABLE');
-    const read = src('production-command-sources-read.ts');
+    const read = src('scenarios.ts');
     expect(read).toContain('nativePlanningLane36ExecutiveShortage(companyId,branchId,recordId,from,to)'); // executive-shortage single row is lane-36 native-owned
     expect(read).not.toContain('nativeExecutiveShortage(');
     expect(read).toContain('nativePlanningLane36ExecutiveRecommendation(companyId,branchId,recordId,from,to,eligibilityKind)');

@@ -6,8 +6,8 @@
 //! tests) is executed with the ordered values the live caller passes. The
 //! owner-local native plan is bound through `bind()` and executed on the SAME
 //! freshly opened transaction over the same fixture rows, including an
-//! uncommitted write. Row projections must match. Nothing commits, no caller
-//! is switched and no TypeScript reader is deleted.
+//! uncommitted write. Row projections must match. Nothing commits and no
+//! caller is switched here (the TS readers were retired by W304).
 #![allow(dead_code)]
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
@@ -16,13 +16,18 @@ use erpx_planning_server::public::read_source as plans;
 use erpx_planning_server::public::{BindField, ReadScope, bind};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, TypeInfo, ValueRef};
 
-/// The retained TypeScript authority, read at compile time. The owner crate's
+/// The retained authority, read at compile time. The owner crate's
 /// `byte_parity_with_retained_typescript_statements` test binds every plan to
 /// these exact files; this suite binds the same files again at suite scope.
+/// W304 retired the TS readers: command sources and the allocated guards now
+/// live inline in `adapters/scenarios.ts`, and the resource write guards are
+/// native in `adapters/resources.rs`.
 const TS_COMMANDS: &str =
-    include_str!("../../../modules/planning/server/src/adapters/production-command-sources-read.ts");
+    include_str!("../../../modules/planning/server/src/adapters/scenarios.ts");
 const TS_RESOURCES: &str =
-    include_str!("../../../modules/planning/server/src/adapters/resources-read.ts");
+    include_str!("../../../modules/planning/server/src/adapters/scenarios.ts");
+const NATIVE_RESOURCES: &str =
+    include_str!("../../../modules/planning/server/src/adapters/resources.rs");
 
 const DDL: &str = "\
 CREATE TABLE organization_nodes(id text primary key,kind text,slug text,display_name text,parent_id text,company_id text,branch_id text,status text,hierarchy_revision bigint);\
@@ -460,9 +465,10 @@ async fn retained_typescript_reads_match_native_plans_on_one_transaction() {
         eprintln!("skipping Planning read-source parity: ERPX_TEST_ADMIN_URL absent");
         return;
     }
-    // Compile-time authority binding: both TypeScript readers are present.
+    // Compile-time authority binding: the W304 successors are present.
     assert!(TS_COMMANDS.contains("productionCommandSources"));
-    assert!(TS_RESOURCES.contains("createPlanningResourceApplication"));
+    assert!(TS_RESOURCES.contains("resources.guard-allocated-resource-version"));
+    assert!(NATIVE_RESOURCES.contains("PgPlanningResources"));
 
     fixture::with_database(2, |pool| async move {
         sqlx::raw_sql(AssertSqlSafe(DDL.to_owned()))

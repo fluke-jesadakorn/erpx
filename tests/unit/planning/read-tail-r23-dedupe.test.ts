@@ -43,11 +43,10 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     expect(capacity).not.toContain(CAPACITY_CALENDAR);
     expect(capacity).not.toContain('SELECT ');
 
-    const resources = src('resources-read.ts');
-    expect(resources).toContain('resources.guard-calendar-version');
-    expect(resources).toContain('native-planning-read');
+    const resources = src('resources.rs');
+    expect(registry).toContain('resources.guard-calendar-version');
     expect(resources).not.toContain(VERSION_GUARD);
-    expect(resources).not.toContain('SELECT ');
+    expect(resources).toContain('PgPlanningResources');
   });
 
   test('r1-r22 helpers, the single lock statement and native readers stay untouched', () => {
@@ -76,7 +75,7 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     };
     walk(srcRoot);
     expect(locks).toBe(0);
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts', 'capacity.ts']) {
+    for (const name of ['scenarios.ts', 'capacity.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {

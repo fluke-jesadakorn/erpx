@@ -42,7 +42,7 @@ describe('Planning r30 command-guard EXISTS head retirement', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
-    expect(src('production-command-sources-read.ts')).toContain('nativePlanningGuard(');
+    expect(src('scenarios.ts')).toContain('nativePlanningGuard(');
   });
 
   test('retirement:ts-statements drops 10 -> 9', () => {

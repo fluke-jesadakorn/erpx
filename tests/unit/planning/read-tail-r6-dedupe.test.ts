@@ -53,8 +53,8 @@ describe('Planning read-tail r6 parameterized attachment-target family', () => {
 
   test('r4/r5 helpers and all lock statements stay untouched', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
-    expect(src('resources-read.ts')).toContain('resources.guard-resource-version');
-    expect(src('resources-read.ts')).toContain('resources.guard-calendar-version');
+    expect(src('native-planning-read.ts')).toContain('resources.guard-resource-version');
+    expect(src('native-planning-read.ts')).toContain('resources.guard-calendar-version');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
   });
 

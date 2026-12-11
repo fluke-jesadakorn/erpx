@@ -31,11 +31,11 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
     expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>("capacity.allocated-minutes", [resourceId, date], db)');
     expect(capacity).toContain('native-planning-read');
 
-    const resources = src('resources-read.ts');
+    const resources = src('resources.rs');
     expect(resources).not.toContain(ACTIVE_ALLOCATION_GUARD);
-    expect(resources).toContain('resources.guard-no-active-allocation');
-    expect(resources).toContain('guardNoActiveAllocation');
-    expect(resources).toContain('native-planning-read');
+    expect(registry).toContain('resources.guard-no-active-allocation');
+    expect(resources).toContain('has_active_allocation');
+    expect(resources).toContain('PgPlanningResources');
   });
 
   test('shared TS module is deleted; registered statements stay read-only', () => {
@@ -60,7 +60,6 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('capacity.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
-    expect(src('resources-read.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
 
     const nativeRead = readFileSync(resolve(srcRoot, 'adapters', 'planning_read.rs'), 'utf8');
     expect(nativeRead).toContain('pub async fn workspace');

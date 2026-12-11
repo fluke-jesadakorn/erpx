@@ -15,7 +15,7 @@ const SCOPED_RECOMMENDATION = 'SELECT r.*,s.company_id,s.branch_id,s.warehouse_i
 
 describe('Planning read-tail r9 parameterized branch-scoped single-row family', () => {
   test('retired row reads are now served by the native owner route', () => {
-    const text = src('production-command-sources-read.ts');
+    const text = src('scenarios.ts');
     for (const literal of [SCENARIO, SCOPED_RECOMMENDATION]) expect(text).not.toContain(literal);
     expect(text).not.toContain('planningScopedBranchRow(');
     expect(text).toContain("from './native-lane-36/client'"); // comparison + scenario + scopedRecommendation single rows are lane-36 native-owned
@@ -23,7 +23,7 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
     expect(text).not.toContain('nativeScenario(');
     expect(text).not.toContain('nativeScopedRecommendation(');
     expect(text).toContain('nativePlanningLane36ScopedRecommendation(companyId,branchId,id)'); // scoped recommendation single row is lane-36 native-owned
-    expect(text).toContain('command-sources.scenarios'); // scenarios list is RD-transport native-owned
+    expect(text).toContain('nativePlanningLane36Scenarios(companyId,branchId)'); // scenarios list is lane-36 native-owned
     expect(text).toContain('nativePlanningGuard('); // r3 family is owner-planned
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
   });
@@ -45,10 +45,10 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
-    expect(src('resources-read.ts')).toContain('resources.guard-calendar-version');
-    expect(src('scenarios.ts')).toContain("from './production-command-sources-read'");
+    expect(src('native-planning-read.ts')).toContain('resources.guard-calendar-version');
+    expect(src('scenarios.ts')).toContain('function planningCommandSources');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
-    expect(src('production-command-sources-read.ts')).toContain('NATIVE_PLANNING_REQUIRED');
+    expect(src('scenarios.ts')).toContain('NATIVE_PLANNING_REQUIRED');
   });
 
   test('retirement:ts-statements stays strictly below the r9 BEFORE=33 baseline', () => {

@@ -9,7 +9,7 @@ const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 
 describe('Planning r27 executive projection native cutover', () => {
   test('both executive call sites are native-owned and emit no TS SQL', () => {
-    const caller = src('production-command-sources-read.ts');
+    const caller = src('scenarios.ts');
     expect(caller).toContain('nativePlanningLane36ExecutiveShortage(companyId,branchId,recordId,from,to)'); // executive-shortage single row is lane-36 native-owned
     expect(caller).not.toContain('nativeExecutiveShortage(');
     expect(caller).toContain('nativePlanningLane36ExecutiveRecommendation(companyId,branchId,recordId,from,to,eligibilityKind)'); // executive-recommendation single row is lane-36 native-owned
@@ -22,7 +22,7 @@ describe('Planning r27 executive projection native cutover', () => {
 
   test('the lane-36 scoped executive transport owns both kinds; RD tokens are zero-caller', () => {
     const client = src('native-lane-36/client.ts');
-    const caller = src('production-command-sources-read.ts');
+    const caller = src('scenarios.ts');
     expect(caller).not.toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED');
     expect(caller).not.toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY');
     expect(caller).not.toContain('PLANNING_RD_EXECUTIVE_SHORTAGE');

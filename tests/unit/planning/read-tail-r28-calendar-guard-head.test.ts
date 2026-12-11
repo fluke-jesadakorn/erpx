@@ -54,9 +54,10 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
   });
 
   test('transaction-bound guards keep their exact predicates on the caller connection', () => {
-    const resources = src('resources-read.ts');
-    expect(resources).toContain('resources.guard-calendar-version');
-    expect(resources).toContain('export function planningContextGuards(');
+    const resources = src('resources.rs');
+    expect(registry).toContain('resources.guard-calendar-version');
+    expect(resources).toContain('PgPlanningResources');
+    expect(src('scenarios.ts')).toContain('function planningContextGuards(');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
     expect(src('native-planning-read.ts')).not.toContain('PLANNING_GUARD_CALENDAR_VERSION'); expect(src('native-planning-read.ts')).toContain("'resources.guard-calendar-version'");
