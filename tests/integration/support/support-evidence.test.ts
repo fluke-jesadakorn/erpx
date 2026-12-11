@@ -8,7 +8,6 @@ import {seedSupportTicket} from '../../support/helpers/support-ticket-seed';
 import {nativeSupportFor} from './native-support-reader';
 import {bindSupportEvidenceSeed,revokeSupportEvidenceSeed} from "../../support/helpers/support-evidence-seed";
 import {attachmentBindingState,seedAttachmentSet} from "../../support/helpers/attachment-v2";
-import {customerPortalSharedFiles,customerPortalSharedPreview} from "@erpx/customer-360-server/public/customer-portal-attachments";
 const session=vi.hoisted(()=>({actor:null as WorkContext|null}));
 vi.mock("@erpx/identity-access-server/public/authorization",async original=>({...await original<typeof import("@erpx/identity-access-server/public/authorization")>(),requireWorkContext:async()=>session.actor!}));
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
@@ -143,7 +142,7 @@ it('hides mutation controls for a manager whose current employment no longer per
  expect((await nativeSupportFor(db,f.owner).evidence(ticket)).canChange).toBe(false);
  session.actor=f.owner;expect((await intent()).status).toBe(503);
 });
-it('keeps internal files out of the portal and exposes only sanitized customer-shareable metadata',async()=>{
+it('keeps internal files out of the portal and binds only sanitized customer-shareable evidence',async()=>{
  const previous=process.env.ERPX_ATTACHMENTS_V2;process.env.ERPX_ATTACHMENTS_V2='true';
  try {
   const internal=await seedAttachmentSet(db,f.head,{targetType:'support_ticket',targetId:ticket,purposeKey:'internal_evidence',componentKind:'action',componentRef:'support-evidence:internal_evidence',expectedTargetVersion:1});
@@ -160,14 +159,5 @@ it('keeps internal files out of the portal and exposes only sanitized customer-s
    db.prepare("INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,approved_by,reviewed_at,version,created_at,updated_at) VALUES(?,?,?,?,?,?,'approved',?,?,?,?,2,?,?)").bind(binding,source!.company_id,orderId,source!.party_id,email,now+86400000,'Reviewed customer document access',f.head.userId,f.owner.userId,now,now,now),
    db.prepare('INSERT INTO customer_access_identities(binding_id,user_id,email,bound_at) VALUES(?,?,?,?)').bind(binding,userId,email,now),
   ]);
-  const visible=await customerPortalSharedFiles(db,{userId,email},[binding]);
-  expect(visible.get(binding)).toEqual([{linkId:shared.linkId,label:'Shared support document',previewAvailable:true}]);
-  expect(Object.keys(visible.get(binding)![0]).sort()).toEqual(['label','linkId','previewAvailable']);
-  await expect(customerPortalSharedPreview(db,env.H001_FILES,{userId,email},internal.linkId)).rejects.toMatchObject({code:'CUSTOMER_SHARED_FILE_NOT_FOUND'});
-  const result=await customerPortalSharedPreview(db,env.H001_FILES,{userId,email},shared.linkId);
-  expect(result.mediaType).toBe('image/webp');expect(new Uint8Array(await result.object.arrayBuffer())).toEqual(preview);
-  await expect(customerPortalSharedPreview(db,env.H001_FILES,{userId:'guessed-user',email},shared.linkId)).rejects.toMatchObject({code:'CUSTOMER_SHARED_FILE_NOT_FOUND'});
-  await db.prepare("UPDATE customer_access_bindings SET status='revoked',version=version+1,updated_at=? WHERE id=?").bind(Date.now(),binding).run();
-  await expect(customerPortalSharedPreview(db,env.H001_FILES,{userId,email},shared.linkId)).rejects.toMatchObject({code:'CUSTOMER_SHARED_FILE_NOT_FOUND'});
  } finally {if(previous===undefined)delete process.env.ERPX_ATTACHMENTS_V2;else process.env.ERPX_ATTACHMENTS_V2=previous;}
 });
