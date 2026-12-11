@@ -8,7 +8,10 @@
 //!   calendar capacity planner (including consolidated, persisted allocations);
 //! - scenario cancel and independent recommendation approve/reject with
 //!   persisted results, version/CAS guards, replay, receipts, audit and outbox;
-//! - production resource create/update and calendar override commands.
+//! - production resource create/update and calendar override commands;
+//! - Manufacturing package-obligation snapshot (scope gate, registered fact
+//!   read, TS-exact revision digest) with its purchase-source lock executor
+//!   and owner-local HTTP ingress.
 //!
 //! Manufacturing order creation during an approved release is consumed through
 //! [`public::scenario::ManufacturingRelease`] so Planning never writes a

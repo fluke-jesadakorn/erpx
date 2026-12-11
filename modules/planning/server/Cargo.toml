@@ -16,6 +16,7 @@ erpx-platform-shared-server.workspace = true
 erpx-platform-runtime-server.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
@@ -60,6 +61,10 @@ path = "../../../tests/unit/planning/rust-planning-evidence.test.rs"
 [[test]]
 name = "planning_evidence_postgres"
 path = "../../../tests/integration/planning/rust-planning-evidence-postgres.test.rs"
+
+[[test]]
+name = "planning_package_obligations"
+path = "tests/package_obligations.test.rs"
 
 [[test]]
 name = "planning_read_source_parity_postgres"
