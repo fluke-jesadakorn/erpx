@@ -353,6 +353,26 @@
     },
     {
       "method": "GET",
+      "path": "finance/charts/{id}/accounts"
+    },
+    {
+      "method": "POST",
+      "path": "finance/charts/{id}/accounts"
+    },
+    {
+      "method": "POST",
+      "path": "finance/charts"
+    },
+    {
+      "method": "POST",
+      "path": "finance/charts/import"
+    },
+    {
+      "method": "POST",
+      "path": "finance/charts/{id}/accounts/{id}/status"
+    },
+    {
+      "method": "GET",
       "path": "finance/statements"
     },
     {
