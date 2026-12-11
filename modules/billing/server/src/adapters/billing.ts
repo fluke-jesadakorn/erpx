@@ -31,7 +31,6 @@ lockedAccount:(value0)=>nativeBillingOwnerQuery(c,'billing_rd_locked_account',[v
 activeEnrollment:(value0)=>nativeBillingOwnerQuery(c,'billing_rd_active_enrollment',[value0]),
 retainCustomer:(value0,value1)=>nativeBillingOwnerQuery(c, 'retain_customer', [value0,value1]),
 enroll:(value0,value1,value2,value3)=>nativeBillingOwnerQuery(c, 'enroll', [value0,value1,value2,value3]),
-scheduleEnrollmentChange:(value0,value1,value2,value3)=>nativeBillingOwnerQuery(c, 'schedule_enrollment_change', [value0,value1,value2,value3]),
 retainConsentedCard:(value0,value1,value2,value3)=>nativeBillingOwnerQuery(c, 'retain_consented_card', [value0,value1,value2,value3]),
 automaticOpenInvoices:(value0)=>nativeBillingOwnerQuery(c,'billing_rd_automatic_open_invoices',[value0]),
 queueManualInvoice:(value0,value1,value2,value3)=>nativeBillingOwnerQuery(c, 'queue_manual_invoice', [value0,value1,value2,value3]),

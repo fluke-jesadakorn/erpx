@@ -179,6 +179,9 @@ export function BillingConsole({
         "rate-target",
         "revise-plan",
         "assign-target",
+        "change-plan",
+        "cancel-hosted",
+        "withdraw",
       ].includes(action)
     )
       return null;
@@ -235,7 +238,13 @@ export function BillingConsole({
           ? `${api.split("?")[0]}/plans/revise`
           : action === "assign-target"
             ? `${api.split("?")[0]}/target/assign`
-            : null;
+            : action === "change-plan"
+              ? `${api.split("?")[0]}/plans/change`
+              : action === "cancel-hosted"
+                ? `${api.split("?")[0]}/hosted/cancel`
+                : action === "withdraw"
+                  ? `${api.split("?")[0]}/hosted/withdraw`
+                  : null;
       const { action: _dropped, ...nativePayload } = saved.payload;
       const response = await workFetch(nativePath ?? api, {
         method: "POST",

@@ -26,7 +26,6 @@ lockedAccount(value0:string):Promise<{rows:BillingAccount[];rowCount:number|null
 activeEnrollment(value0:string):Promise<{rows:BillingEnrollment[];rowCount:number|null}>;
 retainCustomer(value0:string,value1:string):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 enroll(value0:string,value1:string,value2:string | undefined,value3:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
-scheduleEnrollmentChange(value0:string,value1:unknown,value2:unknown,value3:unknown):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 retainConsentedCard(value0:string,value1:string,value2:number,value3:string):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 automaticOpenInvoices(value0:string):Promise<{rows:BillingInvoiceRow[];rowCount:number|null}>;
 queueManualInvoice(value0:string,value1:string,value2:string,value3:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
@@ -74,6 +73,10 @@ export function createBillingService(ports:BillingPorts){function fail(code:stri
  * default: a Platform reviewer is first navigated to the target Holding host,
  * where the action is authorized as that Holding's `holding_owner`.
  *
+ * `change-plan`, `cancel-hosted` and `withdraw` are likewise native-only:
+ * the native enrollment command is their only authority, so the retained
+ * TypeScript cases were deleted.
+ *
  * The remaining target-evidence/provider/rollout/rate actions stay on the
  * TypeScript command until their own Holding-host cutovers land.
  */
@@ -93,6 +96,9 @@ const nativeActions = new Set<BillingInput["action"]>([
   "rate-target",
   "revise-plan",
   "assign-target",
+  "change-plan",
+  "cancel-hosted",
+  "withdraw",
 ]);
 const adminActions = new Set([
   "cost",
@@ -260,17 +266,6 @@ async function billingCommand(
           );
         await c.enroll(ports.id(),holdingId,input.planId,now);
         await advanceBilling(c, holdingId, now);
-        break;
-      }
-      case "change-plan":
-      case "cancel-hosted":
-      case "withdraw": {
-        if (!e) fail("NOT_ENROLLED", "No active Hosted service.");
-        if (input.action === "change-plan" && !input.planId)
-          fail("PLAN_REQUIRED", "Choose a plan.");
-        await c.scheduleEnrollmentChange(e.id,input.action === "change-plan" ? input.planId : null,input.action === "cancel-hosted",input.action === "withdraw"
-              ? null
-              : monthBounds(billingMonth(now)).end);
         break;
       }
       case "portal":
