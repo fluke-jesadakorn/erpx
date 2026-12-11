@@ -91,6 +91,10 @@ impl FieldRecordPurchasesRead for PgFieldRecordPurchases<'_> {
         field_record_probe(PROBE_SOURCE_READ_SCOPE)
     }
 
+    fn workspace_record_probe(&self) -> &'static str {
+        field_record_probe(PROBE_WORKSPACE_RECORD)
+    }
+
     fn workspace_record_probe_matched<'a>(
         &'a mut self,
         id: &'a str,

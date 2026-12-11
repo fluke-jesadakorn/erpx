@@ -9,10 +9,13 @@ use erpx_planning_server::public::package_obligations::{
     PackageObligationFact, PackageObligationFuture, PackageObligationInput,
     PackageObligationRepository, PlanningPackageObligationsBackend,
     PlanningPackageObligationsFuture, PlanningPackageObligationsRequest,
-    PlanningPackageObligationsResponse, PlanningPackageObligationsTarget,
-    obligation_revision, planning_package_obligations_router, read_package_obligations,
+    PlanningPackageObligationsResponse, PlanningPackageObligationsState,
+    PlanningPackageObligationsTarget, obligation_revision, planning_package_obligations_router,
+    read_package_obligations, source_required,
 };
-use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, HeaderValue, StatusCode, header, serde_json, serve,
+};
 use std::sync::{Arc, Mutex};
 
 const HOST: &str = "acme.example.test";
@@ -63,10 +66,14 @@ fn target(backend: Arc<dyn PlanningPackageObligationsBackend>) -> PlanningPackag
 
 #[test]
 fn router_configuration_fails_closed() {
-    let backend: Arc<dyn PlanningPackageObligationsBackend> =
-        Arc::new(StubBackend { seen: Arc::new(Mutex::new(Vec::new())) });
+    let backend: Arc<dyn PlanningPackageObligationsBackend> = Arc::new(StubBackend {
+        seen: Arc::new(Mutex::new(Vec::new())),
+    });
     assert!(planning_package_obligations_router(vec![target(backend.clone())]).is_ok());
-    assert!(planning_package_obligations_router(vec![target(backend.clone()), target(backend.clone())]).is_err());
+    assert!(
+        planning_package_obligations_router(vec![target(backend.clone()), target(backend.clone())])
+            .is_err()
+    );
     assert!(
         planning_package_obligations_router(vec![PlanningPackageObligationsTarget {
             company_id: String::new(),
@@ -136,7 +143,10 @@ async fn application_binds_full_selector_and_digests_facts() {
     let report = read_package_obligations(&input("manufacturing", "planning"), &mut repository)
         .await
         .expect("report");
-    assert_eq!(calls.lock().unwrap().clone(), vec![(COMPANY.to_string(), true)]);
+    assert_eq!(
+        calls.lock().unwrap().clone(),
+        vec![(COMPANY.to_string(), true)]
+    );
     assert_eq!(report.outstanding, 2);
     assert_eq!(report.observed_at, 99);
     assert_eq!(report.revision, obligation_revision(COMPANY, 1, &facts));
@@ -157,8 +167,15 @@ async fn application_binds_full_selector_and_digests_facts() {
     let error = read_package_obligations(&input("manufacturing", "finance"), &mut wrong_module)
         .await
         .unwrap_err();
-    assert_eq!(error.code, "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
-    assert_eq!(calls.lock().unwrap().len(), 2, "scope gate runs before any read");
+    assert_eq!(
+        error.code,
+        "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SCOPE_REQUIRED"
+    );
+    assert_eq!(
+        calls.lock().unwrap().len(),
+        2,
+        "scope gate runs before any read"
+    );
 }
 
 async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Value, String) {
@@ -193,8 +210,7 @@ fn post(path: &str, body: &str, company: &str) -> String {
 async fn actual_router_serves_the_closed_obligations_request() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let backend = StubBackend { seen: seen.clone() };
-    let router =
-        planning_package_obligations_router(vec![target(Arc::new(backend))]).unwrap();
+    let router = planning_package_obligations_router(vec![target(Arc::new(backend))]).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
@@ -214,17 +230,30 @@ async fn actual_router_serves_the_closed_obligations_request() {
     assert!(headers.contains("cache-control: private, no-store"));
     assert_eq!(
         seen.lock().unwrap().clone(),
-        vec![(COMPANY.to_string(), "manufacturing".to_string(), 1, "planning".to_string(), 1800000000000)]
+        vec![(
+            COMPANY.to_string(),
+            "manufacturing".to_string(),
+            1,
+            "planning".to_string(),
+            1800000000000
+        )]
     );
 
     let (status, reply, _) = http(addr, post(path, body, "foreign")).await;
     assert_eq!(status, 403);
-    assert_eq!(reply["error"]["code"], "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID");
+    assert_eq!(
+        reply["error"]["code"],
+        "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID"
+    );
 
-    let foreign_body = r#"{"packageId":"manufacturing","packageVersion":1,"now":1,"companyId":"foreign"}"#;
+    let foreign_body =
+        r#"{"packageId":"manufacturing","packageVersion":1,"now":1,"companyId":"foreign"}"#;
     let (status, reply, _) = http(addr, post(path, foreign_body, COMPANY)).await;
     assert_eq!(status, 422);
-    assert_eq!(reply["error"]["code"], "PLANNING_PACKAGE_OBLIGATIONS_INVALID");
+    assert_eq!(
+        reply["error"]["code"],
+        "PLANNING_PACKAGE_OBLIGATIONS_INVALID"
+    );
 
     let (status, _, _) = http(
         addr,
@@ -233,4 +262,230 @@ async fn actual_router_serves_the_closed_obligations_request() {
     .await;
     assert_eq!(status, 405);
     server.abort();
+}
+
+struct EmptyRepository;
+
+impl PackageObligationRepository for EmptyRepository {
+    fn facts<'a>(
+        &'a mut self,
+        _company_id: &'a str,
+        _full: bool,
+    ) -> PackageObligationFuture<'a, Vec<PackageObligationFact>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+}
+
+/// Backend that runs the real use case, so the domain scope gate surfaces
+/// through the HTTP seam exactly as the composition backend will.
+struct GatedBackend;
+
+impl PlanningPackageObligationsBackend for GatedBackend {
+    fn obligations<'a>(
+        &'a self,
+        request: PlanningPackageObligationsRequest<'a>,
+    ) -> PlanningPackageObligationsFuture<'a, PlanningPackageObligationsResponse> {
+        Box::pin(async move {
+            let input = PackageObligationInput {
+                company_id: request.company_id.to_owned(),
+                package_id: request.package_id.to_owned(),
+                package_version: request.package_version,
+                module_id: request.module_id.to_owned(),
+                now: request.now,
+            };
+            let report = read_package_obligations(&input, &mut EmptyRepository).await?;
+            Ok(PlanningPackageObligationsResponse {
+                data: serde_json::json!({
+                    "companyId": report.company_id,
+                    "packageId": report.package_id,
+                    "moduleId": report.module_id,
+                    "observedAt": report.observed_at,
+                    "revision": report.revision,
+                    "outstanding": report.outstanding,
+                }),
+                context: serde_json::json!({"userId": "planner"}),
+            })
+        })
+    }
+}
+
+struct ErrBackend;
+
+impl PlanningPackageObligationsBackend for ErrBackend {
+    fn obligations<'a>(
+        &'a self,
+        _request: PlanningPackageObligationsRequest<'a>,
+    ) -> PlanningPackageObligationsFuture<'a, PlanningPackageObligationsResponse> {
+        Box::pin(async move { Err(source_required()) })
+    }
+}
+
+struct ForeignReportBackend;
+
+impl PlanningPackageObligationsBackend for ForeignReportBackend {
+    fn obligations<'a>(
+        &'a self,
+        request: PlanningPackageObligationsRequest<'a>,
+    ) -> PlanningPackageObligationsFuture<'a, PlanningPackageObligationsResponse> {
+        Box::pin(async move {
+            Ok(PlanningPackageObligationsResponse {
+                data: serde_json::json!({
+                    "companyId": "foreign",
+                    "packageId": request.package_id,
+                    "moduleId": "planning",
+                    "observedAt": request.now,
+                    "revision": obligation_revision("foreign", request.package_version, &[]),
+                    "outstanding": 0,
+                }),
+                context: serde_json::json!({"userId": "planner"}),
+            })
+        })
+    }
+}
+
+async fn serve_with(
+    backend: Arc<dyn PlanningPackageObligationsBackend>,
+) -> (std::net::SocketAddr, tokio::task::AbortHandle) {
+    let router = planning_package_obligations_router(vec![target(backend)]).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    (addr, server.abort_handle())
+}
+
+#[tokio::test]
+async fn domain_scope_errors_surface_through_the_router() {
+    let (addr, abort) = serve_with(Arc::new(GatedBackend)).await;
+    let path = "/api/v1/holdings/acme/planning/package-obligations";
+    for body in [
+        r#"{"packageId":"finance","packageVersion":1,"now":1}"#,
+        r#"{"packageId":"manufacturing","packageVersion":2,"now":1}"#,
+        r#"{"packageId":"manufacturing","packageVersion":1,"now":1,"moduleId":"finance"}"#,
+    ] {
+        let (status, reply, _) = http(addr, post(path, body, COMPANY)).await;
+        assert_eq!(status, 422, "{body}");
+        assert_eq!(
+            reply["error"]["code"], "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SCOPE_REQUIRED",
+            "{body}"
+        );
+    }
+    let (status, reply, _) = http(
+        addr,
+        post(
+            &format!("{path}?x=1"),
+            r#"{"packageId":"manufacturing","packageVersion":1,"now":1}"#,
+            COMPANY,
+        ),
+    )
+    .await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        reply["error"]["code"],
+        "PLANNING_PACKAGE_OBLIGATIONS_INVALID"
+    );
+    abort.abort();
+}
+
+#[tokio::test]
+async fn backend_failure_and_foreign_report_fail_closed() {
+    let path = "/api/v1/holdings/acme/planning/package-obligations";
+    let body = r#"{"packageId":"manufacturing","packageVersion":1,"now":1}"#;
+
+    let (addr, abort) = serve_with(Arc::new(ErrBackend)).await;
+    let (status, reply, _) = http(addr, post(path, body, COMPANY)).await;
+    assert_eq!(status, 503);
+    assert_eq!(
+        reply["error"]["code"],
+        "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SOURCE_REQUIRED"
+    );
+    abort.abort();
+
+    let (addr, abort) = serve_with(Arc::new(ForeignReportBackend)).await;
+    let (status, reply, _) = http(addr, post(path, body, COMPANY)).await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        reply["error"]["code"],
+        "PLANNING_PACKAGE_OBLIGATIONS_RESPONSE_INVALID"
+    );
+    abort.abort();
+}
+
+struct FailingRepository {
+    calls: Arc<Mutex<Vec<(String, bool)>>>,
+}
+
+impl PackageObligationRepository for FailingRepository {
+    fn facts<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        full: bool,
+    ) -> PackageObligationFuture<'a, Vec<PackageObligationFact>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((company_id.to_owned(), full));
+            Err(source_required())
+        })
+    }
+}
+
+#[tokio::test]
+async fn repository_failure_propagates_after_the_scope_gate() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut repository = FailingRepository {
+        calls: calls.clone(),
+    };
+    let error = read_package_obligations(&input("manufacturing-mrp", "planning"), &mut repository)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.code,
+        "MANUFACTURING_PLANNING_PACKAGE_OBLIGATION_SOURCE_REQUIRED"
+    );
+    assert_eq!(
+        calls.lock().unwrap().clone(),
+        vec![(COMPANY.to_string(), false)]
+    );
+}
+
+fn bare_headers() -> HeaderMap {
+    HeaderMap::new()
+}
+
+fn full_headers() -> HeaderMap {
+    let mut map = HeaderMap::new();
+    map.insert(header::HOST, HeaderValue::from_str(HOST).unwrap());
+    map.insert(header::ORIGIN, HeaderValue::from_str(ORIGIN).unwrap());
+    map.insert(
+        HeaderName::from_static("x-erpx-context-company"),
+        HeaderValue::from_str(COMPANY).unwrap(),
+    );
+    map
+}
+
+#[tokio::test]
+async fn state_fails_closed_without_host_on_duplicate_headers_and_oversized_body() {
+    let backend: Arc<dyn PlanningPackageObligationsBackend> = Arc::new(GatedBackend);
+    let state = PlanningPackageObligationsState::new(vec![target(backend)]).unwrap();
+    let body = br#"{"packageId":"manufacturing","packageVersion":1,"now":1}"#;
+
+    let reply = state.obligations(&bare_headers(), "acme", None, body).await;
+    assert_eq!(reply.status(), StatusCode::NOT_FOUND);
+
+    let mut duplicated = full_headers();
+    duplicated.append(
+        HeaderName::from_static("x-erpx-context-company"),
+        HeaderValue::from_str(COMPANY).unwrap(),
+    );
+    let reply = state.obligations(&duplicated, "acme", None, body).await;
+    assert_eq!(reply.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let oversized = vec![b'x'; 8 * 1024 + 1];
+    let reply = state
+        .obligations(&full_headers(), "acme", None, &oversized)
+        .await;
+    assert_eq!(reply.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

@@ -502,8 +502,49 @@ mod tests {
                 updated_at: -1,
                 ..lead("open", None, "owner", 1)
             },
+            CrmLeadWorkRow {
+                title: String::new(),
+                ..lead("open", None, "owner", 1)
+            },
+            CrmLeadWorkRow {
+                owner_id: String::new(),
+                ..lead("open", None, "owner", 1)
+            },
+            CrmLeadWorkRow {
+                created_by: String::new(),
+                ..lead("open", None, "owner", 1)
+            },
         ] {
             assert_eq!(bad.validate_source(), Err(source_invalid()), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn lead_presenter_error_states_match_the_retained_mapping() {
+        // Negative eligibility is ineligible (`Number(owner_eligible) > 0`
+        // in the retained mapper): waiting queue with the blocker.
+        let stuck = crm_lead_work_entry(&lead("open", None, "owner", -1), &actor());
+        assert_eq!(stuck.queue, "waiting");
+        assert_eq!(stuck.can_act, Some(false));
+        assert!(stuck.blocker.is_some());
+        // A lost opportunity is closed even when the lead status stays open.
+        let lost = crm_lead_work_entry(&lead("open", Some("lost"), "owner", 1), &actor());
+        assert_eq!(lost.queue, "completed");
+        assert_eq!(lost.status, "lost");
+        assert_eq!(lost.blocker, None);
+        // Employment gate: without commerce.sales the owner cannot act,
+        // but no eligibility blocker is raised for an eligible owner.
+        let mut no_sales = actor();
+        no_sales.can_sales = false;
+        let gated = crm_lead_work_entry(&lead("open", None, "owner", 1), &no_sales);
+        assert_eq!(gated.queue, "waiting");
+        assert_eq!(gated.can_act, Some(false));
+        assert_eq!(gated.blocker, None);
+        assert_eq!(gated.relationships, ["assigned"]);
+        // Malformed stored dates present as epoch 0 (write path validates).
+        let mut malformed = lead("open", None, "owner", 1);
+        malformed.close_date = None;
+        malformed.due_date = "not-a-date".into();
+        assert_eq!(crm_lead_work_entry(&malformed, &actor()).due_at, 0);
     }
 }

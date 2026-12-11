@@ -58,3 +58,7 @@ path = "tests/workspace_detail_http.rs"
 [[test]]
 name = "executive_http"
 path = "tests/executive_http.rs"
+
+[[test]]
+name = "record_purchases"
+path = "tests/record_purchases.rs"

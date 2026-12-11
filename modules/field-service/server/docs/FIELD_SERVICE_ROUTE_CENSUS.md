@@ -40,3 +40,19 @@ only through the domain bounds; the domain witness pins the retained
 Parity pinned by `server/tests/executive_http.rs` (`executive_http` test)
 plus domain/application/adapter unit tests. Server TypeScript in this module
 was already zero files at census time; no TS was deleted by either slice.
+
+The record-purchases port (`record_purchases`: scope fragment, point-read
+guard, metric-history access) is not an HTTP route: its retained consumers
+are the Records TypeScript callsites in `records.ts`
+(`fieldServiceSourceReadScope` → `records_frag_field_service_source_records`,
+`requireFieldServiceWorkspaceRecordRead` →
+`records_rd_field_workspace_record_probe`) and the runtime executive
+`fieldServiceMetricHistoryAccess` (now via the executive `accessOnly` read
+above). The owner-side handler `plan_field_record_purchases` resolves those
+registered kinds against the owner-fixed probes in
+`record-probe-sources.json`; dispatching the Records plan route to it (and
+retiring the Records-crate byte copies) is the lead's composition step.
+Parity pinned by `server/tests/record_purchases.rs` plus
+domain/application/adapter unit tests. No TypeScript was deleted: the
+field-service server already had zero TS files, and the `records.ts` /
+`metrics.ts` successors have live in-file consumers.

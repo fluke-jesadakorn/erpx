@@ -247,4 +247,26 @@ mod tests {
         );
         assert_eq!(*fake.activity_calls.lock().unwrap(), 0);
     }
+
+    #[test]
+    fn activity_failure_and_invalid_lead_row_short_circuit() {
+        let mut fake = Fake::new();
+        fake.activities = Err(source_invalid());
+        assert_eq!(
+            block_on(crm_work(&mut fake, &actor(true), None)),
+            Err(source_invalid())
+        );
+        assert_eq!(*fake.lead_calls.lock().unwrap(), 1);
+
+        let mut fake = Fake::new();
+        fake.leads = Ok(vec![CrmLeadWorkRow {
+            status: "closed".into(),
+            ..lead()
+        }]);
+        assert_eq!(
+            block_on(crm_work(&mut fake, &actor(true), None)),
+            Err(source_invalid())
+        );
+        assert_eq!(*fake.activity_calls.lock().unwrap(), 0);
+    }
 }

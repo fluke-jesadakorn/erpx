@@ -27,6 +27,25 @@ pub const FIELD_RECORD_NATIVE_UNIT_CODE: &str = "FIELD_RECORD_SOURCE_NATIVE_UNIT
 pub const FIELD_RECORD_NATIVE_UNIT_MESSAGE: &str =
     "This Field document requires the native Records transaction.";
 
+/// Records command-plan fragment kind for the list/search partition
+/// (binds: none). Registered in the Records crate's plan route
+/// (`records_frag_field_service_source_records`); the owner-side handler
+/// in the application port resolves the same kind.
+pub const FRAG_FIELD_SERVICE_SOURCE_RECORDS: &str = "records_frag_field_service_source_records";
+
+/// Records command-plan point-probe kind for the cross-module guard
+/// (binds `[id]`). Registered in the Records crate's plan route
+/// (`records_rd_field_workspace_record_probe`); the owner-side handler
+/// in the application port resolves the same kind.
+pub const RD_FIELD_WORKSPACE_RECORD_PROBE: &str = "records_rd_field_workspace_record_probe";
+
+/// Bind count of the fragment kind: the partition predicate carries no
+/// binds (`args: []` in the retired TypeScript).
+pub const FIELD_SERVICE_SOURCE_SCOPE_BIND_COUNT: usize = 0;
+
+/// Bind count of the point-probe kind: `[id]`.
+pub const FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT: usize = 1;
+
 /// Metric keys answered by `serviceMetricHistoryAccess`, in TS order.
 pub const METRIC_HISTORY_KEYS: [&str; 3] = [
     "open-service-orders",

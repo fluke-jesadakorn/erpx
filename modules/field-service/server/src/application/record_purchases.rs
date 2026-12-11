@@ -24,18 +24,23 @@
 //!   Commercial resolution. This crate carries no executive-transport or
 //!   Commercial dependency for it.
 //!
-//! Binding state: no Records command-plan kind exists for Field yet (no
-//! `records_frag_field_*` / `records_rd_field_*` in the Records registry),
-//! so the retained Records TypeScript callsites cannot consume this port
-//! through the plan route until the lead registers those kinds and binds
-//! them. Same-unit native composition consumes the ports directly and
-//! executes the owner-fixed probes on its already-open unit through the
-//! Postgres adapter; this module invents no kind and no SQL.
+//! Binding state: the Records crate registers the plan kinds
+//! `records_frag_field_service_source_records` (binds: none) and
+//! `records_rd_field_workspace_record_probe` (binds `[id]`) and the
+//! retained Records TypeScript callsites in `records.ts` already resolve
+//! through them. [`plan_field_record_purchases`] is the owner-side
+//! handler for those exact kinds: it validates binds exactly as the
+//! Records plan route does (fragment: empty; probe: one non-empty id)
+//! and resolves only owner-fixed probe text. Same-unit native
+//! composition may consume the ports directly and execute the probes
+//! on its already-open unit through the Postgres adapter; this module
+//! invents no kind beyond the registered strings and no SQL.
 
 use crate::domain::record_purchases::{
-    FieldMetricHistory, FieldRecordScopeSurface, FieldSourceReadScope,
-    is_native_module, native_unit_required, partition_where, require_fail_closed,
-    service_metric_history,
+    FIELD_SERVICE_SOURCE_SCOPE_BIND_COUNT, FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT,
+    FRAG_FIELD_SERVICE_SOURCE_RECORDS, FieldMetricHistory, FieldRecordScopeSurface,
+    FieldSourceReadScope, RD_FIELD_WORKSPACE_RECORD_PROBE, is_native_module,
+    native_unit_required, partition_where, require_fail_closed, service_metric_history,
 };
 use erpx_platform_shared_server::public::BusinessError;
 use std::future::Future;
@@ -52,6 +57,10 @@ pub trait FieldRecordPurchasesRead: Send + Sync {
     /// The `sourceReadScopeProbe` statement text (binds: none; it
     /// correlates on `workspace_records.id` at the splice site).
     fn source_read_scope_probe(&self) -> &'static str;
+    /// The `workspaceRecordProbe` statement text (`?` dialect, binds
+    /// `[id]`), for plan resolution; execution stays with
+    /// [`Self::workspace_record_probe_matched`] on the caller's unit.
+    fn workspace_record_probe(&self) -> &'static str;
     /// Whether `workspaceRecordProbe` matches `id` (binds `[id]`) on the
     /// caller's unit: an actual Field order/agreement id.
     fn workspace_record_probe_matched<'a>(
@@ -110,6 +119,46 @@ pub async fn service_metric_history_access<P: FieldReportAccessPort>(
     Ok(service_metric_history(allowed))
 }
 
+/// One resolved Records plan kind: the fragment to splice, or the
+/// point-probe statement to execute with its single id bind.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FieldRecordPurchasesPlan {
+    Fragment(FieldSourceReadScope),
+    WorkspaceRecordProbe { sql: &'static str, id: String },
+}
+
+/// Owner-side handler for the registered Records plan kinds
+/// ([`FRAG_FIELD_SERVICE_SOURCE_RECORDS`] /
+/// [`RD_FIELD_WORKSPACE_RECORD_PROBE`]). Bind validation mirrors the
+/// Records plan route exactly: the fragment takes no binds, the probe
+/// takes exactly one non-empty id; anything else (unknown kind, wrong
+/// bind count, empty id) resolves to `None` and never reaches SQL.
+pub fn plan_field_record_purchases<R: FieldRecordPurchasesRead>(
+    repository: &R,
+    kind: &str,
+    binds: &[String],
+) -> Option<FieldRecordPurchasesPlan> {
+    if kind == FRAG_FIELD_SERVICE_SOURCE_RECORDS {
+        if binds.len() != FIELD_SERVICE_SOURCE_SCOPE_BIND_COUNT {
+            return None;
+        }
+        return Some(FieldRecordPurchasesPlan::Fragment(service_source_read_scope(
+            repository,
+            FieldRecordScopeSurface::Records,
+        )));
+    }
+    if kind == RD_FIELD_WORKSPACE_RECORD_PROBE {
+        if binds.len() != FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT || binds[0].is_empty() {
+            return None;
+        }
+        return Some(FieldRecordPurchasesPlan::WorkspaceRecordProbe {
+            sql: repository.workspace_record_probe(),
+            id: binds[0].clone(),
+        });
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +209,9 @@ mod tests {
     impl FieldRecordPurchasesRead for Fake {
         fn source_read_scope_probe(&self) -> &'static str {
             self.probe
+        }
+        fn workspace_record_probe(&self) -> &'static str {
+            "SELECT 1 /*owner-fixed-record-probe*/ WHERE id=?"
         }
         fn workspace_record_probe_matched<'a>(
             &'a mut self,
@@ -272,6 +324,47 @@ mod tests {
             }
         );
         assert_eq!(*fake.report_calls.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn plan_handler_resolves_registered_kinds_and_rejects_bad_binds() {
+        use crate::domain::record_purchases::{
+            FRAG_FIELD_SERVICE_SOURCE_RECORDS, RD_FIELD_WORKSPACE_RECORD_PROBE,
+        };
+        let fake = Fake::new(false, true);
+        match plan_field_record_purchases(&fake, FRAG_FIELD_SERVICE_SOURCE_RECORDS, &[]) {
+            Some(FieldRecordPurchasesPlan::Fragment(scope)) => {
+                assert_eq!(
+                    scope.where_clause,
+                    "(workspace_records.module_id<>'field_service' AND NOT EXISTS(SELECT 1 /*owner-fixed-probe*/))"
+                );
+                assert!(scope.args.is_empty());
+            }
+            other => panic!("fragment kind must resolve, got {other:?}"),
+        }
+        match plan_field_record_purchases(
+            &fake,
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &["order-1".to_owned()],
+        ) {
+            Some(FieldRecordPurchasesPlan::WorkspaceRecordProbe { sql, id }) => {
+                assert_eq!(sql, "SELECT 1 /*owner-fixed-record-probe*/ WHERE id=?");
+                assert_eq!(id, "order-1");
+            }
+            other => panic!("probe kind must resolve, got {other:?}"),
+        }
+        // Wrong binds fail closed without executing either probe.
+        for (kind, binds) in [
+            (FRAG_FIELD_SERVICE_SOURCE_RECORDS, vec!["x".to_owned()]),
+            (RD_FIELD_WORKSPACE_RECORD_PROBE, vec![]),
+            (RD_FIELD_WORKSPACE_RECORD_PROBE, vec!["a".to_owned(), "b".to_owned()]),
+            (RD_FIELD_WORKSPACE_RECORD_PROBE, vec![String::new()]),
+            ("records_frag_unknown", vec![]),
+            ("records_rd_unknown", vec!["x".to_owned()]),
+        ] {
+            assert_eq!(plan_field_record_purchases(&fake, kind, &binds), None, "{kind}");
+        }
+        assert!(fake.probe_calls.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
