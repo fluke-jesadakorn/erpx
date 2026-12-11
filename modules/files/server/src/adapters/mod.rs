@@ -128,3 +128,4 @@ pub mod native_r3_profile_media;
 pub mod native_r3_profile_media_stores;
 pub(crate) mod rfq_request_attachments;
 pub(crate) mod supplier_promise_binding;
+pub(crate) mod rfq_evidence_binding;

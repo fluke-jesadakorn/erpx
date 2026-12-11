@@ -111,6 +111,7 @@ pub mod native_r3_link_set;
 pub mod native_r3_media_commands;
 pub mod native_r3_profile_media;
 pub mod rfq_request_attachments;
+pub mod rfq_evidence_binding;
 pub mod supplier_promise_binding;
 pub mod support_ticket_policy;
 pub mod expense_payment_policy;
