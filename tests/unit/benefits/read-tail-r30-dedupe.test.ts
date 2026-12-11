@@ -85,11 +85,11 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
     expect(src('purchases.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
     expect(src('purchases.ts')).toContain('benefits_lk_source_read_share_row_exclusive');
     const record = src('record-purchases.ts');
-    expect(record.match(/benefitAssignmentSelectSql/g) ?? []).toHaveLength(3); // import + two EXISTS callers
+    expect(record.match(/benefitAssignmentSelectSql/g) ?? []).toHaveLength(2); // import + one EXISTS caller
   });
 
-  test('retirement:ts-statements is 14, strictly below the r29/r30 BEFORE=26 baseline', () => {
-    expect(kpi()).toBe(14);
+  test('retirement:ts-statements is 12, strictly below the r29/r30 BEFORE=26 baseline', () => {
+    expect(kpi()).toBe(12);
     expect(kpi()).toBeLessThan(26);
   });
 });

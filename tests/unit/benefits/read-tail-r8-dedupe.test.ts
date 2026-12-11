@@ -29,7 +29,7 @@ describe('Benefits read-tail r8 byte-identical dedupe', () => {
     }
     const sql = src('benefits-read-sql.ts');
     expect(sql.match(/benefitScopePrefix/g) ?? []).toHaveLength(0);
-    expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(2);
+    expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(0);
   });
 
   test('the remaining People SQL stays byte-identical to the pre-dedupe literal', () => {

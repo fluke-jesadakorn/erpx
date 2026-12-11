@@ -3,7 +3,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   benefitSourceProbe,
-  workforceActorScopeProbe,
 } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
@@ -56,22 +55,24 @@ describe('Benefits read-tail r24 subquery-probe composition', () => {
 });
 
 describe('Benefits read-tail r24 scope-head extraction', () => {
-  test('one head constant renders both probes byte-for-byte', () => {
-    expect(workforceActorScopeProbe).toBe(preDedupeWorkforce);
+  test('scope-head probes are retired from TypeScript; native registry keeps the scope', () => {
+    const sql = src('benefits-read-sql.ts');
+    expect(sql).not.toContain('benefitCompanyScopeHead');
+    expect(sql).not.toContain('workforceActorScopeProbe');
+    expect(sql).not.toContain(preDedupeWorkforce);
     expect(src('native_owner_read_sql.rs')).toContain(preDedupeScope);
-    readOnly(preDedupeWorkforce);
     readOnly(preDedupeScope);
   });
 
-  test('one owner definition and two composed consumers; raw heads removed', () => {
+  test('no TypeScript owner or consumer remains; raw heads removed', () => {
     const sql = src('benefits-read-sql.ts');
     expect(sql.match(/export const benefitCompanyScopeHead\s*=/g) ?? []).toHaveLength(0);
-    expect(sql.match(/const benefitCompanyScopeHead\s*=/g) ?? []).toHaveLength(1);
-    expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(2);
+    expect(sql.match(/const benefitCompanyScopeHead\s*=/g) ?? []).toHaveLength(0);
+    expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(0);
     expect(sql).not.toContain(preDedupeWorkforce);
     expect(sql).not.toContain(preDedupeScope);
     expect(src('attachment-read.ts'), 'attachment-read.ts').toContain('identityAccessWorkforceActorScope');
-    expect(src('record-purchases.ts'), 'record-purchases.ts').toContain('workforceActorScopeProbe');
+    expect(src('record-purchases.ts'), 'record-purchases.ts').not.toContain('workforceActorScopeProbe');
     for (const [name, present] of [['package-obligations.ts', false], ['people-package-obligations.ts', false]] as const) {
       if (present) expect(src(name), name).toContain('${benefitScopePrefix}');
       else expect(src(name), name).not.toContain('${benefitScopePrefix}');
@@ -85,7 +86,7 @@ describe('Benefits read-tail r24 scope-head extraction', () => {
 });
 
 describe('Benefits read-tail r24 retirement check', () => {
-  test('retirement:ts-statements is 14, strictly below the r24 BEFORE=37 baseline', () => {
+  test('retirement:ts-statements is 12, strictly below the r24 BEFORE=37 baseline', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -95,7 +96,7 @@ describe('Benefits read-tail r24 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(14);
+    expect(total).toBe(12);
     expect(total).toBeLessThan(37);
   });
 });
