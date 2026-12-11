@@ -1534,5 +1534,55 @@ mod tests {
         assert!(seen.iter().any(|value| value == "command:maintenance-key-2:maintenance.create:create"));
         server.abort();
     }
+
+    /// Census pin: every retained Maintenance route family is mounted on the
+    /// native router, and no other maintenance subpath is. Families pinned
+    /// here are the four on `maintenance_router`; lane-36 attachment-target,
+    /// org-nodes and owner-options are pinned by their own router tests.
+    #[tokio::test]
+    async fn route_family_census_is_exactly_the_retained_families() {
+        let router = maintenance_router(vec![MaintenanceHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: std::sync::Arc::new(Probe {
+                seen: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+                fail: false,
+            }),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                .await;
+        });
+        let get = |path: &str| {
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"
+            )
+        };
+        for path in [
+            "/api/v1/holdings/acme/maintenance",
+            "/api/v1/holdings/acme/maintenance/plans",
+            "/api/v1/holdings/acme/maintenance/downtime-evidence?from=0&to=1&query=&limit=1",
+        ] {
+            let (status, _) = http(addr, get(path)).await;
+            assert_eq!(status, 200, "{path}");
+        }
+        let (status, _) = http(
+            addr,
+            get("/api/v1/holdings/acme/maintenance/command-plan"),
+        )
+        .await;
+        assert_eq!(status, 405, "command-plan is POST-only");
+        let (status, _) = http(
+            addr,
+            get("/api/v1/holdings/acme/maintenance/no-such-family"),
+        )
+        .await;
+        assert_eq!(status, 404, "unregistered maintenance subpaths stay unrouted");
+        server.abort();
+    }
 }
 

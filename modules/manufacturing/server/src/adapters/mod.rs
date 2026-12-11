@@ -17,3 +17,7 @@ pub mod production_profiles_http;
 pub mod production_profiles_postgres;
 pub mod specification;
 pub mod native_lane_28;
+pub mod native_r3_posting_setup_http;
+pub mod native_r3_posting_setup_read;
+pub mod native_r3_posting_prereq_http;
+pub mod native_r3_posting_prereq_read;

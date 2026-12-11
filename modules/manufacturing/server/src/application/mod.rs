@@ -7,3 +7,5 @@ pub mod order_events;
 pub mod planning;
 pub mod production_profiles;
 pub mod specification;
+pub mod native_r3_posting_setup;
+pub mod native_r3_posting_prereq;
