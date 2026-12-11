@@ -164,7 +164,7 @@ describe('Identity access read-tail r33 wiring', () => {
       ['adapters/payroll-recovery-grant.ts', '6af4decc6ff86da590bd7db06c9320e5dfa37e6045741f07fe949e9be020be5e'],
       ['adapters/workflow-approvals-facts.ts', '8ef94a2196ed5c752c475a7dbe083fd31c84e7a980187535f0df367d96bbf316'],
       ['adapters/collaboration-messaging-authorization.ts', 'a8e70a437271393f434ddcd3d1a3414bbd872fd6485b2a47926197183900a456'],
-      ['adapters/project-worker-startup-subject.ts', '6579d884840dd5a92e95da31cb836aec19c978df79b616112629b4aeb729900a'],
+      ['adapters/project-worker-startup-subject.ts', '6a4f6ed18e64a978eb5c0d2f22644eb29fe751a81682cf30d384cd743d338303'],
       ['adapters/legal-ai-actor-facts.ts', '17d93307b6d1f22cf55b10ab3347bfa7294cc9b88bf99ba9cfca5bb9ea0b0a85'],
       ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
     ];
@@ -184,6 +184,6 @@ describe('Identity access read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(51);
+    expect(total).toBe(49);
   });
 });

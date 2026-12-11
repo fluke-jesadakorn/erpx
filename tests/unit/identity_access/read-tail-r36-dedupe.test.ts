@@ -200,7 +200,7 @@ describe('Identity access read-tail r36 wiring', () => {
       ['adapters/iam-store.ts', 'e4aa5f3b6e008d12920db90f57234d1fb26124b9c2d5ba041d0dbaba5db2a760'],
       ['adapters/executive-authority-source.ts', '97894dfd7c3fe4936679efad13eb6348f902dac76925dda54aefd238baf5f1d4'],
       ['adapters/iam-directory-refresh.ts', '802bedd584bd328a03fa6038907cc62bab6a4b4e30c49f36146f741222a5df34'],
-      ['adapters/project-worker-startup-subject.ts', '6579d884840dd5a92e95da31cb836aec19c978df79b616112629b4aeb729900a'],
+      ['adapters/project-worker-startup-subject.ts', '6a4f6ed18e64a978eb5c0d2f22644eb29fe751a81682cf30d384cd743d338303'],
       ['adapters/queued-command-authority.ts', 'c06ca82de45358deaaac9e2151c9961194c7c646acb4f1c15804b5082f1974ae'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/collaboration-push-session.ts', '486ba36b3f88e4dac02eed3e2c416d649767b3c1a777d5b117afe56716adfe78'],
@@ -519,6 +519,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(51);
+    expect(total).toBe(49);
   });
 });
