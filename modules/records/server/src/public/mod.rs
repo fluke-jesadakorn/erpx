@@ -45,8 +45,10 @@ pub mod record_registry_http;
 
 pub mod record_search;
 pub mod record_search_http;
+pub mod request_administration;
 pub mod request_page;
 pub mod request_page_http;
+pub mod request_preview;
 pub mod self_service;
 pub mod self_service_http;
 
