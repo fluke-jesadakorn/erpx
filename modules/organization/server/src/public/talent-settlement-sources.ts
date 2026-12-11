@@ -1,1 +1,1 @@
-export {talentSettlementPlacements,talentSettlementPlacementReadLocks} from "@erpx/organization-server/adapters/talent-settlement-sources";
+export {talentSettlementPlacementReadLocks} from "@erpx/organization-server/adapters/talent-settlement-sources";
