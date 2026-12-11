@@ -55,7 +55,11 @@ mod tests {
     struct Reject;
     impl OwnerWritePort for Reject {
         type Error = BusinessError;
-        async fn execute(&mut self, _: &OwnerWriteCommand<'_>, _: &str) -> Result<Value, Self::Error> {
+        async fn execute(
+            &mut self,
+            _: &OwnerWriteCommand<'_>,
+            _: &str,
+        ) -> Result<Value, Self::Error> {
             panic!("invalid command must not reach the port")
         }
     }
@@ -69,7 +73,11 @@ mod tests {
             actor_id: "a",
             now: 1,
         };
-        assert!(execute_owner_write(&mut Reject, &command, "key-1").await.is_err());
+        assert!(
+            execute_owner_write(&mut Reject, &command, "key-1")
+                .await
+                .is_err()
+        );
     }
 
     #[test]

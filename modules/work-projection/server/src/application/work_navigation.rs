@@ -3,10 +3,10 @@
 //! No SQL, HTTP or authority resolution lives here. The owner port executes
 //! the retained SQL on one caller-owned Holding transaction; this layer only
 //! validates command facts and composes the exact browser wire value.
+use crate::adapters::work_capability_probes::InventoryPreparation;
 use crate::adapters::work_navigation_read::NativeWorkNavigationRequest;
 use crate::domain::navigation_wire::canonical_envelope;
 use crate::domain::work_navigation_wire::navigation_snapshot_json;
-use crate::adapters::work_capability_probes::InventoryPreparation;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
 use serde_json::Value;
@@ -97,9 +97,10 @@ pub trait WorkNavigationPort {
         current: &'a AuthorizedWorkContext,
         request: NativeWorkNavigationRequest,
         now: TimestampMillis,
-    ) -> impl Future<Output = Result<crate::domain::work_navigation::WorkNavigationFact, Self::Error>>
-           + Send
-           + 'a;
+    ) -> impl Future<
+        Output = Result<crate::domain::work_navigation::WorkNavigationFact, Self::Error>,
+    > + Send
+    + 'a;
 
     fn mark_home_read<'a>(
         &'a mut self,
@@ -180,7 +181,10 @@ mod tests {
 
     #[test]
     fn workspace_base_matches_the_retained_scope_path() {
-        assert_eq!(navigation_workspace_base("acme", None, None), "/holdings/acme");
+        assert_eq!(
+            navigation_workspace_base("acme", None, None),
+            "/holdings/acme"
+        );
         assert_eq!(
             navigation_workspace_base("acme", Some("bangkok"), Some("sales")),
             "/holdings/acme/branches/bangkok/departments/sales"

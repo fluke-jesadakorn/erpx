@@ -172,7 +172,9 @@ fn error_response(error: BusinessError) -> Response {
 }
 
 /// Validates the caller-supplied projection without interpreting its rows.
-pub fn parse_work_report_projection(value: &Value) -> Result<WorkReportHttpProjection, BusinessError> {
+pub fn parse_work_report_projection(
+    value: &Value,
+) -> Result<WorkReportHttpProjection, BusinessError> {
     let object = value.as_object().ok_or_else(input)?;
     if object.len() != 6 {
         return Err(input());
@@ -185,10 +187,7 @@ pub fn parse_work_report_projection(value: &Value) -> Result<WorkReportHttpProje
             .ok_or_else(input)
     };
     let integer = |key: &str| -> Result<i64, BusinessError> {
-        object
-            .get(key)
-            .and_then(Value::as_i64)
-            .ok_or_else(input)
+        object.get(key).and_then(Value::as_i64).ok_or_else(input)
     };
     let mode = match text("mode")?.as_str() {
         "period" => WorkReportMode::Period,
@@ -206,7 +205,10 @@ pub fn parse_work_report_projection(value: &Value) -> Result<WorkReportHttpProje
     if !(1..=MAX_PAGE).contains(&page) || start < 0 || end < start {
         return Err(input());
     }
-    let export_all = object.get("exportAll").and_then(Value::as_bool).ok_or_else(input)?;
+    let export_all = object
+        .get("exportAll")
+        .and_then(Value::as_bool)
+        .ok_or_else(input)?;
     Ok(WorkReportHttpProjection {
         mode,
         scoped,
@@ -271,7 +273,9 @@ impl WorkReportHttpState {
                 ));
             }
         }
-        Ok(Self { targets: configured })
+        Ok(Self {
+            targets: configured,
+        })
     }
 
     fn target<'a>(
@@ -334,7 +338,12 @@ async fn read_handler(
     let (parts, body) = request.into_parts();
     let bytes = match body::to_bytes(body, MAX_SCOPED_BYTES + 4096).await {
         Ok(bytes) => bytes,
-        Err(_) => return error_response(BusinessError::invalid("VALIDATION_FAILED", "Report request too large.")),
+        Err(_) => {
+            return error_response(BusinessError::invalid(
+                "VALIDATION_FAILED",
+                "Report request too large.",
+            ));
+        }
     };
     let value = match serde_json::from_slice::<Value>(&bytes) {
         Ok(value) => value,
@@ -344,9 +353,7 @@ async fn read_handler(
         Ok(projection) => projection,
         Err(error) => return error_response(error),
     };
-    state
-        .read(&parts.headers, &holding_slug, &projection)
-        .await
+    state.read(&parts.headers, &holding_slug, &projection).await
 }
 
 pub fn work_report_router(targets: Vec<WorkReportHttpTarget>) -> Result<Router, BusinessError> {
@@ -381,13 +388,17 @@ mod tests {
     fn rejects_invalid_projections() {
         assert!(parse_work_report_projection(&json!({})).is_err());
         let mut bad = projection(false);
-        bad.as_object_mut().unwrap().insert("mode".into(), json!("other"));
+        bad.as_object_mut()
+            .unwrap()
+            .insert("mode".into(), json!("other"));
         assert!(parse_work_report_projection(&bad).is_err());
         let mut bad = projection(false);
         bad.as_object_mut().unwrap().insert("page".into(), json!(0));
         assert!(parse_work_report_projection(&bad).is_err());
         let mut bad = projection(false);
-        bad.as_object_mut().unwrap().insert("scoped".into(), json!("not-json"));
+        bad.as_object_mut()
+            .unwrap()
+            .insert("scoped".into(), json!("not-json"));
         assert!(parse_work_report_projection(&bad).is_err());
     }
 
@@ -395,7 +406,12 @@ mod tests {
     fn serializes_the_exact_native_projection() {
         let report = WorkReportRead {
             counts: crate::adapters::work_report_read::WorkReportCounts {
-                total: 4, open: 2, drafts: 1, unknown: 1, blocked: 1, units: 3.5,
+                total: 4,
+                open: 2,
+                drafts: 1,
+                unknown: 1,
+                blocked: 1,
+                units: 3.5,
             },
             money: vec![],
             estimates: vec![],

@@ -40,7 +40,10 @@ pub async fn read_page_layout_rows(
         .iter()
         .map(|row| PageLayoutRow {
             owner_id: row.try_get("owner_id").unwrap_or_default(),
-            layout_json: row.try_get::<Option<String>, _>("layout_json").ok().flatten(),
+            layout_json: row
+                .try_get::<Option<String>, _>("layout_json")
+                .ok()
+                .flatten(),
             version: row.try_get::<i64, _>("version").unwrap_or(0),
         })
         .collect())

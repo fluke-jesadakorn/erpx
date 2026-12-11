@@ -391,21 +391,39 @@ mod tests {
     fn candidate_values(kind: ReadKind) -> Vec<Value> {
         match kind {
             ReadKind::AppointmentCandidates => vec![
-                serde_json::json!(true), scope(), serde_json::json!("person-1"),
-                serde_json::json!("user-1"), serde_json::json!("company-1"),
-                serde_json::json!(100), serde_json::json!(200), serde_json::json!(false),
-                serde_json::Value::Null, serde_json::json!("user-1"), scope(),
-                serde_json::json!("mine"), serde_json::json!(50),
-                serde_json::Value::Null, serde_json::Value::Null, serde_json::Value::Null,
-                serde_json::Value::Null, serde_json::Value::Null, serde_json::Value::Null,
+                serde_json::json!(true),
+                scope(),
+                serde_json::json!("person-1"),
+                serde_json::json!("user-1"),
+                serde_json::json!("company-1"),
+                serde_json::json!(100),
+                serde_json::json!(200),
+                serde_json::json!(false),
+                serde_json::Value::Null,
+                serde_json::json!("user-1"),
+                scope(),
+                serde_json::json!("mine"),
+                serde_json::json!(50),
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                serde_json::Value::Null,
                 serde_json::Value::Null,
             ],
             ReadKind::AttendeeRows => vec![scope(), scope()],
             ReadKind::AnnouncementCandidates => vec![
-                serde_json::json!("company-1"), scope(), serde_json::json!(false),
-                scope(), scope(), serde_json::json!("2026-01-01"),
-                serde_json::json!("2026-12-31"), serde_json::json!(""),
-                serde_json::json!(50), serde_json::Value::Null,
+                serde_json::json!("company-1"),
+                scope(),
+                serde_json::json!(false),
+                scope(),
+                scope(),
+                serde_json::json!("2026-01-01"),
+                serde_json::json!("2026-12-31"),
+                serde_json::json!(""),
+                serde_json::json!(50),
+                serde_json::Value::Null,
             ],
             _ => vec![],
         }
@@ -434,18 +452,27 @@ mod tests {
         let mut r = request(ReadKind::AppointmentCandidates);
         r.values = candidate_values(ReadKind::AppointmentCandidates);
         r.values[7] = serde_json::json!("not-a-flag");
-        assert_eq!(validate(&r).unwrap_err().code, "LANE29_CANDIDATES_REQUEST_INVALID");
+        assert_eq!(
+            validate(&r).unwrap_err().code,
+            "LANE29_CANDIDATES_REQUEST_INVALID"
+        );
 
         let mut r = request(ReadKind::AttendeeRows);
         r.values = vec![scope(), scope()];
         assert!(validate(&r).is_ok());
         r.values[0] = serde_json::json!("not-scope-json");
-        assert_eq!(validate(&r).unwrap_err().code, "LANE29_ATTENDEES_REQUEST_INVALID");
+        assert_eq!(
+            validate(&r).unwrap_err().code,
+            "LANE29_ATTENDEES_REQUEST_INVALID"
+        );
 
         let mut r = request(ReadKind::AnnouncementCandidates);
         r.values = candidate_values(ReadKind::AnnouncementCandidates);
         r.values[8] = serde_json::json!(0);
-        assert_eq!(validate(&r).unwrap_err().code, "LANE29_ANNOUNCEMENTS_REQUEST_INVALID");
+        assert_eq!(
+            validate(&r).unwrap_err().code,
+            "LANE29_ANNOUNCEMENTS_REQUEST_INVALID"
+        );
     }
 
     #[test]
@@ -486,9 +513,15 @@ mod tests {
         );
         assert_eq!(ReadKind::SeriesBatch.as_str(), KIND_SERIES_BATCH);
         assert_eq!(ReadKind::ConflictProbe.as_str(), KIND_CONFLICT_PROBE);
-        assert_eq!(ReadKind::AppointmentCandidates.as_str(), KIND_APPOINTMENT_CANDIDATES);
+        assert_eq!(
+            ReadKind::AppointmentCandidates.as_str(),
+            KIND_APPOINTMENT_CANDIDATES
+        );
         assert_eq!(ReadKind::AttendeeRows.as_str(), KIND_ATTENDEE_ROWS);
-        assert_eq!(ReadKind::AnnouncementCandidates.as_str(), KIND_ANNOUNCEMENT_CANDIDATES);
+        assert_eq!(
+            ReadKind::AnnouncementCandidates.as_str(),
+            KIND_ANNOUNCEMENT_CANDIDATES
+        );
         let scope: ConflictScope = serde_json::from_str("\"attendee\"").unwrap();
         assert_eq!(scope, ConflictScope::Attendee);
         let decoded: ReadKind = serde_json::from_str("\"availability_sources\"").unwrap();

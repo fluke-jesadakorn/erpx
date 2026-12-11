@@ -63,9 +63,15 @@ fn native_owner_command_table_is_exact_and_arity_fenced() {
     assert_eq!(SPEC.len(), 36);
     for (kind, arity) in SPEC {
         assert!(supported(kind), "{kind} must be allow-listed");
-        assert!(validate(kind, *arity).is_ok(), "{kind}/{arity} must validate");
+        assert!(
+            validate(kind, *arity).is_ok(),
+            "{kind}/{arity} must validate"
+        );
         assert!(validate(kind, arity + 1).is_err(), "{kind} arity fence");
-        assert!(validate(kind, arity.saturating_sub(1)).is_err(), "{kind} arity fence");
+        assert!(
+            validate(kind, arity.saturating_sub(1)).is_err(),
+            "{kind} arity fence"
+        );
     }
     assert!(!supported("wp_cal_unknown"));
     assert!(validate("wp_cal_unknown", 1).is_err());
@@ -115,15 +121,21 @@ async fn reply_envelope_is_native_and_fail_closed_before_the_port() {
         json!({"ok": true, "kind": "wp_cal_series_insert", "result": {"kind": "wp_cal_series_insert"}, "returning": false})
     );
 
-    assert!(execute_owner_write(&mut Echo, &cmd("unknown", &values), "key-1")
-        .await
-        .is_err());
-    assert!(execute_owner_write(&mut Echo, &cmd("wp_cal_series_insert", &[]), "key-1")
-        .await
-        .is_err());
-    assert!(execute_owner_write(&mut Echo, &cmd("wp_cal_series_insert", &values), "")
-        .await
-        .is_err());
+    assert!(
+        execute_owner_write(&mut Echo, &cmd("unknown", &values), "key-1")
+            .await
+            .is_err()
+    );
+    assert!(
+        execute_owner_write(&mut Echo, &cmd("wp_cal_series_insert", &[]), "key-1")
+            .await
+            .is_err()
+    );
+    assert!(
+        execute_owner_write(&mut Echo, &cmd("wp_cal_series_insert", &values), "")
+            .await
+            .is_err()
+    );
 }
 
 struct Noop;

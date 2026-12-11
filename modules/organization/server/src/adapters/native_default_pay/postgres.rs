@@ -25,7 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const POSITION_SQL: &str = "SELECT id FROM organization_positions WHERE id=$1 AND company_id=$2 AND active=1 AND ($3::text IS NULL OR branch_id=$4) AND ($5::text IS NULL OR department_id=$6)";
 pub const PAY_GROUP_SQL: &str = "SELECT id FROM (SELECT \"id\",\"company_id\",\"name\",\"country_code\",\"currency\",\"frequency\",\"timezone\",\"calendar_json\",\"status\",\"created_by\",\"created_at\",\"updated_at\",\"overtime_multiplier_bps\",\"proration_method\",\"schedule_enabled\",\"pay_delay_days\",\"schedule_anchor_date\",\"schedule_version\" FROM hr_pay_groups) hr_pay_groups WHERE id=$1 AND company_id=$2 AND status='active' AND frequency='monthly' AND currency=$3";
 pub const VERSION_SQL: &str =
-    "SELECT coalesce(max(version),0) FROM position_pay_defaults WHERE company_id=$1 AND position_id=$2";
+    "SELECT coalesce(max(version),0)::bigint FROM position_pay_defaults WHERE company_id=$1 AND position_id=$2";
 pub const INSERT_SQL: &str = "INSERT INTO position_pay_defaults(id,company_id,position_id,version,pay_group_id,currency,monthly_amount_minor,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)";
 /// The retained writer checks `people.manage` on the verified actor with no
 /// Holding-only fence, so this predicate drops the spending-template

@@ -5,13 +5,12 @@
 //! code: it binds the request to one serializable Holding transaction, runs
 //! the application query/command and executes owner SQL through the owner
 //! port. No session logic or payload shaping remains in TypeScript.
-use crate::adapters::work_navigation_http::{
-    WorkNavigationHttpBackend, WorkNavigationHttpFuture, WorkNavigationMarkHttpRequest,
-    WorkNavigationMarkHttpResponse, WorkNavigationReadHttpRequest,
-    WorkNavigationReadHttpResponse,
-};
 use crate::adapters::work_capability_probes::{
     ExpenseCreationProbe, InventoryPreparation, RoutingAttentionProbe, expense_creation_available,
+};
+use crate::adapters::work_navigation_http::{
+    WorkNavigationHttpBackend, WorkNavigationHttpFuture, WorkNavigationMarkHttpRequest,
+    WorkNavigationMarkHttpResponse, WorkNavigationReadHttpRequest, WorkNavigationReadHttpResponse,
 };
 use crate::adapters::work_navigation_read::unavailable_work_owner_facts;
 use crate::application::work_navigation::{
@@ -19,21 +18,20 @@ use crate::application::work_navigation::{
     mark_home_read as execute_mark_home_read, navigation_workspace_base, read_navigation,
 };
 use erpx_collaboration_server::public::staff_facts::unread_home_count;
+use erpx_identity_access_server::public::AccountPolicy;
 use erpx_identity_access_server::public::account_inbound_http::{
-    CapturedHoldingMutation, holding_mutation_request, parse_inbound_account_request, unique_request_header,
+    CapturedHoldingMutation, holding_mutation_request, parse_inbound_account_request,
+    unique_request_header,
 };
 use erpx_identity_access_server::public::effective_authority::{
     AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
     WorkAuthorizationRequest,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_identity_access_server::public::AccountPolicy;
 use erpx_identity_access_server::public::{DeviceProof, RequestAudience};
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{
-    BusinessError, FailureKind, HoldingId, TimestampMillis,
-};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, HoldingId, TimestampMillis};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use std::sync::Arc;
@@ -91,7 +89,10 @@ fn slug(header: &HeaderMap, name: &'static str) -> Result<Option<String>, Busine
             if value.is_empty()
                 || value.len() > 128
                 || !value.bytes().all(|byte| {
-                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || byte == b'-'
+                        || byte == b'_'
                 })
             {
                 return Err(BusinessError::invalid(
@@ -371,14 +372,13 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                 .map_err(business)?;
             // The application composes the canonical `{data: snapshot}`
             // envelope; the HTTP ingress validates and wraps the snapshot once.
-            let data = data
-                .get("data")
-                .cloned()
-                .ok_or_else(|| BusinessError::new(
+            let data = data.get("data").cloned().ok_or_else(|| {
+                BusinessError::new(
                     erpx_platform_shared_server::public::FailureKind::Unavailable,
                     "WORK_NAVIGATION_RESPONSE_INVALID",
                     "The native Work navigation read is unavailable.",
-                ))?;
+                )
+            })?;
             Ok(WorkNavigationReadHttpResponse { data })
         })
     }

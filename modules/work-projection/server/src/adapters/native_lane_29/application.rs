@@ -9,7 +9,8 @@ use std::{future::Future, pin::Pin};
 
 use super::domain::{
     AnnouncementCandidate, AppointmentCandidate, AttendeeRow, AvailabilitySource, ConflictProbe,
-    ConflictScope, MovedOccurrence, OccurrenceException, ReadKind, ReadRequest, SeriesRow, validate,
+    ConflictScope, MovedOccurrence, OccurrenceException, ReadKind, ReadRequest, SeriesRow,
+    validate,
 };
 
 pub type Lane29Future<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -53,11 +54,17 @@ pub trait Lane29Read: Send + Sync {
         ids: &'a [String],
     ) -> Lane29Future<'a, ConflictProbe>;
 
-    fn appointment_candidates<'a>(&'a self, values: &'a [Value]) -> Lane29Future<'a, Vec<AppointmentCandidate>>;
+    fn appointment_candidates<'a>(
+        &'a self,
+        values: &'a [Value],
+    ) -> Lane29Future<'a, Vec<AppointmentCandidate>>;
 
     fn attendee_rows<'a>(&'a self, values: &'a [Value]) -> Lane29Future<'a, Vec<AttendeeRow>>;
 
-    fn announcement_candidates<'a>(&'a self, values: &'a [Value]) -> Lane29Future<'a, Vec<AnnouncementCandidate>>;
+    fn announcement_candidates<'a>(
+        &'a self,
+        values: &'a [Value],
+    ) -> Lane29Future<'a, Vec<AnnouncementCandidate>>;
 }
 
 /// Maps a validated request onto the owner port and pins the exact JSON shape
@@ -226,10 +233,7 @@ mod tests {
             })
         }
 
-        fn attendee_rows<'a>(
-            &'a self,
-            _values: &'a [Value],
-        ) -> Lane29Future<'a, Vec<AttendeeRow>> {
+        fn attendee_rows<'a>(&'a self, _values: &'a [Value]) -> Lane29Future<'a, Vec<AttendeeRow>> {
             Box::pin(async {
                 Ok(vec![AttendeeRow {
                     appointment_id: "appointment-1".into(),
@@ -276,11 +280,7 @@ mod tests {
             _after: i64,
             _ids: &'a [String],
         ) -> Lane29Future<'a, ConflictProbe> {
-            Box::pin(async {
-                Ok(ConflictProbe {
-                    conflict: true,
-                })
-            })
+            Box::pin(async { Ok(ConflictProbe { conflict: true }) })
         }
 
         fn availability_sources<'a>(
@@ -334,19 +334,39 @@ mod tests {
         let null = || Value::Null;
         match kind {
             ReadKind::AppointmentCandidates => vec![
-                serde_json::json!(true), scope(), serde_json::json!("person-1"),
-                serde_json::json!("user-1"), serde_json::json!("company-1"),
-                serde_json::json!(100), serde_json::json!(200), serde_json::json!(false),
-                null(), serde_json::json!("user-1"), scope(),
-                serde_json::json!("mine"), serde_json::json!(50),
-                null(), null(), null(), null(), null(), null(), null(),
+                serde_json::json!(true),
+                scope(),
+                serde_json::json!("person-1"),
+                serde_json::json!("user-1"),
+                serde_json::json!("company-1"),
+                serde_json::json!(100),
+                serde_json::json!(200),
+                serde_json::json!(false),
+                null(),
+                serde_json::json!("user-1"),
+                scope(),
+                serde_json::json!("mine"),
+                serde_json::json!(50),
+                null(),
+                null(),
+                null(),
+                null(),
+                null(),
+                null(),
+                null(),
             ],
             ReadKind::AttendeeRows => vec![scope(), scope()],
             ReadKind::AnnouncementCandidates => vec![
-                serde_json::json!("company-1"), scope(), serde_json::json!(false),
-                scope(), scope(), serde_json::json!("2026-01-01"),
-                serde_json::json!("2026-12-31"), serde_json::json!(""),
-                serde_json::json!(50), null(),
+                serde_json::json!("company-1"),
+                scope(),
+                serde_json::json!(false),
+                scope(),
+                scope(),
+                serde_json::json!("2026-01-01"),
+                serde_json::json!("2026-12-31"),
+                serde_json::json!(""),
+                serde_json::json!(50),
+                null(),
             ],
             _ => vec![],
         }
@@ -404,7 +424,10 @@ mod tests {
     #[tokio::test]
     async fn pins_conflict_projection() {
         let service = Lane29Service::new(Stub);
-        let value = service.read(request(ReadKind::ConflictProbe)).await.unwrap();
+        let value = service
+            .read(request(ReadKind::ConflictProbe))
+            .await
+            .unwrap();
         assert_eq!(value, serde_json::json!({"conflict": true}));
     }
 

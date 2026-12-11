@@ -2,11 +2,9 @@
 //! byte-identical retained TypeScript projection with `?` replaced by sqlx's
 //! `$n`; it is owned by this crate and never crosses the transport.
 
-use crate::adapters::native_r3_page_layouts_read::application::{
-    PageLayoutsReadPort, ReadFuture,
-};
+use crate::adapters::native_r3_page_layouts_read::application::{PageLayoutsReadPort, ReadFuture};
 use crate::adapters::native_r3_page_layouts_read::domain::ReadQuery;
-use crate::adapters::page_layouts_read::{read_page_layout_rows, PageLayoutRow};
+use crate::adapters::page_layouts_read::{PageLayoutRow, read_page_layout_rows};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
@@ -54,14 +52,7 @@ impl PageLayoutsReadPort for PgPageLayoutRead {
                 let user = user.clone();
                 let base = base.clone();
                 Box::pin(async move {
-                    read_page_layout_rows(
-                        &mut *connection,
-                        &company,
-                        &page_key,
-                        &user,
-                        &base,
-                    )
-                    .await
+                    read_page_layout_rows(&mut *connection, &company, &page_key, &user, &base).await
                 })
             })
             .await
@@ -88,7 +79,9 @@ mod tests {
     #[test]
     fn persistence_failures_are_unavailable_not_leaked_details() {
         let error = transaction(PgTransactionError::Persistence(
-            erpx_platform_runtime_server::public::postgres::PersistenceError::new("pool_unavailable"),
+            erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                "pool_unavailable",
+            ),
         ));
         assert_eq!(error.code, "WORK_LAYOUT_UNAVAILABLE");
     }

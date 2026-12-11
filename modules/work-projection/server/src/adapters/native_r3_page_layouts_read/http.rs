@@ -3,15 +3,13 @@
 //! facts; this adapter keeps the pool and SQL inside the owner and delegates
 //! transport to the already-tested `page_layouts_http` router.
 
-use crate::adapters::native_r3_page_layouts_read::application::{
-    handle, PageLayoutsReadPort,
-};
+use crate::adapters::native_r3_page_layouts_read::application::{PageLayoutsReadPort, handle};
 use crate::adapters::native_r3_page_layouts_read::domain::ReadQuery;
 use crate::adapters::native_r3_page_layouts_read::postgres::PgPageLayoutRead;
 use crate::adapters::page_layouts_http::{
-    page_layouts_router, PageLayoutsCommandHttpRequest, PageLayoutsHttpBackend,
-    PageLayoutsHttpFuture, PageLayoutsHttpResponse, PageLayoutsHttpTarget,
-    PageLayoutsReadHttpRequest,
+    PageLayoutsCommandHttpRequest, PageLayoutsHttpBackend, PageLayoutsHttpFuture,
+    PageLayoutsHttpResponse, PageLayoutsHttpTarget, PageLayoutsReadHttpRequest,
+    page_layouts_router,
 };
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router};
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
@@ -62,9 +60,9 @@ fn configuration_invalid() -> BusinessError {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
 }
 
 /// One exact registered Holding target for the native read router.
@@ -190,7 +188,13 @@ mod tests {
     }
 
     impl PageLayoutsReadPort for Fixed {
-        fn read(&self, query: ReadQuery) -> crate::adapters::native_r3_page_layouts_read::application::ReadFuture<'_, Vec<PageLayoutRow>> {
+        fn read(
+            &self,
+            query: ReadQuery,
+        ) -> crate::adapters::native_r3_page_layouts_read::application::ReadFuture<
+            '_,
+            Vec<PageLayoutRow>,
+        > {
             let seen = self.seen.clone();
             Box::pin(async move {
                 seen.lock().unwrap().push(format!(
@@ -301,12 +305,21 @@ mod tests {
         )
         .await;
         assert_eq!(status, 200);
-        assert!(head.to_ascii_lowercase().contains("cache-control: private, no-store"));
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
         assert_eq!(value.as_object().unwrap().len(), 1);
         assert_eq!(value["data"]["version"], 2);
         assert_eq!(value["data"]["organizationVersion"], 5);
         assert_eq!(value["data"]["canPublish"], true);
-        assert_eq!(value["data"]["personal"]["widgets"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            value["data"]["personal"]["widgets"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(value["data"]["organization"]["widgets"][0]["id"], "w1");
         assert_eq!(
             seen.lock().unwrap().as_slice(),
@@ -321,7 +334,10 @@ mod tests {
         assert_eq!(
             http(
                 addr,
-                get("acme.jesadakorn.com", "/api/v1/holdings/acme/page-layouts/platform-home"),
+                get(
+                    "acme.jesadakorn.com",
+                    "/api/v1/holdings/acme/page-layouts/platform-home"
+                ),
             )
             .await
             .0,
@@ -342,7 +358,10 @@ mod tests {
         assert_eq!(
             http(
                 addr,
-                get("other.jesadakorn.com", "/api/v1/holdings/acme/page-layouts/people-directory"),
+                get(
+                    "other.jesadakorn.com",
+                    "/api/v1/holdings/acme/page-layouts/people-directory"
+                ),
             )
             .await
             .0,
@@ -372,14 +391,23 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let read: Arc<dyn PageLayoutsReadPort> = Arc::new(Fixed { seen });
         let authority: Arc<dyn PageLayoutsReadAuthority> = Arc::new(Authority);
-        assert!(router_with_readers(
-            vec![(target(), read.clone()), (target(), read)],
-            authority
-        )
-        .is_err());
+        assert!(
+            router_with_readers(vec![(target(), read.clone()), (target(), read)], authority)
+                .is_err()
+        );
         let mut bad = target();
         bad.host.clear();
-        assert!(router_with_readers(vec![(bad, Arc::new(Fixed { seen: Arc::new(Mutex::new(Vec::new())) }))], Arc::new(Authority)).is_err());
+        assert!(
+            router_with_readers(
+                vec![(
+                    bad,
+                    Arc::new(Fixed {
+                        seen: Arc::new(Mutex::new(Vec::new()))
+                    })
+                )],
+                Arc::new(Authority)
+            )
+            .is_err()
+        );
     }
-
 }

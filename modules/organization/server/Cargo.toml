@@ -106,3 +106,7 @@ path = "../../../tests/integration/organization/rust-staff-department-route-post
 [[test]]
 name = "roster_postgres"
 path = "../../../tests/integration/organization/rust-roster-postgres.test.rs"
+
+[[test]]
+name = "native_double_post_postgres"
+path = "tests/native_double_post_postgres.test.rs"

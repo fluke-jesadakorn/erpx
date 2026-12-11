@@ -6,17 +6,13 @@
 
 use crate::domain::work_card_availability::{WorkItemFact, WorkItemPresentation, WorkQueue};
 use erpx_benefits_server::public::workspace::BenefitElectionRow;
-use erpx_field_service_server::public::field_financial_work::{
-    FieldFinancialWorkActor, FieldFinancialWorkRow, field_financial_work_item,
-};
-use erpx_organization_server::public::department_override_work::{
-    DepartmentOverrideWorkRow, department_override_work_item,
-};
-use serde_json::Value as JsonValue;
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
 use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
+use erpx_field_service_server::public::field_financial_work::{
+    FieldFinancialWorkActor, FieldFinancialWorkRow, field_financial_work_item,
+};
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
 use erpx_finance_server::public::finance_expansion_work::{
     FinanceExpansionWorkActor, FinanceExpansionWorkBundle, FinanceExpansionWorkPurchaseAccess,
@@ -36,6 +32,9 @@ use erpx_organization_server::public::company_business_acceptance_work::{
     CompanyBusinessAcceptanceWorkActor, CompanyBusinessAcceptanceWorkRow,
     company_business_acceptance_work_item,
 };
+use erpx_organization_server::public::department_override_work::{
+    DepartmentOverrideWorkRow, department_override_work_item,
+};
 use erpx_organization_server::public::organization_nodes::{
     ChangeRow, NodeChangeState, WorkspaceChange,
 };
@@ -46,6 +45,7 @@ use erpx_support_server::public::session::SessionWorkItem;
 use erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem;
 use erpx_support_server::public::ticket::TicketWorkItem;
 use erpx_workflow_server::public::approval_oversight::ApprovalQueueRow;
+use serde_json::Value as JsonValue;
 
 fn queue(value: &str) -> WorkQueue {
     match value {
@@ -66,8 +66,8 @@ fn item(
     updated_at: i64,
 ) -> WorkItemFact {
     WorkItemFact {
-            category: None,
-            setup_reason: None,
+        category: None,
+        setup_reason: None,
         id: format!("{prefix}:{id}"),
         kind: kind.to_owned(),
         queue: queue(queue_value),
@@ -191,11 +191,10 @@ pub fn support_alert_items(
                 .acknowledged_by
                 .as_deref()
                 .is_some_and(|value| !value.is_empty());
-            let can_act =
-                !done && authority.can_manage && settle_existing && row.can_ack > 0;
+            let can_act = !done && authority.can_manage && settle_existing && row.can_ack > 0;
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("support_sla_alert:{}", row.id),
                 kind: "support_sla_alert".into(),
                 queue: if done {
@@ -650,8 +649,8 @@ pub fn legal_work_items(
         .map(|row| {
             let own = row.owner_id == actor_user_id;
             let mut fact = WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("legal:{}", row.id),
                 kind: "legal".into(),
                 queue: if own {
@@ -679,15 +678,12 @@ pub fn legal_work_items(
 
 /// Assigned-tasks branch of `legalWork`: every visible task is a todo
 /// assigned to the actor, actionable only with `legal.edit`.
-pub fn legal_task_items(
-    rows: &[LegalAssignedTaskWorkRow],
-    can_edit: bool,
-) -> Vec<WorkItemFact> {
+pub fn legal_task_items(rows: &[LegalAssignedTaskWorkRow], can_edit: bool) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| {
             let mut fact = WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("legal-task:{}", row.id),
                 kind: "legal".into(),
                 queue: WorkQueue::Todo,
@@ -697,10 +693,7 @@ pub fn legal_task_items(
                 updated_at: row.updated_at,
                 source_id: Some(row.id.clone()),
                 presentation: None,
-                href: format!(
-                    "/legal?record={}",
-                    encode_uri_component(&row.item_id)
-                ),
+                href: format!("/legal?record={}", encode_uri_component(&row.item_id)),
             };
             legal_redact_purchase(&mut fact, row.purchase_can_act);
             fact
@@ -710,15 +703,12 @@ pub fn legal_task_items(
 
 /// Approvals branch of `legalWork`: every pending approval assigned to the
 /// actor is a todo, actionable only with `legal.approve`.
-pub fn legal_approval_items(
-    rows: &[LegalApprovalWorkRow],
-    can_approve: bool,
-) -> Vec<WorkItemFact> {
+pub fn legal_approval_items(rows: &[LegalApprovalWorkRow], can_approve: bool) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| {
             let mut fact = WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("legal-approval:{}", row.id),
                 kind: "legal".into(),
                 queue: WorkQueue::Todo,
@@ -728,10 +718,7 @@ pub fn legal_approval_items(
                 updated_at: row.updated_at,
                 source_id: Some(row.id.clone()),
                 presentation: None,
-                href: format!(
-                    "/legal?record={}",
-                    encode_uri_component(&row.id)
-                ),
+                href: format!("/legal?record={}", encode_uri_component(&row.id)),
             };
             legal_redact_purchase(&mut fact, row.purchase_can_act);
             fact
@@ -819,8 +806,8 @@ pub fn quality_hold_items(
                 vec!["team".to_owned()]
             };
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("quality_hold:{}", row.id),
                 kind: "quality_hold".into(),
                 queue: if completed {
@@ -858,8 +845,8 @@ pub fn learning_assignment_items(
             let own = row.learner_id == actor_user_id && row.learner_eligible;
             let can_act = !terminal && (own || can_review);
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("learning_assignment:{}", row.id),
                 kind: "learning_assignment".into(),
                 queue: if terminal {
@@ -897,8 +884,8 @@ pub fn marketing_candidate_items(
         .map(|row| {
             let own = row.created_by == actor_user_id;
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("marketing_candidate:{}", row.id),
                 kind: "marketing_candidate".into(),
                 queue: if own {
@@ -1061,7 +1048,11 @@ pub fn company_business_acceptance_items(
             queue: queue(item.queue.as_str()),
             can_act: Some(item.can_act),
             action_kind: None,
-            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            relationships: item
+                .relationships
+                .iter()
+                .map(|value| value.to_string())
+                .collect(),
             updated_at: item.updated_at,
             source_id: Some(item.id.clone()),
             presentation: Some(WorkItemPresentation {
@@ -1101,7 +1092,11 @@ pub fn refund_items(work: &RefundWorkRows, actor: &RefundWorkActor) -> Vec<WorkI
             queue: queue(item.queue.as_str()),
             can_act: Some(item.can_act),
             action_kind: Some(item.action_kind.as_str().into()),
-            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            relationships: item
+                .relationships
+                .iter()
+                .map(|value| value.to_string())
+                .collect(),
             updated_at: item.updated_at,
             source_id: Some(item.id.clone()),
             presentation: Some(WorkItemPresentation {
@@ -1144,7 +1139,11 @@ pub fn supplier_bill_items(
             queue: queue(item.queue.as_str()),
             can_act: Some(item.can_act),
             action_kind: Some(item.action_kind.into()),
-            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            relationships: item
+                .relationships
+                .iter()
+                .map(|value| value.to_string())
+                .collect(),
             updated_at: item.updated_at,
             source_id: Some(item.id.clone()),
             presentation: Some(WorkItemPresentation {
@@ -1185,7 +1184,11 @@ pub fn finance_expansion_items(
             queue: queue(item.queue.as_str()),
             can_act: Some(item.can_act),
             action_kind: Some(item.action_kind.as_str().into()),
-            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            relationships: item
+                .relationships
+                .iter()
+                .map(|value| value.to_string())
+                .collect(),
             updated_at: item.updated_at,
             source_id: Some(item.id.clone()),
             presentation: Some(WorkItemPresentation {
@@ -1591,14 +1594,22 @@ pub fn pms_items(work: &PmsWorkRows) -> Vec<WorkItemFact> {
         .map(|row| {
             pms_fact(
                 row,
-                if drained { "waiting" } else { row.queue.as_str() },
+                if drained {
+                    "waiting"
+                } else {
+                    row.queue.as_str()
+                },
                 if drained { false } else { row.can_act },
             )
         })
         .chain(work.room_charge_reversals.iter().map(|row| {
             pos_fact(
                 row,
-                if drained { "waiting" } else { row.queue.as_str() },
+                if drained {
+                    "waiting"
+                } else {
+                    row.queue.as_str()
+                },
                 if drained { false } else { row.can_act },
             )
         }))
@@ -1607,8 +1618,8 @@ pub fn pms_items(work: &PmsWorkRows) -> Vec<WorkItemFact> {
 
 fn pms_fact(row: &PmsWorkPresentationRow, queue_value: &str, can_act: bool) -> WorkItemFact {
     WorkItemFact {
-            category: None,
-            setup_reason: None,
+        category: None,
+        setup_reason: None,
         id: format!("{}:{}", row.kind, row.id),
         kind: row.kind.clone(),
         queue: queue(queue_value),
@@ -1632,8 +1643,8 @@ fn pms_fact(row: &PmsWorkPresentationRow, queue_value: &str, can_act: bool) -> W
 
 fn pos_fact(row: &PosWorkPresentationRow, queue_value: &str, can_act: bool) -> WorkItemFact {
     WorkItemFact {
-            category: None,
-            setup_reason: None,
+        category: None,
+        setup_reason: None,
         id: format!("{}:{}", row.kind, row.id),
         kind: row.kind.clone(),
         queue: queue(queue_value),
@@ -1715,9 +1726,7 @@ pub fn employee_request_items(rows: &[EmployeeRequestWorkPresentationRow]) -> Ve
 /// never consults this source — see `department_override_applicable`
 /// in `work_snapshot_read.rs` — so this mapper is exercised by unit
 /// tests and ready for a future applicable binding.)
-pub fn department_override_items(
-    rows: &[DepartmentOverrideWorkRow],
-) -> Vec<WorkItemFact> {
+pub fn department_override_items(rows: &[DepartmentOverrideWorkRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .filter_map(|row| department_override_work_item(row))
         .map(|item| WorkItemFact {
@@ -1728,7 +1737,11 @@ pub fn department_override_items(
             queue: queue(item.queue),
             can_act: Some(item.can_act),
             action_kind: Some(item.action_kind.into()),
-            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            relationships: item
+                .relationships
+                .iter()
+                .map(|value| value.to_string())
+                .collect(),
             updated_at: item.updated_at,
             source_id: Some(item.id.clone()),
             presentation: Some(WorkItemPresentation {
@@ -1778,7 +1791,11 @@ pub fn field_financial_work_items(
             queue: queue(item.queue),
             can_act: Some(item.can_act),
             action_kind: Some(item.action_kind.into()),
-            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            relationships: item
+                .relationships
+                .iter()
+                .map(|value| value.to_string())
+                .collect(),
             updated_at: item.updated_at,
             source_id: Some(item.id.clone()),
             presentation: Some(WorkItemPresentation {
@@ -1877,9 +1894,7 @@ pub struct CustomerFollowupWorkPresentationRow {
 }
 
 /// Mirrors `customerFollowupWork` presentation rows into availability facts.
-pub fn customer_followup_items(
-    rows: &[CustomerFollowupWorkPresentationRow],
-) -> Vec<WorkItemFact> {
+pub fn customer_followup_items(rows: &[CustomerFollowupWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
             category: None,
@@ -2200,9 +2215,7 @@ pub struct PeopleLifecycleWorkPresentationRow {
 }
 
 /// Mirrors `peopleLifecycleWork` presentation rows into availability facts.
-pub fn people_lifecycle_items(
-    rows: &[PeopleLifecycleWorkPresentationRow],
-) -> Vec<WorkItemFact> {
+pub fn people_lifecycle_items(rows: &[PeopleLifecycleWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
             category: None,
@@ -2255,8 +2268,8 @@ pub fn benefit_election_items(
                 own
             };
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("benefit_enrollment:{}", election.id),
                 kind: "benefit_enrollment".into(),
                 queue: if can_act {
@@ -2555,8 +2568,8 @@ pub fn expense_items(
                 minor_to_decimal(outstanding)
             );
             Some(WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("expense:{}", row.id),
                 kind: "expense".into(),
                 queue: if actionable {
@@ -2630,10 +2643,7 @@ pub fn stock_count_items(
     rows.iter()
         .filter_map(|row| {
             let own = same(&row.created_by)
-                || row
-                    .prepared_by
-                    .as_deref()
-                    .is_some_and(|value| same(value));
+                || row.prepared_by.as_deref().is_some_and(|value| same(value));
             let editable = authority.can_prepare
                 && matches!(row.status.as_str(), "draft" | "rejected")
                 && own
@@ -2685,8 +2695,8 @@ pub fn stock_count_items(
             };
             let title = format!("{} · {}", row.number, row.warehouse_name);
             Some(WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("stock_count:{}", row.id),
                 kind: "stock_count".into(),
                 queue: if editable || review {
@@ -2712,7 +2722,11 @@ pub fn stock_count_items(
                     title,
                     detail.to_owned(),
                     &row.status,
-                    if review { "Finance review" } else { "Warehouse" },
+                    if review {
+                        "Finance review"
+                    } else {
+                        "Warehouse"
+                    },
                     detail,
                     None,
                     None,
@@ -2762,10 +2776,7 @@ pub fn transfer_items(
     rows.iter()
         .filter_map(|row| {
             let own = same(&row.created_by)
-                || row
-                    .prepared_by
-                    .as_deref()
-                    .is_some_and(|value| same(value));
+                || row.prepared_by.as_deref().is_some_and(|value| same(value));
             let editable = authority.can_prepare
                 && authority
                     .branch_id
@@ -2775,8 +2786,7 @@ pub fn transfer_items(
                 && row.purchase_new_work.unwrap_or(true);
             let review = authority.can_review
                 && authority.branch_id.is_none_or(|branch| {
-                    authority.can_prepare
-                        && row.target_branch_id.as_deref() == Some(branch)
+                    authority.can_prepare && row.target_branch_id.as_deref() == Some(branch)
                 })
                 && row.status == "submitted"
                 && !own
@@ -2813,8 +2823,8 @@ pub fn transfer_items(
                 row.number, row.source_warehouse_name, row.target_warehouse_name
             );
             Some(WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("transfer:{}", row.id),
                 kind: "transfer".into(),
                 queue: if editable || review {
@@ -2894,7 +2904,10 @@ pub fn staff_task_items(rows: &[StaffTaskWorkRow], actor_user_id: &str) -> Vec<W
                 )
             });
             let terminal = matches!(row.state.as_str(), "completed" | "cancelled");
-            let can_approve = row.permitted_actions.iter().any(|action| action == "approve");
+            let can_approve = row
+                .permitted_actions
+                .iter()
+                .any(|action| action == "approve");
             let responsible_queue = row
                 .current_approver_name
                 .clone()
@@ -2921,8 +2934,8 @@ pub fn staff_task_items(rows: &[StaffTaskWorkRow], actor_user_id: &str) -> Vec<W
                 relationships.push("approval".to_owned());
             }
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("staff_task:{}", row.id),
                 kind: "staff_task".into(),
                 queue: if actionable {
@@ -2999,8 +3012,8 @@ pub fn leave_items(rows: &[LeaveWorkRow], actor_user_id: &str) -> Vec<WorkItemFa
                 relationships.push("approval".to_owned());
             }
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("leave:{}", row.id),
                 kind: "leave".into(),
                 queue: queue(&row.queue),
@@ -3057,8 +3070,8 @@ pub fn customer_duplicate_items(
             let can_act = can_review || can_merge;
             let completed = row.status != "pending";
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("customer_duplicate:{}", row.id),
                 kind: "customer_duplicate".into(),
                 queue: if can_act {
@@ -3116,9 +3129,7 @@ pub fn customer_access_items(
     }
     rows.iter()
         .map(|row| {
-            let can_review = row.status == "pending"
-                && row.actor_eligible
-                && authority.can_approve;
+            let can_review = row.status == "pending" && row.actor_eligible && authority.can_approve;
             let pending_live = row.status == "pending" && row.expires_at > now;
             let status = if row.expires_at <= now {
                 "expired".to_owned()
@@ -3127,12 +3138,11 @@ pub fn customer_access_items(
             };
             let can_act = pending_live && can_review;
             let title = format!("Customer access · {}", row.order_number);
-            let detail =
-                "Verify the recipient and authority evidence before sharing this source."
-                    .to_owned();
+            let detail = "Verify the recipient and authority evidence before sharing this source."
+                .to_owned();
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: format!("customer_access:{}", row.id),
                 kind: "customer_access".into(),
                 queue: if pending_live {
@@ -3422,10 +3432,7 @@ mod tests {
             retirement[0].presentation.as_ref().unwrap().due_at,
             Some(99)
         );
-        assert_eq!(
-            retirement[0].presentation.as_ref().unwrap().next_action,
-            ""
-        );
+        assert_eq!(retirement[0].presentation.as_ref().unwrap().next_action, "");
 
         let batches = supplier_batch_items(&[SupplierBatchWorkPresentationRow {
             id: "batch-1".into(),
@@ -3627,9 +3634,7 @@ mod tests {
 
     #[test]
     fn refund_rows_follow_owner_presentation() {
-        use erpx_finance_server::public::refund_work::{
-            RefundWorkActor, RefundWorkRow,
-        };
+        use erpx_finance_server::public::refund_work::{RefundWorkActor, RefundWorkRow};
         let actor = RefundWorkActor {
             user_id: "payer-a".into(),
             company_id: "company".into(),
@@ -3673,7 +3678,10 @@ mod tests {
         assert_eq!(presentation.detail, "Party One · THB 100.00 remaining");
         assert_eq!(presentation.status, "pending");
         assert_eq!(presentation.due_at, None);
-        assert_eq!(presentation.responsible_queue, "Independent Finance approver");
+        assert_eq!(
+            presentation.responsible_queue,
+            "Independent Finance approver"
+        );
         assert_eq!(
             presentation.next_action,
             "Review source, amount and beneficiary"
@@ -3736,7 +3744,10 @@ mod tests {
         assert_eq!(presentation.detail, "PO-1 · 1 receipt(s) · THB 107.00");
         assert_eq!(presentation.status, "review");
         assert_eq!(presentation.due_at, Some(1_795_132_800_000));
-        assert_eq!(presentation.responsible_queue, "Independent Finance reviewer");
+        assert_eq!(
+            presentation.responsible_queue,
+            "Independent Finance reviewer"
+        );
         assert_eq!(
             presentation.next_action,
             "Review invoice and purchase price variance"
@@ -3901,10 +3912,7 @@ mod tests {
         assert_eq!(presentation.due_at, Some(1_795_219_199_000));
         assert_eq!(presentation.blocker, None);
         // Owner due_at 0 (unparseable date) maps to no due date.
-        assert_eq!(
-            items[1].presentation.as_ref().unwrap().due_at,
-            None
-        );
+        assert_eq!(items[1].presentation.as_ref().unwrap().due_at, None);
     }
 
     #[test]
@@ -4627,7 +4635,9 @@ mod tests {
             can_act: false,
             responsible_queue: "Assigned action owner",
             next_action: "Review routing and source context",
-            blocker: Some("Assigned owner is no longer eligible; reviewer reassignment is required"),
+            blocker: Some(
+                "Assigned owner is no longer eligible; reviewer reassignment is required",
+            ),
             relationships: vec!["team"],
         };
         let blocked = collaboration_action_items(&[blocked]);
@@ -4876,8 +4886,7 @@ mod tests {
         assert_eq!(own_duplicate[0].queue, WorkQueue::Completed);
         let mut inactive = duplicate_review("duplicate", "creator");
         inactive.left_status = "blocked".into();
-        let blocked_merge =
-            customer_duplicate_items(&[inactive], "reviewer", &authority);
+        let blocked_merge = customer_duplicate_items(&[inactive], "reviewer", &authority);
         assert_eq!(blocked_merge[0].can_act, Some(false));
         let denied = customer_duplicate_items(
             &[duplicate_review("pending", "creator")],
@@ -5143,8 +5152,8 @@ mod tests {
         assert_eq!(
             support_ticket_items(&[ticket])[0],
             WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: "support_ticket:ticket-1".into(),
                 kind: "support_ticket".into(),
                 queue: WorkQueue::Todo,
@@ -5200,7 +5209,7 @@ mod tests {
         }
     }
 
-fn expense_authority<'a>(
+    fn expense_authority<'a>(
         actor: &'a str,
         same: &'a dyn Fn(&str) -> bool,
     ) -> ExpenseWorkAuthority<'a> {
@@ -5216,7 +5225,10 @@ fn expense_authority<'a>(
 
     #[test]
     fn expenses_keep_own_editable_claims_and_drop_unrelated_waiting_rows() {
-        let own = expense_items(&[expense_row("draft", "claimant")], &expense_authority("claimant", &|id| id == "claimant"));
+        let own = expense_items(
+            &[expense_row("draft", "claimant")],
+            &expense_authority("claimant", &|id| id == "claimant"),
+        );
         assert_eq!(own.len(), 1);
         assert_eq!(own[0].id, "expense:expense-1");
         assert_eq!(own[0].kind, "expense");
@@ -5231,15 +5243,26 @@ fn expense_authority<'a>(
         // A stranger's non-actionable claim is retained nowhere.
         let mut stranger = expense_row("approved", "someone");
         stranger.workflow_stage = Some("payment".into());
-        assert!(expense_items(&[stranger], &expense_authority("claimant", &|id| id == "claimant")).is_empty());
-        assert!(expense_items(&[], &expense_authority("claimant", &|id| id == "claimant")).is_empty());
+        assert!(
+            expense_items(
+                &[stranger],
+                &expense_authority("claimant", &|id| id == "claimant")
+            )
+            .is_empty()
+        );
+        assert!(
+            expense_items(&[], &expense_authority("claimant", &|id| id == "claimant")).is_empty()
+        );
     }
 
     #[test]
     fn expenses_follow_review_independence_and_purchase_markers() {
         let mut review = expense_row("in_review", "creator");
         review.can_decide = 1;
-        let items = expense_items(&[review.clone()], &expense_authority("approver", &|id| id == "approver"));
+        let items = expense_items(
+            &[review.clone()],
+            &expense_authority("approver", &|id| id == "approver"),
+        );
         assert_eq!(items[0].queue, WorkQueue::Todo);
         assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
         assert_eq!(items[0].relationships, ["approval"]);
@@ -5249,16 +5272,28 @@ fn expense_authority<'a>(
         );
         // The creator cannot review their own claim; as its owner they still
         // retain the waiting claim row (the retained own-claim retention).
-        let own_view = expense_items(&[review.clone()], &expense_authority("creator", &|id| id == "creator"));
+        let own_view = expense_items(
+            &[review.clone()],
+            &expense_authority("creator", &|id| id == "creator"),
+        );
         assert_eq!(own_view.len(), 1);
         assert_eq!(own_view[0].can_act, Some(false));
         assert_eq!(own_view[0].queue, WorkQueue::Waiting);
         review.expense_purchase_settle_existing = Some(0);
-        assert!(expense_items(&[review], &expense_authority("approver", &|id| id == "approver")).is_empty());
+        assert!(
+            expense_items(
+                &[review],
+                &expense_authority("approver", &|id| id == "approver")
+            )
+            .is_empty()
+        );
         // new-work=0 removes the edit fact but the own claim stays visible.
         let mut own = expense_row("draft", "claimant");
         own.expense_purchase_new_work = Some(0);
-        let items = expense_items(&[own], &expense_authority("claimant", &|id| id == "claimant"));
+        let items = expense_items(
+            &[own],
+            &expense_authority("claimant", &|id| id == "claimant"),
+        );
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].can_act, Some(false));
         assert_eq!(items[0].queue, WorkQueue::Waiting);
@@ -5344,7 +5379,10 @@ fn expense_authority<'a>(
         let mut postable = expense_row("approved", "creator");
         postable.workflow_version = 1;
         postable.workflow_stage = Some("gl_posting".into());
-        let items = expense_items(&[postable], &expense_authority("finance", &|id| id == "finance"));
+        let items = expense_items(
+            &[postable],
+            &expense_authority("finance", &|id| id == "finance"),
+        );
         assert_eq!(items[0].can_act, Some(true));
         assert_eq!(items[0].relationships, ["approval"]);
         assert_eq!(
@@ -5355,7 +5393,10 @@ fn expense_authority<'a>(
         let mut payable = expense_row("posted", "creator");
         payable.workflow_stage = Some("payment".into());
         payable.can_pay = 1;
-        let items = expense_items(&[payable], &expense_authority("treasury", &|id| id == "treasury"));
+        let items = expense_items(
+            &[payable],
+            &expense_authority("treasury", &|id| id == "treasury"),
+        );
         assert_eq!(items[0].relationships, ["assigned"]);
         assert_eq!(
             items[0].presentation.as_ref().unwrap().responsible_queue,
@@ -5640,7 +5681,12 @@ fn expense_authority<'a>(
             can_approve: true,
         };
         let now = 1_000;
-        let live = customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &authority, now);
+        let live = customer_access_items(
+            &[access_row("pending", 2_000, 1)],
+            "reviewer",
+            &authority,
+            now,
+        );
         assert_eq!(live.len(), 1);
         assert_eq!(live[0].kind, "customer_access");
         assert_eq!(live[0].queue, WorkQueue::Todo);
@@ -5650,36 +5696,87 @@ fn expense_authority<'a>(
         assert_eq!(live[0].presentation.as_ref().unwrap().status, "pending");
         // Expired pending rows are completed history shown as `expired`;
         // the relationship still follows raw reviewability (TS parity).
-        let expired = customer_access_items(&[access_row("pending", 500, 1)], "reviewer", &authority, now);
+        let expired = customer_access_items(
+            &[access_row("pending", 500, 1)],
+            "reviewer",
+            &authority,
+            now,
+        );
         assert_eq!(expired[0].queue, WorkQueue::Completed);
         assert_eq!(expired[0].can_act, Some(false));
         assert_eq!(expired[0].presentation.as_ref().unwrap().status, "expired");
         assert_eq!(expired[0].relationships, ["approval"]);
         // No eligible reviewer anywhere: live pending waits with the blocker.
-        let unstaffed = customer_access_items(&[access_row("pending", 2_000, 0)], "reviewer", &authority, now);
+        let unstaffed = customer_access_items(
+            &[access_row("pending", 2_000, 0)],
+            "reviewer",
+            &authority,
+            now,
+        );
         assert_eq!(
-            unstaffed[0].presentation.as_ref().unwrap().blocker.as_deref(),
+            unstaffed[0]
+                .presentation
+                .as_ref()
+                .unwrap()
+                .blocker
+                .as_deref(),
             Some("No eligible independent sales manager; administrator coverage is required")
         );
         // The creator never reviews; without approve authority nobody does.
-        let own = customer_access_items(&[access_row("pending", 2_000, 1)], "creator", &authority, now);
+        let own = customer_access_items(
+            &[access_row("pending", 2_000, 1)],
+            "creator",
+            &authority,
+            now,
+        );
         assert_eq!(own[0].relationships, ["requested"]);
-        let no_approve = CustomerAccessAuthority { can_approve: false, ..authority };
-        let waiting = customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &no_approve, now);
+        let no_approve = CustomerAccessAuthority {
+            can_approve: false,
+            ..authority
+        };
+        let waiting = customer_access_items(
+            &[access_row("pending", 2_000, 1)],
+            "reviewer",
+            &no_approve,
+            now,
+        );
         assert_eq!(waiting[0].queue, WorkQueue::Waiting);
         assert_eq!(waiting[0].can_act, Some(false));
         // Purchase redaction without new-work: history stays, actions go.
-        let mut redacted = customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &authority, now);
+        let mut redacted = customer_access_items(
+            &[access_row("pending", 2_000, 1)],
+            "reviewer",
+            &authority,
+            now,
+        );
         redact_customer_access_items(&mut redacted, Some(false));
         assert_eq!(redacted[0].can_act, Some(false));
         assert_eq!(redacted[0].queue, WorkQueue::Waiting);
-        assert!(redacted[0].relationships.is_empty(), "approval is stripped, nothing remains");
-        let mut settled = customer_access_items(&[access_row("approved", 500, 1)], "reviewer", &authority, now);
+        assert!(
+            redacted[0].relationships.is_empty(),
+            "approval is stripped, nothing remains"
+        );
+        let mut settled = customer_access_items(
+            &[access_row("approved", 500, 1)],
+            "reviewer",
+            &authority,
+            now,
+        );
         redact_customer_access_items(&mut settled, Some(false));
-        assert_eq!(settled[0].queue, WorkQueue::Completed, "completed rows keep their queue");
+        assert_eq!(
+            settled[0].queue,
+            WorkQueue::Completed,
+            "completed rows keep their queue"
+        );
         assert!(customer_access_items(&[], "reviewer", &authority, now).is_empty());
-        let denied = CustomerAccessAuthority { can_sales: false, ..authority };
-        assert!(customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &denied, now).is_empty());
+        let denied = CustomerAccessAuthority {
+            can_sales: false,
+            ..authority
+        };
+        assert!(
+            customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &denied, now)
+                .is_empty()
+        );
     }
 
     fn identity_row(status: &str, created_by: &str) -> IdentityChangeRow {
@@ -5711,32 +5808,44 @@ fn expense_authority<'a>(
             can_sales: true,
             can_approve: true,
         };
-        let review = customer_identity_items(&[identity_row("pending", "creator")], "reviewer", &authority);
+        let review = customer_identity_items(
+            &[identity_row("pending", "creator")],
+            "reviewer",
+            &authority,
+        );
         assert_eq!(review[0].kind, "customer_identity");
         assert_eq!(review[0].queue, WorkQueue::Todo);
         assert_eq!(review[0].can_act, Some(true));
         assert_eq!(review[0].action_kind.as_deref(), Some("approval"));
         assert_eq!(review[0].relationships, ["approval"]);
         assert_eq!(review[0].href, "/customer-identity/identity-1");
-        assert_eq!(
-            review[0].presentation.as_ref().unwrap().blocker,
-            None
-        );
+        assert_eq!(review[0].presentation.as_ref().unwrap().blocker, None);
         // The creator waits without a blocker-free approval relationship,
         // and a rejected row is completed history even when resubmittable
         // (the retained work listing never actions resubmission).
-        let own = customer_identity_items(&[identity_row("pending", "creator")], "creator", &authority);
+        let own =
+            customer_identity_items(&[identity_row("pending", "creator")], "creator", &authority);
         assert_eq!(own[0].queue, WorkQueue::Waiting);
         assert_eq!(own[0].relationships, ["requested"]);
         assert_eq!(
             own[0].presentation.as_ref().unwrap().blocker.as_deref(),
             Some("Awaiting an eligible independent Company sales manager")
         );
-        let rejected = customer_identity_items(&[identity_row("rejected", "creator")], "creator", &authority);
+        let rejected = customer_identity_items(
+            &[identity_row("rejected", "creator")],
+            "creator",
+            &authority,
+        );
         assert_eq!(rejected[0].queue, WorkQueue::Completed);
         assert_eq!(rejected[0].can_act, Some(false));
-        let denied = CustomerIdentityAuthority { can_read: false, ..authority };
-        assert!(customer_identity_items(&[identity_row("pending", "creator")], "reviewer", &denied).is_empty());
+        let denied = CustomerIdentityAuthority {
+            can_read: false,
+            ..authority
+        };
+        assert!(
+            customer_identity_items(&[identity_row("pending", "creator")], "reviewer", &denied)
+                .is_empty()
+        );
         assert!(customer_identity_items(&[], "reviewer", &authority).is_empty());
     }
 
@@ -5789,50 +5898,86 @@ fn expense_authority<'a>(
         assert_eq!(presentation.title, "Overdue quality hold · Packaged goods");
         assert_eq!(presentation.status, "overdue");
         assert_eq!(presentation.due_at, Some(1_796_860_800_000));
-        assert_eq!(presentation.next_action, "Take responsibility and record the overdue follow-up plan");
+        assert_eq!(
+            presentation.next_action,
+            "Take responsibility and record the overdue follow-up plan"
+        );
         // Cannot ack (no inspect/release or can_ack=0) → waiting team row.
-        let waiting_authority = QualityAlertAuthority { can_inspect: false, ..authority };
+        let waiting_authority = QualityAlertAuthority {
+            can_inspect: false,
+            ..authority
+        };
         let waiting = quality_alert_items(
-            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::DueSoon, 1, 2), settle_existing: None }],
+            &[QualityAlertWorkRow {
+                alert: alert_row(AlertPhase::DueSoon, 1, 2),
+                settle_existing: None,
+            }],
             &waiting_authority,
         );
         assert_eq!(waiting[0].queue, WorkQueue::Waiting);
         assert_eq!(waiting[0].relationships, ["team"]);
         // No recipients → the administrator blocker.
         let unstaffed = quality_alert_items(
-            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::DueSoon, 1, 0), settle_existing: None }],
+            &[QualityAlertWorkRow {
+                alert: alert_row(AlertPhase::DueSoon, 1, 0),
+                settle_existing: None,
+            }],
             &authority,
         );
         assert_eq!(
-            unstaffed[0].presentation.as_ref().unwrap().blocker.as_deref(),
-            Some("No eligible Quality recipient; Company administrator must assign quality authority")
+            unstaffed[0]
+                .presentation
+                .as_ref()
+                .unwrap()
+                .blocker
+                .as_deref(),
+            Some(
+                "No eligible Quality recipient; Company administrator must assign quality authority"
+            )
         );
         // Acknowledged alerts are completed with the recovery next-action.
         let mut done = alert_row(AlertPhase::DueSoon, 1, 2);
         done.acknowledged_by = Some("inspector".into());
         done.acknowledged_at = Some(2_000);
         let completed = quality_alert_items(
-            &[QualityAlertWorkRow { alert: done, settle_existing: None }],
+            &[QualityAlertWorkRow {
+                alert: done,
+                settle_existing: None,
+            }],
             &authority,
         );
         assert_eq!(completed[0].queue, WorkQueue::Completed);
         assert_eq!(completed[0].updated_at, 2_000);
-        assert_eq!(completed[0].presentation.as_ref().unwrap().status, "acknowledged");
+        assert_eq!(
+            completed[0].presentation.as_ref().unwrap().status,
+            "acknowledged"
+        );
         // Purchase redaction removes the action and assigned relationship.
         let redacted = quality_alert_items(
-            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::Overdue, 1, 2), settle_existing: Some(false) }],
+            &[QualityAlertWorkRow {
+                alert: alert_row(AlertPhase::Overdue, 1, 2),
+                settle_existing: Some(false),
+            }],
             &authority,
         );
         assert_eq!(redacted[0].can_act, Some(false));
         assert_eq!(redacted[0].queue, WorkQueue::Waiting);
         assert!(redacted[0].relationships.is_empty());
         // Department scope / unreadable authority read empty (owner gate).
-        let dept = QualityAlertAuthority { department_scope: true, ..authority };
-        assert!(quality_alert_items(
-            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::Overdue, 1, 2), settle_existing: None }],
-            &dept,
-        )
-        .is_empty());
+        let dept = QualityAlertAuthority {
+            department_scope: true,
+            ..authority
+        };
+        assert!(
+            quality_alert_items(
+                &[QualityAlertWorkRow {
+                    alert: alert_row(AlertPhase::Overdue, 1, 2),
+                    settle_existing: None
+                }],
+                &dept,
+            )
+            .is_empty()
+        );
         assert!(quality_alert_items(&[], &authority).is_empty());
         // Merge contract: an actionable alert folds into its hold and
         // disappears; without the hold it is retained on its own.
@@ -5843,9 +5988,13 @@ fn expense_authority<'a>(
             can_release: true,
             same_person: &|_| false,
         };
-        let mut merged_input = quality_hold_items(&[quality_hold(HoldStatus::Held)], &hold_authority);
+        let mut merged_input =
+            quality_hold_items(&[quality_hold(HoldStatus::Held)], &hold_authority);
         merged_input.extend(quality_alert_items(
-            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::Overdue, 1, 2), settle_existing: None }],
+            &[QualityAlertWorkRow {
+                alert: alert_row(AlertPhase::Overdue, 1, 2),
+                settle_existing: None,
+            }],
             &authority,
         ));
         let merged = crate::domain::work_card_availability::merge_work_items(&merged_input);
@@ -5929,7 +6078,10 @@ fn expense_authority<'a>(
         assert_eq!(other[0].relationships, ["requested"]);
         // Without legal.edit tasks stay todo but are not actionable;
         // without legal.approve approvals behave the same.
-        let no_edit = LegalWorkAuthority { can_edit: false, ..authority };
+        let no_edit = LegalWorkAuthority {
+            can_edit: false,
+            ..authority
+        };
         let items = legal_items(&work, "owner", &no_edit);
         assert_eq!(items[1].queue, WorkQueue::Todo);
         assert_eq!(items[1].can_act, Some(false));
@@ -5966,16 +6118,18 @@ fn expense_authority<'a>(
             ..authority
         };
         assert!(legal_items(&work, "owner", &unreadable).is_empty());
-        assert!(legal_items(
-            &LegalWorkRows {
-                records: vec![],
-                tasks: vec![],
-                approvals: vec![],
-            },
-            "owner",
-            &authority,
-        )
-        .is_empty());
+        assert!(
+            legal_items(
+                &LegalWorkRows {
+                    records: vec![],
+                    tasks: vec![],
+                    approvals: vec![],
+                },
+                "owner",
+                &authority,
+            )
+            .is_empty()
+        );
     }
 
     fn support_alert(
@@ -6067,7 +6221,12 @@ fn expense_authority<'a>(
             &authority,
         );
         assert_eq!(
-            unstaffed[0].presentation.as_ref().unwrap().blocker.as_deref(),
+            unstaffed[0]
+                .presentation
+                .as_ref()
+                .unwrap()
+                .blocker
+                .as_deref(),
             Some("No eligible Support manager: administrator coverage is required")
         );
         // Without settle-existing purchase authority the alert stays
@@ -6088,14 +6247,16 @@ fn expense_authority<'a>(
             ..authority
         };
         assert!(support_alert_items(&work, &unreadable).is_empty());
-        assert!(support_alert_items(
-            &SupportAlertWorkRows {
-                rows: vec![],
-                settle_existing: None,
-            },
-            &authority,
-        )
-        .is_empty());
+        assert!(
+            support_alert_items(
+                &SupportAlertWorkRows {
+                    rows: vec![],
+                    settle_existing: None,
+                },
+                &authority,
+            )
+            .is_empty()
+        );
     }
 
     #[test]

@@ -54,15 +54,13 @@ pub const SQL_SERIES_BATCH: &str = "SELECT * FROM calendar_series WHERE company_
      AND appointment_id IN (SELECT jsonb_array_elements_text($2::jsonb))";
 
 /// `overlapProbe('calendar_appointment_participants', 'p.person_id')`.
-pub const SQL_CONFLICT_PARTICIPANT: &str =
-    "SELECT 1 FROM calendar_appointments a JOIN calendar_appointment_participants p \
+pub const SQL_CONFLICT_PARTICIPANT: &str = "SELECT 1 FROM calendar_appointments a JOIN calendar_appointment_participants p \
      ON p.appointment_id=a.id WHERE a.company_id=$1 AND a.status='scheduled' AND a.id!=$2 \
      AND a.starts_at<$3 AND a.ends_at>$4 \
      AND p.person_id IN (SELECT jsonb_array_elements_text($5::jsonb)) LIMIT 1";
 
 /// `overlapProbe('calendar_attendees', 'p.user_id', " AND p.response!='declined'")`.
-pub const SQL_CONFLICT_ATTENDEE: &str =
-    "SELECT 1 FROM calendar_appointments a JOIN calendar_attendees p \
+pub const SQL_CONFLICT_ATTENDEE: &str = "SELECT 1 FROM calendar_appointments a JOIN calendar_attendees p \
      ON p.appointment_id=a.id WHERE a.company_id=$1 AND a.status='scheduled' AND a.id!=$2 \
      AND a.starts_at<$3 AND a.ends_at>$4 AND p.response!='declined' \
      AND p.user_id IN (SELECT jsonb_array_elements_text($5::jsonb)) LIMIT 1";
@@ -217,7 +215,8 @@ impl Lane29Read for PgLane29Read {
                 Box::pin(async move {
                     // QueryBuilder keeps the byte-identical head and appends
                     // only counted `$n` placeholders; no caller text is SQL.
-                    let mut builder = sqlx::QueryBuilder::<sqlx::Postgres>::new(SQL_AVAILABILITY_HEAD);
+                    let mut builder =
+                        sqlx::QueryBuilder::<sqlx::Postgres>::new(SQL_AVAILABILITY_HEAD);
                     builder.push_bind(company.as_str());
                     builder.push_bind(before);
                     for user in &users {
@@ -420,7 +419,10 @@ impl Lane29Read for PgLane29Read {
                         .fetch_all(&mut *connection)
                         .await
                         .map_err(|_| unavailable())?;
-                    Ok(rows.iter().map(appointment_row).collect::<Result<Vec<_>, BusinessError>>()?)
+                    Ok(rows
+                        .iter()
+                        .map(appointment_row)
+                        .collect::<Result<Vec<_>, BusinessError>>()?)
                 })
             })
             .await
@@ -443,7 +445,10 @@ impl Lane29Read for PgLane29Read {
                         .fetch_all(&mut *connection)
                         .await
                         .map_err(|_| unavailable())?;
-                    Ok(rows.iter().map(attendee_row).collect::<Result<Vec<_>, BusinessError>>()?)
+                    Ok(rows
+                        .iter()
+                        .map(attendee_row)
+                        .collect::<Result<Vec<_>, BusinessError>>()?)
                 })
             })
             .await
@@ -478,7 +483,10 @@ impl Lane29Read for PgLane29Read {
                         .fetch_all(&mut *connection)
                         .await
                         .map_err(|_| unavailable())?;
-                    Ok(rows.iter().map(announcement_row).collect::<Result<Vec<_>, BusinessError>>()?)
+                    Ok(rows
+                        .iter()
+                        .map(announcement_row)
+                        .collect::<Result<Vec<_>, BusinessError>>()?)
                 })
             })
             .await
@@ -492,7 +500,11 @@ fn text_value(value: &serde_json::Value) -> Result<String, BusinessError> {
 }
 
 fn nullable_text(value: &serde_json::Value) -> Result<Option<String>, BusinessError> {
-    if value.is_null() { Ok(None) } else { text_value(value).map(Some) }
+    if value.is_null() {
+        Ok(None)
+    } else {
+        text_value(value).map(Some)
+    }
 }
 
 fn number_value(value: &serde_json::Value) -> Result<i64, BusinessError> {
@@ -509,7 +521,9 @@ fn appointment_row(row: &sqlx::postgres::PgRow) -> Result<AppointmentCandidate, 
         company_id: row.try_get("company_id").map_err(|_| unavailable())?,
         branch_id: row.try_get("branch_id").map_err(|_| unavailable())?,
         department_id: row.try_get("department_id").map_err(|_| unavailable())?,
-        organizer_person_id: row.try_get("organizer_person_id").map_err(|_| unavailable())?,
+        organizer_person_id: row
+            .try_get("organizer_person_id")
+            .map_err(|_| unavailable())?,
         title: row.try_get("title").map_err(|_| unavailable())?,
         description: row.try_get("description").map_err(|_| unavailable())?,
         starts_at: row.try_get("starts_at").map_err(|_| unavailable())?,

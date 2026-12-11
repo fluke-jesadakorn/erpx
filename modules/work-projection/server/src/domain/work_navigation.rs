@@ -49,22 +49,30 @@ pub struct WorkNavigationFact {
 
 /// Earliest due date first, then latest update and the stable record key.
 fn compare_work(a: &WorkItemFact, b: &WorkItemFact) -> Ordering {
-    let due = |item: &WorkItemFact| item.presentation.as_ref().and_then(|row| row.due_at).unwrap_or(i64::MAX);
-    due(a).cmp(&due(b)).then_with(|| b.updated_at.cmp(&a.updated_at)).then_with(|| {
-        let left = format!(
-            "{}:{}:{}",
-            a.kind,
-            a.id,
-            a.action_kind.as_deref().unwrap_or("work")
-        );
-        let right = format!(
-            "{}:{}:{}",
-            b.kind,
-            b.id,
-            b.action_kind.as_deref().unwrap_or("work")
-        );
-        left.cmp(&right)
-    })
+    let due = |item: &WorkItemFact| {
+        item.presentation
+            .as_ref()
+            .and_then(|row| row.due_at)
+            .unwrap_or(i64::MAX)
+    };
+    due(a)
+        .cmp(&due(b))
+        .then_with(|| b.updated_at.cmp(&a.updated_at))
+        .then_with(|| {
+            let left = format!(
+                "{}:{}:{}",
+                a.kind,
+                a.id,
+                a.action_kind.as_deref().unwrap_or("work")
+            );
+            let right = format!(
+                "{}:{}:{}",
+                b.kind,
+                b.id,
+                b.action_kind.as_deref().unwrap_or("work")
+            );
+            left.cmp(&right)
+        })
 }
 
 fn waits_with_others(item: &WorkItemFact) -> bool {
@@ -97,8 +105,12 @@ pub fn work_navigation(facts: WorkNavigationFacts<'_>) -> WorkNavigationFact {
     let items = merge_work_items(&facts.snapshot.items);
     let incomplete =
         !facts.unavailable_sources.is_empty() || !facts.capabilities.unavailable.is_empty();
-    let attention = facts.include_attention.then(|| work_attention(&items, incomplete));
-    let work = if !facts.unavailable_sources.is_empty() || attention.as_ref().is_some_and(|value| value.incomplete) {
+    let attention = facts
+        .include_attention
+        .then(|| work_attention(&items, incomplete));
+    let work = if !facts.unavailable_sources.is_empty()
+        || attention.as_ref().is_some_and(|value| value.incomplete)
+    {
         None
     } else {
         Some(items.iter().filter(|item| is_my_action(item)).count())
@@ -133,15 +145,17 @@ mod tests {
             relationships: Vec::new(),
             updated_at,
             source_id: None,
-            presentation: Some(crate::domain::work_card_availability::WorkItemPresentation {
-                title: id.to_owned(),
-                detail: "Task details".into(),
-                status: "open".into(),
-                due_at: None,
-                responsible_queue: "Owner".into(),
-                next_action: "Review".into(),
-                blocker: None,
-            }),
+            presentation: Some(
+                crate::domain::work_card_availability::WorkItemPresentation {
+                    title: id.to_owned(),
+                    detail: "Task details".into(),
+                    status: "open".into(),
+                    due_at: None,
+                    responsible_queue: "Owner".into(),
+                    next_action: "Review".into(),
+                    blocker: None,
+                },
+            ),
             href: format!("/tasks/{id}"),
         }
     }
@@ -157,7 +171,11 @@ mod tests {
         compact.presentation = None;
         let attention = work_attention(&[later, compact, undated, soon], false);
         assert_eq!(
-            attention.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            attention
+                .items
+                .iter()
+                .map(|item| item.id.as_str())
+                .collect::<Vec<_>>(),
             vec!["soon", "later", "undated"]
         );
         assert_eq!(attention.total, 4);

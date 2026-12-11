@@ -5,7 +5,7 @@
 //! Company scope, widget allow-list and publish flag.
 
 pub use crate::adapters::native_r3_platform_page_layouts::{
-    project, router, router_with_reader, validate, ContextFuture, LayoutFuture,
-    PlatformLayoutAuthority, PlatformLayoutContext, PlatformLayoutQuery, PlatformLayoutRead,
-    PgPlatformLayoutRead,
+    ContextFuture, LayoutFuture, PgPlatformLayoutRead, PlatformLayoutAuthority,
+    PlatformLayoutContext, PlatformLayoutQuery, PlatformLayoutRead, project, router,
+    router_with_reader, validate,
 };

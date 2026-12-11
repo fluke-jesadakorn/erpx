@@ -83,15 +83,25 @@ fn missing() -> BusinessError {
 }
 
 fn input() -> BusinessError {
-    BusinessError::invalid("NAVIGATION_REQUEST_INVALID", "Use the current Work navigation route.")
+    BusinessError::invalid(
+        "NAVIGATION_REQUEST_INVALID",
+        "Use the current Work navigation route.",
+    )
 }
 
 fn origin_forbidden() -> BusinessError {
-    BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.")
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin.",
+    )
 }
 
 fn command_key_required() -> BusinessError {
-    BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key for this action.")
+    BusinessError::invalid(
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    )
 }
 
 fn unique_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, BusinessError> {
@@ -123,7 +133,9 @@ fn valid_origin(origin: &str) -> bool {
         || !host.split('.').all(|label| {
             !label.is_empty()
                 && label.len() <= 63
-                && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
                 && !label.starts_with('-')
                 && !label.ends_with('-')
         })
@@ -147,7 +159,9 @@ fn secured(mut response: Response) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
@@ -170,7 +184,10 @@ fn error_response(error: BusinessError) -> Response {
         FailureKind::Conflict => StatusCode::CONFLICT,
         FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
     };
-    json_response(status, json!({"error": {"code": error.code, "message": error.message}}))
+    json_response(
+        status,
+        json!({"error": {"code": error.code, "message": error.message}}),
+    )
 }
 
 fn now_millis() -> i64 {
@@ -203,7 +220,9 @@ impl WorkNavigationHttpState {
                 ));
             }
         }
-        Ok(Self { targets: configured })
+        Ok(Self {
+            targets: configured,
+        })
     }
 
     fn target<'a>(
@@ -263,7 +282,10 @@ impl WorkNavigationHttpState {
             })
             .await?;
         validate_snapshot(&response.data, include_attention)?;
-        Ok(json_response(StatusCode::OK, canonical_envelope(response.data)))
+        Ok(json_response(
+            StatusCode::OK,
+            canonical_envelope(response.data),
+        ))
     }
 
     pub async fn mark(
@@ -365,7 +387,9 @@ async fn read_handler(
     request: Request,
 ) -> Response {
     let query = request.uri().query().map(str::to_owned);
-    state.read(request.headers(), &holding_slug, query.as_deref()).await
+    state
+        .read(request.headers(), &holding_slug, query.as_deref())
+        .await
 }
 
 async fn mark_handler(
@@ -379,7 +403,9 @@ async fn mark_handler(
         Ok(body) => body,
         Err(_) => return error_response(input()),
     };
-    state.mark(&headers, &holding_slug, query.as_deref(), &body).await
+    state
+        .mark(&headers, &holding_slug, query.as_deref(), &body)
+        .await
 }
 
 /// Build the navigation router for exact registered Holding targets. The lead
@@ -419,7 +445,9 @@ mod tests {
                     request.include_attention,
                     request.read_through > 0
                 ));
-                Ok(WorkNavigationReadHttpResponse { data: self.data.clone() })
+                Ok(WorkNavigationReadHttpResponse {
+                    data: self.data.clone(),
+                })
             })
         }
 
@@ -502,10 +530,12 @@ mod tests {
             response.headers().get(header::CACHE_CONTROL).unwrap(),
             "private, no-store"
         );
-        let body = block_on(erpx_platform_runtime_server::public::http_support::body::to_bytes(
-            response.into_body(),
-            1 << 20,
-        ))
+        let body = block_on(
+            erpx_platform_runtime_server::public::http_support::body::to_bytes(
+                response.into_body(),
+                1 << 20,
+            ),
+        )
         .unwrap();
         let value: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["data"]["home"], 3);
@@ -526,29 +556,51 @@ mod tests {
     fn post_requires_exact_body_and_key_and_returns_home_envelope() {
         let (state, fake) = state();
         let response = block_on(state.mark(
-            &headers(Some("https://acme.jesadakorn.com"), Some("work:home:read:1"), true),
+            &headers(
+                Some("https://acme.jesadakorn.com"),
+                Some("work:home:read:1"),
+                true,
+            ),
             "acme",
             None,
             br#"{"action":"read-home"}"#,
         ));
         assert_eq!(response.status(), StatusCode::OK);
-        let body = block_on(erpx_platform_runtime_server::public::http_support::body::to_bytes(
-            response.into_body(),
-            1 << 20,
-        ))
+        let body = block_on(
+            erpx_platform_runtime_server::public::http_support::body::to_bytes(
+                response.into_body(),
+                1 << 20,
+            ),
+        )
         .unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&body).unwrap(),
             json!({"data": {"home": 0}})
         );
         for (query, body, expected) in [
-            (Some("include=attention"), br#"{"action":"read-home"}"#.as_slice(), StatusCode::UNPROCESSABLE_ENTITY),
-            (None, br#"{"action":"other"}"#.as_slice(), StatusCode::UNPROCESSABLE_ENTITY),
-            (None, br#"{"action":"read-home","extra":1}"#.as_slice(), StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                Some("include=attention"),
+                br#"{"action":"read-home"}"#.as_slice(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                None,
+                br#"{"action":"other"}"#.as_slice(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                None,
+                br#"{"action":"read-home","extra":1}"#.as_slice(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
         ] {
             assert_eq!(
                 block_on(state.mark(
-                    &headers(Some("https://acme.jesadakorn.com"), Some("work:home:read:1"), true),
+                    &headers(
+                        Some("https://acme.jesadakorn.com"),
+                        Some("work:home:read:1"),
+                        true
+                    ),
                     "acme",
                     query,
                     body,
@@ -564,8 +616,12 @@ mod tests {
     fn target_origin_key_and_query_are_fail_closed() {
         let (state, _) = state();
         assert_eq!(
-            block_on(state.read(&headers(Some("https://evil.test"), None, false), "acme", None))
-                .status(),
+            block_on(state.read(
+                &headers(Some("https://evil.test"), None, false),
+                "acme",
+                None
+            ))
+            .status(),
             StatusCode::FORBIDDEN
         );
         assert_eq!(

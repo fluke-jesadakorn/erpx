@@ -12,14 +12,19 @@
 //! `Arc<PgAccountSwitcherPorts>` clones as the session/front/work/provider
 //! ports of `LocalAccountSwitcherBackend`.
 //!
+//! Launcher enumeration is implemented by
+//! [`PgSwitcherLauncher`](crate::adapters::account_switcher_launcher::PgSwitcherLauncher)
+//! over the same Holding inspectors plus a nested
+//! [`PgSwitcherLauncherPorts`](crate::adapters::account_switcher_launcher::PgSwitcherLauncherPorts)
+//! bundle; `PgAccountSwitcherPorts` implements `SwitcherLauncherPort`
+//! through it. The bundle defaults fully fail-closed (see that module):
+//! the TS-only organization choices reader returns
+//! `ACCOUNT_SWITCHER_WORKSPACE_CHOICES_UNAVAILABLE` until composition
+//! injects it, and purchase/module-access/readiness/startup/admin-
+//! availability/catalogue ports default to no facts. Composition binds
+//! the owner crates there; this crate adds no dependency for them.
+//!
 //! Exact blockers (fail-closed, never fabricated):
-//! - Launcher enumeration: the TS `productLaunchChoices` /
-//!   `adminLaunchChoices` legs wire commercial purchase facts, per-product
-//!   startup entries, module-readiness probes and front-company options
-//!   from finance/people/pos/inventory/pms crates, over the TS-only
-//!   organization `productWorkspaceChoices` reader. No Rust launcher port
-//!   exists at this base, so [`UnavailableSwitcherLauncherPort`] returns
-//!   `ACCOUNT_SWITCHER_LAUNCHER_UNAVAILABLE` until composition lands one.
 //! - Product (Work-kind) role choices/selection: identity product
 //!   shell/page-allow policy has no Rust port, and the domain
 //!   `product_workspace_target` requires that policy callback. Admin-kind
@@ -28,8 +33,8 @@
 //!   `ACCOUNT_SWITCHER_PRODUCT_POLICY_UNAVAILABLE` after the basic target
 //!   shape checks, until the identity product-access port lands.
 use crate::adapters::account_switcher_backend::{
-    FrontRoleFacts, RawWorkRoles, SwitcherFrontRolePort, SwitcherLauncherPort,
-    SwitcherOriginPort, SwitcherProviderPort, SwitcherSessionPort, SwitcherWorkRolePort,
+    FrontRoleFacts, RawWorkRoles, SwitcherFrontRolePort, SwitcherLauncherPort, SwitcherOriginPort,
+    SwitcherProviderPort, SwitcherSessionPort, SwitcherWorkRolePort,
 };
 use crate::adapters::account_switcher_http::{
     AccountSwitcherFuture, FrontRoleScope, SwitcherWorkspace, SwitcherWorkspaceKind,
@@ -48,8 +53,8 @@ use erpx_identity_access_server::public::account_holding_bindings::ConfiguredHol
 use erpx_identity_access_server::public::account_inbound_http::parse_inbound_account_request;
 use erpx_identity_access_server::public::account_sessions::verify_session_in_transaction;
 use erpx_identity_access_server::public::account_work_roles::{
-    lock_account_work_roles, read_account_work_roles, CurrentAccountWorkRoles,
-    RetainedAccountWorkSelection,
+    CurrentAccountWorkRoles, RetainedAccountWorkSelection, lock_account_work_roles,
+    read_account_work_roles,
 };
 use erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation;
 use erpx_identity_access_server::public::provider_context::{
@@ -63,7 +68,9 @@ use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
 };
-use erpx_platform_shared_server::public::{AssignmentId, BusinessError, Clock, CompanyId, FailureKind};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CompanyId, FailureKind,
+};
 use erpx_workflow_server::public::work_role_audit::{
     PgWorkRoleSelectionAuditSource, WorkRoleSelectionAudit, lock_work_role_audit_sources,
     write_work_role_selection_audit,
@@ -89,7 +96,11 @@ fn transaction(error: PgTransactionError<BusinessError>) -> BusinessError {
 }
 
 fn session_invalid() -> BusinessError {
-    BusinessError::new(FailureKind::Unauthenticated, "SESSION_INVALID", "Sign in again.")
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "SESSION_INVALID",
+        "Sign in again.",
+    )
 }
 
 fn changed() -> BusinessError {
@@ -132,7 +143,10 @@ fn digest_id(parts: &[&str]) -> String {
         hash.update(part.as_bytes());
         hash.update(b"\0");
     }
-    hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    hash.finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Same source locks as composition `RoleSources { context: false }`:
@@ -185,7 +199,9 @@ fn front_request(scope: &FrontRoleScope) -> Result<HoldingWorkspaceRequest, Busi
 /// Front select request: the selection command carries Company but no
 /// location, so the unit resolves at Holding scope; identity `select`
 /// still CAS-checks against every current Company choice.
-fn front_select_request(selection: &FrontRoleSelection) -> Result<HoldingWorkspaceRequest, BusinessError> {
+fn front_select_request(
+    selection: &FrontRoleSelection,
+) -> Result<HoldingWorkspaceRequest, BusinessError> {
     Ok(HoldingWorkspaceRequest {
         company_id: company_id(&selection.company_id)?,
         branch_slug: None,
@@ -244,7 +260,10 @@ impl PgWorkRoleSelectionAuditSource for AuditSource<'_> {
     fn facts(&self) -> &WorkRoleSelectionAudit {
         &self.facts
     }
-    async fn require_current(&self, c: &mut PgConnection) -> Result<(), PgTransactionError<BusinessError>> {
+    async fn require_current(
+        &self,
+        c: &mut PgConnection,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
         self.selection
             .require_current(c, self.scope, self.clock.now().get())
             .await
@@ -333,8 +352,12 @@ async fn select_work_role_unit(
     } else {
         (preference, None)
     };
-    sqlx::raw_sql("SET CONSTRAINTS ALL IMMEDIATE").execute(&mut *c).await?;
-    selected.require_current(c, scope, clock.now().get()).await?;
+    sqlx::raw_sql("SET CONSTRAINTS ALL IMMEDIATE")
+        .execute(&mut *c)
+        .await?;
+    selected
+        .require_current(c, scope, clock.now().get())
+        .await?;
     saved.require_current(c).await?;
     if let Some(audit) = &audit {
         audit.require_current(c).await?;
@@ -346,8 +369,7 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     let raw = headers.get("cookie")?.to_str().ok()?;
     raw.split(';').find_map(|part| {
         let (key, value) = part.trim().split_once('=')?;
-        (key == name && !value.is_empty() && value.len() <= 128)
-            .then(|| value.to_owned())
+        (key == name && !value.is_empty() && value.len() <= 128).then(|| value.to_owned())
     })
 }
 
@@ -364,14 +386,18 @@ pub struct PgAccountSwitcherHolding {
     pub inspector: Arc<HoldingWorkContextInspector>,
 }
 
-/// PostgreSQL session/front/work/provider ports plus configured product
-/// origins. The launcher port stays composition-owned (module docs).
+/// PostgreSQL session/front/work/provider/launcher ports plus configured
+/// product origins. The launcher leg delegates to `PgSwitcherLauncher`
+/// over the nested ports bundle (module docs).
 pub struct PgAccountSwitcherPorts {
     control: DatabasePool,
     policy: Arc<AccountPolicy>,
-    registry: Arc<erpx_identity_access_server::public::account_holding_bindings::ConfiguredHoldingRegistry>,
+    registry: Arc<
+        erpx_identity_access_server::public::account_holding_bindings::ConfiguredHoldingRegistry,
+    >,
     clock: Arc<dyn Clock + Send + Sync>,
     holdings: BTreeMap<String, Arc<HoldingWorkContextInspector>>,
+    launcher: Arc<crate::adapters::account_switcher_launcher::PgSwitcherLauncher>,
 }
 
 impl PgAccountSwitcherPorts {
@@ -382,33 +408,68 @@ impl PgAccountSwitcherPorts {
         clock: Arc<dyn Clock + Send + Sync>,
         holdings: Vec<PgAccountSwitcherHolding>,
     ) -> Result<Self, BusinessError> {
+        Self::with_launcher(
+            control,
+            policy,
+            registry,
+            clock,
+            holdings,
+            crate::adapters::account_switcher_launcher::PgSwitcherLauncherPorts::fail_closed(),
+        )
+    }
+
+    /// Composition-ready constructor: bind the real organization choices,
+    /// purchase-facts, module-access, readiness, startup-entry,
+    /// admin-availability/origin and product-catalogue ports here. The
+    /// launcher enumeration itself runs over the same Holding inspectors
+    /// and identity reads as the front/work legs.
+    pub fn with_launcher(
+        control: DatabasePool,
+        policy: Arc<AccountPolicy>,
+        registry: Arc<ConfiguredHoldingRegistry>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        holdings: Vec<PgAccountSwitcherHolding>,
+        launcher: crate::adapters::account_switcher_launcher::PgSwitcherLauncherPorts,
+    ) -> Result<Self, BusinessError> {
         policy.validate()?;
         let mut by_slug: BTreeMap<String, Arc<HoldingWorkContextInspector>> = BTreeMap::new();
         for holding in holdings {
-            if holding.slug.is_empty() || by_slug.insert(holding.slug, holding.inspector).is_some() {
+            if holding.slug.is_empty() || by_slug.insert(holding.slug, holding.inspector).is_some()
+            {
                 return Err(BusinessError::invalid(
                     "ACCOUNT_SWITCHER_POSTGRES_CONFIGURATION_INVALID",
                     "Use exact distinct registered Holding targets.",
                 ));
             }
         }
+        let launcher = Arc::new(
+            crate::adapters::account_switcher_launcher::PgSwitcherLauncher::new(
+                policy.clone(),
+                by_slug.clone(),
+                clock.clone(),
+                Arc::new(PolicySwitcherOrigins::new(policy.clone())),
+                launcher,
+            ),
+        );
         Ok(Self {
             control,
             policy,
             registry,
             clock,
             holdings: by_slug,
+            launcher,
         })
     }
 
     fn inspector(&self, slug: &str) -> Result<Arc<HoldingWorkContextInspector>, BusinessError> {
-        self.holdings.get(slug).cloned().ok_or_else(holding_unavailable)
+        self.holdings
+            .get(slug)
+            .cloned()
+            .ok_or_else(holding_unavailable)
     }
 }
 
-fn resolve_work_target(
-    workspace: &SwitcherWorkspace,
-) -> Result<ResolvedWorkTarget, BusinessError> {
+fn resolve_work_target(workspace: &SwitcherWorkspace) -> Result<ResolvedWorkTarget, BusinessError> {
     match workspace.kind {
         SwitcherWorkspaceKind::Front => Err(invalid_workspace()),
         SwitcherWorkspaceKind::Work => {
@@ -420,11 +481,9 @@ fn resolve_work_target(
             Ok(ResolvedWorkTarget::ProductBlocked)
         }
         SwitcherWorkspaceKind::Admin => {
-            let target = admin_workspace_target(
-                Some(&workspace.company_id),
-                Some(&workspace.target),
-            )
-            .ok_or_else(invalid_workspace)?;
+            let target =
+                admin_workspace_target(Some(&workspace.company_id), Some(&workspace.target))
+                    .ok_or_else(invalid_workspace)?;
             let (branch_slug, department_slug) = match &target.scope {
                 HoldingWorkspaceScope::Holding { .. } => (None, None),
                 HoldingWorkspaceScope::Branch { branch_slug, .. } => {
@@ -470,7 +529,12 @@ impl SwitcherSessionPort for PgAccountSwitcherPorts {
                     let registry = registry.clone();
                     Box::pin(async move {
                         let session = verify_session_in_transaction(
-                            c, &proof, &audience, &environment, now, &registry,
+                            c,
+                            &proof,
+                            &audience,
+                            &environment,
+                            now,
+                            &registry,
                         )
                         .await?;
                         session.ok_or_else(|| PgTransactionError::Business(session_invalid()))
@@ -491,7 +555,10 @@ impl SwitcherProviderPort for PgAccountSwitcherPorts {
     fn provider_seed<'a>(
         &'a self,
         headers: &'a HeaderMap,
-    ) -> AccountSwitcherFuture<'a, erpx_identity_access_server::public::provider_context::ProviderContextSeed> {
+    ) -> AccountSwitcherFuture<
+        'a,
+        erpx_identity_access_server::public::provider_context::ProviderContextSeed,
+    > {
         Box::pin(async move {
             let inbound = parse_inbound_account_request(&self.policy, headers)?;
             let audience = inbound.audience().clone();
@@ -515,7 +582,12 @@ impl SwitcherProviderPort for PgAccountSwitcherPorts {
                     let selected_cookie = selected_cookie.clone();
                     Box::pin(async move {
                         let session = verify_session_in_transaction(
-                            c, &proof, &audience, &environment, now, &registry,
+                            c,
+                            &proof,
+                            &audience,
+                            &environment,
+                            now,
+                            &registry,
                         )
                         .await?
                         .ok_or_else(|| PgTransactionError::Business(session_invalid()))?;
@@ -567,7 +639,12 @@ impl SwitcherProviderPort for PgAccountSwitcherPorts {
                     let key = key.clone();
                     Box::pin(async move {
                         let session = verify_session_in_transaction(
-                            c, &proof, &audience, &environment, now, &registry,
+                            c,
+                            &proof,
+                            &audience,
+                            &environment,
+                            now,
+                            &registry,
                         )
                         .await?
                         .ok_or_else(|| PgTransactionError::Business(session_invalid()))?;
@@ -605,29 +682,35 @@ impl SwitcherFrontRolePort for PgAccountSwitcherPorts {
             let proof = inbound.into_proof();
             let clock = self.clock.clone();
             inspector
-                .with_account_work(&host, proof, request, SwitcherRoleSources, move |c, scope| {
-                    let clock = clock.clone();
-                    Box::pin(async move {
-                        let now = clock.now().get();
-                        let facts = read_account_work_roles(c, scope, now, true).await?;
-                        facts.require_current(c, scope, now).await?;
-                        let request = scope.request();
-                        Ok(FrontRoleFacts {
-                            selection: facts.selection().map(|row| FrontSelection {
-                                assignment_id: row.assignment_id.clone().unwrap_or_default(),
-                                assignment_version: row.assignment_version.unwrap_or(0),
-                                revision: row.revision,
-                                expires_at: row.expires_at,
-                            }),
-                            options: front_options(&facts),
-                            now,
-                            access_user_id: request.user_id.as_str().to_owned(),
-                            access_session_id: request.session_id.as_str().to_owned(),
-                            access_company_id: request.company_id.as_str().to_owned(),
-                            access_expires_at: request.session_expires_at,
+                .with_account_work(
+                    &host,
+                    proof,
+                    request,
+                    SwitcherRoleSources,
+                    move |c, scope| {
+                        let clock = clock.clone();
+                        Box::pin(async move {
+                            let now = clock.now().get();
+                            let facts = read_account_work_roles(c, scope, now, true).await?;
+                            facts.require_current(c, scope, now).await?;
+                            let request = scope.request();
+                            Ok(FrontRoleFacts {
+                                selection: facts.selection().map(|row| FrontSelection {
+                                    assignment_id: row.assignment_id.clone().unwrap_or_default(),
+                                    assignment_version: row.assignment_version.unwrap_or(0),
+                                    revision: row.revision,
+                                    expires_at: row.expires_at,
+                                }),
+                                options: front_options(&facts),
+                                now,
+                                access_user_id: request.user_id.as_str().to_owned(),
+                                access_session_id: request.session_id.as_str().to_owned(),
+                                access_company_id: request.company_id.as_str().to_owned(),
+                                access_expires_at: request.session_expires_at,
+                            })
                         })
-                    })
-                })
+                    },
+                )
                 .await
                 .map_err(transaction)
         })
@@ -663,31 +746,37 @@ impl SwitcherFrontRolePort for PgAccountSwitcherPorts {
             let version = selection.assignment_version;
             let revision = selection.revision;
             inspector
-                .with_account_work(&host, proof, request, SwitcherRoleSources, move |c, scope| {
-                    let clock = clock.clone();
-                    let user_id = user_id.clone();
-                    let session_id = session_id.clone();
-                    let company_id = company_id.clone();
-                    let assignment_id = assignment_id.clone();
-                    Box::pin(async move {
-                        let request = scope.request();
-                        if request.user_id.as_str() != user_id
-                            || request.session_id.as_str() != session_id
-                            || request.company_id.as_str() != company_id
-                        {
-                            return Err(changed().into());
-                        }
-                        select_work_role_unit(
-                            c,
-                            scope,
-                            &assignment_id,
-                            version,
-                            revision,
-                            clock.as_ref(),
-                        )
-                        .await
-                    })
-                })
+                .with_account_work(
+                    &host,
+                    proof,
+                    request,
+                    SwitcherRoleSources,
+                    move |c, scope| {
+                        let clock = clock.clone();
+                        let user_id = user_id.clone();
+                        let session_id = session_id.clone();
+                        let company_id = company_id.clone();
+                        let assignment_id = assignment_id.clone();
+                        Box::pin(async move {
+                            let request = scope.request();
+                            if request.user_id.as_str() != user_id
+                                || request.session_id.as_str() != session_id
+                                || request.company_id.as_str() != company_id
+                            {
+                                return Err(changed().into());
+                            }
+                            select_work_role_unit(
+                                c,
+                                scope,
+                                &assignment_id,
+                                version,
+                                revision,
+                                clock.as_ref(),
+                            )
+                            .await
+                        })
+                    },
+                )
                 .await
                 .map_err(transaction)
         })
@@ -717,21 +806,27 @@ impl SwitcherWorkRolePort for PgAccountSwitcherPorts {
             let proof = inbound.into_proof();
             let clock = self.clock.clone();
             inspector
-                .with_account_work(&host, proof, request, SwitcherRoleSources, move |c, scope| {
-                    let clock = clock.clone();
-                    Box::pin(async move {
-                        let now = clock.now().get();
-                        let facts = read_account_work_roles(c, scope, now, true).await?;
-                        facts.require_current(c, scope, now).await?;
-                        Ok(RawWorkRoles {
-                            options: work_options(&facts),
-                            selected_id: facts
-                                .selection()
-                                .and_then(|row| row.assignment_id.clone()),
-                            revision: facts.selection().map_or(0, |row| row.revision),
+                .with_account_work(
+                    &host,
+                    proof,
+                    request,
+                    SwitcherRoleSources,
+                    move |c, scope| {
+                        let clock = clock.clone();
+                        Box::pin(async move {
+                            let now = clock.now().get();
+                            let facts = read_account_work_roles(c, scope, now, true).await?;
+                            facts.require_current(c, scope, now).await?;
+                            Ok(RawWorkRoles {
+                                options: work_options(&facts),
+                                selected_id: facts
+                                    .selection()
+                                    .and_then(|row| row.assignment_id.clone()),
+                                revision: facts.selection().map_or(0, |row| row.revision),
+                            })
                         })
-                    })
-                })
+                    },
+                )
                 .await
                 .map_err(transaction)
         })
@@ -763,21 +858,27 @@ impl SwitcherWorkRolePort for PgAccountSwitcherPorts {
             let clock = self.clock.clone();
             let assignment_id = assignment_id.to_owned();
             inspector
-                .with_account_work(&host, proof, request, SwitcherRoleSources, move |c, scope| {
-                    let clock = clock.clone();
-                    let assignment_id = assignment_id.clone();
-                    Box::pin(async move {
-                        select_work_role_unit(
-                            c,
-                            scope,
-                            &assignment_id,
-                            version,
-                            revision,
-                            clock.as_ref(),
-                        )
-                        .await
-                    })
-                })
+                .with_account_work(
+                    &host,
+                    proof,
+                    request,
+                    SwitcherRoleSources,
+                    move |c, scope| {
+                        let clock = clock.clone();
+                        let assignment_id = assignment_id.clone();
+                        Box::pin(async move {
+                            select_work_role_unit(
+                                c,
+                                scope,
+                                &assignment_id,
+                                version,
+                                revision,
+                                clock.as_ref(),
+                            )
+                            .await
+                        })
+                    },
+                )
                 .await
                 .map_err(transaction)
         })
@@ -837,8 +938,19 @@ impl SwitcherOriginPort for PolicySwitcherOrigins {
     }
 }
 
-/// Fail-closed launcher port: exact blocker in module docs. Composition
-/// replaces this with its launcher enumeration when that port lands.
+impl SwitcherLauncherPort for PgAccountSwitcherPorts {
+    fn launch_choices<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> AccountSwitcherFuture<'a, (Vec<ProductLaunchChoice>, Vec<AdminLaunchChoice>)> {
+        self.launcher.launch_choices(headers)
+    }
+}
+
+/// Legacy fail-closed launcher port kept for composition that has not yet
+/// bound the nested launcher ports. New composition uses
+/// `PgAccountSwitcherPorts::with_launcher`, whose default choices port
+/// fails closed with `ACCOUNT_SWITCHER_WORKSPACE_CHOICES_UNAVAILABLE`.
 pub struct UnavailableSwitcherLauncherPort;
 
 impl SwitcherLauncherPort for UnavailableSwitcherLauncherPort {
@@ -928,11 +1040,29 @@ mod tests {
         ));
 
         for bad in [
-            workspace(SwitcherWorkspaceKind::Admin, "admin", "c1", "/holdings/acme/erpx-management"),
-            workspace(SwitcherWorkspaceKind::Admin, "admin", "c1", "/holdings/acme/sales/orders"),
-            workspace(SwitcherWorkspaceKind::Admin, "admin", "", "/holdings/acme/administration"),
+            workspace(
+                SwitcherWorkspaceKind::Admin,
+                "admin",
+                "c1",
+                "/holdings/acme/erpx-management",
+            ),
+            workspace(
+                SwitcherWorkspaceKind::Admin,
+                "admin",
+                "c1",
+                "/holdings/acme/sales/orders",
+            ),
+            workspace(
+                SwitcherWorkspaceKind::Admin,
+                "admin",
+                "",
+                "/holdings/acme/administration",
+            ),
         ] {
-            assert_eq!(resolve_work_target(&bad).unwrap_err().code, "INVALID_WORKSPACE");
+            assert_eq!(
+                resolve_work_target(&bad).unwrap_err().code,
+                "INVALID_WORKSPACE"
+            );
         }
     }
 
@@ -969,13 +1099,18 @@ mod tests {
             "c1",
             "/acme/acme-co/holding/",
         );
-        assert_eq!(resolve_work_target(&front).unwrap_err().code, "INVALID_WORKSPACE");
+        assert_eq!(
+            resolve_work_target(&front).unwrap_err().code,
+            "INVALID_WORKSPACE"
+        );
     }
 
     #[test]
     fn persistence_mapping_hides_sql_details() {
         let error = transaction(PgTransactionError::Persistence(
-            erpx_platform_runtime_server::public::postgres::PersistenceError::new("pool_unavailable"),
+            erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                "pool_unavailable",
+            ),
         ));
         assert_eq!(error.kind, FailureKind::Unavailable);
         assert_eq!(error.code, "ACCOUNT_SWITCHER_UNAVAILABLE");
@@ -1000,7 +1135,10 @@ mod tests {
             }],
         });
         let origins = PolicySwitcherOrigins::new(policy);
-        assert_eq!(origins.product_origin("sales").as_deref(), Some("https://sales.test"));
+        assert_eq!(
+            origins.product_origin("sales").as_deref(),
+            Some("https://sales.test")
+        );
         assert_eq!(origins.product_origin("admin"), None);
         assert_eq!(origins.product_origin("pos"), None);
     }
@@ -1021,7 +1159,9 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(
             "cookie",
-            "other=1; erpx_assignment_platform=pa1; theme=x".parse().unwrap(),
+            "other=1; erpx_assignment_platform=pa1; theme=x"
+                .parse()
+                .unwrap(),
         );
         assert_eq!(
             cookie_value(&headers, "erpx_assignment_platform").as_deref(),

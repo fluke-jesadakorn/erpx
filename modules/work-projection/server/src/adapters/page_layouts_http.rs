@@ -10,7 +10,7 @@
 //! The wire envelope is exactly `{data: LayoutSnapshot}`, matching the
 //! retained Next route after `canonicalDestinationLinks`.
 use crate::domain::navigation_wire::canonical_envelope;
-use crate::domain::page_layouts::{is_configurable_page, parse_page_layout_input, PageLayoutInput};
+use crate::domain::page_layouts::{PageLayoutInput, is_configurable_page, parse_page_layout_input};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, get, header, serde_json,
@@ -80,15 +80,25 @@ fn missing() -> BusinessError {
 }
 
 fn input() -> BusinessError {
-    BusinessError::invalid("LAYOUT_REQUEST_INVALID", "Use the current page-layout route.")
+    BusinessError::invalid(
+        "LAYOUT_REQUEST_INVALID",
+        "Use the current page-layout route.",
+    )
 }
 
 fn origin_forbidden() -> BusinessError {
-    BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.")
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin.",
+    )
 }
 
 fn command_key_required() -> BusinessError {
-    BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key for this action.")
+    BusinessError::invalid(
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    )
 }
 
 fn unavailable() -> BusinessError {
@@ -128,7 +138,9 @@ fn valid_origin(origin: &str) -> bool {
         || !host.split('.').all(|label| {
             !label.is_empty()
                 && label.len() <= 63
-                && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
                 && !label.starts_with('-')
                 && !label.ends_with('-')
         })
@@ -152,7 +164,9 @@ fn secured(mut response: Response) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
@@ -175,7 +189,10 @@ fn error_response(error: BusinessError) -> Response {
         FailureKind::Conflict => StatusCode::CONFLICT,
         FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
     };
-    json_response(status, json!({"error": {"code": error.code, "message": error.message}}))
+    json_response(
+        status,
+        json!({"error": {"code": error.code, "message": error.message}}),
+    )
 }
 
 fn validate_snapshot(data: &Value) -> Result<(), BusinessError> {
@@ -183,9 +200,15 @@ fn validate_snapshot(data: &Value) -> Result<(), BusinessError> {
         return Err(unavailable());
     };
     if map.len() != 5
-        || ["personal", "organization", "version", "organizationVersion", "canPublish"]
-            .iter()
-            .any(|key| !map.contains_key(*key))
+        || [
+            "personal",
+            "organization",
+            "version",
+            "organizationVersion",
+            "canPublish",
+        ]
+        .iter()
+        .any(|key| !map.contains_key(*key))
     {
         return Err(unavailable());
     }
@@ -215,7 +238,9 @@ impl PageLayoutsHttpState {
                 ));
             }
         }
-        Ok(Self { targets: configured })
+        Ok(Self {
+            targets: configured,
+        })
     }
 
     fn target<'a>(
@@ -256,7 +281,10 @@ impl PageLayoutsHttpState {
         page_key: &str,
         query: Option<&str>,
     ) -> Response {
-        match self.read_inner(headers, holding_slug, page_key, query).await {
+        match self
+            .read_inner(headers, holding_slug, page_key, query)
+            .await
+        {
             Ok(response) => response,
             Err(error) => error_response(error),
         }
@@ -285,7 +313,10 @@ impl PageLayoutsHttpState {
             })
             .await?;
         validate_snapshot(&response.data)?;
-        Ok(json_response(StatusCode::OK, canonical_envelope(response.data)))
+        Ok(json_response(
+            StatusCode::OK,
+            canonical_envelope(response.data),
+        ))
     }
 
     pub async fn command(
@@ -296,7 +327,10 @@ impl PageLayoutsHttpState {
         query: Option<&str>,
         body: &[u8],
     ) -> Response {
-        match self.command_inner(headers, holding_slug, page_key, query, body).await {
+        match self
+            .command_inner(headers, holding_slug, page_key, query, body)
+            .await
+        {
             Ok(response) => response,
             Err(error) => error_response(error),
         }
@@ -353,7 +387,10 @@ impl PageLayoutsHttpState {
             })
             .await?;
         validate_snapshot(&response.data)?;
-        Ok(json_response(StatusCode::OK, canonical_envelope(response.data)))
+        Ok(json_response(
+            StatusCode::OK,
+            canonical_envelope(response.data),
+        ))
     }
 }
 
@@ -363,7 +400,14 @@ async fn read_handler(
     request: Request,
 ) -> Response {
     let query = request.uri().query().map(str::to_owned);
-    state.read(request.headers(), &holding_slug, &page_key, query.as_deref()).await
+    state
+        .read(
+            request.headers(),
+            &holding_slug,
+            &page_key,
+            query.as_deref(),
+        )
+        .await
 }
 
 async fn command_handler(
@@ -377,14 +421,14 @@ async fn command_handler(
         Ok(body) => body,
         Err(_) => return error_response(input()),
     };
-    state.command(&headers, &holding_slug, &page_key, query.as_deref(), &body).await
+    state
+        .command(&headers, &holding_slug, &page_key, query.as_deref(), &body)
+        .await
 }
 
 /// Build the page-layout router for exact registered Holding targets. The lead
 /// mounts the returned Router into the private gateway.
-pub fn page_layouts_router(
-    targets: Vec<PageLayoutsHttpTarget>,
-) -> Result<Router, BusinessError> {
+pub fn page_layouts_router(targets: Vec<PageLayoutsHttpTarget>) -> Result<Router, BusinessError> {
     let state = Arc::new(PageLayoutsHttpState::new(targets)?);
     Ok(Router::new()
         .route(
@@ -452,7 +496,9 @@ mod tests {
     }
 
     fn state() -> (PageLayoutsHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake { seen: Mutex::new(Vec::new()) });
+        let fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+        });
         let state = PageLayoutsHttpState::new(vec![PageLayoutsHttpTarget {
             host: "acme.jesadakorn.com".into(),
             holding_slug: "acme".into(),
@@ -502,24 +548,37 @@ mod tests {
             None,
         ));
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "private, no-store");
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
         let value = block_on(body(response));
         assert_eq!(value["data"]["version"], 2);
         assert_eq!(value["data"]["organizationVersion"], 3);
         assert_eq!(value["data"]["canPublish"], true);
         assert_eq!(value.as_object().unwrap().len(), 1);
-        assert_eq!(fake.seen.lock().unwrap().as_slice(), ["read:acme.jesadakorn.com:acme:people-directory"]);
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["read:acme.jesadakorn.com:acme:people-directory"]
+        );
     }
 
     #[test]
     fn unknown_page_and_query_are_rejected() {
         let (state, _) = state();
         assert_eq!(
-            block_on(state.read(&headers(None, None, false), "acme", "platform-home", None)).status(),
+            block_on(state.read(&headers(None, None, false), "acme", "platform-home", None))
+                .status(),
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            block_on(state.read(&headers(None, None, false), "acme", "people-directory", Some("x=1"))).status(),
+            block_on(state.read(
+                &headers(None, None, false),
+                "acme",
+                "people-directory",
+                Some("x=1")
+            ))
+            .status(),
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
@@ -527,9 +586,14 @@ mod tests {
     #[test]
     fn post_validates_command_key_body_and_origin() {
         let (state, fake) = state();
-        let valid = br#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[]}}"#;
+        let valid =
+            br#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[]}}"#;
         let response = block_on(state.command(
-            &headers(Some("https://acme.jesadakorn.com"), Some("wp-layout:save:1"), true),
+            &headers(
+                Some("https://acme.jesadakorn.com"),
+                Some("wp-layout:save:1"),
+                true,
+            ),
             "acme",
             "people-directory",
             None,
@@ -543,8 +607,14 @@ mod tests {
         );
         assert_eq!(
             block_on(state.command(
-                &headers(Some("https://acme.jesadakorn.com"), Some("wp-layout:save:1"), true),
-                "acme", "people-directory", None,
+                &headers(
+                    Some("https://acme.jesadakorn.com"),
+                    Some("wp-layout:save:1"),
+                    true
+                ),
+                "acme",
+                "people-directory",
+                None,
                 br#"{"action":"publish","expectedVersion":2,"layout":null}"#
             ))
             .status(),
@@ -562,7 +632,10 @@ mod tests {
         assert_eq!(
             block_on(state.command(
                 &headers(Some("https://evil.test"), Some("wp-layout:save:1"), true),
-                "acme", "people-directory", None, valid
+                "acme",
+                "people-directory",
+                None,
+                valid
             ))
             .status(),
             StatusCode::FORBIDDEN

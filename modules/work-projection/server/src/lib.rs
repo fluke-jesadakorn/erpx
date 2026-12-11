@@ -1,4 +1,4 @@
-mod domain;
-mod application;
 mod adapters;
+mod application;
+mod domain;
 pub mod public;

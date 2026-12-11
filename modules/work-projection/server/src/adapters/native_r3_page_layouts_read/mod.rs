@@ -17,10 +17,10 @@ mod domain;
 mod http;
 mod postgres;
 
-pub use application::{handle, PageLayoutsReadPort, ReadFuture};
-pub use domain::{project_snapshot, validate, ReadQuery};
+pub use application::{PageLayoutsReadPort, ReadFuture, handle};
+pub use domain::{ReadQuery, project_snapshot, validate};
 pub use http::{
-    router_for_holdings, LaneTarget, NativePageLayoutsBackend, PageLayoutsReadAuthority,
-    PageLayoutsReadContext,
+    LaneTarget, NativePageLayoutsBackend, PageLayoutsReadAuthority, PageLayoutsReadContext,
+    router_for_holdings,
 };
 pub use postgres::PgPageLayoutRead;

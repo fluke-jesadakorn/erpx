@@ -10,7 +10,7 @@
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::{Value, json};
-use sqlx::{Database, PgConnection, Postgres, Row, query::Query, postgres::PgRow};
+use sqlx::{Database, PgConnection, Postgres, Row, postgres::PgRow, query::Query};
 
 pub type CalendarReadError = PgTransactionError<BusinessError>;
 
@@ -57,7 +57,8 @@ const ALL: &[&str] = &[
 
 const TIME_SQL: &str = "SELECT (extract(epoch FROM ($1::timestamp AT TIME ZONE $2::text))*1000)::bigint starts_at,(extract(epoch FROM ($3::timestamp AT TIME ZONE $4::text))*1000)::bigint ends_at,to_char(($5::timestamp AT TIME ZONE $6::text) AT TIME ZONE $7::text,'YYYY-MM-DD\"T\"HH24:MI') start_local,to_char(($8::timestamp AT TIME ZONE $9::text) AT TIME ZONE $10::text,'YYYY-MM-DD\"T\"HH24:MI') end_local";
 const SERIES_SQL: &str = "SELECT frequency,interval_count,weekdays,end_kind,occurrence_count,until_date FROM calendar_series WHERE appointment_id=$1";
-const ATTENDEE_USERS_SQL: &str = "SELECT user_id FROM calendar_attendees WHERE appointment_id=$1 AND company_id=$2";
+const ATTENDEE_USERS_SQL: &str =
+    "SELECT user_id FROM calendar_attendees WHERE appointment_id=$1 AND company_id=$2";
 const APPOINTMENT_SQL: &str = "SELECT * FROM calendar_appointments WHERE id=$1 AND company_id=$2";
 const PARTICIPANTS_SQL: &str = "SELECT person_id FROM calendar_appointment_participants WHERE appointment_id=$1 AND company_id=$2";
 const ANNOUNCEMENT_SQL: &str = "SELECT * FROM calendar_announcements WHERE id=$1 AND company_id=$2";
@@ -73,7 +74,8 @@ const OCCURRENCE_RESPONSE_SQL: &str = "SELECT response FROM calendar_occurrence_
 const MOVED_OCCURRENCES_SQL: &str = "SELECT occurrence_key,start_local,end_local FROM calendar_occurrence_exceptions WHERE appointment_id=$1 AND company_id=$2 AND cancelled=false AND start_local IS NOT NULL AND end_local IS NOT NULL";
 const OCCURRENCE_EXCEPTIONS_SQL: &str = "SELECT * FROM calendar_occurrence_exceptions WHERE company_id=$1 AND appointment_id IN (SELECT jsonb_array_elements_text($2::jsonb))";
 const OCCURRENCE_RESPONSES_SQL: &str = "SELECT appointment_id,occurrence_key,user_id,response FROM calendar_occurrence_responses WHERE company_id=$1 AND appointment_id IN (SELECT jsonb_array_elements_text($2::jsonb))";
-const APPOINTMENT_VERSION_SQL: &str = "SELECT version FROM calendar_appointments WHERE id=$1 AND company_id=$2";
+const APPOINTMENT_VERSION_SQL: &str =
+    "SELECT version FROM calendar_appointments WHERE id=$1 AND company_id=$2";
 const REMINDER_CONFIGURATION_SQL: &str = "SELECT jsonb_build_object('record',to_jsonb(a)-ARRAY['version','updated_at'],'attendee',to_jsonb(t)-ARRAY['response','response_at'],'series',(SELECT to_jsonb(s)-'version' FROM calendar_series s WHERE s.appointment_id=a.id AND s.company_id=a.company_id),'exceptions',(SELECT jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key) FROM calendar_occurrence_exceptions e WHERE e.appointment_id=a.id AND e.company_id=a.company_id))::text image FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=$1 AND a.company_id=$2 AND t.user_id=$3";
 const REMINDER_AUTHORIZATION_SQL: &str = "SELECT * FROM calendar_reminder_execution_authorizations WHERE appointment_id=$1 AND company_id=$2 AND recipient_id=$3 ORDER BY source_version DESC,created_at DESC,command_id DESC LIMIT 1";
 /// Byte-identical to the retired `calendar-index-facts.ts` read2 literal; `$n`
@@ -96,19 +98,8 @@ pub fn arity(kind: &str) -> Option<usize> {
         READ_61 | READ_68 => Some(4),
         READ_69 => Some(2),
         READ_03 => Some(1),
-        READ_04
-        | READ_12
-        | READ_13
-        | READ_23
-        | READ_26
-        | READ_30
-        | READ_37
-        | READ_42
-        | READ_53
-        | READ_62
-        | READ_63
-        | READ_64
-        | READ_65 => Some(2),
+        READ_04 | READ_12 | READ_13 | READ_23 | READ_26 | READ_30 | READ_37 | READ_42 | READ_53
+        | READ_62 | READ_63 | READ_64 | READ_65 => Some(2),
         _ => None,
     }
 }
@@ -138,9 +129,7 @@ fn bind_one<'q>(query: BoundQuery<'q>, value: &'q Value) -> BoundQuery<'q> {
         Value::Null => query.bind(Option::<String>::None),
         Value::Bool(value) => query.bind(*value),
         Value::Number(number) if number.is_i64() => query.bind(number.as_i64().unwrap_or(0)),
-        Value::Number(number) if number.is_u64() => {
-            query.bind(number.as_u64().unwrap_or(0) as i64)
-        }
+        Value::Number(number) if number.is_u64() => query.bind(number.as_u64().unwrap_or(0) as i64),
         Value::Number(number) => query.bind(number.as_f64().unwrap_or(0.0)),
         Value::String(value) => query.bind(value.clone()),
         other => query.bind(other.to_string()),
@@ -331,7 +320,10 @@ where
     let row = bind_all(sqlx::query(sql), values)
         .fetch_optional(&mut *connection)
         .await?;
-    row.as_ref().map(&map).transpose().map(|v| v.unwrap_or(Value::Null))
+    row.as_ref()
+        .map(&map)
+        .transpose()
+        .map(|v| v.unwrap_or(Value::Null))
 }
 
 async fn all<F>(
@@ -362,7 +354,15 @@ pub async fn execute_calendar_read(
     let result = match command.kind {
         READ_01 => first(TIME_SQL, command.values, time, connection).await?,
         READ_03 => first(SERIES_SQL, command.values, series, connection).await?,
-        READ_04 => all(ATTENDEE_USERS_SQL, command.values, attendee_user, connection).await?,
+        READ_04 => {
+            all(
+                ATTENDEE_USERS_SQL,
+                command.values,
+                attendee_user,
+                connection,
+            )
+            .await?
+        }
         READ_12 | READ_26 | READ_37 => {
             first(APPOINTMENT_SQL, command.values, appointment, connection).await?
         }
@@ -370,33 +370,106 @@ pub async fn execute_calendar_read(
         READ_23 | READ_53 => {
             first(ANNOUNCEMENT_SQL, command.values, announcement, connection).await?
         }
-        READ_30 => all(ATTENDEE_STATE_SQL, command.values, attendee_state, connection).await?,
+        READ_30 => {
+            all(
+                ATTENDEE_STATE_SQL,
+                command.values,
+                attendee_state,
+                connection,
+            )
+            .await?
+        }
         READ_38 => first(ATTENDANCE_SQL, command.values, attendance, connection).await?,
         READ_42 => first(ORGANIZER_SQL, command.values, attendee_user, connection).await?,
         READ_60 => {
-            first(OCCURRENCE_EXCEPTION_SQL, command.values, occurrence_exception_change, connection)
-                .await?
+            first(
+                OCCURRENCE_EXCEPTION_SQL,
+                command.values,
+                occurrence_exception_change,
+                connection,
+            )
+            .await?
         }
         READ_61 => {
-            first(OCCURRENCE_RESPONSE_SQL, command.values, occurrence_response_value, connection)
-                .await?
+            first(
+                OCCURRENCE_RESPONSE_SQL,
+                command.values,
+                occurrence_response_value,
+                connection,
+            )
+            .await?
         }
-        READ_62 => all(MOVED_OCCURRENCES_SQL, command.values, moved_occurrence, connection).await?,
-        READ_63 => all(OCCURRENCE_EXCEPTIONS_SQL, command.values, occurrence_exception, connection).await?,
-        READ_64 => all(OCCURRENCE_RESPONSES_SQL, command.values, occurrence_response, connection).await?,
+        READ_62 => {
+            all(
+                MOVED_OCCURRENCES_SQL,
+                command.values,
+                moved_occurrence,
+                connection,
+            )
+            .await?
+        }
+        READ_63 => {
+            all(
+                OCCURRENCE_EXCEPTIONS_SQL,
+                command.values,
+                occurrence_exception,
+                connection,
+            )
+            .await?
+        }
+        READ_64 => {
+            all(
+                OCCURRENCE_RESPONSES_SQL,
+                command.values,
+                occurrence_response,
+                connection,
+            )
+            .await?
+        }
         READ_65 => first(APPOINTMENT_VERSION_SQL, command.values, version, connection).await?,
-        READ_66 => first(REMINDER_CONFIGURATION_SQL, command.values, image, connection).await?,
-        READ_67 => {
-            first(REMINDER_AUTHORIZATION_SQL, command.values, reminder_authorization, connection)
-                .await?
+        READ_66 => {
+            first(
+                REMINDER_CONFIGURATION_SQL,
+                command.values,
+                image,
+                connection,
+            )
+            .await?
         }
-        READ_68 => first(INTERVAL_BOUNDS_SQL, command.values, interval_bounds, connection).await?,
-        READ_69 => all(CALENDAR_HISTORY_SQL, command.values, calendar_history, connection).await?,
-        _ => return Err(BusinessError::invalid(
-            "WORK_CALENDAR_READ_INVALID",
-            "Unsupported calendar read kind.",
-        )
-        .into()),
+        READ_67 => {
+            first(
+                REMINDER_AUTHORIZATION_SQL,
+                command.values,
+                reminder_authorization,
+                connection,
+            )
+            .await?
+        }
+        READ_68 => {
+            first(
+                INTERVAL_BOUNDS_SQL,
+                command.values,
+                interval_bounds,
+                connection,
+            )
+            .await?
+        }
+        READ_69 => {
+            all(
+                CALENDAR_HISTORY_SQL,
+                command.values,
+                calendar_history,
+                connection,
+            )
+            .await?
+        }
+        _ => {
+            return Err(BusinessError::invalid(
+                "WORK_CALENDAR_READ_INVALID",
+                "Unsupported calendar read kind.",
+            )
+            .into());
+        }
     };
     Ok(result)
 }

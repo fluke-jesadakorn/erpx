@@ -91,9 +91,11 @@ fn invalid(code: &'static str, message: &'static str) -> BusinessError {
 pub fn parse_page_layout_input(value: &Value) -> Result<PageLayoutInput, BusinessError> {
     let invalid_input = || invalid("LAYOUT_INPUT_INVALID", "Provide a valid layout command.");
     if !value.is_object()
-        || !value
-            .as_object()
-            .is_some_and(|map| ["action", "expectedVersion", "layout"].iter().all(|key| map.contains_key(*key)))
+        || !value.as_object().is_some_and(|map| {
+            ["action", "expectedVersion", "layout"]
+                .iter()
+                .all(|key| map.contains_key(*key))
+        })
     {
         return Err(invalid_input());
     }
@@ -103,16 +105,27 @@ pub fn parse_page_layout_input(value: &Value) -> Result<PageLayoutInput, Busines
         "save" => PageLayoutAction::Save,
         "reset" => PageLayoutAction::Reset,
         "publish" => PageLayoutAction::Publish,
-        _ => return Err(invalid("LAYOUT_INPUT_INVALID", "Provide a valid layout command.")),
+        _ => {
+            return Err(invalid(
+                "LAYOUT_INPUT_INVALID",
+                "Provide a valid layout command.",
+            ));
+        }
     };
     if wire.expected_version < 0 {
-        return Err(invalid("LAYOUT_INPUT_INVALID", "Provide a valid layout command."));
+        return Err(invalid(
+            "LAYOUT_INPUT_INVALID",
+            "Provide a valid layout command.",
+        ));
     }
     let layout = wire
         .layout
         .map(|layout| {
             if layout.schema_version != 1 || layout.widgets.len() > 120 {
-                return Err(invalid("LAYOUT_INPUT_INVALID", "Provide a valid layout command."));
+                return Err(invalid(
+                    "LAYOUT_INPUT_INVALID",
+                    "Provide a valid layout command.",
+                ));
             }
             let mut seen = BTreeSet::new();
             let mut widgets = Vec::with_capacity(layout.widgets.len());
@@ -125,7 +138,10 @@ pub fn parse_page_layout_input(value: &Value) -> Result<PageLayoutInput, Busines
                         .is_some_and(|height| !(160..=1600).contains(&height))
                     || !seen.insert(widget.id.clone())
                 {
-                    return Err(invalid("LAYOUT_INPUT_INVALID", "Provide a valid layout command."));
+                    return Err(invalid(
+                        "LAYOUT_INPUT_INVALID",
+                        "Provide a valid layout command.",
+                    ));
                 }
                 widgets.push(LayoutItem {
                     id: widget.id,
@@ -159,7 +175,10 @@ pub fn decode_layout(
     let layout: PageLayout = serde_json::from_str(raw)
         .map_err(|_| invalid("LAYOUT_STORED_INVALID", "The saved layout is unavailable."))?;
     if layout.schema_version != 1 {
-        return Err(invalid("LAYOUT_STORED_INVALID", "The saved layout is unavailable."));
+        return Err(invalid(
+            "LAYOUT_STORED_INVALID",
+            "The saved layout is unavailable.",
+        ));
     }
     Ok(Some(PageLayout {
         schema_version: 1,
@@ -231,8 +250,18 @@ mod tests {
                 }),
             }
         );
-        assert!(parse_page_layout_input(&json!({"action":"save","expectedVersion":1,"layout":null,"extra":1})).is_err());
-        assert!(parse_page_layout_input(&json!({"action":"publish","expectedVersion":-1,"layout":null})).is_err());
+        assert!(
+            parse_page_layout_input(
+                &json!({"action":"save","expectedVersion":1,"layout":null,"extra":1})
+            )
+            .is_err()
+        );
+        assert!(
+            parse_page_layout_input(
+                &json!({"action":"publish","expectedVersion":-1,"layout":null})
+            )
+            .is_err()
+        );
         assert!(parse_page_layout_input(&json!({"action":"save","expectedVersion":1,"layout":{"schemaVersion":2,"widgets":[]}})).is_err());
         assert!(parse_page_layout_input(&json!({"action":"save","expectedVersion":1,"layout":{"schemaVersion":1,"widgets":[{"id":"w","columns":2,"height":null,"hidden":false}]}})).is_err());
         assert!(parse_page_layout_input(&json!({"action":"save","expectedVersion":1,"layout":{"schemaVersion":1,"widgets":[{"id":"w","columns":12,"height":null,"hidden":false},{"id":"w","columns":12,"height":null,"hidden":true}]}})).is_err());

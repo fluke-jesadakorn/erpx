@@ -1,9 +1,9 @@
 //! Native Work Projection report HTTP ingress on registered Holding targets.
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, StatusCode};
 use erpx_work_projection_server::public::work_report_read_http::{
-    WorkReportHttpBackend, WorkReportHttpFuture, WorkReportHttpRequest, WorkReportHttpProjection,
-    WorkReportHttpResponse, WorkReportHttpState, WorkReportHttpTarget, parse_work_report_projection,
-    work_report_router,
+    WorkReportHttpBackend, WorkReportHttpFuture, WorkReportHttpProjection, WorkReportHttpRequest,
+    WorkReportHttpResponse, WorkReportHttpState, WorkReportHttpTarget,
+    parse_work_report_projection, work_report_router,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -91,8 +91,12 @@ fn reads_the_exact_registered_target_and_projection() {
 fn rejects_wrong_origin_and_unknown_holding() {
     let (state, _) = state();
     assert_eq!(
-        block_on(state.read(&headers(Some("https://evil.test")), "acme", &projection(false)))
-            .status(),
+        block_on(state.read(
+            &headers(Some("https://evil.test")),
+            "acme",
+            &projection(false)
+        ))
+        .status(),
         StatusCode::FORBIDDEN
     );
     assert_eq!(
@@ -111,11 +115,13 @@ fn router_builds_for_the_exact_native_report_path() {
     let backend: Arc<dyn WorkReportHttpBackend> = Arc::new(Fake {
         seen: Mutex::new(Vec::new()),
     });
-    assert!(work_report_router(vec![WorkReportHttpTarget {
-        host: "holding.erpxbrowser.test:3102".into(),
-        holding_slug: "acme".into(),
-        origin: "http://127.0.0.1:3102".into(),
-        backend,
-    }])
-    .is_ok());
+    assert!(
+        work_report_router(vec![WorkReportHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend,
+        }])
+        .is_ok()
+    );
 }

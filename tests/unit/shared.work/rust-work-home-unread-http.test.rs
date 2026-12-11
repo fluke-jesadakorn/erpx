@@ -1,5 +1,7 @@
 //! Native Work Projection Home unread HTTP ingress on registered Holding targets.
-use erpx_platform_runtime_server::public::http_support::{HeaderMap, Response, StatusCode, body::to_bytes};
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, Response, StatusCode, body::to_bytes,
+};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_work_projection_server::public::work_home_unread_http::{
     WorkHomeUnreadHttpBackend, WorkHomeUnreadHttpFuture, WorkHomeUnreadHttpRequest,

@@ -17,14 +17,29 @@ const ROUTE_PREFIXES: &[(&str, &str)] = &[
     ("manage-erpx/iam", "erpx-management/iam"),
     ("manage-erpx", "erpx-management"),
     ("finance/group-editions", "finance/reports/group-editions"),
-    ("finance/hospitality-settings", "finance/setup/hospitality-settings"),
-    ("finance/book-adjustments", "finance/accounting/book-adjustments"),
+    (
+        "finance/hospitality-settings",
+        "finance/setup/hospitality-settings",
+    ),
+    (
+        "finance/book-adjustments",
+        "finance/accounting/book-adjustments",
+    ),
     ("finance/supplier-batches", "finance/cash/supplier-batches"),
     ("finance/accounting", "finance/accounting/journals"),
     ("finance/thai-documents", "finance/setup/thai-documents"),
-    ("finance/hotel-documents", "finance/accounting/hotels/documents"),
-    ("finance/hotel-accounts", "finance/accounting/hotels/accounts"),
-    ("finance/statement-packages", "finance/reports/statement-packages"),
+    (
+        "finance/hotel-documents",
+        "finance/accounting/hotels/documents",
+    ),
+    (
+        "finance/hotel-accounts",
+        "finance/accounting/hotels/accounts",
+    ),
+    (
+        "finance/statement-packages",
+        "finance/reports/statement-packages",
+    ),
     ("finance/invoices", "finance/documents/invoices"),
     ("finance/payments", "finance/cash/payments"),
     ("finance/refunds", "finance/cash/refunds"),
@@ -42,9 +57,15 @@ const ROUTE_PREFIXES: &[(&str, &str)] = &[
     ("finance", "finance/today"),
     ("people/settings", "people-organization/people/hr-settings"),
     ("people/payslips", "people-organization/people/payslips"),
-    ("people/organization", "people-organization/people/organization"),
+    (
+        "people/organization",
+        "people-organization/people/organization",
+    ),
     ("people/clearance", "people-organization/people/clearance"),
-    ("people/hire-handoffs", "people-organization/people/hire-handoffs"),
+    (
+        "people/hire-handoffs",
+        "people-organization/people/hire-handoffs",
+    ),
     ("people/evaluation", "people-organization/people/evaluation"),
     ("people/directory", "people-organization/people/directory"),
     ("people/payroll", "people-organization/people/payroll"),
@@ -56,12 +77,30 @@ const ROUTE_PREFIXES: &[(&str, &str)] = &[
     ("talent", "people-organization/talent"),
     ("benefits", "people-organization/benefits"),
     ("customer-followups", "customers-sales/sales/followups"),
-    ("customer-duplicates", "customers-sales/customers/reviews/duplicates"),
-    ("customer-identity", "customers-sales/customers/reviews/identity"),
-    ("customer-access", "customers-sales/customers/reviews/access"),
-    ("support/ticket-portal", "customers-sales/customers/service/portal"),
-    ("support/incidents", "customers-sales/customers/service/incidents"),
-    ("support/sessions", "customers-sales/customers/service/sessions"),
+    (
+        "customer-duplicates",
+        "customers-sales/customers/reviews/duplicates",
+    ),
+    (
+        "customer-identity",
+        "customers-sales/customers/reviews/identity",
+    ),
+    (
+        "customer-access",
+        "customers-sales/customers/reviews/access",
+    ),
+    (
+        "support/ticket-portal",
+        "customers-sales/customers/service/portal",
+    ),
+    (
+        "support/incidents",
+        "customers-sales/customers/service/incidents",
+    ),
+    (
+        "support/sessions",
+        "customers-sales/customers/service/sessions",
+    ),
     ("support/sla", "customers-sales/customers/service/sla"),
     ("support", "customers-sales/customers/service/cases"),
     ("customers", "customers-sales/customers/directory"),
@@ -187,7 +226,14 @@ mod tests {
 
     #[test]
     fn destination_key_matches_the_ts_regex() {
-        for key in ["href", "primaryHref", "details_href", "xHref", "Href", "_href"] {
+        for key in [
+            "href",
+            "primaryHref",
+            "details_href",
+            "xHref",
+            "Href",
+            "_href",
+        ] {
             assert!(is_destination_key(key), "{key}");
         }
         for key in ["hrefValue", "referral", "other_href_value"] {
@@ -197,15 +243,30 @@ mod tests {
 
     #[test]
     fn api_absolute_and_holding_links_are_untouched() {
-        assert_eq!(canonical_destination_link("/api/v1/holdings/acme/navigation"), "/api/v1/holdings/acme/navigation");
-        assert_eq!(canonical_destination_link("/holdings/acme/work?view=actions"), "/holdings/acme/work?view=actions");
-        assert_eq!(canonical_destination_link("https://acme.jesadakorn.com/work"), "https://acme.jesadakorn.com/work");
+        assert_eq!(
+            canonical_destination_link("/api/v1/holdings/acme/navigation"),
+            "/api/v1/holdings/acme/navigation"
+        );
+        assert_eq!(
+            canonical_destination_link("/holdings/acme/work?view=actions"),
+            "/holdings/acme/work?view=actions"
+        );
+        assert_eq!(
+            canonical_destination_link("https://acme.jesadakorn.com/work"),
+            "https://acme.jesadakorn.com/work"
+        );
     }
 
     #[test]
     fn legacy_relative_hrefs_are_mapped_and_suffix_kept() {
-        assert_eq!(canonical_destination_link("/support/incidents/incident-1"), "/customers-sales/customers/service/incidents/incident-1");
-        assert_eq!(canonical_destination_link("/maintenance/plans/plan-1?view=week"), "/services/assets/plans/plan-1?view=week");
+        assert_eq!(
+            canonical_destination_link("/support/incidents/incident-1"),
+            "/customers-sales/customers/service/incidents/incident-1"
+        );
+        assert_eq!(
+            canonical_destination_link("/maintenance/plans/plan-1?view=week"),
+            "/services/assets/plans/plan-1?view=week"
+        );
         assert_eq!(canonical_destination_link("/work/routing"), "/work/routing");
     }
 
@@ -220,15 +281,24 @@ mod tests {
         });
         let mut value = value;
         canonical_destination_links(&mut value);
-        assert_eq!(value["data"]["attention"]["items"][0]["href"], "/customers-sales/customers/service/cases/ticket-1");
+        assert_eq!(
+            value["data"]["attention"]["items"][0]["href"],
+            "/customers-sales/customers/service/cases/ticket-1"
+        );
         assert_eq!(value["data"]["attention"]["items"][0]["title"], "Ticket");
-        assert_eq!(value["data"]["attention"]["items"][0]["secondaryHref"], "/inventory-quality/quality/q-1");
+        assert_eq!(
+            value["data"]["attention"]["items"][0]["secondaryHref"],
+            "/inventory-quality/quality/q-1"
+        );
         assert_eq!(value["data"]["api"], "/api/v1/holdings/acme/navigation");
         assert_eq!(value["data"]["workViewAvailability"]["team"], true);
     }
 
     #[test]
     fn envelope_has_exactly_the_data_key() {
-        assert_eq!(canonical_envelope(json!({"home": 2})), json!({"data": {"home": 2}}));
+        assert_eq!(
+            canonical_envelope(json!({"home": 2})),
+            json!({"data": {"home": 2}})
+        );
     }
 }

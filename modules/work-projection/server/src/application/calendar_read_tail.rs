@@ -11,8 +11,8 @@ use crate::{
     },
     domain::calendar_read_tail::{
         AppointmentRow, AppointmentVersion, CalendarReadFamily, MovedOccurrence,
-        OccurrenceException, OccurrenceExceptionChange, OccurrenceResponse, OccurrenceResponseValue,
-        ReminderAuthorization, ReminderConfiguration,
+        OccurrenceException, OccurrenceExceptionChange, OccurrenceResponse,
+        OccurrenceResponseValue, ReminderAuthorization, ReminderConfiguration,
     },
 };
 use erpx_platform_shared_server::public::BusinessError;
@@ -41,7 +41,9 @@ fn one<T: DeserializeOwned>(value: Value) -> Result<Option<T>, CalendarReadError
     if value.is_null() {
         Ok(None)
     } else {
-        serde_json::from_value(value).map(Some).map_err(|_| invalid())
+        serde_json::from_value(value)
+            .map(Some)
+            .map_err(|_| invalid())
     }
 }
 
@@ -63,7 +65,11 @@ impl<'a> CalendarReadTail<'a> {
         }
     }
 
-    async fn read(&mut self, kind: &'static str, values: Vec<Value>) -> Result<Value, CalendarReadError> {
+    async fn read(
+        &mut self,
+        kind: &'static str,
+        values: Vec<Value>,
+    ) -> Result<Value, CalendarReadError> {
         let command = CalendarReadCommand {
             kind,
             values: &values,
@@ -74,8 +80,13 @@ impl<'a> CalendarReadTail<'a> {
 
     /// Appointment-row family. The existing `READ_12` fact is re-exposed here
     /// so all three families share one typed owner-local surface.
-    pub async fn appointment_row(&mut self, id: &str) -> Result<Option<AppointmentRow>, CalendarReadError> {
-        let result = self.read(READ_12, vec![json!(id), json!(self.company_id)]).await?;
+    pub async fn appointment_row(
+        &mut self,
+        id: &str,
+    ) -> Result<Option<AppointmentRow>, CalendarReadError> {
+        let result = self
+            .read(READ_12, vec![json!(id), json!(self.company_id)])
+            .await?;
         one(result)
     }
 
@@ -88,7 +99,11 @@ impl<'a> CalendarReadTail<'a> {
         let result = self
             .read(
                 READ_60,
-                vec![json!(appointment_id), json!(self.company_id), json!(occurrence_key)],
+                vec![
+                    json!(appointment_id),
+                    json!(self.company_id),
+                    json!(occurrence_key),
+                ],
             )
             .await?;
         one(result)

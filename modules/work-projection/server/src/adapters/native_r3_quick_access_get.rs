@@ -12,16 +12,12 @@
 //! supplied by composition through [`QuickAccessGetAuthority`]; the router
 //! never mints or widens a session and never consults TypeScript.
 
-use crate::public::quick_access_preferences::{
-    QuickAccessPreference, read_quick_access,
-};
+use crate::public::quick_access_preferences::{QuickAccessPreference, read_quick_access};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, header, routing::get, serde_json,
 };
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, PgTransactionError,
-};
+use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::Serialize;
 use sqlx::Connection;
@@ -160,7 +156,10 @@ pub struct QuickAccessGetRequest<'a> {
 
 /// Validate the area, obtain the verified scope, execute the owner preference
 /// read and return the exact retired wire shape.
-pub async fn read_quick_access_get<A: QuickAccessGetAuthority + ?Sized, R: QuickAccessGetReader + ?Sized>(
+pub async fn read_quick_access_get<
+    A: QuickAccessGetAuthority + ?Sized,
+    R: QuickAccessGetReader + ?Sized,
+>(
     authority: &A,
     reader: &R,
     request: QuickAccessGetRequest<'_>,
@@ -208,12 +207,7 @@ impl QuickAccessGetReader for PgQuickAccessGet {
         context_key: &'a str,
     ) -> QuickAccessGetFuture<'a, QuickAccessPreference> {
         Box::pin(async move {
-            let mut connection = self
-                .pool
-                .raw()
-                .acquire()
-                .await
-                .map_err(|_| unavailable())?;
+            let mut connection = self.pool.raw().acquire().await.map_err(|_| unavailable())?;
             let mut tx = connection.begin().await.map_err(|_| unavailable())?;
             let result = read_quick_access(&mut tx, user_id, surface, context_key).await;
             match result {
@@ -260,14 +254,11 @@ fn error_response(error: BusinessError) -> Response {
 }
 
 fn bounded(wire: QuickAccessPreferenceWire) -> Response {
-    let mut response = (
-        StatusCode::OK,
-        Json(serde_json::json!({"data": wire})),
-    )
-        .into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    let mut response = (StatusCode::OK, Json(serde_json::json!({"data": wire}))).into_response();
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
     response
 }
 
@@ -277,7 +268,9 @@ fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, 
     if values.next().is_some() {
         return Err(invalid_host());
     }
-    first.map(|value| value.to_str().map_err(|_| invalid_host())).transpose()
+    first
+        .map(|value| value.to_str().map_err(|_| invalid_host()))
+        .transpose()
 }
 
 async fn read(
@@ -438,7 +431,11 @@ mod tests {
         );
         assert_eq!(
             seen.lock().unwrap().as_slice(),
-            &[("user-1".to_owned(), "account-my-access".to_owned(), "account".to_owned())]
+            &[(
+                "user-1".to_owned(),
+                "account-my-access".to_owned(),
+                "account".to_owned()
+            )]
         );
     }
 
@@ -475,7 +472,10 @@ mod tests {
         );
     }
 
-    async fn exchange(addr: std::net::SocketAddr, request: String) -> (u16, String, serde_json::Value) {
+    async fn exchange(
+        addr: std::net::SocketAddr,
+        request: String,
+    ) -> (u16, String, serde_json::Value) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -490,7 +490,11 @@ mod tests {
             .unwrap();
         let headers = text.split("\r\n\r\n").next().unwrap_or("").to_lowercase();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, headers, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+        (
+            status,
+            headers,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
     }
 
     #[tokio::test]
@@ -510,7 +514,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
 
         let ok = exchange(

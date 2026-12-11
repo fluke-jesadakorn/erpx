@@ -59,7 +59,10 @@ struct AppState {
 }
 
 fn invalid() -> BusinessError {
-    BusinessError::invalid("WORK_OWNER_WRITE_INVALID", "Review the owner write request.")
+    BusinessError::invalid(
+        "WORK_OWNER_WRITE_INVALID",
+        "Review the owner write request.",
+    )
 }
 fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
@@ -106,9 +109,9 @@ fn valid_origin(origin: &str) -> bool {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
 }
 
 fn status(kind: FailureKind) -> StatusCode {
@@ -188,7 +191,9 @@ pub fn owner_write_router(targets: Vec<OwnerWriteHttpTarget>) -> Result<Router, 
             "/api/v1/holdings/{holding_slug}/work/owner-write-control",
             post(write),
         )
-        .with_state(Arc::new(AppState { targets: configured })))
+        .with_state(Arc::new(AppState {
+            targets: configured,
+        })))
 }
 
 async fn decode(request: Request) -> Result<OwnerWriteCommandInput, BusinessError> {
@@ -281,11 +286,13 @@ mod tests {
         };
         assert!(owner_write_router(vec![target()]).is_ok());
         assert!(owner_write_router(vec![target(), target()]).is_err());
-        assert!(owner_write_router(vec![OwnerWriteHttpTarget {
-            origin: "http://forged.example.test".into(),
-            ..target()
-        }])
-        .is_err());
+        assert!(
+            owner_write_router(vec![OwnerWriteHttpTarget {
+                origin: "http://forged.example.test".into(),
+                ..target()
+            }])
+            .is_err()
+        );
     }
 
     #[test]
@@ -296,10 +303,7 @@ mod tests {
 
     struct EnvelopeBackend;
     impl OwnerWriteHttpBackend for EnvelopeBackend {
-        fn execute<'a>(
-            &'a self,
-            request: OwnerWriteHttpRequest<'a>,
-        ) -> OwnerWriteFuture<'a> {
+        fn execute<'a>(&'a self, request: OwnerWriteHttpRequest<'a>) -> OwnerWriteFuture<'a> {
             let kind = request.command.kind.clone();
             Box::pin(async move {
                 // The application layer's envelope, as composition returns it.
@@ -350,10 +354,10 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
             let _ =
-                erpx_platform_runtime_server::public::http_support::serve(listener, router)
-                    .await;
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
-        let body = r#"{"kind":"wp_lock_calendar_settlement_sources","values":[],"companyId":"","now":1}"#;
+        let body =
+            r#"{"kind":"wp_lock_calendar_settlement_sources","values":[],"companyId":"","now":1}"#;
         let (status, payload) = http(
             addr,
             format!(
@@ -364,7 +368,10 @@ mod tests {
         .await;
         assert_eq!(status, 200);
         assert_eq!(payload["data"]["ok"], true);
-        assert_eq!(payload["data"]["kind"], "wp_lock_calendar_settlement_sources");
+        assert_eq!(
+            payload["data"]["kind"],
+            "wp_lock_calendar_settlement_sources"
+        );
         assert_eq!(payload["data"]["result"]["sql"], "SELECT 1");
         assert_eq!(payload["data"]["result"]["values"], serde_json::json!([]));
         assert_eq!(payload["data"]["returning"], false);

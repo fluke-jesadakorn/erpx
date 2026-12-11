@@ -101,20 +101,20 @@ mod tests {
             relationships: Vec::new(),
             updated_at: 1,
             source_id: Some("task-1".into()),
-            presentation: Some(crate::domain::work_card_availability::WorkItemPresentation {
-                title: "Task".into(),
-                detail: "Task details".into(),
-                status: "open".into(),
-                due_at: Some(2000),
-                responsible_queue: "Owner".into(),
-                next_action: "Review".into(),
-                blocker: None,
-            }),
+            presentation: Some(
+                crate::domain::work_card_availability::WorkItemPresentation {
+                    title: "Task".into(),
+                    detail: "Task details".into(),
+                    status: "open".into(),
+                    due_at: Some(2000),
+                    responsible_queue: "Owner".into(),
+                    next_action: "Review".into(),
+                    blocker: None,
+                },
+            ),
             href: "/work/task-1".into(),
         };
-        let snapshot = WorkSnapshotFact {
-            items: vec![item],
-        };
+        let snapshot = WorkSnapshotFact { items: vec![item] };
         let fact = work_navigation(WorkNavigationFacts {
             snapshot: &snapshot,
             unavailable_sources: &[],

@@ -47,7 +47,10 @@ fn native_read_table_is_exact_and_arity_fenced() {
         assert_eq!(arity(kind), Some(*size));
         assert!(validate(kind, *size).is_ok(), "{kind}/{size} must validate");
         assert!(validate(kind, size + 1).is_err(), "{kind} arity fence");
-        assert!(validate(kind, size.saturating_sub(1)).is_err(), "{kind} arity fence");
+        assert!(
+            validate(kind, size.saturating_sub(1)).is_err(),
+            "{kind} arity fence"
+        );
     }
     assert!(!supported("wp_cal_read_02"));
     assert!(!supported("wp_cal_unknown"));
@@ -58,9 +61,7 @@ fn native_read_table_is_exact_and_arity_fenced() {
 struct Noop;
 impl CalendarReadHttpBackend for Noop {
     fn read<'a>(&'a self, _: CalendarReadHttpRequest<'a>) -> CalendarReadFuture<'a> {
-        Box::pin(async {
-            Err::<Value, _>(BusinessError::invalid("NOOP", "noop"))
-        })
+        Box::pin(async { Err::<Value, _>(BusinessError::invalid("NOOP", "noop")) })
     }
 }
 
@@ -100,11 +101,17 @@ const TAIL_SPEC: &[(&str, usize)] = &[
 fn read_tail_table_is_exact_and_arity_fenced() {
     assert_eq!(TAIL_SPEC.len(), 8);
     for (kind, size) in TAIL_SPEC {
-        assert!(supported(kind), "{kind} must be allow-listed for HTTP ingress");
+        assert!(
+            supported(kind),
+            "{kind} must be allow-listed for HTTP ingress"
+        );
         assert_eq!(arity(kind), Some(*size));
         assert!(validate(kind, *size).is_ok(), "{kind}/{size} must validate");
         assert!(validate(kind, size + 1).is_err(), "{kind} arity fence");
-        assert!(validate(kind, size.saturating_sub(1)).is_err(), "{kind} arity fence");
+        assert!(
+            validate(kind, size.saturating_sub(1)).is_err(),
+            "{kind} arity fence"
+        );
     }
     assert!(supported("wp_cal_read_68"));
     assert!(!supported("wp_cal_read_59"));

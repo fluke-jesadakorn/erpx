@@ -14,24 +14,19 @@
 //! stays TypeScript-owned until its own migration, so the lead routes POST to
 //! the retained handler.
 
-use crate::adapters::page_layouts_read::{read_page_layout_rows, select_layouts, PageLayoutRow};
+use crate::adapters::page_layouts_read::{PageLayoutRow, read_page_layout_rows, select_layouts};
 use crate::domain::navigation_wire::canonical_envelope;
 use crate::domain::page_layouts::{decode_layout, is_configurable_page, layout_snapshot_json};
 use erpx_platform_runtime_server::public::http_support::{
-    header, HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Response, Router,
-    State, StatusCode, get,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Response, Router, State,
+    StatusCode, get, header,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
-use std::{
-    collections::BTreeSet,
-    future::Future,
-    pin::Pin,
-    sync::Arc,
-};
+use std::{collections::BTreeSet, future::Future, pin::Pin, sync::Arc};
 
 // ---------------------------------------------------------------------------
 // domain: pure validation and projection
@@ -47,7 +42,10 @@ pub fn valid_id(value: &str) -> bool {
 }
 
 fn invalid() -> BusinessError {
-    BusinessError::invalid("PLATFORM_LAYOUT_READ_INVALID", "Use one bounded page-layout read.")
+    BusinessError::invalid(
+        "PLATFORM_LAYOUT_READ_INVALID",
+        "Use one bounded page-layout read.",
+    )
 }
 
 /// Every authoritative fact the owner needs to execute the retained read.
@@ -74,10 +72,7 @@ pub fn validate(query: &PlatformLayoutQuery) -> Result<(), BusinessError> {
         || query.base.is_empty()
         || query.base.len() > 200
         || query.allowed_widget_ids.is_empty()
-        || query
-            .allowed_widget_ids
-            .iter()
-            .any(|id| !valid_id(id))
+        || query.allowed_widget_ids.iter().any(|id| !valid_id(id))
     {
         return Err(invalid());
     }
@@ -94,7 +89,10 @@ fn unknown_page() -> BusinessError {
 
 /// Project owner rows into the exact retained `LayoutSnapshot`. Versions come
 /// from the rows; stored widgets outside the role allow-list are dropped.
-pub fn project(rows: &[PageLayoutRow], query: &PlatformLayoutQuery) -> Result<Value, BusinessError> {
+pub fn project(
+    rows: &[PageLayoutRow],
+    query: &PlatformLayoutQuery,
+) -> Result<Value, BusinessError> {
     validate(query)?;
     let (personal_row, organization_row) = select_layouts(rows, &query.user);
     let personal = decode_layout(
@@ -209,7 +207,10 @@ struct PlatformLayoutState {
     authority: Arc<dyn PlatformLayoutAuthority>,
 }
 
-fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Result<Option<&'a str>, BusinessError> {
+fn unique_header<'a>(
+    headers: &'a HeaderMap,
+    name: HeaderName,
+) -> Result<Option<&'a str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
@@ -226,16 +227,19 @@ fn secured(mut response: Response) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
 
 fn json_response(status: StatusCode, value: Value) -> Response {
     let mut response = (status, Json(value)).into_response();
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
     secured(response)
 }
 
@@ -248,7 +252,10 @@ fn error_response(error: BusinessError) -> Response {
         FailureKind::Conflict => StatusCode::CONFLICT,
         FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
     };
-    json_response(status, serde_json::json!({"error": {"code": error.code, "message": error.message}}))
+    json_response(
+        status,
+        serde_json::json!({"error": {"code": error.code, "message": error.message}}),
+    )
 }
 
 fn validate_snapshot(data: &Value) -> Result<(), BusinessError> {
@@ -256,9 +263,15 @@ fn validate_snapshot(data: &Value) -> Result<(), BusinessError> {
         return Err(unavailable());
     };
     if map.len() != 5
-        || ["personal", "organization", "version", "organizationVersion", "canPublish"]
-            .iter()
-            .any(|key| !map.contains_key(*key))
+        || [
+            "personal",
+            "organization",
+            "version",
+            "organizationVersion",
+            "canPublish",
+        ]
+        .iter()
+        .any(|key| !map.contains_key(*key))
     {
         return Err(unavailable());
     }
@@ -282,7 +295,11 @@ impl PlatformLayoutState {
             .filter(|value| !value.is_empty())
             .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
         if !self.hosts.contains(host) {
-            return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."));
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "Not found.",
+            ));
         }
         let context = self.authority.context(host, page_key, headers).await?;
         let query = PlatformLayoutQuery {
@@ -306,7 +323,10 @@ async fn read_handler(
     request: erpx_platform_runtime_server::public::http_support::Request,
 ) -> Response {
     let query = request.uri().query().map(str::to_owned);
-    match state.read(request.headers(), &page_key, query.as_deref()).await {
+    match state
+        .read(request.headers(), &page_key, query.as_deref())
+        .await
+    {
         Ok(response) => response,
         Err(error) => error_response(error),
     }
@@ -325,7 +345,10 @@ fn route(
         ));
     }
     Ok(Router::new()
-        .route("/api/v1/platform/page-layouts/{page_key}", get(read_handler))
+        .route(
+            "/api/v1/platform/page-layouts/{page_key}",
+            get(read_handler),
+        )
         .with_state(Arc::new(PlatformLayoutState {
             hosts: configured,
             read,
@@ -422,7 +445,12 @@ mod tests {
 
     fn router_with(seen: Arc<Mutex<Vec<String>>>) -> Router {
         let read: Arc<dyn PlatformLayoutRead> = Arc::new(Fixed { seen });
-        router_with_reader(vec!["admin.jesadakorn.com".into()], read, Arc::new(Authority)).unwrap()
+        router_with_reader(
+            vec!["admin.jesadakorn.com".into()],
+            read,
+            Arc::new(Authority),
+        )
+        .unwrap()
     }
 
     async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, Value) {
@@ -462,7 +490,10 @@ mod tests {
         let (addr, server) = spawn(router_with(seen.clone())).await;
         let (status, head, value) = http(
             addr,
-            get("admin.jesadakorn.com", "/api/v1/platform/page-layouts/people-directory"),
+            get(
+                "admin.jesadakorn.com",
+                "/api/v1/platform/page-layouts/people-directory",
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -474,7 +505,13 @@ mod tests {
         assert_eq!(value["data"]["version"], 2);
         assert_eq!(value["data"]["organizationVersion"], 5);
         assert_eq!(value["data"]["canPublish"], true);
-        assert_eq!(value["data"]["personal"]["widgets"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            value["data"]["personal"]["widgets"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(value["data"]["organization"]["widgets"][0]["id"], "w1");
         assert_eq!(
             seen.lock().unwrap().as_slice(),
@@ -487,24 +524,39 @@ mod tests {
     async fn unknown_page_query_and_wrong_host_fail_closed() {
         let (addr, server) = spawn(router_with(Arc::new(Mutex::new(Vec::new())))).await;
         assert_eq!(
-            http(addr, get("admin.jesadakorn.com", "/api/v1/platform/page-layouts/platform-home"))
-                .await
-                .0,
+            http(
+                addr,
+                get(
+                    "admin.jesadakorn.com",
+                    "/api/v1/platform/page-layouts/platform-home"
+                )
+            )
+            .await
+            .0,
             404
         );
         assert_eq!(
             http(
                 addr,
-                get("admin.jesadakorn.com", "/api/v1/platform/page-layouts/people-directory?x=1"),
+                get(
+                    "admin.jesadakorn.com",
+                    "/api/v1/platform/page-layouts/people-directory?x=1"
+                ),
             )
             .await
             .0,
             422
         );
         assert_eq!(
-            http(addr, get("other.jesadakorn.com", "/api/v1/platform/page-layouts/people-directory"))
-                .await
-                .0,
+            http(
+                addr,
+                get(
+                    "other.jesadakorn.com",
+                    "/api/v1/platform/page-layouts/people-directory"
+                )
+            )
+            .await
+            .0,
             404
         );
         let _ = server.abort();
@@ -568,7 +620,10 @@ mod tests {
         assert!(validate(&query).is_ok());
         let mut bad = query.clone();
         bad.page_key = "platform-home".into();
-        assert_eq!(validate(&bad).unwrap_err().code, "PLATFORM_LAYOUT_READ_INVALID");
+        assert_eq!(
+            validate(&bad).unwrap_err().code,
+            "PLATFORM_LAYOUT_READ_INVALID"
+        );
         let mut bad = query.clone();
         bad.allowed_widget_ids.clear();
         assert!(validate(&bad).is_err());
@@ -588,8 +643,9 @@ mod tests {
 
     #[test]
     fn hosts_must_be_exact_and_distinct() {
-        let read: Arc<dyn PlatformLayoutRead> =
-            Arc::new(Fixed { seen: Arc::new(Mutex::new(Vec::new())) });
+        let read: Arc<dyn PlatformLayoutRead> = Arc::new(Fixed {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        });
         assert!(route(vec![], read.clone(), Arc::new(Authority)).is_err());
         assert!(route(vec!["".into()], read, Arc::new(Authority)).is_err());
     }

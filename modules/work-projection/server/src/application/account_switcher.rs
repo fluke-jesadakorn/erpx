@@ -6,12 +6,12 @@
 //! inputs and product handoff URLs.
 use crate::adapters::account_switcher_http::{SwitcherRoles, SwitcherUser};
 use crate::domain::account_switcher::{
-    form_encode, front_roles, query_pairs, safe_product_return_path, split_path_query,
-    unwrap_launch_next, FrontRoleOption, SessionActor,
+    FrontRoleOption, SessionActor, form_encode, front_roles, query_pairs, safe_product_return_path,
+    split_path_query, unwrap_launch_next,
 };
 use erpx_identity_access_server::public::provider_context::{
-    provider_context_selection, ProviderContextChoice, ProviderContextSeed,
-    ProviderContextSelection,
+    ProviderContextChoice, ProviderContextSeed, ProviderContextSelection,
+    provider_context_selection,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 

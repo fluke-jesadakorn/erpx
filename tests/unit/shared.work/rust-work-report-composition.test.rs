@@ -6,9 +6,9 @@
 //! current session. No session, database or business authority is granted here.
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, StatusCode};
 use erpx_work_projection_server::public::work_report_read_http::{
-    WorkReportHttpBackend, WorkReportHttpFuture, WorkReportHttpRequest, WorkReportHttpProjection,
-    WorkReportHttpResponse, WorkReportHttpState, WorkReportHttpTarget, parse_work_report_projection,
-    work_report_router,
+    WorkReportHttpBackend, WorkReportHttpFuture, WorkReportHttpProjection, WorkReportHttpRequest,
+    WorkReportHttpResponse, WorkReportHttpState, WorkReportHttpTarget,
+    parse_work_report_projection, work_report_router,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -107,18 +107,20 @@ fn projection() -> WorkReportHttpProjection {
 fn builds_one_router_from_all_configured_holdings() {
     let (targets, _) = targets();
     let state = WorkReportHttpState::new(targets).unwrap();
-    assert!(work_report_router(
-        holdings()
-            .into_iter()
-            .map(|holding| WorkReportHttpTarget {
-                host: holding.host.into(),
-                holding_slug: holding.slug.into(),
-                origin: holding.origin.into(),
-                backend: Arc::new(Recorder::default()),
-            })
-            .collect()
-    )
-    .is_ok());
+    assert!(
+        work_report_router(
+            holdings()
+                .into_iter()
+                .map(|holding| WorkReportHttpTarget {
+                    host: holding.host.into(),
+                    holding_slug: holding.slug.into(),
+                    origin: holding.origin.into(),
+                    backend: Arc::new(Recorder::default()),
+                })
+                .collect()
+        )
+        .is_ok()
+    );
     assert_eq!(
         block_on(state.read(
             &headers("northstar.example.test:3102", Some("http://127.0.0.1:3102")),
@@ -169,5 +171,9 @@ fn rejects_unknown_holding_and_wrong_origin_per_target() {
         .status(),
         StatusCode::NOT_FOUND
     );
-    assert!(backends.iter().all(|backend| backend.seen.lock().unwrap().is_empty()));
+    assert!(
+        backends
+            .iter()
+            .all(|backend| backend.seen.lock().unwrap().is_empty())
+    );
 }

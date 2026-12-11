@@ -3,7 +3,7 @@
 //! scope and widget allow-list, and this layer renders the exact retained
 //! `LayoutSnapshot` wire value.
 
-use crate::adapters::page_layouts_read::{select_layouts, PageLayoutRow};
+use crate::adapters::page_layouts_read::{PageLayoutRow, select_layouts};
 use crate::domain::page_layouts::{decode_layout, is_configurable_page, layout_snapshot_json};
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
@@ -50,10 +50,7 @@ pub fn validate(query: &ReadQuery) -> Result<(), BusinessError> {
         || query.base.is_empty()
         || query.base.len() > 200
         || query.allowed_widget_ids.is_empty()
-        || query
-            .allowed_widget_ids
-            .iter()
-            .any(|id| !valid_id(id))
+        || query.allowed_widget_ids.iter().any(|id| !valid_id(id))
     {
         return Err(invalid());
     }

@@ -58,7 +58,10 @@ struct AppState {
 }
 
 fn invalid() -> BusinessError {
-    BusinessError::invalid("WORK_CALENDAR_READ_INVALID", "Review the calendar read request.")
+    BusinessError::invalid(
+        "WORK_CALENDAR_READ_INVALID",
+        "Review the calendar read request.",
+    )
 }
 fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
@@ -119,9 +122,9 @@ fn valid_origin(origin: &str) -> bool {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
 }
 
 fn status(kind: FailureKind) -> StatusCode {
@@ -183,7 +186,8 @@ async fn decode(request: Request) -> Result<CalendarReadCommandInput, BusinessEr
     let bytes = to_bytes(request.into_body(), BODY_LIMIT)
         .await
         .map_err(|_| invalid())?;
-    let command: CalendarReadCommandInput = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    let command: CalendarReadCommandInput =
+        serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     if !supported(&command.kind)
         || validate(&command.kind, command.values.len()).is_err()
         || command.company_id.len() > 200
@@ -274,9 +278,7 @@ impl CalendarReadHttpBackend for PgCalendarReadBackend {
     }
 }
 
-pub fn calendar_read_router(
-    targets: Vec<CalendarReadHttpTarget>,
-) -> Result<Router, BusinessError> {
+pub fn calendar_read_router(targets: Vec<CalendarReadHttpTarget>) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
         if target.host.is_empty()
@@ -297,7 +299,9 @@ pub fn calendar_read_router(
             "/api/v1/holdings/{holding_slug}/work/owner-read",
             post(read),
         )
-        .with_state(Arc::new(AppState { targets: configured })))
+        .with_state(Arc::new(AppState {
+            targets: configured,
+        })))
 }
 
 #[cfg(test)]
@@ -320,23 +324,29 @@ mod tests {
             origin: origin.into(),
             backend: backend.clone(),
         };
-        assert!(calendar_read_router(vec![target(
-            "acme.example.test",
-            "acme",
-            "https://acme.example.test"
-        )])
-        .is_ok());
-        assert!(calendar_read_router(vec![target(
-            "acme.example.test",
-            "acme",
-            "http://acme.example.test"
-        )])
-        .is_err());
-        assert!(calendar_read_router(vec![
-            target("a.example.test", "acme", "https://a.example.test"),
-            target("a.example.test", "acme", "https://a.example.test"),
-        ])
-        .is_err());
+        assert!(
+            calendar_read_router(vec![target(
+                "acme.example.test",
+                "acme",
+                "https://acme.example.test"
+            )])
+            .is_ok()
+        );
+        assert!(
+            calendar_read_router(vec![target(
+                "acme.example.test",
+                "acme",
+                "http://acme.example.test"
+            )])
+            .is_err()
+        );
+        assert!(
+            calendar_read_router(vec![
+                target("a.example.test", "acme", "https://a.example.test"),
+                target("a.example.test", "acme", "https://a.example.test"),
+            ])
+            .is_err()
+        );
         assert!(calendar_read_router(vec![]).is_err());
     }
 }

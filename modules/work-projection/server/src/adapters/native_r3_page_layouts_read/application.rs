@@ -2,7 +2,7 @@
 //! projection are owned by the domain layer; this layer only dispatches to the
 //! injected owner reader. No SQL, transaction or authority lives here.
 
-use crate::adapters::native_r3_page_layouts_read::domain::{project_snapshot, validate, ReadQuery};
+use crate::adapters::native_r3_page_layouts_read::domain::{ReadQuery, project_snapshot, validate};
 use crate::adapters::page_layouts_read::PageLayoutRow;
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;

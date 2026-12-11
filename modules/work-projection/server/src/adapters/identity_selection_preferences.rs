@@ -2,7 +2,9 @@
 //! grant is written here; the outer unit must retain Identity and audit effects.
 use crate::domain::work_role_store::WorkRoleReference;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{AssignmentId, BusinessError, CompanyId, FailureKind, UserId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CompanyId, FailureKind, UserId,
+};
 use sqlx::{Connection, PgConnection};
 type Error = PgTransactionError<BusinessError>;
 type Unit = (String, i32, String, String);

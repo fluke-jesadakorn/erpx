@@ -4,7 +4,9 @@ use crate::domain::work_card_preferences::{
     pinned_json, result_wire,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, IdentifierSource};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, IdentifierSource,
+};
 use erpx_workflow_server::public::commands::{
     CommandActor, CommandField, CommandJson, CommandOutcome, PgCommandAuthority, PgCommandLedger,
     PgOwnerCommandEffects, WorkflowOutput, WorkflowRequest,

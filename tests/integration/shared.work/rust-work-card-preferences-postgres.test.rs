@@ -418,26 +418,28 @@ async fn capability_probes_read_active_staff_team_and_inventory_gates() {
 
 #[tokio::test]
 async fn save_accepts_exactly_the_composed_work_card_availability() {
-    use erpx_work_projection_server::public::work_card_selection::available_work_cards;
     use erpx_work_projection_server::public::navigation_destinations::NavigationShortcutFacts;
     use erpx_work_projection_server::public::work_card_availability::{
         WorkCapabilitiesFact, WorkSnapshotFact,
     };
+    use erpx_work_projection_server::public::work_card_selection::available_work_cards;
     use erpx_work_projection_server::public::work_snapshot_sources::approval_items;
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
-        let rows = [erpx_workflow_server::public::approval_oversight::ApprovalQueueRow {
-            id: "approval-1".into(),
-            company_id: "company".into(),
-            branch_id: None,
-            department_id: None,
-            record_type: "expense".into(),
-            record_id: "expense-1".into(),
-            state: "pending".into(),
-            blocked_reason: None,
-            version: 1,
-            created_at: 7,
-        }];
+        let rows = [
+            erpx_workflow_server::public::approval_oversight::ApprovalQueueRow {
+                id: "approval-1".into(),
+                company_id: "company".into(),
+                branch_id: None,
+                department_id: None,
+                record_type: "expense".into(),
+                record_id: "expense-1".into(),
+                state: "pending".into(),
+                blocked_reason: None,
+                version: 1,
+                created_at: 7,
+            },
+        ];
         let navigation = NavigationShortcutFacts {
             beta: false,
             scope_is_department: false,
@@ -451,7 +453,9 @@ async fn save_accepts_exactly_the_composed_work_card_availability() {
             active_modules: &[],
         };
         let available: Vec<String> = available_work_cards(
-            &WorkSnapshotFact { items: approval_items(&rows) },
+            &WorkSnapshotFact {
+                items: approval_items(&rows),
+            },
             &WorkCapabilitiesFact::default(),
             &navigation,
         )
@@ -497,10 +501,10 @@ async fn save_accepts_exactly_the_composed_work_card_availability() {
 #[tokio::test]
 async fn availability_source_composes_current_approvals_capabilities_and_shortcuts() {
     use erpx_platform_shared_server::public::{AssignmentId, HoldingId, UserId};
+    use erpx_work_projection_server::public::work_capability_probes::InventoryPreparation;
     use erpx_work_projection_server::public::work_card_availability_source::{
         WorkCardAvailabilityRequest, read_available_work_cards,
     };
-    use erpx_work_projection_server::public::work_capability_probes::InventoryPreparation;
     use erpx_workflow_server::public::approval_oversight::ApprovalOversightActor;
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;

@@ -19,10 +19,10 @@ use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
 use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, Clock};
 use erpx_work_projection_server::public::work_capability_probes::InventoryPreparation;
+use erpx_work_projection_server::public::work_navigation_http::navigation_snapshot_json;
 use erpx_work_projection_server::public::work_navigation_read::{
     NativeWorkNavigationRequest, read_native_work_navigation,
 };
-use erpx_work_projection_server::public::work_navigation_http::navigation_snapshot_json;
 
 /// Expense admission and flow routing have no native owner port yet. The
 /// regression below pins that they stay explicit gaps instead of a count.

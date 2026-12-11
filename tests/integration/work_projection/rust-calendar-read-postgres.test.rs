@@ -16,11 +16,11 @@ use erpx_work_projection_server::public::calendar_read::{
     CalendarReadCommand, READ_60, READ_61, READ_62, READ_63, READ_64, READ_65, READ_66, READ_67,
     execute_calendar_read,
 };
+use erpx_work_projection_server::public::calendar_read_tail::CalendarReadTail;
 use erpx_work_projection_server::public::owner_write::{
     OwnerWriteCommand, PgOwnerWrite, WP_CAL_APPOINTMENT_STATUS, WP_DAILY_PLAN_WRITE,
     execute_owner_write,
 };
-use erpx_work_projection_server::public::calendar_read_tail::CalendarReadTail;
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -29,7 +29,8 @@ const ZONE: &str = "Asia/Bangkok";
 const END: &str = "2026-01-01T10:00";
 
 async fn seed(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

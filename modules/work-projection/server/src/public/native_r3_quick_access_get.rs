@@ -5,6 +5,6 @@
 pub use crate::adapters::native_r3_quick_access_get::{
     AccountArea, PgQuickAccessGet, QuickAccessGetAuthority, QuickAccessGetFuture,
     QuickAccessGetReader, QuickAccessGetRequest, QuickAccessGetScope, QuickAccessGetScopeRequest,
-    QuickAccessPreferenceWire, area_from, quick_access_get_router, quick_access_get_router_with_pool,
-    read_quick_access_get,
+    QuickAccessPreferenceWire, area_from, quick_access_get_router,
+    quick_access_get_router_with_pool, read_quick_access_get,
 };
