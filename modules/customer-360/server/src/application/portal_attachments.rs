@@ -7,6 +7,7 @@
 //! request authority around the calls. This module never verifies a
 //! session, reads files SQL or records anything except through the port.
 use crate::domain::portal::CustomerSharedFile;
+use crate::domain::portal_attachments::{PortalCreateSetBody, PortalReserveFileBody};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -129,6 +130,164 @@ pub trait PortalAttachmentFiles: Send + Sync {
     fn get<'a>(&'a self, key: &'a str) -> PortalAttachmentsFuture<'a, Option<Vec<u8>>>;
 }
 
+/// Stable error code for command routes whose Files port is not bound.
+pub const CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE: &str =
+    "CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE";
+
+fn backend_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE,
+        "The customer file backend is unavailable.",
+    )
+}
+
+/// The synthetic external-customer work actor for one verified binding
+/// (the retired `customerPortalWorkContext` subset the Files commands
+/// authorize against): the session user, the lowercased email, the
+/// binding company, and assignment `customer-portal:{binding_id}`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalAttachmentWorkActor {
+    pub user_id: String,
+    pub email: String,
+    pub company_id: String,
+    pub binding_id: String,
+    pub assignment_id: String,
+    pub role: String,
+}
+
+fn work_actor(actor: &PortalAttachmentActor, binding: &PortalBindingScope) -> PortalAttachmentWorkActor {
+    PortalAttachmentWorkActor {
+        user_id: actor.user_id.clone(),
+        email: actor.email.to_lowercase(),
+        company_id: binding.company_id.clone(),
+        binding_id: binding.id.clone(),
+        assignment_id: format!("customer-portal:{}", binding.id),
+        role: "external_customer".to_owned(),
+    }
+}
+
+/// Files-owned command port for the set/link/upload routes.
+///
+/// Trait-only by design: this crate holds no command SQL plans (its Pg
+/// adapter carries only the six read statements: binding scope, three
+/// target reads, shared rows, preview row, access insert), so composition
+/// binds the Files owner's real implementation of these commands. Each
+/// method receives the already-resolved work actor (binding authority was
+/// rechecked by the use cases below) and returns the Files DTO as JSON,
+/// exactly like the retired routes forwarded the Files service result.
+/// The real implementation must preserve the retired contracts:
+/// `reserve_file` replies carry `uploadIntentId`; `upload` resolves the
+/// reservation first (`UPLOAD_NOT_FOUND`), requires the exact reserved
+/// media type (`UPLOAD_TYPE`) and exact declared size (`UPLOAD_SIZE`);
+/// create/reserve/withdraw honor the idempotency key; withdraw records
+/// the trimmed reason. Until bound, [`UnavailablePortalAttachmentCommands`]
+/// answers every method with the 503 backend-unavailable error.
+pub trait PortalAttachmentCommands: Send + Sync {
+    fn sets_metadata<'a>(
+        &'a self,
+        work: &'a PortalAttachmentWorkActor,
+        target_id: &'a str,
+        expected_target_version: Option<i64>,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value>;
+
+    fn link_status<'a>(
+        &'a self,
+        work: &'a PortalAttachmentWorkActor,
+        link_id: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value>;
+
+    fn create_set<'a>(
+        &'a self,
+        work: &'a PortalAttachmentWorkActor,
+        body: &'a PortalCreateSetBody,
+        key: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value>;
+
+    fn reserve_file<'a>(
+        &'a self,
+        work: &'a PortalAttachmentWorkActor,
+        set_id: &'a str,
+        body: &'a PortalReserveFileBody,
+        key: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value>;
+
+    fn withdraw<'a>(
+        &'a self,
+        work: &'a PortalAttachmentWorkActor,
+        link_id: &'a str,
+        reason: &'a str,
+        key: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value>;
+
+    fn upload<'a>(
+        &'a self,
+        work: &'a PortalAttachmentWorkActor,
+        upload_id: &'a str,
+        content_type: Option<&'a str>,
+        bytes: &'a [u8],
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value>;
+}
+
+/// Fail-closed [`PortalAttachmentCommands`] used until composition binds
+/// the Files owner's implementation: every command is the 503
+/// backend-unavailable error and nothing is written.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnavailablePortalAttachmentCommands;
+
+impl PortalAttachmentCommands for UnavailablePortalAttachmentCommands {
+    fn sets_metadata<'a>(
+        &'a self,
+        _work: &'a PortalAttachmentWorkActor,
+        _target_id: &'a str,
+        _expected_target_version: Option<i64>,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        Box::pin(async move { Err(backend_unavailable()) })
+    }
+    fn link_status<'a>(
+        &'a self,
+        _work: &'a PortalAttachmentWorkActor,
+        _link_id: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        Box::pin(async move { Err(backend_unavailable()) })
+    }
+    fn create_set<'a>(
+        &'a self,
+        _work: &'a PortalAttachmentWorkActor,
+        _body: &'a PortalCreateSetBody,
+        _key: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        Box::pin(async move { Err(backend_unavailable()) })
+    }
+    fn reserve_file<'a>(
+        &'a self,
+        _work: &'a PortalAttachmentWorkActor,
+        _set_id: &'a str,
+        _body: &'a PortalReserveFileBody,
+        _key: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        Box::pin(async move { Err(backend_unavailable()) })
+    }
+    fn withdraw<'a>(
+        &'a self,
+        _work: &'a PortalAttachmentWorkActor,
+        _link_id: &'a str,
+        _reason: &'a str,
+        _key: &'a str,
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        Box::pin(async move { Err(backend_unavailable()) })
+    }
+    fn upload<'a>(
+        &'a self,
+        _work: &'a PortalAttachmentWorkActor,
+        _upload_id: &'a str,
+        _content_type: Option<&'a str>,
+        _bytes: &'a [u8],
+    ) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+        Box::pin(async move { Err(backend_unavailable()) })
+    }
+}
+
 fn binding_unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::NotFound,
@@ -248,6 +407,131 @@ pub async fn portal_attachment_shared_preview<
         bytes,
         media_type: row.preview_media_type,
     })
+}
+
+/// Resolve the work actor for one binding id; absent binding is the
+/// retired 404 area error and the Files command is never reached.
+async fn resolve_work_actor<R: PortalAttachmentRepository + ?Sized>(
+    repository: &R,
+    actor: &PortalAttachmentActor,
+    binding_id: &str,
+    now: i64,
+) -> Result<PortalAttachmentWorkActor, BusinessError> {
+    let binding = portal_attachment_binding_scope(repository, actor, binding_id, now).await?;
+    Ok(work_actor(actor, &binding))
+}
+
+/// Sets metadata for the binding named directly by `target_id` (the
+/// retired metadata read never resolves a target row for sets).
+pub async fn portal_attachment_sets_metadata<
+    R: PortalAttachmentRepository + ?Sized,
+    C: PortalAttachmentCommands + ?Sized,
+>(
+    repository: &R,
+    commands: &C,
+    actor: &PortalAttachmentActor,
+    target_id: &str,
+    expected_target_version: Option<i64>,
+    now: i64,
+) -> Result<serde_json::Value, BusinessError> {
+    let work = resolve_work_actor(repository, actor, target_id, now).await?;
+    commands
+        .sets_metadata(&work, target_id, expected_target_version)
+        .await
+}
+
+/// Link status via the link's owning binding (target row first, then the
+/// binding scope; either absence is its retired 404 and no command runs).
+pub async fn portal_attachment_link_status<
+    R: PortalAttachmentRepository + ?Sized,
+    C: PortalAttachmentCommands + ?Sized,
+>(
+    repository: &R,
+    commands: &C,
+    actor: &PortalAttachmentActor,
+    link_id: &str,
+    now: i64,
+) -> Result<serde_json::Value, BusinessError> {
+    let binding_id =
+        portal_attachment_target(repository, PortalAttachmentTargetKind::Link, link_id).await?;
+    let work = resolve_work_actor(repository, actor, &binding_id, now).await?;
+    commands.link_status(&work, link_id).await
+}
+
+/// Create-set for the binding named directly by the body's target id.
+pub async fn portal_attachment_create_set<
+    R: PortalAttachmentRepository + ?Sized,
+    C: PortalAttachmentCommands + ?Sized,
+>(
+    repository: &R,
+    commands: &C,
+    actor: &PortalAttachmentActor,
+    body: &PortalCreateSetBody,
+    key: &str,
+    now: i64,
+) -> Result<serde_json::Value, BusinessError> {
+    let work = resolve_work_actor(repository, actor, &body.target_id, now).await?;
+    commands.create_set(&work, body, key).await
+}
+
+/// Reserve-file via the set's owning binding.
+pub async fn portal_attachment_reserve_file<
+    R: PortalAttachmentRepository + ?Sized,
+    C: PortalAttachmentCommands + ?Sized,
+>(
+    repository: &R,
+    commands: &C,
+    actor: &PortalAttachmentActor,
+    set_id: &str,
+    body: &PortalReserveFileBody,
+    key: &str,
+    now: i64,
+) -> Result<serde_json::Value, BusinessError> {
+    let binding_id =
+        portal_attachment_target(repository, PortalAttachmentTargetKind::Set, set_id).await?;
+    let work = resolve_work_actor(repository, actor, &binding_id, now).await?;
+    commands.reserve_file(&work, set_id, body, key).await
+}
+
+/// Withdraw via the link's owning binding; the reason arrives already
+/// trimmed and bounded by the router.
+pub async fn portal_attachment_withdraw<
+    R: PortalAttachmentRepository + ?Sized,
+    C: PortalAttachmentCommands + ?Sized,
+>(
+    repository: &R,
+    commands: &C,
+    actor: &PortalAttachmentActor,
+    link_id: &str,
+    reason: &str,
+    key: &str,
+    now: i64,
+) -> Result<serde_json::Value, BusinessError> {
+    let binding_id =
+        portal_attachment_target(repository, PortalAttachmentTargetKind::Link, link_id).await?;
+    let work = resolve_work_actor(repository, actor, &binding_id, now).await?;
+    commands.withdraw(&work, link_id, reason, key).await
+}
+
+/// Upload completion via the upload intent's owning binding. Reservation
+/// facts (media type, declared size) are resolved inside the Files
+/// command, exactly as the retired request re-read the intent there.
+pub async fn portal_attachment_upload<
+    R: PortalAttachmentRepository + ?Sized,
+    C: PortalAttachmentCommands + ?Sized,
+>(
+    repository: &R,
+    commands: &C,
+    actor: &PortalAttachmentActor,
+    upload_id: &str,
+    content_type: Option<&str>,
+    bytes: &[u8],
+    now: i64,
+) -> Result<serde_json::Value, BusinessError> {
+    let binding_id =
+        portal_attachment_target(repository, PortalAttachmentTargetKind::Upload, upload_id).await?;
+    let work = resolve_work_actor(repository, actor, &binding_id, now).await?;
+    commands.upload(&work, upload_id, content_type, bytes).await
 }
 
 #[cfg(test)]
@@ -579,5 +863,205 @@ mod tests {
         assert_eq!(error.kind, FailureKind::Conflict);
         assert_eq!(error.code, "CUSTOMER_PORTAL_ATTACHMENT_CHANGED");
         assert!(repository.access_events.lock().unwrap().is_empty());
+    }
+
+    #[derive(Default)]
+    struct Commands {
+        calls: Mutex<Vec<String>>,
+        works: Mutex<Vec<PortalAttachmentWorkActor>>,
+        error: Option<BusinessError>,
+    }
+
+    impl Commands {
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+        fn record(&self, work: &PortalAttachmentWorkActor, call: String) -> Result<serde_json::Value, BusinessError> {
+            self.calls.lock().unwrap().push(call);
+            self.works.lock().unwrap().push(work.clone());
+            if let Some(error) = &self.error {
+                return Err(error.clone());
+            }
+            Ok(serde_json::json!({"ok": true}))
+        }
+    }
+
+    impl PortalAttachmentCommands for Commands {
+        fn sets_metadata<'a>(&'a self, work: &'a PortalAttachmentWorkActor, target_id: &'a str, expected: Option<i64>) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("sets:{target_id}:{}", expected.unwrap_or(-1))) })
+        }
+        fn link_status<'a>(&'a self, work: &'a PortalAttachmentWorkActor, link_id: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("status:{link_id}")) })
+        }
+        fn create_set<'a>(&'a self, work: &'a PortalAttachmentWorkActor, body: &'a PortalCreateSetBody, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("create:{}:{key}", body.target_id)) })
+        }
+        fn reserve_file<'a>(&'a self, work: &'a PortalAttachmentWorkActor, set_id: &'a str, body: &'a PortalReserveFileBody, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("reserve:{set_id}:{}:{key}", body.filename)) })
+        }
+        fn withdraw<'a>(&'a self, work: &'a PortalAttachmentWorkActor, link_id: &'a str, reason: &'a str, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("withdraw:{link_id}:{reason}:{key}")) })
+        }
+        fn upload<'a>(&'a self, work: &'a PortalAttachmentWorkActor, upload_id: &'a str, content_type: Option<&'a str>, bytes: &'a [u8]) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("upload:{upload_id}:{}:{}", content_type.unwrap_or_default(), String::from_utf8_lossy(bytes))) })
+        }
+    }
+
+    fn create_body() -> PortalCreateSetBody {
+        PortalCreateSetBody {
+            target_type: "customer_access_binding".into(),
+            target_id: "binding-1".into(),
+            component_kind: "action".into(),
+            component_ref: None,
+            purpose_key: "customer_support_evidence".into(),
+            expected_target_version: 2,
+        }
+    }
+
+    fn reserve_body() -> PortalReserveFileBody {
+        PortalReserveFileBody {
+            filename: "a.txt".into(),
+            media_type: "text/plain".into(),
+            bytes: 4,
+            caption: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn commands_resolve_binding_then_delegate_with_the_work_actor() {
+        let repository = Repository {
+            binding: Some(scope()),
+            target: Some("binding-1".into()),
+            ..Default::default()
+        };
+        let commands = Commands::default();
+        let upper = PortalAttachmentActor {
+            user_id: "customer".into(),
+            email: "Customer@Example.Test".into(),
+        };
+        assert_eq!(
+            portal_attachment_sets_metadata(&repository, &commands, &upper, "binding-1", Some(2), 100).await.unwrap(),
+            serde_json::json!({"ok": true})
+        );
+        portal_attachment_link_status(&repository, &commands, &upper, "link-1", 100).await.unwrap();
+        portal_attachment_create_set(&repository, &commands, &upper, &create_body(), "cmd-0001", 100).await.unwrap();
+        portal_attachment_reserve_file(&repository, &commands, &upper, "set-1", &reserve_body(), "cmd-0002", 100).await.unwrap();
+        portal_attachment_withdraw(&repository, &commands, &upper, "link-1", "duplicate", "cmd-0003", 100).await.unwrap();
+        portal_attachment_upload(&repository, &commands, &upper, "up-1", Some("text/plain"), b"data", 100).await.unwrap();
+        assert_eq!(
+            commands.calls(),
+            vec![
+                "sets:binding-1:2",
+                "status:link-1",
+                "create:binding-1:cmd-0001",
+                "reserve:set-1:a.txt:cmd-0002",
+                "withdraw:link-1:duplicate:cmd-0003",
+                "upload:up-1:text/plain:data",
+            ]
+        );
+        let works = commands.works.lock().unwrap().clone();
+        assert_eq!(works.len(), 6);
+        for work in &works {
+            assert_eq!(work.user_id, "customer");
+            assert_eq!(work.email, "customer@example.test");
+            assert_eq!(work.company_id, "company-1");
+            assert_eq!(work.binding_id, "binding-1");
+            assert_eq!(work.assignment_id, "customer-portal:binding-1");
+            assert_eq!(work.role, "external_customer");
+        }
+        // Sets/create never resolve a target row; the other four do.
+        assert_eq!(
+            repository.calls(),
+            vec![
+                "binding:binding-1:100",
+                "target:link:link-1",
+                "binding:binding-1:100",
+                "binding:binding-1:100",
+                "target:set:set-1",
+                "binding:binding-1:100",
+                "target:link:link-1",
+                "binding:binding-1:100",
+                "target:upload:up-1",
+                "binding:binding-1:100",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn missing_target_or_binding_never_reaches_the_commands() {
+        let commands = Commands::default();
+        let no_target = Repository {
+            binding: Some(scope()),
+            ..Default::default()
+        };
+        let error = portal_attachment_link_status(&no_target, &commands, &actor(), "link-9", 100)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "CUSTOMER_PORTAL_ATTACHMENT_UNAVAILABLE");
+        assert_eq!(error.message, "This customer file is unavailable.");
+        assert!(commands.calls().is_empty());
+
+        let no_binding = Repository {
+            target: Some("binding-1".into()),
+            ..Default::default()
+        };
+        let error = portal_attachment_upload(&no_binding, &commands, &actor(), "up-9", None, b"x", 100)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "CUSTOMER_PORTAL_ATTACHMENT_UNAVAILABLE");
+        assert_eq!(error.message, "This customer file area is unavailable.");
+        assert!(commands.calls().is_empty());
+
+        let error = portal_attachment_create_set(&no_binding, &commands, &actor(), &create_body(), "cmd-0001", 100)
+            .await
+            .unwrap_err();
+        assert_eq!(error.message, "This customer file area is unavailable.");
+        assert!(commands.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn command_errors_propagate_from_the_files_port() {
+        let repository = Repository {
+            binding: Some(scope()),
+            target: Some("binding-1".into()),
+            ..Default::default()
+        };
+        let commands = Commands {
+            error: Some(BusinessError::new(
+                FailureKind::InvalidInput,
+                "UPLOAD_SIZE",
+                "The uploaded bytes must exactly match the reserved size.",
+            )),
+            ..Default::default()
+        };
+        let error = portal_attachment_upload(&repository, &commands, &actor(), "up-1", Some("text/plain"), b"data", 100)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "UPLOAD_SIZE");
+        assert_eq!(commands.calls(), vec!["upload:up-1:text/plain:data"]);
+    }
+
+    #[tokio::test]
+    async fn unavailable_commands_fail_closed_with_the_backend_code() {
+        let work = PortalAttachmentWorkActor {
+            user_id: "customer".into(),
+            email: "customer@example.test".into(),
+            company_id: "company-1".into(),
+            binding_id: "binding-1".into(),
+            assignment_id: "customer-portal:binding-1".into(),
+            role: "external_customer".into(),
+        };
+        let commands = UnavailablePortalAttachmentCommands;
+        for error in [
+            commands.sets_metadata(&work, "binding-1", None).await.unwrap_err(),
+            commands.link_status(&work, "link-1").await.unwrap_err(),
+            commands.create_set(&work, &create_body(), "cmd-0001").await.unwrap_err(),
+            commands.reserve_file(&work, "set-1", &reserve_body(), "cmd-0001").await.unwrap_err(),
+            commands.withdraw(&work, "link-1", "duplicate", "cmd-0001").await.unwrap_err(),
+            commands.upload(&work, "up-1", None, b"data").await.unwrap_err(),
+        ] {
+            assert_eq!(error.kind, FailureKind::Unavailable);
+            assert_eq!(error.code, CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE);
+        }
     }
 }

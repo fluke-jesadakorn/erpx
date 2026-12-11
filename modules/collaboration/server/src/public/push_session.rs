@@ -11,8 +11,8 @@ pub use crate::adapters::push_session_pg::{
 };
 pub use crate::application::push_session::{
     EndpointOwner, PushActor, PushSessionPorts, PushSessionUnit, RegisterPushReceipt,
-    RemovePushReceipt, StoredSubscription, register_push, remove_current_push_session,
-    remove_push_device, remove_push_session,
+    RemovePushReceipt, SavePushPreferencesReceipt, StoredSubscription, register_push,
+    remove_current_push_session, remove_push_device, remove_push_session,
 };
 pub use crate::domain::push_session::{
     PushSubscriptionInput, endpoint_hash, invalid_subscription, origin_forbidden, push_disabled,

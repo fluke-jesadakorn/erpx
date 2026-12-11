@@ -226,3 +226,7 @@ path = "../../../tests/unit/collaboration/rust-messaging-people.test.rs"
 [[test]]
 name = "read_tail_purchase_actor"
 path = "../../../tests/unit/collaboration/rust-read-tail-purchase-actor.test.rs"
+
+[[test]]
+name = "push_session_postgres"
+path = "tests/push_session_postgres.test.rs"

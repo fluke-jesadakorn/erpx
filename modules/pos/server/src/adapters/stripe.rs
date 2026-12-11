@@ -298,6 +298,7 @@ impl StripeProviderPort for StripeApiClient {
                 }
                 form
             };
+            let provider_path = request.path.clone();
             let request = match request.method {
                 StripeHttpMethod::Get => self.client.get(url),
                 StripeHttpMethod::Post => self.client.post(url).body(form),
@@ -328,6 +329,24 @@ impl StripeProviderPort for StripeApiClient {
             }
             let value: Value = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
             if !status.is_success() {
+                // TS domain/stripe.ts:3: a 400 refunds rejection whose
+                // provider message starts "Cannot send email." is the
+                // restricted-instruction-email outcome the refund worker
+                // may replay with a corrected recipient. Only the typed
+                // code crosses this boundary, never the provider body.
+                if provider_path == "refunds"
+                    && status.as_u16() == 400
+                    && value
+                        .pointer("/error/message")
+                        .and_then(Value::as_str)
+                        .is_some_and(|message| message.starts_with("Cannot send email."))
+                {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "POS_PROVIDER_REFUND_EMAIL_RESTRICTED",
+                        "Stripe rejected the refund instruction email. Review the recipient.",
+                    ));
+                }
                 if value.pointer("/error/type").and_then(Value::as_str) == Some("idempotency_error")
                 {
                     return Err(BusinessError::new(
@@ -484,7 +503,7 @@ impl<'a> PgStripeWorkRepository<'a> {
         if company.is_empty() || token.len() < 8 || token.len() > 200 || now <= 0 {
             return Err(invalid().into());
         }
-        let row=sqlx::query("UPDATE pos_jobs SET state='running',lease_until=$1,lease_token=$2,attempts=attempts+1 WHERE id=(SELECT id FROM pos_jobs WHERE company_id=$3 AND kind IN ('stripe_native_connect','stripe_native_refresh','stripe_native_checkout','stripe_native_check_payment','stripe_native_cancel','stripe_native_refund','stripe_native_check_refund','stripe_native_settlement') AND ((state='pending' AND next_attempt_at<=$4) OR (state='running' AND lease_until<$4)) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,company_id,kind,record_id,payload_json,lease_until,attempts,created_at")
+        let row=sqlx::query("UPDATE pos_jobs SET state='running',lease_until=$1,lease_token=$2,attempts=attempts+1 WHERE id=(SELECT id FROM pos_jobs WHERE company_id=$3 AND kind IN ('stripe_native_connect','stripe_native_refresh','stripe_native_checkout','stripe_native_check_payment','stripe_native_cancel','stripe_native_refund','stripe_native_check_refund','stripe_native_settlement','stripe_native_balance_sync') AND ((state='pending' AND next_attempt_at<=$4) OR (state='running' AND lease_until<$4)) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,company_id,kind,record_id,payload_json,lease_until,attempts,created_at")
             .bind(now.checked_add(60_000).ok_or_else(invalid)?).bind(token).bind(company).bind(now).fetch_optional(&mut *self.connection).await?;
         let Some(row) = row else { return Ok(None) };
         let payload: StripeWorkPayload =
@@ -569,7 +588,7 @@ impl<'a> PgStripeWorkRepository<'a> {
         now: i64,
     ) -> Result<(), StripeDbError> {
         self.require_lease(job, now).await?;
-        if !["connection", "checkout", "promptpay", "payment", "cancel", "refund", "settlement"].contains(&kind)
+        if !["connection", "checkout", "promptpay", "payment", "cancel", "refund", "settlement", "balance_sync"].contains(&kind)
             || source_id.is_empty()
             || source_id.len() > 200
             || !stripe_id(account, "acct_")
@@ -589,6 +608,7 @@ impl<'a> PgStripeWorkRepository<'a> {
             StripeWork::CancelPayment { .. } => "cancel",
             StripeWork::Refund { .. } | StripeWork::CheckRefund { .. } => "refund",
             StripeWork::Settlement { .. } => "settlement",
+            StripeWork::BalanceSync { .. } => "balance_sync",
         };
         let expected_source = match &job.payload.work {
             StripeWork::Refund {
@@ -626,7 +646,8 @@ impl<'a> PgStripeWorkRepository<'a> {
                 || (kind == "settlement"
                     && (stripe_id(provider_id, "dp_")
                         || stripe_id(provider_id, "ch_")
-                        || stripe_id(provider_id, "txn_"))))
+                        || stripe_id(provider_id, "txn_")))
+                || (kind == "balance_sync" && stripe_id(provider_id, "acct_")))
         {
             return Err(invalid().into());
         }
@@ -863,23 +884,38 @@ impl PgStripeWorkRepository<'_> {
     ) -> Result<StripeProviderRequest, StripeDbError> {
         self.require_lease(job, now).await?;
         use crate::application::stripe::StripeWork;
-        let step = match (&job.payload.work, candidate.path.as_str()) {
-            (StripeWork::Connect { .. }, "accounts") => "create_account",
+        let step: String = match (&job.payload.work, candidate.path.as_str()) {
+            (StripeWork::Connect { .. }, "accounts") => "create_account".to_owned(),
             (StripeWork::Connect { .. } | StripeWork::Refresh { .. }, "account_links") => {
-                "onboarding_link"
+                "onboarding_link".to_owned()
             }
-            (StripeWork::Checkout { .. }, "checkout/sessions") => "create_checkout",
-            (StripeWork::PromptPay { .. }, "payment_intents") => "create_promptpay",
+            (StripeWork::Checkout { .. }, "checkout/sessions") => "create_checkout".to_owned(),
+            (StripeWork::PromptPay { .. }, "payment_intents") => "create_promptpay".to_owned(),
             (StripeWork::CancelPayment { .. }, path) if path.ends_with("/expire") => {
-                "expire_checkout"
+                "expire_checkout".to_owned()
             }
             (
                 StripeWork::CancelPayment { .. }
                 | StripeWork::CheckPayment { .. }
                 | StripeWork::PromptPay { .. },
                 path,
-            ) if path.ends_with("/cancel") => "cancel_promptpay",
-            (StripeWork::Refund { .. }, "refunds") => "create_refund",
+            ) if path.ends_with("/cancel") => "cancel_promptpay".to_owned(),
+            (StripeWork::Refund { .. }, "refunds") => {
+                // Each corrected instruction-email body retains under
+                // its own step (TS pos-stripe.ts:803 distinct keys), so
+                // replay never returns the restricted original body.
+                match candidate
+                    .idempotency_key
+                    .as_deref()
+                    .and_then(|key| key.rsplit("-instructions-").next())
+                    .filter(|tail| {
+                        !tail.is_empty()
+                            && tail.bytes().all(|byte| byte.is_ascii_digit())
+                    }) {
+                    Some(attempt) => format!("create_refund_instructions_{attempt}"),
+                    None => "create_refund".to_owned(),
+                }
+            }
             _ => return Err(invalid().into()),
         };
         let expected_mode = job.payload.work.mode();
@@ -910,8 +946,8 @@ impl PgStripeWorkRepository<'_> {
             return Err(invalid().into());
         }
         sqlx::query("INSERT INTO pos_stripe_provider_requests(job_id,step,company_id,api_version,request_json,captured_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(job_id,step) DO NOTHING")
-            .bind(&job.id).bind(step).bind(&job.payload.actor.company_id).bind(STRIPE_API_VERSION).bind(&serialized).bind(now).execute(&mut *self.connection).await?;
-        let row=sqlx::query("SELECT company_id,api_version,request_json FROM pos_stripe_provider_requests WHERE job_id=$1 AND step=$2 FOR SHARE").bind(&job.id).bind(step).fetch_one(&mut *self.connection).await?;
+            .bind(&job.id).bind(&step).bind(&job.payload.actor.company_id).bind(STRIPE_API_VERSION).bind(&serialized).bind(now).execute(&mut *self.connection).await?;
+        let row=sqlx::query("SELECT company_id,api_version,request_json FROM pos_stripe_provider_requests WHERE job_id=$1 AND step=$2 FOR SHARE").bind(&job.id).bind(&step).fetch_one(&mut *self.connection).await?;
         if row.try_get::<String, _>("company_id")? != job.payload.actor.company_id
             || row.try_get::<String, _>("api_version")? != STRIPE_API_VERSION
         {
@@ -1377,6 +1413,7 @@ impl PgStripeWorkRepository<'_> {
                 refund_payment_id,
                 amount_minor,
                 payment_intent_id,
+                ..
             }
             | StripeWork::CheckRefund {
                 payment,
@@ -1695,6 +1732,7 @@ impl PgStripeWorkRepository<'_> {
                     refund_payment_id,
                     payment_intent_id,
                     amount_minor,
+                    ..
                 } if refund_event => StripeWork::CheckRefund {
                     payment,
                     refund_payment_id,

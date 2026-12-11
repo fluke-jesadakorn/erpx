@@ -20,6 +20,17 @@
 //! Each method is one statement on the Holding pool; the repository opens
 //! no transaction of its own. The shared-preview read's source locks and
 //! revalidation stay composition responsibilities (see the backend module).
+//!
+//! Command SQL census: this adapter intentionally carries NO set/link/
+//! upload write statements. The six statements above are reads plus the
+//! preview access insert only. The missing Files-owned plans awaited by
+//! `application::PortalAttachmentCommands` are: sets list + version guard,
+//! link status read, `attachment_sets` insert + idempotency receipt,
+//! draft attachment/upload-intent/link inserts under a set, link
+//! withdrawal update with reason audit, and the reservation read +
+//! upload completion writes. Composition binds the Files implementation
+//! behind that trait; until then `UnavailablePortalAttachmentCommands`
+//! (and an unbound backend port) fail closed with 503.
 use crate::application::portal_attachments::{
     PortalAttachmentAccessEvent, PortalAttachmentActor, PortalAttachmentFiles,
     PortalAttachmentRepository, PortalAttachmentTargetKind, PortalAttachmentsFuture,

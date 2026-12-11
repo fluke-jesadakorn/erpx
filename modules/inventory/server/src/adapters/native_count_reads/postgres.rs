@@ -11,7 +11,7 @@ pub use crate::adapters::marked_count_authority::PgMarkedCountAuthorityPort;
 use crate::adapters::native_count_reads::application::{
     CountHistoryReadPort, CountOptionsData, CountOptionsReadPort,
 };
-use crate::adapters::native_count_reads::domain::unavailable;
+use crate::adapters::native_count_reads::domain::{CountPageCursor, unavailable};
 use erpx_platform_runtime_server::public::http_support::serde_json::Value;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::BusinessError;
@@ -85,6 +85,37 @@ pub fn products_statement() -> String {
 /// Numbered stock-options statement wrapped for `Vec<Value>`.
 pub fn stock_statement() -> String {
     rows_statement(&numbered(SQL_STOCK_OPTIONS), "__count_stock")
+}
+
+/// Numbered paginated counts statement: the retained page inner SQL
+/// (binds `$1..$7` = `[company, branch, branch, status, status, q, q]`)
+/// composed with the retained `readListPage` cursor fragments
+/// (`wp_rd_list_page_*`): optional `(page_key,id) </> ($8,$9)` seek,
+/// `ORDER BY page_key,id` in the fetch direction and `LIMIT` bound
+/// next (`$8` without a cursor, `$10` with one). The inner statement
+/// selects `page_key` (`c.updated_at::text`), so no projection change.
+pub fn page_statement(
+    inner_sql: &str,
+    cursor: Option<&CountPageCursor>,
+    descending: bool,
+) -> String {
+    let direction = if descending { "DESC" } else { "ASC" };
+    match cursor {
+        Some(_) => {
+            let comparison = if descending { "<" } else { ">" };
+            format!(
+                "WITH list AS ({inner_sql}) \
+                 SELECT to_jsonb(__count_page)::text FROM list __count_page \
+                 WHERE (page_key,id) {comparison} ($8,$9) \
+                 ORDER BY page_key {direction},id {direction} LIMIT $10"
+            )
+        }
+        None => format!(
+            "WITH list AS ({inner_sql}) \
+             SELECT to_jsonb(__count_page)::text FROM list __count_page \
+             ORDER BY page_key {direction},id {direction} LIMIT $8"
+        ),
+    }
 }
 
 /// Numbered functional-currency statement wrapped for one row.
@@ -295,6 +326,55 @@ mod tests {
             currency_of(Some(serde_json::json!({"currency": "THB"}))),
             "THB"
         );
+    }
+
+    #[test]
+    fn page_statement_composes_retained_cursor_fragments() {
+        let inner = "SELECT c.*,c.updated_at::text AS page_key FROM inventory_counts c \
+                     WHERE c.company_id=$1 AND ($2::text IS NULL OR c.branch_id=$3) \
+                     AND ($4='' OR c.status=$5) AND ($6='' OR strpos(lower(c.number),lower($7))>0)";
+        let cursor = CountPageCursor {
+            key: "2026-01-02".into(),
+            id: "count-1".into(),
+            reverse: false,
+            scope: "scope".into(),
+        };
+
+        let first = page_statement(&inner, None, true);
+        assert!(first.starts_with(&format!("WITH list AS ({inner}) SELECT to_jsonb(__count_page)::text FROM list __count_page")));
+        assert!(first.ends_with("ORDER BY page_key DESC,id DESC LIMIT $8"), "{first}");
+        assert!(!first.contains("WHERE (page_key,id)"), "{first}");
+
+        let forward = page_statement(&inner, Some(&cursor), true);
+        assert!(forward.contains("WHERE (page_key,id) < ($8,$9)"), "{forward}");
+        assert!(forward.ends_with("ORDER BY page_key DESC,id DESC LIMIT $10"), "{forward}");
+
+        let backward = page_statement(&inner, Some(&cursor), false);
+        assert!(backward.contains("WHERE (page_key,id) > ($8,$9)"), "{backward}");
+        assert!(backward.ends_with("ORDER BY page_key ASC,id ASC LIMIT $10"), "{backward}");
+        for sql in [&first, &forward, &backward] {
+            assert!(!sql.contains('?'), "{sql}");
+        }
+    }
+
+    #[test]
+    fn page_statement_wraps_the_registered_page_kinds() {
+        use crate::adapters::flow_purchase_guard::statement_sql;
+        use crate::adapters::native_count_reads::domain::page_kind;
+        for (current, enforced) in [
+            (true, true),
+            (true, false),
+            (false, true),
+            (false, false),
+        ] {
+            let inner = statement_sql(page_kind(current, enforced));
+            assert!(inner.contains("c.updated_at::text AS page_key"), "{current}/{enforced}");
+            assert!(inner.contains("chart.base_currency currency"), "{current}/{enforced}");
+            assert!(!inner.contains('?'), "{current}/{enforced}");
+            let sql = page_statement(&inner, None, true);
+            assert!(sql.contains(&inner), "{current}/{enforced}");
+            assert!(sql.ends_with("LIMIT $8"), "{current}/{enforced}");
+        }
     }
 
     #[test]

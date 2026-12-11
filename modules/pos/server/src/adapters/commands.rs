@@ -540,6 +540,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                     refund_payment_id: refund_payment_id.into(),
                     payment_intent_id: intent,
                     amount_minor: amount,
+                    refund_instructions_attempts: Vec::new(),
                 },
             };
             payload.validate()?;
@@ -3298,6 +3299,116 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 .await?;
             }
             Ok(())
+        })
+    }
+    fn stripe_connection_facts<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+    ) -> Fut<'a, Option<crate::domain::commands::PosStripeConnectionFacts>> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_readposconnections2lock_552: ready
+            // connection under row lock, narrowed to the read columns.
+            let row = sqlx::query(
+                "SELECT account_id,livemode,version FROM pos_connections WHERE company_id=$1 AND state='ready' FOR UPDATE",
+            )
+            .bind(company.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            match row {
+                Some(row) => match row.try_get::<Option<String>, _>("account_id")? {
+                    Some(account_id) => Ok(Some(
+                        crate::domain::commands::PosStripeConnectionFacts {
+                            account_id,
+                            livemode: row.try_get("livemode")?,
+                            version: row.try_get("version")?,
+                        },
+                    )),
+                    None => Ok(None),
+                },
+                None => Ok(None),
+            }
+        })
+    }
+    fn queue_stripe_balance_sync<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a crate::domain::commands::SettlementRefreshInput,
+        account_id: &'a str,
+        livemode: bool,
+        now: TimestampMillis,
+    ) -> Fut<'a, String> {
+        Box::pin(async move {
+            self.ready().await?;
+            if !self.native_stripe_enabled() {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Unavailable,
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native provider is not mounted.",
+                )
+                .into());
+            }
+            let realm = self.stripe_realm.clone().ok_or_else(|| {
+                BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Unavailable,
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native provider is not mounted.",
+                )
+            })?;
+            realm.validate()?;
+            let binding = self
+                .stripe_binding
+                .clone()
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            if actor.branch_id.is_some()
+                || realm.company_id != actor.company_id.as_str()
+                || realm.holding_id != actor.holding_id.as_str()
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            // Re-verify the ready connection under lock: the application
+            // read and the enqueue must name the same account and mode.
+            let row = sqlx::query(
+                "SELECT account_id,livemode FROM pos_connections WHERE company_id=$1 AND state='ready' FOR UPDATE",
+            )
+            .bind(actor.company_id.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?
+            .ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            if row.try_get::<Option<String>, _>("account_id")?.as_deref()
+                != Some(account_id)
+                || row.try_get::<bool, _>("livemode")? != livemode
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let payload = crate::application::stripe::StripeWorkPayload {
+                version: 1,
+                actor: crate::application::stripe::StripeJobActor {
+                    binding_json: binding,
+                    user_id: actor.user_id.as_str().into(),
+                    assignment_id: actor.assignment_id.as_str().into(),
+                    holding_id: actor.holding_id.as_str().into(),
+                    company_id: actor.company_id.as_str().into(),
+                    branch_id: None,
+                },
+                work: crate::application::stripe::StripeWork::BalanceSync {
+                    account_id: account_id.to_owned(),
+                    mode: if livemode {
+                        crate::domain::stripe::StripeMode::Live
+                    } else {
+                        crate::domain::stripe::StripeMode::Test
+                    },
+                    accounting_date: input.accounting_date.clone(),
+                    reason: input.reason.clone(),
+                },
+            };
+            payload.validate()?;
+            let sync_id = self.new_id().await?;
+            let job_id = self.new_id().await?;
+            crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+                .enqueue(&job_id, &sync_id, &payload, now.get())
+                .await?;
+            Ok(sync_id)
         })
     }
 }

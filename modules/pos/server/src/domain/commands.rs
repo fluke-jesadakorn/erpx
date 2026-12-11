@@ -204,6 +204,7 @@ pub enum PosOperation {
     SaleApproveDiscount,
     ExceptionAttachProvider,
     ExceptionRetry,
+    SettlementRefresh,
 }
 
 impl PosOperation {
@@ -254,6 +255,7 @@ impl PosOperation {
             OPERATION_SALE_APPROVE_DISCOUNT => Self::SaleApproveDiscount,
             "exception.attach_provider" => Self::ExceptionAttachProvider,
             "exception.retry" => Self::ExceptionRetry,
+            "settlement.refresh" => Self::SettlementRefresh,
             _ => return None,
         })
     }
@@ -304,6 +306,7 @@ impl PosOperation {
             Self::SaleApproveDiscount => OPERATION_SALE_APPROVE_DISCOUNT,
             Self::ExceptionAttachProvider => "exception.attach_provider",
             Self::ExceptionRetry => "exception.retry",
+            Self::SettlementRefresh => "settlement.refresh",
         }
     }
 }
@@ -440,7 +443,7 @@ pub struct StripePaymentActionInput {
     pub expected_version: i64,
     pub payer_email: Option<String>,
 }
-fn valid_email(email: &str) -> bool {
+pub(crate) fn valid_email(email: &str) -> bool {
     // TS pos-core.ts:1445 z.email() shape.
     email.len() <= 254
         && !email.bytes().any(|b| b <= 0x20)
@@ -587,6 +590,22 @@ pub struct ExceptionRetryInput {
     pub refund_instructions_email: Option<String>,
     pub expected_refund_version: Option<i64>,
 }
+/// `settlement.refresh` (TS pos-core.ts:1460-1472): queue a bounded
+/// balance-transaction sync for the Company's ready Stripe connection.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettlementRefreshInput {
+    pub expected_version: i64,
+    pub accounting_date: String,
+    pub reason: String,
+}
+/// Ready-connection facts behind `settlement.refresh` (TS
+/// `readPosConnections2`, core_readposconnections2lock_552).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosStripeConnectionFacts {
+    pub account_id: String,
+    pub livemode: bool,
+    pub version: i64,
+}
 /// One exception-state `pos_jobs` row locked for attach/retry handling.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosExceptionJob {
@@ -682,6 +701,7 @@ pub enum PosCommandInput {
     SaleApproveDiscount(SaleApproveDiscountInput),
     ExceptionAttachProvider(ExceptionAttachProviderInput),
     ExceptionRetry(ExceptionRetryInput),
+    SettlementRefresh(SettlementRefreshInput),
 }
 
 #[derive(Clone, Debug)]
@@ -1815,7 +1835,7 @@ pub fn valid_date(value: &str) -> bool {
             .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
 }
 
-fn valid_stripe_accounting_date(value: &str) -> bool {
+pub(crate) fn valid_stripe_accounting_date(value: &str) -> bool {
     if !valid_date(value) {
         return false;
     }
@@ -3502,6 +3522,36 @@ impl PosCommand {
                     canonical(&pairs),
                 )
             }
+            PosOperation::SettlementRefresh => {
+                // TS pos-core.ts:1463 zod shape. The branch gate runs
+                // first in the retained order; parsing stays strict here.
+                object(
+                    value,
+                    &["expectedVersion", "accountingDate", "reason"],
+                    &["expectedVersion", "accountingDate", "reason"],
+                )?;
+                let expected_version = version(integer(value, "expectedVersion")?)?;
+                let accounting_date = text(value, "accountingDate")?;
+                if !valid_stripe_accounting_date(&accounting_date) {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the accounting date.",
+                    ));
+                }
+                let reason = reason(&text(value, "reason")?)?;
+                (
+                    PosCommandInput::SettlementRefresh(SettlementRefreshInput {
+                        expected_version,
+                        accounting_date: accounting_date.clone(),
+                        reason: reason.clone(),
+                    }),
+                    canonical(&[
+                        ("expectedVersion", expected_version.to_string()),
+                        ("accountingDate", json_string(&accounting_date)),
+                        ("reason", json_string(&reason)),
+                    ]),
+                )
+            }
         };
         Ok(Self {
             key,
@@ -3570,6 +3620,7 @@ pub fn parse_receipt_result(value: &str) -> Result<PosResult, BusinessError> {
             "connection.refresh",
             "payment.retry",
             "payment.cancel",
+            "settlement.refresh",
         ]
         .contains(&operation.as_str())
         {

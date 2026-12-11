@@ -864,3 +864,496 @@ pub async fn resolve_record_branch<P: BrandingPresentationPorts>(
     ports.authorize().await?;
     ports.record_branch(kind, id).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::identity::{BrandIdentity, IdentitySection, VisualSection};
+    use erpx_platform_shared_server::public::{AssignmentId, CompanyId, UserId};
+    use erpx_workflow_server::public::commands::WorkAuthority;
+
+    fn actor_with_branch(branch: Option<&str>) -> BrandActor {
+        let now_branch = match branch {
+            Some(value) => CommandField::Value(value.to_owned()),
+            None => CommandField::Omitted,
+        };
+        BrandActor::new(
+            "h001",
+            erpx_workflow_server::public::commands::CommandActor {
+                user_id: UserId::new("owner").unwrap(),
+                assignment_id: AssignmentId::new("assign-1").unwrap(),
+                role: "holding_owner".into(),
+                company_id: CompanyId::new("company").unwrap(),
+                branch_id: now_branch,
+                department_id: CommandField::Omitted,
+                authority: CommandField::Value(WorkAuthority {
+                    session_id: "session".into(),
+                    revision: 1,
+                    assignment_version: 1,
+                }),
+                iam: CommandField::Value(
+                    CommandJson::parse(
+                        r#"{"roleRevision":1,"identityVersion":1,"permissions":[],"grantablePermissions":[],"principalId":"principal","personId":null,"personUserIds":[],"freshUntil":null}"#,
+                    )
+                    .unwrap(),
+                ),
+                assignment_scope_kind: "holding".into(),
+                assignment_scope_node_id: None,
+            },
+            vec!["brand".into()],
+            vec!["organization.manage".into(), "records.read".into()],
+        )
+    }
+
+    fn context(legacy: bool) -> BrandPresentationContext {
+        BrandPresentationContext::new("Acme Holding", "acme", "/api/v1/holdings/acme", legacy)
+            .unwrap()
+    }
+
+    fn profile(kind: &str, id: &str, mode: &str) -> BrandingProfile {
+        BrandingProfile {
+            scope_kind: kind.into(),
+            scope_id: id.into(),
+            company_id: Some("company".into()),
+            primary_attachment_id: Some("att-primary".into()),
+            inverse_attachment_id: None,
+            primary_publication_id: Some("pub-primary".into()),
+            inverse_publication_id: None,
+            document_mode: mode.into(),
+            updated_at: 7,
+        }
+    }
+
+    fn storefront() -> BrandingStorefront {
+        BrandingStorefront {
+            company_id: "company".into(),
+            company_slug: "acme".into(),
+            company_name: "Acme Co".into(),
+            short_name: Some("Acme".into()),
+            accent_color: Some("#112233".into()),
+            logo_attachment_id: Some("att-logo".into()),
+            logo_publication_id: Some("pub-logo".into()),
+            updated_at: 3,
+        }
+    }
+
+    fn active() -> ActiveBrandIdentity {
+        ActiveBrandIdentity {
+            id: "ver-1".into(),
+            company_id: "company".into(),
+            revision: 5,
+            identity_json: "{}".into(),
+            draft_id: "draft-1".into(),
+            draft_version: 2,
+            created_by: "owner".into(),
+            published_by: "owner".into(),
+            published_at: 9,
+            active_version: 1,
+            identity: BrandIdentity {
+                identity: IdentitySection {
+                    short_name: "Published".into(),
+                    tagline: "Tag".into(),
+                },
+                visual: VisualSection {
+                    accent_color: "#445566".into(),
+                    logo_publication_id: Some("pub-active".into()),
+                },
+            },
+        }
+    }
+
+    fn denied() -> BusinessError {
+        BusinessError::new(FailureKind::Forbidden, "TEST_FORBIDDEN", "Denied.")
+    }
+
+    struct FakePresentation {
+        actor: BrandActor,
+        fail_authorize: bool,
+        fail_workspace: bool,
+        calls: Vec<&'static str>,
+        all_profiles: Vec<BrandingProfile>,
+        branches: Vec<BrandingBranch>,
+        storefront: Option<BrandingStorefront>,
+        active: Option<ActiveBrandIdentity>,
+        evidence: Option<BrandProfileEvidence>,
+        record_branch: Option<String>,
+    }
+
+    impl FakePresentation {
+        fn new(actor: BrandActor) -> Self {
+            Self {
+                actor,
+                fail_authorize: false,
+                fail_workspace: false,
+                calls: Vec::new(),
+                all_profiles: vec![
+                    profile("holding", "h001", "holding"),
+                    profile("branch", "br-1", "both"),
+                ],
+                branches: vec![BrandingBranch {
+                    id: "br-1".into(),
+                    display_name: "North".into(),
+                }],
+                storefront: Some(storefront()),
+                active: None,
+                evidence: None,
+                record_branch: None,
+            }
+        }
+        fn find(&self, kind: BrandScopeKind, id: &str) -> Option<BrandingProfile> {
+            self.all_profiles
+                .iter()
+                .find(|row| row.scope_kind == kind.as_str() && row.scope_id == id)
+                .cloned()
+        }
+    }
+
+    impl BrandingPresentationPorts for FakePresentation {
+        type Error = BusinessError;
+        fn actor(&self) -> &BrandActor {
+            &self.actor
+        }
+        async fn authorize(&mut self) -> Result<(), BusinessError> {
+            self.calls.push("authorize");
+            if self.fail_authorize {
+                Err(denied())
+            } else {
+                Ok(())
+            }
+        }
+        async fn authorize_workspace(&mut self) -> Result<(), BusinessError> {
+            self.calls.push("authorize_workspace");
+            if self.fail_workspace {
+                Err(denied())
+            } else {
+                Ok(())
+            }
+        }
+        async fn profile(
+            &mut self,
+            kind: BrandScopeKind,
+            id: &str,
+        ) -> Result<Option<BrandingProfile>, BusinessError> {
+            Ok(self.find(kind, id))
+        }
+        async fn profiles(&mut self) -> Result<Vec<BrandingProfile>, BusinessError> {
+            Ok(self.all_profiles.clone())
+        }
+        async fn branch(&mut self, id: &str) -> Result<Option<BrandingBranch>, BusinessError> {
+            Ok(self.branches.iter().find(|b| b.id == id).cloned())
+        }
+        async fn branches(&mut self) -> Result<Vec<BrandingBranch>, BusinessError> {
+            Ok(self.branches.clone())
+        }
+        async fn storefront(&mut self) -> Result<Option<BrandingStorefront>, BusinessError> {
+            Ok(self.storefront.clone())
+        }
+        async fn active_identity(
+            &mut self,
+        ) -> Result<Option<ActiveBrandIdentity>, BusinessError> {
+            Ok(self.active.clone())
+        }
+        async fn evidence(
+            &mut self,
+            branch_id: &str,
+        ) -> Result<Option<BrandProfileEvidence>, BusinessError> {
+            Ok(self
+                .evidence
+                .clone()
+                .filter(|row| row.id == branch_id))
+        }
+        async fn record_branch(
+            &mut self,
+            _kind: BrandRecordKind,
+            _id: &str,
+        ) -> Result<Option<String>, BusinessError> {
+            self.calls.push("record_branch");
+            Ok(self.record_branch.clone())
+        }
+    }
+    #[tokio::test]
+    async fn workspace_brand_prefers_selected_active_branch() {
+        let mut ports = FakePresentation::new(actor_with_branch(Some("br-1")));
+        let brand = resolve_workspace_brand(&mut ports, &context(false)).await.unwrap();
+        assert_eq!(brand.scope_kind, "branch");
+        assert_eq!(brand.scope_id, "br-1");
+        assert_eq!(brand.label, "North");
+        assert_eq!(brand.document_mode, "both");
+    }
+
+    #[tokio::test]
+    async fn workspace_brand_falls_back_to_holding_without_active_selection() {
+        for selected in [Some("br-missing"), None] {
+            let mut ports = FakePresentation::new(actor_with_branch(selected));
+            let brand = resolve_workspace_brand(&mut ports, &context(false)).await.unwrap();
+            assert_eq!(brand.scope_kind, "holding");
+            assert_eq!(brand.scope_id, "h001");
+            assert_eq!(brand.label, "Acme Holding");
+        }
+    }
+
+    #[tokio::test]
+    async fn workspace_brand_authorize_failure_propagates() {
+        let mut ports = FakePresentation::new(actor_with_branch(Some("br-1")));
+        ports.fail_workspace = true;
+        let error = resolve_workspace_brand(&mut ports, &context(false))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "TEST_FORBIDDEN");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+    }
+
+    #[tokio::test]
+    async fn document_brand_without_branch_ignores_requested_mode() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        let brand = resolve_document_brand(&mut ports, &context(false), None, Some("branch"))
+            .await
+            .unwrap();
+        assert_eq!(brand.mode, "holding");
+        assert!(brand.branch.is_none());
+        assert_eq!(brand.holding.scope_kind, "holding");
+        assert_eq!(brand.company_name, "Acme Co");
+    }
+
+    #[tokio::test]
+    async fn document_brand_branch_requested_mode_wins_then_stored_mode() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        let requested =
+            resolve_document_brand(&mut ports, &context(false), Some("br-1"), Some("holding"))
+                .await
+                .unwrap();
+        assert_eq!(requested.mode, "holding");
+        assert_eq!(requested.branch_name.as_deref(), Some("North"));
+        assert_eq!(requested.branch.unwrap().document_mode, "both");
+        let stored =
+            resolve_document_brand(&mut ports, &context(false), Some("br-1"), Some("bogus"))
+                .await
+                .unwrap();
+        assert_eq!(stored.mode, "both");
+    }
+
+    #[tokio::test]
+    async fn document_brand_missing_branch_and_storefront_fail_closed() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        let error = resolve_document_brand(&mut ports, &context(false), Some("br-x"), None)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "BRANCH_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        ports.storefront = None;
+        let error = resolve_document_brand(&mut ports, &context(false), None, None)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "COMPANY_REQUIRED");
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn profiles_project_scoped_rows_and_published_overlay() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        ports.active = Some(active());
+        ports.all_profiles.push(profile("branch", "other", "holding"));
+        let profiles = list_brand_profiles(&mut ports, &context(false)).await.unwrap();
+        assert_eq!(profiles.holding.scope_kind, "holding");
+        assert_eq!(profiles.branches.len(), 1);
+        assert_eq!(profiles.branches[0].scope_id, "br-1");
+        assert_eq!(profiles.branches[0].document_mode, "both");
+        assert_eq!(profiles.storefront.short_name, "Published");
+        assert_eq!(profiles.storefront.accent_color, "#445566");
+        assert_eq!(profiles.storefront.identity_revision, Some(5));
+    }
+
+    #[tokio::test]
+    async fn profiles_missing_storefront_fails_closed() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        ports.storefront = None;
+        let error = list_brand_profiles(&mut ports, &context(false))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "COMPANY_REQUIRED");
+    }
+
+    #[tokio::test]
+    async fn storefront_brand_overlay_and_fallback() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        let fallback = read_storefront_app_brand(&mut ports, &context(false))
+            .await
+            .unwrap();
+        assert_eq!(fallback.short_name, "Acme");
+        assert_eq!(fallback.accent_color, "#112233");
+        assert!(fallback
+            .logo_url
+            .as_deref()
+            .unwrap()
+            .ends_with("/pub-logo/content"));
+        assert_eq!(fallback.identity_revision, None);
+        ports.active = Some(active());
+        let overlay = read_storefront_app_brand(&mut ports, &context(false))
+            .await
+            .unwrap();
+        assert_eq!(overlay.short_name, "Published");
+        assert!(overlay
+            .logo_url
+            .as_deref()
+            .unwrap()
+            .ends_with("/pub-active/content"));
+        ports.storefront = None;
+        let error = read_storefront_app_brand(&mut ports, &context(false))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "COMPANY_REQUIRED");
+    }
+
+    #[tokio::test]
+    async fn evidence_and_record_branch_paths() {
+        let mut ports = FakePresentation::new(actor_with_branch(None));
+        ports.evidence = Some(BrandProfileEvidence {
+            id: "br-1".into(),
+            branch_name: "North".into(),
+            document_mode: "both".into(),
+            updated_at: 7,
+            primary_attachment_id: Some("att-primary".into()),
+            inverse_attachment_id: None,
+        });
+        assert_eq!(
+            read_brand_profile_evidence(&mut ports, "br-1")
+                .await
+                .unwrap()
+                .unwrap()
+                .branch_name,
+            "North"
+        );
+        assert!(read_brand_profile_evidence(&mut ports, "br-x")
+            .await
+            .unwrap()
+            .is_none());
+        ports.record_branch = Some("br-1".into());
+        assert_eq!(
+            resolve_record_branch(&mut ports, "invoice", "inv-1")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("br-1")
+        );
+        assert!(ports.calls.contains(&"record_branch"));
+        let before = ports.calls.len();
+        let error = resolve_record_branch(&mut ports, "bogus", "inv-1")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "BRANDING_REQUEST_INVALID");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(ports.calls.len(), before);
+    }
+
+    struct FakeBranding {
+        actor: BrandActor,
+        fail_authorize: bool,
+        all_profiles: Vec<BrandingProfile>,
+        branches: Vec<BrandingBranch>,
+        storefront: Option<BrandingStorefront>,
+        published: Option<Value>,
+    }
+
+    impl BrandingPorts for FakeBranding {
+        type Error = BusinessError;
+        fn actor(&self) -> &BrandActor {
+            &self.actor
+        }
+        fn now(&self) -> i64 {
+            100
+        }
+        fn assert_media_writable(&self) -> Result<(), BusinessError> {
+            Ok(())
+        }
+        async fn authorize(&mut self, _w: bool, _o: bool) -> Result<(), BusinessError> {
+            if self.fail_authorize {
+                Err(denied())
+            } else {
+                Ok(())
+            }
+        }
+        async fn replay(
+            &mut self,
+            _k: &str,
+            _o: &str,
+            _r: &str,
+            _i: &CommandJson,
+        ) -> Result<Option<Value>, BusinessError> {
+            Ok(None)
+        }
+        async fn profile(
+            &mut self,
+            kind: BrandScopeKind,
+            id: &str,
+        ) -> Result<Option<BrandingProfile>, BusinessError> {
+            Ok(self
+                .all_profiles
+                .iter()
+                .find(|r| r.scope_kind == kind.as_str() && r.scope_id == id)
+                .cloned())
+        }
+        async fn branch(&mut self, id: &str) -> Result<Option<BrandingBranch>, BusinessError> {
+            Ok(self.branches.iter().find(|b| b.id == id).cloned())
+        }
+        async fn branches(&mut self) -> Result<Vec<BrandingBranch>, BusinessError> {
+            Ok(self.branches.clone())
+        }
+        async fn storefront(&mut self) -> Result<Option<BrandingStorefront>, BusinessError> {
+            Ok(self.storefront.clone())
+        }
+        async fn published(&mut self) -> Result<Option<Value>, BusinessError> {
+            Ok(self.published.clone())
+        }
+        async fn attachment(
+            &mut self,
+            _id: &str,
+        ) -> Result<Option<BrandingAttachment>, BusinessError> {
+            Ok(None)
+        }
+        async fn publication(
+            &mut self,
+            _id: &str,
+        ) -> Result<Option<BrandingPublication>, BusinessError> {
+            Ok(None)
+        }
+        async fn commit(
+            &mut self,
+            _mutation: &BrandingMutation,
+            _result: &Value,
+        ) -> Result<(), BusinessError> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn branding_workspace_read_and_failures() {
+        let mut ports = FakeBranding {
+            actor: actor_with_branch(None),
+            fail_authorize: false,
+            all_profiles: vec![
+                profile("holding", "h001", "holding"),
+                profile("branch", "br-1", "both"),
+            ],
+            branches: vec![BrandingBranch {
+                id: "br-1".into(),
+                display_name: "North".into(),
+            }],
+            storefront: Some(storefront()),
+            published: Some(json!({"revision": 5})),
+        };
+        let workspace = read_branding_workspace(&mut ports).await.unwrap();
+        assert_eq!(workspace.company_id, "company");
+        assert!(workspace.holding_profile.is_some());
+        assert_eq!(workspace.branches.len(), 1);
+        assert!(workspace.branches[0].1.is_some());
+        assert_eq!(workspace.published_identity, Some(json!({"revision": 5})));
+        ports.storefront = None;
+        let error = read_branding_workspace(&mut ports).await.unwrap_err();
+        assert_eq!(error.code, "COMPANY_REQUIRED");
+        ports.fail_authorize = true;
+        assert_eq!(
+            read_branding_workspace(&mut ports).await.unwrap_err().code,
+            "TEST_FORBIDDEN"
+        );
+    }
+}

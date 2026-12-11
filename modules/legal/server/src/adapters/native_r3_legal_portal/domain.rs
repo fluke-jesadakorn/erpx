@@ -214,11 +214,277 @@ fn sql_fragment_shape_ok(value: &str) -> bool {
             .all(|char| !char.is_control() || matches!(char, ' ' | '\t' | '\n' | '\r'))
 }
 
+/// Byte-exact native-roster engineering fence allowlist. This mirrors
+/// `PgPortalScheduledShapes` engineering rendering in `purchase_ports`:
+/// only a fragment reconstructed byte-for-byte from these constants plus
+/// validated stamp, postmaster, roster, attestation and company fields
+/// may carry a `/* */` comment; every other comment stays banned.
+const ROSTER_FENCE_MARKER: &str = "/*erpx-native-engineering-fence*/";
+const ROSTER_FENCE_IDENTITY_PREFIX: &str = "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=";
+const ROSTER_FENCE_IDENTITY_MID: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+const ROSTER_ENG_PREFIX: &str = "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND ";
+const ROSTER_ENG_AFTER_ACCEPTED: &str = ") OR (";
+const ROSTER_ENG_SUFFIX_PREFIX: &str = " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='";
+const ROSTER_ENG_FINGERPRINT_SEP: &str = "' AND engineering.source_fingerprint='";
+const ROSTER_ENG_VERSION_SEP: &str = "' AND engineering.software_version='";
+const ROSTER_ENG_MANIFEST_SEP: &str = "' AND engineering.release_manifest_sha256='";
+const ROSTER_ENG_TAIL: &str = "' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT ";
+const ROSTER_ENG_COMPANY_TAIL: &str = "::text company_id) engineering_subject)";
+/// The accepted-branch template, byte-identical to
+/// `BUILT_ROLLOUT_ACTIVE_TEMPLATE` in `purchase_ports`.
+const ROSTER_BUILT_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEGAL_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEGAL_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
+
+fn roster_lower_hex(value: &str, len: usize) -> bool {
+    value.len() == len
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn roster_canonical(value: &str, min: u64, max: u64) -> Option<u64> {
+    if value.is_empty()
+        || !value.bytes().all(|b| b.is_ascii_digit())
+        || (value.len() > 1 && value.starts_with('0'))
+    {
+        return None;
+    }
+    value.parse::<u64>().ok().filter(|n| (min..=max).contains(n))
+}
+
+fn roster_identifier(value: &str) -> bool {
+    fn part(value: &str) -> bool {
+        let mut chars = value.chars();
+        matches!(chars.next(), Some(c) if c.is_ascii_lowercase() || c == '_')
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    }
+    let mut split = value.splitn(2, '.');
+    let head = split.next().unwrap_or("");
+    part(head) && split.next().is_none_or(part)
+}
+
+fn roster_take_until<'a>(rest: &'a str, literal: &str) -> Option<(&'a str, &'a str)> {
+    let index = rest.find(literal)?;
+    Some((&rest[..index], &rest[index + literal.len()..]))
+}
+
+/// Exact `PgPortalScheduledShapes` native-roster engineering fragment:
+/// the accepted built branch stamped with the attestation version, the
+/// roster fence identity over exactly three distinct leases, and the
+/// attestation suffix for one validated company expression.
+fn is_exact_roster_engineering_fragment(value: &str) -> bool {
+    if value.trim() != value
+        || value.matches(ROSTER_FENCE_MARKER).count() != 1
+        || value.matches("/*").count() != 1
+        || value.matches("*/").count() != 1
+    {
+        return false;
+    }
+    let without_marker = value.replacen(ROSTER_FENCE_MARKER, "", 1);
+    if !sql_fragment_shape_ok(&without_marker) {
+        return false;
+    }
+    let Some(mut rest) = value.strip_prefix(ROSTER_ENG_PREFIX) else {
+        return false;
+    };
+    let parts: Vec<&str> = ROSTER_BUILT_TEMPLATE.split("__LEGAL_RELEASE__").collect();
+    if parts.len() != 3 {
+        return false;
+    }
+    let Some(next) = rest.strip_prefix(parts[0]) else {
+        return false;
+    };
+    rest = next;
+    let Some((stamp, next)) = roster_take_until(rest, parts[1]) else {
+        return false;
+    };
+    rest = next;
+    if !stamp
+        .strip_prefix("release-")
+        .is_some_and(|hex| roster_lower_hex(hex, 64))
+    {
+        return false;
+    }
+    let Some((second_stamp, next)) = roster_take_until(rest, parts[2]) else {
+        return false;
+    };
+    rest = next;
+    if second_stamp != stamp {
+        return false;
+    }
+    let Some(next) = rest.strip_prefix(ROSTER_ENG_AFTER_ACCEPTED) else {
+        return false;
+    };
+    rest = next;
+    let Some(next) = rest.strip_prefix(ROSTER_FENCE_IDENTITY_PREFIX) else {
+        return false;
+    };
+    rest = next;
+    let Some((ms, next)) = roster_take_until(rest, ROSTER_FENCE_IDENTITY_MID) else {
+        return false;
+    };
+    rest = next;
+    if roster_canonical(ms, 1, 9_007_199_254_740_991).is_none() {
+        return false;
+    }
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    for index in 0..3 {
+        if index > 0 {
+            let Some(next) = rest.strip_prefix(" OR ") else {
+                return false;
+            };
+            rest = next;
+        }
+        let Some(next) = rest.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        rest = next;
+        let Some((token, next)) = roster_take_until(rest, "' AND d.oid=") else {
+            return false;
+        };
+        rest = next;
+        if !roster_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let Some((oid_text, next)) = roster_take_until(
+            rest,
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:",
+        ) else {
+            return false;
+        };
+        rest = next;
+        let Some(oid) = roster_canonical(oid_text, 1, 4_294_967_295) else {
+            return false;
+        };
+        if oids.contains(&oid) {
+            return false;
+        }
+        let Some(next) = rest.strip_prefix(token) else {
+            return false;
+        };
+        rest = next;
+        let Some(next) = rest.strip_prefix("')") else {
+            return false;
+        };
+        rest = next;
+        tokens.push(token);
+        oids.push(oid);
+    }
+    let Some(next) = rest.strip_prefix(")))") else {
+        return false;
+    };
+    rest = next;
+    let Some(next) = rest.strip_prefix(ROSTER_ENG_SUFFIX_PREFIX) else {
+        return false;
+    };
+    rest = next;
+    let Some((run, next)) = roster_take_until(rest, ROSTER_ENG_FINGERPRINT_SEP) else {
+        return false;
+    };
+    rest = next;
+    if !roster_lower_hex(run, 12) {
+        return false;
+    }
+    let Some((fingerprint, next)) = roster_take_until(rest, ROSTER_ENG_VERSION_SEP) else {
+        return false;
+    };
+    rest = next;
+    if !roster_lower_hex(fingerprint, 64) {
+        return false;
+    }
+    let Some((version, next)) = roster_take_until(rest, ROSTER_ENG_MANIFEST_SEP) else {
+        return false;
+    };
+    rest = next;
+    if version != stamp || version.strip_prefix("release-") != Some(fingerprint) {
+        return false;
+    }
+    let Some((manifest, next)) = roster_take_until(rest, ROSTER_ENG_TAIL) else {
+        return false;
+    };
+    rest = next;
+    if !roster_lower_hex(manifest, 64) {
+        return false;
+    }
+    let Some(company) = rest.strip_suffix(ROSTER_ENG_COMPANY_TAIL) else {
+        return false;
+    };
+    roster_identifier(company)
+}
+
+fn is_exact_roster_predicate(value: &str) -> bool {
+    if value.encode_utf16().count() > MAX_PURCHASE_FRAGMENT_UNITS * 8
+        || !value.starts_with(ENFORCED_PREDICATE_PREFIX)
+        || !value.ends_with(')')
+        || value.matches(ROSTER_FENCE_MARKER).count() != 1
+        || value.matches("/*").count() != 1
+        || value.matches("*/").count() != 1
+    {
+        return false;
+    }
+    let Some(start) = value.rfind(ROSTER_ENG_PREFIX) else {
+        return false;
+    };
+    if !value[..start].ends_with(" AND ") {
+        return false;
+    }
+    let candidate = &value[start..value.len() - 1];
+    if !is_exact_roster_engineering_fragment(candidate) {
+        return false;
+    }
+    let replaced = format!("{}TRUE)", &value[..start]);
+    sql_fragment_shape_ok(&replaced) && balanced_parens(&replaced)
+}
+
 /// One cross-owner predicate fragment as supplied by its port. The retired
 /// history fragments are bind-free parenthesised probes (or `TRUE`/`FALSE`
-/// for an empty candidate set / non-production schedule); anything else is
-/// rejected fail-closed instead of being spliced into owner SQL.
+/// for an empty candidate set / non-production schedule); the sole
+/// comment-bearing exception is the exact native-roster engineering
+/// fragment above. Anything else is rejected fail-closed instead of
+/// being spliced into owner SQL.
 pub fn valid_purchase_fragment(value: &str) -> bool {
+    if value.contains("/*") || value.contains("*/") {
+        return value.encode_utf16().count() <= MAX_PURCHASE_FRAGMENT_UNITS
+            && balanced_parens(value)
+            && is_exact_roster_engineering_fragment(value);
+    }
     let trimmed = value.trim();
     !trimmed.is_empty()
         && value.encode_utf16().count() <= MAX_PURCHASE_FRAGMENT_UNITS
@@ -327,8 +593,13 @@ pub fn portal_purchase_predicate_for(
 }
 
 /// The open predicate or a [`portal_purchase_predicate`] composition under
-/// the portal clock. Anything else is rejected before SQL is built.
+/// the portal clock. A comment is admitted only when the composition
+/// embeds the exact roster engineering fragment above as its tail.
+/// Anything else is rejected before SQL is built.
 pub fn valid_predicate(value: &str) -> bool {
+    if value.contains("/*") || value.contains("*/") {
+        return is_exact_roster_predicate(value);
+    }
     if value == PURCHASE_PREDICATE_OPEN {
         return true;
     }
@@ -601,6 +872,125 @@ mod tests {
         assert!(valid_predicate("TRUE"));
         assert!(!valid_predicate("TRUE OR 1=1"));
         assert!(!valid_predicate("TRUE; DROP TABLE legal_shares"));
+    }
+
+    fn roster_fragment(
+        ms: &str,
+        entries: &[(&str, &str)],
+        run: &str,
+        fingerprint: &str,
+        manifest: &str,
+        company: &str,
+    ) -> String {
+        let stamp = format!("release-{fingerprint}");
+        let template = ROSTER_BUILT_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp);
+        let allowed: Vec<String> = entries
+            .iter()
+            .map(|(token, oid)| {
+                format!(
+                    "(d.datname='erpx_dev_rust_{token}' AND d.oid={oid}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{token}')"
+                )
+            })
+            .collect();
+        format!(
+            "{ROSTER_ENG_PREFIX}{template}{ROSTER_ENG_AFTER_ACCEPTED}{ROSTER_FENCE_IDENTITY_PREFIX}{ms}{ROSTER_FENCE_IDENTITY_MID}{}))){ROSTER_ENG_SUFFIX_PREFIX}{run}{ROSTER_ENG_FINGERPRINT_SEP}{fingerprint}{ROSTER_ENG_VERSION_SEP}{stamp}{ROSTER_ENG_MANIFEST_SEP}{manifest}{ROSTER_ENG_TAIL}{company}{ROSTER_ENG_COMPANY_TAIL}",
+            allowed.join(" OR ")
+        )
+    }
+
+    #[test]
+    fn exact_roster_fence_fragment_and_predicate_pass() {
+        let token1 = "1".repeat(32);
+        let token2 = "2".repeat(32);
+        let token3 = "3".repeat(32);
+        let entries = [
+            (token1.as_str(), "16384"),
+            (token2.as_str(), "16385"),
+            (token3.as_str(), "16386"),
+        ];
+        let fragment = roster_fragment(
+            "1750000000000",
+            &entries,
+            "0123456789ab",
+            &"a".repeat(64),
+            &"b".repeat(64),
+            "i.company_id",
+        );
+        assert!(fragment.contains(ROSTER_FENCE_MARKER));
+        assert!(valid_purchase_fragment(&fragment));
+        let mut frags = fragments();
+        frags.scheduled = fragment.clone();
+        assert!(frags.valid());
+        let predicate = portal_purchase_predicate("i", &frags).unwrap();
+        assert!(valid_predicate(&predicate));
+        assert_eq!(
+            portal_original_plan(&predicate, &fragment, true, false, true),
+            Some(PortalOriginalPlan::Eng)
+        );
+        // Canonical-field mutations of the exact fence fail closed.
+        for mutated in [
+            roster_fragment(
+                "0",
+                &entries,
+                "0123456789ab",
+                &"a".repeat(64),
+                &"b".repeat(64),
+                "i.company_id",
+            ),
+            roster_fragment(
+                "01750000000000",
+                &entries,
+                "0123456789ab",
+                &"a".repeat(64),
+                &"b".repeat(64),
+                "i.company_id",
+            ),
+            roster_fragment(
+                "1750000000000",
+                &[entries[0], entries[0], entries[2]],
+                "0123456789ab",
+                &"a".repeat(64),
+                &"b".repeat(64),
+                "i.company_id",
+            ),
+            roster_fragment(
+                "1750000000000",
+                &entries,
+                "0123456789AB",
+                &"a".repeat(64),
+                &"b".repeat(64),
+                "i.company_id",
+            ),
+            fragment.replacen(
+                ROSTER_FENCE_MARKER,
+                &format!("{ROSTER_FENCE_MARKER}{ROSTER_FENCE_MARKER}"),
+                1,
+            ),
+            fragment.replacen(ROSTER_FENCE_MARKER, "/*erpx-native-engineering-fence2*/", 1),
+            fragment.replacen("NOT role.rolsuper", "role.rolsuper", 1),
+            fragment.replacen("legal-th-operations-v1", "legal-th-operations-v2", 1),
+        ] {
+            assert!(!valid_purchase_fragment(&mutated), "{mutated:.80}");
+        }
+    }
+
+    #[test]
+    fn purchase_fragment_comment_tricks_fail_closed() {
+        for hostile in [
+            "((EXISTS(SELECT 1 FROM t))/*x*/)",
+            "((EXISTS(SELECT 1 FROM t))/*erpx-native-engineering-fence*/)",
+            "/*erpx-native-engineering-fence*/ ((EXISTS(SELECT 1 FROM t)))",
+            "((EXISTS(SELECT 1 FROM t WHERE x='/*erpx-native-engineering-fence*/')))",
+            "((EXISTS(SELECT 1 FROM t))/**/)",
+            "((EXISTS(SELECT 1 FROM t))/*erpx-native-engineering-fence*/ /*erpx-native-engineering-fence*/)",
+            "((EXISTS(SELECT 1 FROM t)) -- /*erpx-native-engineering-fence*/)",
+        ] {
+            assert!(!valid_purchase_fragment(hostile), "{hostile}");
+            assert!(!valid_predicate(hostile), "{hostile}");
+        }
+        assert!(!valid_predicate(&format!(
+            "{ENFORCED_PREDICATE_PREFIX}TRUE /*x*/)"
+        )));
     }
 
     #[test]

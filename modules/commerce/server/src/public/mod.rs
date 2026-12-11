@@ -60,6 +60,7 @@ pub mod native_return_lines;
 pub mod native_employee_request_order;
 pub mod other_flow_work;
 pub mod sales_service_products;
+pub mod sales_service_products_backend;
 pub mod sales_service_products_http;
 pub mod posting_setup;
 pub mod posting_setup_http;

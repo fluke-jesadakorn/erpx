@@ -4,7 +4,8 @@ pub use crate::adapters::stripe::PgStripeWorkRepository;
 pub use crate::adapters::stripe::{PosOAuthState, StripeOAuthExchange};
 pub use crate::adapters::stripe_webhook::{StripeWebhookSecret, verify_stripe_webhook};
 pub use crate::application::stripe::{
-    LeasedStripeWork, StripeJobActor, StripeWork, StripeWorkAuthority, StripeWorkPayload,
+    LeasedStripeWork, StripeFuture, StripeHttpMethod, StripeJobActor, StripeProviderPort,
+    StripeProviderRequest, StripeWork, StripeWorkAuthority, StripeWorkPayload,
 };
 pub use crate::application::stripe::{StripeWorkOutcome, perform_stripe_work};
 pub use crate::domain::stripe::{

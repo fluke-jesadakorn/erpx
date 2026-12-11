@@ -29,6 +29,7 @@ use crate::domain::commands::{
 use crate::domain::commands::{
     ExceptionAttachProviderInput, ExceptionRetryInput, KitchenInput, PosExceptionJob,
     PosFulfillmentReservation, PosKitchenFulfillment, PosRefundPaymentFacts,
+    PosStripeConnectionFacts, SettlementRefreshInput,
 };
 use crate::domain::commands::{PosCatalogProduct, PosSaleDocumentRequest};
 use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput, StripeSaleCompletion};
@@ -958,6 +959,28 @@ pub trait PosCommandRepository: Send {
         let _ = (job_id, payload_json, clear_last_error);
         Box::pin(async { Err(source_invalid().into()) })
     }
+    /// Ready-connection facts for `settlement.refresh` (TS
+    /// `readPosConnections2`, pos-core.ts:1464); `None` is unconnected.
+    fn stripe_connection_facts<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+    ) -> PosFuture<'a, Option<PosStripeConnectionFacts>, Self::Error> {
+        let _ = company;
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Enqueue the native balance-sync job for the verified ready
+    /// connection and return its sync id (TS :1469-1471).
+    fn queue_stripe_balance_sync<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a SettlementRefreshInput,
+        account_id: &'a str,
+        livemode: bool,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, String, Self::Error> {
+        let _ = (actor, input, account_id, livemode, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
 }
 
 pub trait PosFinancePort: Send {
@@ -1403,6 +1426,8 @@ where
             actor.require_configure(now)?;
         }
         PosOperation::ExceptionAttachProvider => actor.require_finance_approve(now)?,
+        // TS permissionFor (pos-core.ts:998): settlement.* is finance.approve.
+        PosOperation::SettlementRefresh => actor.require_finance_approve(now)?,
         // TS pos-core.ts:1549 requires pos.approve or finance.approve by
         // the stored job kind; the handler enforces it after the job read.
         PosOperation::ExceptionRetry => {}
@@ -1608,6 +1633,9 @@ where
         }
         PosCommandInput::ExceptionRetry(input) => {
             exception_retry(actor, input, repository, finance, now).await?
+        }
+        PosCommandInput::SettlementRefresh(input) => {
+            settlement_refresh(actor, input, repository, finance, now).await?
         }
     };
     if !result.acknowledges(command) {
@@ -2873,7 +2901,7 @@ fn payload_attempt_emails(
 /// Retained TS job kinds plus the native kinds whose `record_id` is the
 /// payment or refund-payment id (verified at the native enqueue sites).
 /// Native check/cancel action records embed the payment id in their
-/// payload instead and stay fail-closed here.
+/// payload snapshot instead; `exception_payment_id` derives it.
 fn exception_is_refund_kind(kind: &str) -> bool {
     matches!(
         kind,
@@ -2883,8 +2911,62 @@ fn exception_is_refund_kind(kind: &str) -> bool {
 fn exception_is_checkout_kind(kind: &str) -> bool {
     matches!(
         kind,
-        "checkout" | "stripe_native_checkout" | "stripe_native_promptpay"
+        "checkout"
+            | "stripe_native_checkout"
+            | "stripe_native_promptpay"
+            | "stripe_native_check_payment"
+            | "stripe_native_cancel"
     )
+}
+/// Payment id behind an exception job. Legacy kinds store it as the job
+/// record; native action kinds store `{payment}:action:{version}` records
+/// (adapters/commands.rs queue_stripe_action) and embed the payment in
+/// their strict payload snapshot. Derive fail-closed from that snapshot.
+fn exception_payment_id(
+    actor: &PosActor,
+    job: &PosExceptionJob,
+) -> Result<String, BusinessError> {
+    if !matches!(
+        job.kind.as_str(),
+        "stripe_native_check_payment" | "stripe_native_cancel"
+    ) {
+        return Ok(job.record_id.clone());
+    }
+    let payload: serde_json::Value =
+        serde_json::from_str(&job.payload_json).map_err(|_| {
+            request_invalid(
+                "POS_PROVIDER_TYPE",
+                "Reference does not match the record type.",
+            )
+        })?;
+    let payment = payload
+        .get("work")
+        .and_then(|work| work.get("payment"))
+        .ok_or_else(|| {
+            request_invalid(
+                "POS_PROVIDER_TYPE",
+                "Reference does not match the record type.",
+            )
+        })?;
+    if payment.get("companyId").and_then(serde_json::Value::as_str)
+        != Some(actor.company_id.as_str())
+    {
+        return Err(request_invalid(
+            "POS_PROVIDER_TYPE",
+            "Reference does not match the record type.",
+        ));
+    }
+    payment
+        .get("paymentId")
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.is_empty() && id.len() <= 200)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            request_invalid(
+                "POS_PROVIDER_TYPE",
+                "Reference does not match the record type.",
+            )
+        })
 }
 fn exception_is_native_kind(kind: &str) -> bool {
     kind.starts_with("stripe_native_")
@@ -2925,8 +3007,9 @@ where
             .into());
         }
     } else if exception_is_checkout_kind(&job.kind) && input.provider_id.starts_with("cs_") {
+        let payment_id = exception_payment_id(actor, &job)?;
         if !repository
-            .bind_payment_provider(&job.record_id, &input.provider_id)
+            .bind_payment_provider(&payment_id, &input.provider_id)
             .await?
         {
             return Err(conflict(
@@ -2936,7 +3019,7 @@ where
             .into());
         }
         repository
-            .enqueue_exception_check_payment(actor, &job.id, &job.record_id, &input.provider_id, now)
+            .enqueue_exception_check_payment(actor, &job.id, &payment_id, &input.provider_id, now)
             .await?;
     } else {
         return Err(request_invalid(
@@ -2997,13 +3080,31 @@ where
     } else {
         exception_payload_object(&job.payload_json)?
     };
+    // Native corrections live in the strict Refund payload field; only
+    // the create-refund kind can carry them (a check-refund job already
+    // has a provider refund, so its email lock below still applies).
+    let mut native_attempts: Option<Vec<String>> = None;
+    if native {
+        if let Ok(parsed) =
+            serde_json::from_str::<crate::application::stripe::StripeWorkPayload>(
+                &job.payload_json,
+            ) {
+            if parsed.validate().is_ok() {
+                if let crate::application::stripe::StripeWork::Refund {
+                    refund_instructions_attempts: attempts,
+                    ..
+                } = &parsed.work
+                {
+                    native_attempts = Some(attempts.clone());
+                }
+            }
+        }
+    }
+    let mut native_corrected_payload: Option<String> = None;
     let mut refund_instructions_attempts: Option<Vec<String>> = None;
     if let Some(email) = &input.refund_instructions_email {
         actor.require_finance_approve(now)?;
-        // The native refund payload has no instruction-attempts field and
-        // its worker contract rejects unknown fields; fail closed rather
-        // than pretend the correction was stored.
-        if native {
+        if native && native_attempts.is_none() {
             return Err(conflict(
                 "POS_PROVIDER_LOOKUP_REQUIRED",
                 "Review the refund with Stripe before another email correction.",
@@ -3032,7 +3133,16 @@ where
         if input.expected_refund_version != Some(facts.refund_version) {
             return Err(version_conflict().into());
         }
-        let mut attempts = payload_attempt_emails(&payload)?;
+        let mut attempts = if native {
+            native_attempts.clone().ok_or_else(|| {
+                conflict(
+                    "POS_PROVIDER_LOOKUP_REQUIRED",
+                    "Review the refund with Stripe before another email correction.",
+                )
+            })?
+        } else {
+            payload_attempt_emails(&payload)?
+        };
         if attempts.len() >= 10 {
             return Err(conflict(
                 "POS_PROVIDER_LOOKUP_REQUIRED",
@@ -3053,6 +3163,37 @@ where
         attempts.push(email.clone());
         refund_instructions_attempts = Some(attempts);
         repository.touch_refund(&facts.refund_id).await?;
+        if native {
+            // Rewrite the strict native payload with the appended
+            // correction; every other field stays byte-equivalent in
+            // meaning and the worker replays attempts in order.
+            let mut parsed =
+                serde_json::from_str::<crate::application::stripe::StripeWorkPayload>(
+                    &job.payload_json,
+                )
+                .map_err(|_| {
+                    conflict(
+                        "POS_PROVIDER_LOOKUP_REQUIRED",
+                        "Review the refund with Stripe before another email correction.",
+                    )
+                })?;
+            match &mut parsed.work {
+                crate::application::stripe::StripeWork::Refund {
+                    refund_instructions_attempts: stored,
+                    ..
+                } => stored.push(email.clone()),
+                _ => {
+                    return Err(conflict(
+                        "POS_PROVIDER_LOOKUP_REQUIRED",
+                        "Review the refund with Stripe before another email correction.",
+                    )
+                    .into());
+                }
+            }
+            parsed.validate()?;
+            native_corrected_payload =
+                Some(serde_json::to_string(&parsed).map_err(|_| source_invalid())?);
+        }
     }
     let mut provider_attempt_started_at = payload
         .get("providerAttemptStartedAt")
@@ -3065,7 +3206,7 @@ where
         provider_attempt_started_at = Some(now.get());
     }
     let merged = if native {
-        job.payload_json.clone()
+        native_corrected_payload.unwrap_or_else(|| job.payload_json.clone())
     } else {
         finish_exception_payload(
             payload,
@@ -3080,6 +3221,53 @@ where
         .reset_exception_job(&job.id, &merged, true)
         .await?;
     Ok(PosResult::new(job.id, None))
+}
+
+async fn settlement_refresh<R, F>(
+    actor: &PosActor,
+    input: &SettlementRefreshInput,
+    repository: &mut R,
+    finance: &mut F,
+    now: TimestampMillis,
+) -> Result<PosResult, R::Error>
+where
+    R: PosCommandRepository,
+    F: PosFinancePort,
+{
+    // TS pos-core.ts:1461-1471, in the retained order. The command gate
+    // already required finance.approve (permissionFor, :998); the worker
+    // revalidates it before any provider read.
+    actor.require_company_settings()?;
+    let connection = repository
+        .stripe_connection_facts(&actor.company_id)
+        .await?
+        .ok_or_else(|| {
+            conflict(
+                "POS_CONNECTION_MISSING",
+                "Connect the company Stripe account first.",
+            )
+        })?;
+    version_matches(connection.version, input.expected_version)?;
+    finance
+        .open_period(&actor.company_id, &input.accounting_date)
+        .await?;
+    let sync_id = repository
+        .queue_stripe_balance_sync(
+            actor,
+            input,
+            &connection.account_id,
+            connection.livemode,
+            now,
+        )
+        .await?;
+    if !valid_uuid(&sync_id) {
+        return Err(source_invalid().into());
+    }
+    Ok(PosResult::new(sync_id, None).acknowledged(
+        PosAcknowledgement::ProviderQueued {
+            operation: PosOperation::SettlementRefresh.as_str().into(),
+        },
+    ))
 }
 
 fn sale_amounts(

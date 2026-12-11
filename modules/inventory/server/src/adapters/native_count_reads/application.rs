@@ -14,6 +14,8 @@
 //!   (`readable` + scoped row) → lines / lane-17 lot lines / decisions
 //!   statements, with the Workflow audit history behind the
 //!   composition-bound [`CountHistoryReadPort`];
+//! - page: `readable` → `requireCountListHistory` → counts-scoped
+//!   `readListPage` cursor decode → the `*_page_*` variant seek;
 //! - options: `readable` only (the retained chain has no purchase gate),
 //!   the four owner reads behind the composition-bound
 //!   [`CountOptionsReadPort`] (Commerce warehouses/products/stock and
@@ -42,9 +44,11 @@ use crate::adapters::native_command_sql::{RD_COUNT_DECISIONS, RD_COUNT_LINES, RD
 use crate::adapters::native_lane_17::domain::LaneReadKind;
 use crate::adapters::native_lane_17::postgres::numbered_owner_sql;
 use crate::adapters::native_count_reads::domain::{
-    COUNT_CAPABILITIES, invalid_request, list_kind, not_found, package_required, probe_kind,
-    scope_required, unavailable, valid_id,
+    COUNT_CAPABILITIES, CountPageCursor, CountPageQuery, PAGE_SIZE, decode_page_cursor,
+    encode_page_cursor, invalid_request, list_kind, not_found, package_required, page_kind,
+    page_scope_hash, probe_kind, scope_required, unavailable, valid_id,
 };
+use crate::adapters::native_count_reads::postgres::page_statement;
 use erpx_platform_runtime_server::public::http_support::serde_json::{self, Value};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
@@ -96,6 +100,69 @@ impl CountOptionsData {
             "currency": self.currency,
         })
     }
+}
+
+/// The complete retained `readListPage` payload for `countsPage`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CountPage {
+    pub items: Vec<Value>,
+    pub next_cursor: Option<String>,
+    pub previous_cursor: Option<String>,
+    pub has_more: bool,
+}
+
+impl CountPage {
+    /// The retained `{items, nextCursor, previousCursor, hasMore}` object.
+    pub fn into_value(self) -> Value {
+        serde_json::json!({
+            "items": self.items,
+            "nextCursor": self.next_cursor,
+            "previousCursor": self.previous_cursor,
+            "hasMore": self.has_more,
+        })
+    }
+}
+
+/// Retained `createListPageReader` shaping over the fetched rows
+/// (validation size + 1): overflow decides the forward cursor, a
+/// reverse fetch is flipped back into descending order, and the
+/// previous cursor exists exactly when the TS policy says so.
+fn shape_count_page(
+    rows: Vec<Value>,
+    cursor: Option<&CountPageCursor>,
+    scope: &str,
+) -> Result<CountPage, BusinessError> {
+    let reverse = cursor.is_some_and(|cursor| cursor.reverse);
+    let overflow = rows.len() > PAGE_SIZE;
+    let mut items: Vec<Value> = rows.into_iter().take(PAGE_SIZE).collect();
+    if reverse {
+        items.reverse();
+    }
+    let encode = |row: &Value, backwards: bool| -> Result<String, BusinessError> {
+        let key = row
+            .get("page_key")
+            .and_then(Value::as_str)
+            .ok_or_else(unavailable)?;
+        let id = row.get("id").and_then(Value::as_str).ok_or_else(unavailable)?;
+        encode_page_cursor(key, id, backwards, scope)
+    };
+    let previous_cursor = if !items.is_empty() && (if reverse { overflow } else { cursor.is_some() }) {
+        Some(encode(&items[0], true)?)
+    } else {
+        None
+    };
+    let next_cursor = if !items.is_empty() && (if reverse { cursor.is_some() } else { overflow }) {
+        Some(encode(&items[items.len() - 1], false)?)
+    } else {
+        None
+    };
+    let has_more = next_cursor.is_some();
+    Ok(CountPage {
+        items,
+        next_cursor,
+        previous_cursor,
+        has_more,
+    })
 }
 
 /// Workflow audit-history reader bound by composition
@@ -240,6 +307,35 @@ async fn count_access_no_id(
     ))
 }
 
+/// Retained `requireCountListHistory`: disabled mode admits, a
+/// `history`-holding access admits, otherwise the retained-history
+/// probe must include a row or the read is `PACKAGE_REQUIRED`.
+async fn require_list_history(
+    connection: &mut PgConnection,
+    actor: &InventoryFlowActor,
+    mode: InventoryEnforcementMode,
+    authority_current: bool,
+    now: TimestampMillis,
+    facts: &dyn InventoryPurchaseAccessPort,
+) -> TxResult<()> {
+    let enforced = mode == InventoryEnforcementMode::Enforced;
+    let access = count_access_no_id(connection, actor, mode, now, facts).await?;
+    if access.is_some_and(|access| !access.history) {
+        let included: Option<i64> = sqlx::query_scalar(AssertSqlSafe(
+            statement_sql(probe_kind(authority_current, enforced)).as_str(),
+        ))
+        .bind(&actor.company_id)
+        .bind(actor.branch_id.as_deref())
+        .bind(actor.branch_id.as_deref())
+        .fetch_optional(&mut *connection)
+        .await?;
+        if included.is_none() {
+            return Err(package_required().into());
+        }
+    }
+    Ok(())
+}
+
 /// Read the scoped count list in retained order on the caller's
 /// connection. `authority_current` is the composition-resolved
 /// queued-authority outcome for `inventory.read` (401/403 → `false`).
@@ -256,26 +352,78 @@ pub async fn read_count_list_pg(
     }
     readable(actor)?;
     let enforced = mode == InventoryEnforcementMode::Enforced;
-    let access = count_access_no_id(connection, actor, mode, now, facts).await?;
-    if access.is_some_and(|access| !access.history) {
-        let included: Option<i64> = sqlx::query_scalar(AssertSqlSafe(
-            statement_sql(probe_kind(authority_current, enforced)).as_str(),
-        ))
-        .bind(&actor.company_id)
-        .bind(actor.branch_id.as_deref())
-        .bind(actor.branch_id.as_deref())
-        .fetch_optional(&mut *connection)
-        .await?;
-        if included.is_none() {
-            return Err(package_required().into());
-        }
-    }
+    require_list_history(connection, actor, mode, authority_current, now, facts).await?;
     let binds = [
         Some(actor.company_id.clone()),
         actor.branch_id.clone(),
         actor.branch_id.clone(),
     ];
     rows(connection, &statement_sql(list_kind(authority_current, enforced)), &binds).await
+}
+
+/// Read one retained `countsPage` page on the caller's connection:
+/// `readable` → `requireCountListHistory` → counts-scoped cursor
+/// decode (`INVALID_CURSOR` after the gates, like the TS reader) →
+/// the `inventory_rd_count_history_page_*` variant in the fetch
+/// direction the cursor selects, shaped by the retained policy.
+pub async fn read_count_page_pg(
+    connection: &mut PgConnection,
+    actor: &InventoryFlowActor,
+    query: &CountPageQuery,
+    mode: InventoryEnforcementMode,
+    authority_current: bool,
+    now: TimestampMillis,
+    facts: &dyn InventoryPurchaseAccessPort,
+) -> TxResult<CountPage> {
+    if !actor_ids_valid(actor) {
+        return Err(invalid_request("INVENTORY_COUNT_READ_REQUEST_INVALID").into());
+    }
+    query.validate()?;
+    readable(actor)?;
+    let enforced = mode == InventoryEnforcementMode::Enforced;
+    require_list_history(connection, actor, mode, authority_current, now, facts).await?;
+    let scope = page_scope_hash(
+        &actor.company_id,
+        actor.branch_id.as_deref(),
+        &query.q,
+        &query.status,
+    );
+    let cursor = decode_page_cursor(query.cursor.as_deref(), &scope)?;
+    let reverse = cursor.as_ref().is_some_and(|cursor| cursor.reverse);
+    let descending = !reverse;
+    let inner = statement_sql(page_kind(authority_current, enforced));
+    let sql = page_statement(&inner, cursor.as_ref(), descending);
+    let binds = [
+        Some(actor.company_id.clone()),
+        actor.branch_id.clone(),
+        actor.branch_id.clone(),
+        Some(query.status.clone()),
+        Some(query.status.clone()),
+        Some(query.q.clone()),
+        Some(query.q.clone()),
+    ];
+    let mut statement = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql.as_str()));
+    for bind in &binds {
+        statement = match bind {
+            Some(text) => statement.bind(text.clone()),
+            None => statement.bind(Option::<String>::None),
+        };
+    }
+    if let Some(cursor) = &cursor {
+        statement = statement.bind(&cursor.key).bind(&cursor.id);
+    }
+    let texts: Vec<String> = statement
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *connection)
+        .await?;
+    let fetched = texts
+        .iter()
+        .map(|text| {
+            serde_json::from_str(text).map_err(|_| PgTransactionError::Business(unavailable()))
+        })
+        .collect::<Result<Vec<Value>, _>>()?;
+    shape_count_page(fetched, cursor.as_ref(), &scope)
+        .map_err(PgTransactionError::Business)
 }
 
 /// Read one count detail in retained gate/SQL order on the caller's
@@ -413,4 +561,103 @@ mod tests {
         );
     }
 
+    fn page_rows(count: usize) -> Vec<Value> {
+        (0..count)
+            .map(|index| {
+                serde_json::json!({
+                    "id": format!("count-{}", index + 1),
+                    "page_key": format!("key-{:02}", index + 1),
+                })
+            })
+            .collect()
+    }
+
+    fn cursor(reverse: bool, scope: &str) -> CountPageCursor {
+        CountPageCursor {
+            key: "key-00".into(),
+            id: "count-0".into(),
+            reverse,
+            scope: scope.to_owned(),
+        }
+    }
+
+    fn decoded(raw: &Option<String>, scope: &str) -> CountPageCursor {
+        decode_page_cursor(raw.as_deref(), scope).unwrap().unwrap()
+    }
+
+    #[test]
+    fn page_shape_first_page_overflow_yields_only_next_cursor() {
+        let scope = page_scope_hash("company-1", None, "", "");
+        let page = shape_count_page(page_rows(PAGE_SIZE + 1), None, &scope).unwrap();
+        assert_eq!(page.items.len(), PAGE_SIZE);
+        assert!(page.previous_cursor.is_none());
+        assert!(page.has_more);
+        let next = decoded(&page.next_cursor, &scope);
+        assert_eq!(next.id, "count-30");
+        assert_eq!(next.key, "key-30");
+        assert!(!next.reverse);
+        // Retained wire shape, nulls included.
+        let value = page.into_value();
+        assert_eq!(value["hasMore"], true);
+        assert!(value["previousCursor"].is_null());
+        assert_eq!(value["items"][0]["id"], "count-1");
+    }
+
+    #[test]
+    fn page_shape_exact_last_page_has_no_cursors() {
+        let scope = page_scope_hash("company-1", None, "", "");
+        let page = shape_count_page(page_rows(PAGE_SIZE), None, &scope).unwrap();
+        assert_eq!(page.items.len(), PAGE_SIZE);
+        assert!(page.next_cursor.is_none());
+        assert!(page.previous_cursor.is_none());
+        assert!(!page.has_more);
+    }
+
+    #[test]
+    fn page_shape_forward_cursor_keeps_previous_without_overflow() {
+        let scope = page_scope_hash("company-1", None, "", "");
+        let page =
+            shape_count_page(page_rows(3), Some(&cursor(false, &scope)), &scope).unwrap();
+        assert_eq!(page.items.len(), 3);
+        assert!(page.next_cursor.is_none());
+        assert!(!page.has_more);
+        let previous = decoded(&page.previous_cursor, &scope);
+        assert_eq!(previous.id, "count-1");
+        assert!(previous.reverse);
+    }
+
+    #[test]
+    fn page_shape_reverse_fetch_flips_back_and_keeps_both_cursors() {
+        let scope = page_scope_hash("company-1", None, "", "");
+        // Ascending fetch of the previous window, 31 rows incl. overflow.
+        let page =
+            shape_count_page(page_rows(PAGE_SIZE + 1), Some(&cursor(true, &scope)), &scope)
+                .unwrap();
+        assert_eq!(page.items.len(), PAGE_SIZE);
+        assert_eq!(page.items[0]["id"], "count-30");
+        assert_eq!(page.items[PAGE_SIZE - 1]["id"], "count-1");
+        assert!(page.has_more);
+        let previous = decoded(&page.previous_cursor, &scope);
+        assert_eq!(previous.id, "count-30");
+        assert!(previous.reverse);
+        let next = decoded(&page.next_cursor, &scope);
+        assert_eq!(next.id, "count-1");
+        assert!(!next.reverse);
+    }
+
+    #[test]
+    fn page_shape_empty_and_missing_keys_fail_as_retained() {
+        let scope = page_scope_hash("company-1", None, "", "");
+        let empty =
+            shape_count_page(Vec::new(), Some(&cursor(false, &scope)), &scope).unwrap();
+        assert!(empty.items.is_empty());
+        assert!(empty.next_cursor.is_none());
+        assert!(empty.previous_cursor.is_none());
+        assert!(!empty.has_more);
+
+        let missing = vec![serde_json::json!({"id": "count-1"})];
+        let error = shape_count_page(missing, Some(&cursor(false, &scope)), &scope)
+            .expect_err("previous cursor needs page_key");
+        assert_eq!(error.code, "INVENTORY_COUNT_READ_UNAVAILABLE");
+    }
 }

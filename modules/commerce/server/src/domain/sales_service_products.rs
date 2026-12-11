@@ -2,7 +2,8 @@
 //! Strict successor of TS `salesServiceProductSchema` (productSchema with
 //! `itemType=service`, `trackingMode=none` default, `expectedVersion` banned).
 use erpx_platform_shared_server::public::BusinessError;
-use serde_json::Value;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 pub const CREATE_OPERATION: &str = "commerce.products.create";
 
@@ -107,6 +108,100 @@ pub fn product_id(key: &str) -> String {
     format!("products-{key}")
 }
 
+/// TS `SalesServiceProductsView.unavailableReason` closed set.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SalesServiceUnavailableReason {
+    AuthorityRequired,
+    PurchaseRequired,
+    SalesPostingRequired,
+}
+
+impl SalesServiceUnavailableReason {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::AuthorityRequired => "authority-required",
+            Self::PurchaseRequired => "purchase-required",
+            Self::SalesPostingRequired => "sales-posting-required",
+        }
+    }
+}
+
+/// TS `SalesServiceProductsView` (domain/sales-service-products.ts:7).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SalesServiceProductsView {
+    pub company_id: String,
+    pub available: bool,
+    pub context_key: Option<String>,
+    pub currency: Option<String>,
+    pub can_create: bool,
+    pub products: Vec<Value>,
+    pub unavailable_reason: Option<SalesServiceUnavailableReason>,
+}
+
+impl SalesServiceProductsView {
+    /// TS `empty(reason)`: unavailable with no context, currency or rows.
+    pub fn unavailable(company_id: &str, reason: SalesServiceUnavailableReason) -> Self {
+        Self {
+            company_id: company_id.to_owned(),
+            available: false,
+            context_key: None,
+            currency: None,
+            can_create: false,
+            products: Vec::new(),
+            unavailable_reason: Some(reason),
+        }
+    }
+
+    pub fn to_value(&self) -> Value {
+        json!({
+            "companyId": self.company_id,
+            "available": self.available,
+            "contextKey": self.context_key,
+            "currency": self.currency,
+            "canCreate": self.can_create,
+            "products": self.products,
+            "unavailableReason": self.unavailable_reason.map(|r| r.as_str()),
+        })
+    }
+}
+
+/// TS `authorityImage(actor)`: JSON of the WorkContext identity fields,
+/// with absent branch/department/authority/iam as `null`.
+pub fn authority_image(
+    company_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    authority: &Value,
+    iam: &Value,
+) -> String {
+    json!([
+        company_id,
+        branch_id,
+        department_id,
+        user_id,
+        assignment_id,
+        role,
+        authority,
+        iam,
+    ])
+    .to_string()
+}
+
+/// TS `contextKey`: hex SHA-256 of `JSON.stringify([authorityImage, financeImage])`.
+pub fn context_key(authority_image: &str, finance_image: &str) -> String {
+    let payload = json!([authority_image, finance_image]).to_string();
+    let mut hasher = Sha256::new();
+    hasher.update(payload.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// TS `matches()` against the `commerce_products` source image.
 pub fn matches_image(
     image: &Value,
@@ -160,6 +255,53 @@ mod tests {
         let mut v = raw();
         v["price"] = json!("1.234");
         assert!(parse(&v).is_err());
+    }
+
+    #[test]
+    fn view_unavailable_shape_is_exact() {
+        let v = SalesServiceProductsView::unavailable(
+            "co-1",
+            SalesServiceUnavailableReason::AuthorityRequired,
+        );
+        assert_eq!(
+            v.to_value(),
+            json!({"companyId":"co-1","available":false,"contextKey":null,"currency":null,"canCreate":false,"products":[],"unavailableReason":"authority-required"})
+        );
+        assert_eq!(
+            SalesServiceUnavailableReason::PurchaseRequired.as_str(),
+            "purchase-required"
+        );
+        assert_eq!(
+            SalesServiceUnavailableReason::SalesPostingRequired.as_str(),
+            "sales-posting-required"
+        );
+    }
+
+    #[test]
+    fn authority_image_and_context_key_match_ts_shape() {
+        let image = authority_image(
+            "co-1",
+            Some("br-1"),
+            None,
+            "u-1",
+            "as-1",
+            "sales_manager",
+            &Value::Null,
+            &Value::Null,
+        );
+        assert_eq!(
+            image,
+            "[\"co-1\",\"br-1\",null,\"u-1\",\"as-1\",\"sales_manager\",null,null]"
+        );
+        let mut hasher = Sha256::new();
+        hasher.update(json!([image.as_str(), "fin-image"]).to_string().as_bytes());
+        let expected: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(context_key(&image, "fin-image"), expected);
+        assert_eq!(expected.len(), 64);
     }
 
     #[test]

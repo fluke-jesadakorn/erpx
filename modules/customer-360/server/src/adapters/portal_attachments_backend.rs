@@ -12,20 +12,39 @@
 //!   entitlement (`history`) before exposing rows, as the retired TS did.
 //! - `files`: `ObjectReaderPortalAttachmentFiles` over the Holding
 //!   FileStore read, or [`UnavailablePortalAttachmentFiles`] until bound.
+//! - `commands`: the Files owner's [`PortalAttachmentCommands`] port
+//!   (see `with_commands`). Trait-only: this crate holds no command SQL
+//!   plans, so the real implementation stays with Files and composition
+//!   binds it per Holding. Without it the command routes verify the
+//!   session, then fail closed with
+//!   `CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE` (503).
 //!
 //! `shared_preview` and the preview-only `evidence_content` run the
 //! application shared-preview use case (preview row, then bytes, then the
-//! access event). The set/link/upload command routes have no application
-//! port in this owner yet: after session verification they fail closed
-//! with `CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE` (503) instead of
-//! faking a Files write. Binding Files command ports for those routes is
-//! the remaining lead mount step; the preview reads are fully wired.
+//! access event). The set/link/upload command routes run the application
+//! command use cases (target row, then binding scope, then the Files
+//! command with the synthetic work actor) and forward the Files DTO.
+//!
+//! Missing-SQL census for the Files implementation this port awaits (no
+//! statement below exists in this crate; the Pg adapter here carries only
+//! binding-scope, 3 target reads, shared rows, preview row, access insert):
+//! - `sets_metadata`: list sets for target/purpose/component + version guard.
+//! - `link_status`: link/attachment state read under the work actor company.
+//! - `create_set`: insert `attachment_sets` + idempotency receipt, guarded
+//!   by `expectedTargetVersion` on the binding version.
+//! - `reserve_file`: insert draft `attachments` + `upload_intents` + draft
+//!   link + idempotency receipt under the set; reply carries `uploadIntentId`.
+//! - `withdraw`: mark `attachment_links` withdrawn with trimmed reason/audit.
+//! - `upload`: reservation read (declared bytes + media type by upload id,
+//!   user, company), exact media-type/size checks, object put, completion.
 use crate::adapters::portal_attachments_http::{
     CustomerPortalAttachmentsBackend, CustomerPortalAttachmentsFuture, PortalAttachmentContent,
 };
 use crate::application::portal_attachments::{
-    PortalAttachmentActor, PortalAttachmentFiles, PortalAttachmentRepository,
-    portal_attachment_shared_preview,
+    PortalAttachmentActor, PortalAttachmentCommands, PortalAttachmentFiles,
+    PortalAttachmentRepository, portal_attachment_create_set, portal_attachment_link_status,
+    portal_attachment_reserve_file, portal_attachment_sets_metadata,
+    portal_attachment_shared_preview, portal_attachment_upload, portal_attachment_withdraw,
 };
 use crate::domain::portal::session_invalid;
 use crate::domain::portal_attachments::{PortalCreateSetBody, PortalReserveFileBody};
@@ -37,7 +56,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Stable error code for routes whose Files command port is not yet bound.
 pub const CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE: &str =
-    "CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE";
+    crate::application::portal_attachments::CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE;
 
 fn backend_unavailable() -> BusinessError {
     BusinessError::new(
@@ -89,6 +108,7 @@ impl PortalAttachmentSessionPort for FailClosedPortalAttachmentSessionPort {
 pub struct PgCustomerPortalAttachmentsBackend {
     repository: Option<Arc<dyn PortalAttachmentRepository>>,
     files: Option<Arc<dyn PortalAttachmentFiles>>,
+    commands: Option<Arc<dyn PortalAttachmentCommands>>,
     session: Arc<dyn PortalAttachmentSessionPort>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     sequence: AtomicU64,
@@ -107,10 +127,23 @@ impl PgCustomerPortalAttachmentsBackend {
         Self {
             repository: Some(repository),
             files: Some(files),
+            commands: None,
             session,
             clock: Arc::new(now_millis),
             sequence: AtomicU64::new(0),
         }
+    }
+
+    /// Bind the Files owner's command port: the set/link/upload routes
+    /// resolve the binding through the repository, then delegate to this
+    /// port and forward its DTO. Without it they fail closed (503) after
+    /// session verification, exactly as before this port existed.
+    pub fn with_commands<C>(mut self, commands: Arc<C>) -> Self
+    where
+        C: PortalAttachmentCommands + 'static,
+    {
+        self.commands = Some(commands);
+        self
     }
 
     /// Fail-closed backend: the default session resolves nobody, so every
@@ -119,6 +152,7 @@ impl PgCustomerPortalAttachmentsBackend {
         Self {
             repository: None,
             files: None,
+            commands: None,
             session: Arc::new(FailClosedPortalAttachmentSessionPort),
             clock: Arc::new(now_millis),
             sequence: AtomicU64::new(0),
@@ -179,16 +213,33 @@ impl PgCustomerPortalAttachmentsBackend {
         })
     }
 
-    /// Command routes verify the session first, then fail closed until
-    /// composition binds the Files set/link/upload command ports.
-    async fn commands_unavailable(
+    /// Command context: verified actor, repository and bound Files port.
+    /// Session first (401), then the 503 fail-closed branch when either
+    /// the repository or the command port is unbound; nothing is
+    /// resolved or written in that branch.
+    async fn command_context(
         &self,
         host: &str,
         holding_slug: &str,
         headers: &HeaderMap,
-    ) -> Result<PortalAttachmentActor, BusinessError> {
-        self.verified_actor(host, holding_slug, headers).await?;
-        Err(backend_unavailable())
+    ) -> Result<
+        (
+            PortalAttachmentActor,
+            Arc<dyn PortalAttachmentRepository>,
+            Arc<dyn PortalAttachmentCommands>,
+            i64,
+        ),
+        BusinessError,
+    > {
+        let actor = self.verified_actor(host, holding_slug, headers).await?;
+        let (Some(repository), Some(commands)) = (&self.repository, &self.commands) else {
+            return Err(backend_unavailable());
+        };
+        let now = (self.clock)();
+        if now <= 0 {
+            return Err(backend_unavailable());
+        }
+        Ok((actor, repository.clone(), commands.clone(), now))
     }
 }
 
@@ -220,13 +271,21 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
         host: &'a str,
         holding_slug: &'a str,
         headers: &'a HeaderMap,
-        _target_id: &'a str,
-        _expected_target_version: Option<i64>,
+        target_id: &'a str,
+        expected_target_version: Option<i64>,
     ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
         Box::pin(async move {
-            self.commands_unavailable(host, holding_slug, headers)
-                .await
-                .map(|_| serde_json::Value::Null)
+            let (actor, repository, commands, now) =
+                self.command_context(host, holding_slug, headers).await?;
+            portal_attachment_sets_metadata(
+                repository.as_ref(),
+                commands.as_ref(),
+                &actor,
+                target_id,
+                expected_target_version,
+                now,
+            )
+            .await
         })
     }
 
@@ -235,12 +294,19 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
         host: &'a str,
         holding_slug: &'a str,
         headers: &'a HeaderMap,
-        _link_id: &'a str,
+        link_id: &'a str,
     ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
         Box::pin(async move {
-            self.commands_unavailable(host, holding_slug, headers)
-                .await
-                .map(|_| serde_json::Value::Null)
+            let (actor, repository, commands, now) =
+                self.command_context(host, holding_slug, headers).await?;
+            portal_attachment_link_status(
+                repository.as_ref(),
+                commands.as_ref(),
+                &actor,
+                link_id,
+                now,
+            )
+            .await
         })
     }
 
@@ -249,13 +315,21 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
         host: &'a str,
         holding_slug: &'a str,
         headers: &'a HeaderMap,
-        _body: &'a PortalCreateSetBody,
-        _key: &'a str,
+        body: &'a PortalCreateSetBody,
+        key: &'a str,
     ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
         Box::pin(async move {
-            self.commands_unavailable(host, holding_slug, headers)
-                .await
-                .map(|_| serde_json::Value::Null)
+            let (actor, repository, commands, now) =
+                self.command_context(host, holding_slug, headers).await?;
+            portal_attachment_create_set(
+                repository.as_ref(),
+                commands.as_ref(),
+                &actor,
+                body,
+                key,
+                now,
+            )
+            .await
         })
     }
 
@@ -264,14 +338,23 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
         host: &'a str,
         holding_slug: &'a str,
         headers: &'a HeaderMap,
-        _set_id: &'a str,
-        _body: &'a PortalReserveFileBody,
-        _key: &'a str,
+        set_id: &'a str,
+        body: &'a PortalReserveFileBody,
+        key: &'a str,
     ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
         Box::pin(async move {
-            self.commands_unavailable(host, holding_slug, headers)
-                .await
-                .map(|_| serde_json::Value::Null)
+            let (actor, repository, commands, now) =
+                self.command_context(host, holding_slug, headers).await?;
+            portal_attachment_reserve_file(
+                repository.as_ref(),
+                commands.as_ref(),
+                &actor,
+                set_id,
+                body,
+                key,
+                now,
+            )
+            .await
         })
     }
 
@@ -280,14 +363,23 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
         host: &'a str,
         holding_slug: &'a str,
         headers: &'a HeaderMap,
-        _link_id: &'a str,
-        _reason: &'a str,
-        _key: &'a str,
+        link_id: &'a str,
+        reason: &'a str,
+        key: &'a str,
     ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
         Box::pin(async move {
-            self.commands_unavailable(host, holding_slug, headers)
-                .await
-                .map(|_| serde_json::Value::Null)
+            let (actor, repository, commands, now) =
+                self.command_context(host, holding_slug, headers).await?;
+            portal_attachment_withdraw(
+                repository.as_ref(),
+                commands.as_ref(),
+                &actor,
+                link_id,
+                reason,
+                key,
+                now,
+            )
+            .await
         })
     }
 
@@ -296,14 +388,23 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
         host: &'a str,
         holding_slug: &'a str,
         headers: &'a HeaderMap,
-        _upload_id: &'a str,
-        _content_type: Option<&'a str>,
-        _bytes: &'a [u8],
+        upload_id: &'a str,
+        content_type: Option<&'a str>,
+        bytes: &'a [u8],
     ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
         Box::pin(async move {
-            self.commands_unavailable(host, holding_slug, headers)
-                .await
-                .map(|_| serde_json::Value::Null)
+            let (actor, repository, commands, now) =
+                self.command_context(host, holding_slug, headers).await?;
+            portal_attachment_upload(
+                repository.as_ref(),
+                commands.as_ref(),
+                &actor,
+                upload_id,
+                content_type,
+                bytes,
+                now,
+            )
+            .await
         })
     }
 }
@@ -312,8 +413,9 @@ impl CustomerPortalAttachmentsBackend for PgCustomerPortalAttachmentsBackend {
 mod tests {
     use super::*;
     use crate::application::portal_attachments::{
-        PortalAttachmentAccessEvent, PortalAttachmentTargetKind, PortalAttachmentsFuture,
-        PortalBindingScope, PortalPreviewRow, PortalSharedFileRow,
+        PortalAttachmentAccessEvent, PortalAttachmentCommands, PortalAttachmentTargetKind,
+        PortalAttachmentWorkActor, PortalAttachmentsFuture, PortalBindingScope, PortalPreviewRow,
+        PortalSharedFileRow,
     };
     use crate::domain::portal_attachments::PortalWithdrawBody;
     use std::sync::Mutex;
@@ -342,6 +444,8 @@ mod tests {
     struct FakeRepository {
         calls: Mutex<Vec<String>>,
         preview: Option<PortalPreviewRow>,
+        binding: Option<PortalBindingScope>,
+        target: Option<String>,
         access_error: Option<BusinessError>,
         access_events: Mutex<Vec<PortalAttachmentAccessEvent>>,
     }
@@ -356,17 +460,29 @@ mod tests {
         fn binding_scope<'a>(
             &'a self,
             _: &'a PortalAttachmentActor,
-            _: &'a str,
-            _: i64,
+            id: &'a str,
+            now: i64,
         ) -> PortalAttachmentsFuture<'a, Option<PortalBindingScope>> {
-            Box::pin(async move { Ok(None) })
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .unwrap()
+                    .push(format!("binding:{id}:{now}"));
+                Ok(self.binding.clone())
+            })
         }
         fn attachment_target<'a>(
             &'a self,
-            _kind: PortalAttachmentTargetKind,
-            _id: &'a str,
+            kind: PortalAttachmentTargetKind,
+            id: &'a str,
         ) -> PortalAttachmentsFuture<'a, Option<String>> {
-            Box::pin(async move { Ok(None) })
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .unwrap()
+                    .push(format!("target:{}:{id}", kind.as_str()));
+                Ok(self.target.clone())
+            })
         }
         fn shared_file_rows<'a>(
             &'a self,
@@ -698,5 +814,242 @@ mod tests {
         let _ = PortalWithdrawBody {
             reason: "duplicate".into(),
         };
+    }
+
+    #[derive(Default)]
+    struct FakeCommands {
+        calls: Mutex<Vec<String>>,
+        works: Mutex<Vec<PortalAttachmentWorkActor>>,
+        error: Option<BusinessError>,
+    }
+
+    impl FakeCommands {
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+        fn record(
+            &self,
+            work: &PortalAttachmentWorkActor,
+            call: String,
+        ) -> Result<serde_json::Value, BusinessError> {
+            self.calls.lock().unwrap().push(call);
+            self.works.lock().unwrap().push(work.clone());
+            if let Some(error) = &self.error {
+                return Err(error.clone());
+            }
+            Ok(serde_json::json!({"ok": true, "uploadIntentId": "up-1"}))
+        }
+    }
+
+    impl PortalAttachmentCommands for FakeCommands {
+        fn sets_metadata<'a>(&'a self, work: &'a PortalAttachmentWorkActor, target_id: &'a str, expected: Option<i64>) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("sets:{target_id}:{}", expected.unwrap_or(-1))) })
+        }
+        fn link_status<'a>(&'a self, work: &'a PortalAttachmentWorkActor, link_id: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("status:{link_id}")) })
+        }
+        fn create_set<'a>(&'a self, work: &'a PortalAttachmentWorkActor, body: &'a PortalCreateSetBody, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("create:{}:{key}", body.target_id)) })
+        }
+        fn reserve_file<'a>(&'a self, work: &'a PortalAttachmentWorkActor, set_id: &'a str, body: &'a PortalReserveFileBody, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("reserve:{set_id}:{}:{key}", body.filename)) })
+        }
+        fn withdraw<'a>(&'a self, work: &'a PortalAttachmentWorkActor, link_id: &'a str, reason: &'a str, key: &'a str) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("withdraw:{link_id}:{reason}:{key}")) })
+        }
+        fn upload<'a>(&'a self, work: &'a PortalAttachmentWorkActor, upload_id: &'a str, content_type: Option<&'a str>, bytes: &'a [u8]) -> PortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move { self.record(work, format!("upload:{upload_id}:{}:{}", content_type.unwrap_or_default(), String::from_utf8_lossy(bytes))) })
+        }
+    }
+
+    fn binding_scope() -> PortalBindingScope {
+        PortalBindingScope {
+            id: "b-1".into(),
+            company_id: "company-1".into(),
+            branch_id: None,
+            department_id: None,
+            version: 2,
+        }
+    }
+
+    fn commands_backend(
+        repository: Arc<FakeRepository>,
+        commands: Arc<FakeCommands>,
+    ) -> PgCustomerPortalAttachmentsBackend {
+        bound_backend(repository, Arc::new(FakeFiles::default())).with_commands(commands)
+    }
+
+    fn create_body() -> PortalCreateSetBody {
+        PortalCreateSetBody {
+            target_type: "customer_access_binding".into(),
+            target_id: "b-1".into(),
+            component_kind: "action".into(),
+            component_ref: None,
+            purpose_key: "customer_support_evidence".into(),
+            expected_target_version: 2,
+        }
+    }
+
+    fn reserve_body() -> PortalReserveFileBody {
+        PortalReserveFileBody {
+            filename: "a.txt".into(),
+            media_type: "text/plain".into(),
+            bytes: 4,
+            caption: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn bound_commands_delegate_all_six_routes_after_binding_resolution() {
+        let repository = Arc::new(FakeRepository {
+            binding: Some(binding_scope()),
+            target: Some("b-1".into()),
+            ..Default::default()
+        });
+        let commands = Arc::new(FakeCommands::default());
+        let backend = commands_backend(repository.clone(), commands.clone());
+        let headers = HeaderMap::new();
+        for reply in [
+            backend.sets_metadata(HOST, SLUG, &headers, "b-1", Some(2)).await,
+            backend.link_status(HOST, SLUG, &headers, "link-1").await,
+            backend.create_set(HOST, SLUG, &headers, &create_body(), "cmd-0001").await,
+            backend.reserve_file(HOST, SLUG, &headers, "set-1", &reserve_body(), "cmd-0002").await,
+            backend.withdraw(HOST, SLUG, &headers, "link-1", "duplicate", "cmd-0003").await,
+            backend.upload(HOST, SLUG, &headers, "up-1", Some("text/plain"), b"data").await,
+        ] {
+            assert_eq!(reply.unwrap(), serde_json::json!({"ok": true, "uploadIntentId": "up-1"}));
+        }
+        assert_eq!(
+            commands.calls(),
+            vec![
+                "sets:b-1:2",
+                "status:link-1",
+                "create:b-1:cmd-0001",
+                "reserve:set-1:a.txt:cmd-0002",
+                "withdraw:link-1:duplicate:cmd-0003",
+                "upload:up-1:text/plain:data",
+            ]
+        );
+        let works = commands.works.lock().unwrap().clone();
+        assert_eq!(works.len(), 6);
+        assert!(works.iter().all(|work| work.binding_id == "b-1"
+            && work.company_id == "company-1"
+            && work.assignment_id == "customer-portal:b-1"
+            && work.role == "external_customer"));
+        assert_eq!(
+            repository.calls(),
+            vec![
+                "binding:b-1:100",
+                "target:link:link-1",
+                "binding:b-1:100",
+                "binding:b-1:100",
+                "target:set:set-1",
+                "binding:b-1:100",
+                "target:link:link-1",
+                "binding:b-1:100",
+                "target:upload:up-1",
+                "binding:b-1:100",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn bound_commands_never_run_without_session_target_or_binding() {
+        let headers = HeaderMap::new();
+        // Session rejects everything before repository or commands.
+        let repository = Arc::new(FakeRepository {
+            binding: Some(binding_scope()),
+            target: Some("b-1".into()),
+            ..Default::default()
+        });
+        let commands = Arc::new(FakeCommands::default());
+        let rejected = backend(
+            repository.clone(),
+            Arc::new(FakeFiles::default()),
+            Arc::new(FailClosedPortalAttachmentSessionPort),
+        )
+        .with_commands(commands.clone());
+        let error = rejected
+            .upload(HOST, SLUG, &headers, "up-1", None, b"data")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "CUSTOMER_PORTAL_SESSION_INVALID");
+        assert!(repository.calls().is_empty());
+        assert!(commands.calls().is_empty());
+
+        // Unknown link: target 404, binding and command never run.
+        let no_target = Arc::new(FakeRepository {
+            binding: Some(binding_scope()),
+            ..Default::default()
+        });
+        let backend = commands_backend(no_target.clone(), commands.clone());
+        let error = backend
+            .link_status(HOST, SLUG, &headers, "link-9")
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(error.message, "This customer file is unavailable.");
+        assert_eq!(no_target.calls(), vec!["target:link:link-9"]);
+        assert!(commands.calls().is_empty());
+
+        // Unknown binding area: target resolves, scope 404s, no command.
+        let no_binding = Arc::new(FakeRepository {
+            target: Some("b-1".into()),
+            ..Default::default()
+        });
+        let backend = commands_backend(no_binding, commands.clone());
+        let error = backend
+            .withdraw(HOST, SLUG, &headers, "link-1", "duplicate", "cmd-0001")
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(error.message, "This customer file area is unavailable.");
+        assert!(commands.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn bound_command_errors_propagate_to_the_router_reply() {
+        let repository = Arc::new(FakeRepository {
+            binding: Some(binding_scope()),
+            target: Some("b-1".into()),
+            ..Default::default()
+        });
+        let commands = Arc::new(FakeCommands {
+            error: Some(BusinessError::new(
+                FailureKind::InvalidInput,
+                "UPLOAD_TYPE",
+                "Content-Type must match the reserved file type.",
+            )),
+            ..Default::default()
+        });
+        let backend = commands_backend(repository, commands.clone());
+        let headers = HeaderMap::new();
+        let error = backend
+            .upload(HOST, SLUG, &headers, "up-1", Some("image/png"), b"data")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "UPLOAD_TYPE");
+        assert_eq!(commands.calls(), vec!["upload:up-1:image/png:data"]);
+    }
+
+    #[tokio::test]
+    async fn unbound_commands_port_stays_fail_closed_without_touching_the_repository() {
+        let repository = Arc::new(FakeRepository {
+            binding: Some(binding_scope()),
+            target: Some("b-1".into()),
+            ..Default::default()
+        });
+        let backend = bound_backend(repository.clone(), Arc::new(FakeFiles::default()));
+        let headers = HeaderMap::new();
+        let error = backend
+            .create_set(HOST, SLUG, &headers, &create_body(), "cmd-0001")
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind, FailureKind::Unavailable);
+        assert_eq!(
+            error.code,
+            CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE
+        );
+        assert!(repository.calls().is_empty());
     }
 }

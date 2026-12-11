@@ -8,6 +8,7 @@ pub use crate::domain::commands::{
     AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
     PaymentVerifyTransferInput, PosAcknowledgement, PosActor, PosBankTransaction, PosCashMovement,
     ExceptionAttachProviderInput, ExceptionRetryInput, PosCatalogProduct, PosCatalogSnapshot,
+    PosStripeConnectionFacts, SettlementRefreshInput,
     PosCommand, PosCommandInput, PosConsumptionPart, PosExceptionJob,
     PosFulfillment, PosFulfillmentInsert, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts,
     PosFulfillmentStock, PosInvoiceAllocation, PosInvoiceAllocationRequest, PosInvoiceRequest,

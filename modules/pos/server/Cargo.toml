@@ -97,6 +97,10 @@ name = "pos_exception_commands"
 path = "tests/exception_commands.rs"
 
 [[test]]
+name = "pos_settlement_refresh"
+path = "tests/settlement_refresh.rs"
+
+[[test]]
 name = "pos_stripe"
 path = "../../../tests/unit/pos/rust-pos-stripe.test.rs"
 

@@ -10,15 +10,19 @@
 //! command mount — this router never authorizes by itself and never
 //! accepts a predicate, a reader or SQL from the request.
 
-use crate::adapters::native_count_reads::application::{CountDetail, CountOptionsData};
+use crate::adapters::native_count_reads::application::{
+    CountDetail, CountOptionsData, CountPage,
+};
 use crate::adapters::native_count_reads::domain::{
-    DETAIL_PATH, LIST_PATH, invalid_request, valid_id, valid_slug,
+    CountPageQuery, DETAIL_PATH, LIST_PATH, PAGE_PATH, invalid_cursor, invalid_request, valid_id,
+    valid_slug,
 };
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    HeaderMap, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router, State,
     StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::{future::Future, pin::Pin};
@@ -29,6 +33,8 @@ pub type CountDetailHttpFuture<'a> =
     Pin<Box<dyn Future<Output = Result<CountDetail, BusinessError>> + Send + 'a>>;
 pub type CountOptionsHttpFuture<'a> =
     Pin<Box<dyn Future<Output = Result<CountOptionsData, BusinessError>> + Send + 'a>>;
+pub type CountPageHttpFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<CountPage, BusinessError>> + Send + 'a>>;
 
 /// One collection request as transported. Headers travel verbatim so the
 /// composition backend can verify the account proof and resolve scope
@@ -37,6 +43,14 @@ pub struct CountListHttpRequest<'a> {
     pub host: &'a str,
     pub holding_slug: &'a str,
     pub headers: &'a HeaderMap,
+}
+
+/// One paginated page request as transported (`q`/`status`/`cursor`).
+pub struct CountPageHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub query: &'a CountPageQuery,
 }
 
 /// One detail request as transported.
@@ -61,6 +75,7 @@ pub trait InventoryCountReadHttpBackend: Send + Sync {
         &'a self,
         request: &'a CountListHttpRequest<'a>,
     ) -> CountOptionsHttpFuture<'a>;
+    fn page<'a>(&'a self, request: &'a CountPageHttpRequest<'a>) -> CountPageHttpFuture<'a>;
 }
 
 /// Exact registered Holding target injected by composition.
@@ -141,6 +156,7 @@ pub fn router(targets: Vec<CountReadTarget>) -> Result<Router, BusinessError> {
     }
     Ok(Router::new()
         .route(LIST_PATH, get(list))
+        .route(PAGE_PATH, get(page))
         .route(DETAIL_PATH, get(detail))
         .with_state(Arc::new(ReadState { targets: configured })))
 }
@@ -181,6 +197,49 @@ async fn list(
         let counts = target.backend.list(&http_request).await?;
         let options = target.backend.options(&http_request).await?;
         Ok(serde_json::json!({"data": {"counts": counts, "options": options.into_value()}}))
+    }
+    .await;
+    match result {
+        Ok(body) => bounded(body),
+        Err(error) => error_response(error),
+    }
+}
+
+#[derive(Deserialize)]
+struct CountPageQueryParams {
+    q: Option<String>,
+    status: Option<String>,
+    cursor: Option<String>,
+}
+
+async fn page(
+    State(state): State<Arc<ReadState>>,
+    Path(slug): Path<String>,
+    Query(params): Query<CountPageQueryParams>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        if !valid_slug(&slug) {
+            return Err(invalid_request("INVENTORY_COUNT_READ_REQUEST_INVALID"));
+        }
+        let query = CountPageQuery {
+            q: params.q.unwrap_or_default(),
+            status: params.status.unwrap_or_default(),
+            cursor: params.cursor,
+        };
+        query.validate()?;
+        let target = target_for(&state, &headers, &slug)?;
+        let page = target
+            .backend
+            .page(&CountPageHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                query: &query,
+            })
+            .await?;
+        Ok(serde_json::json!({"data": page.into_value()}))
     }
     .await;
     match result {
@@ -233,6 +292,7 @@ mod tests {
     enum Mode {
         Ok,
         NotFound,
+        InvalidCursor,
     }
 
     struct FakeBackend {
@@ -260,7 +320,7 @@ mod tests {
             Box::pin(async move {
                 match mode {
                     Mode::Ok => Ok(vec![serde_json::json!({"id": "count-1"})]),
-                    Mode::NotFound => Err(not_found()),
+                    Mode::NotFound | Mode::InvalidCursor => Err(not_found()),
                 }
             })
         }
@@ -277,7 +337,7 @@ mod tests {
             Box::pin(async move {
                 match mode {
                     Mode::Ok => Ok(detail_ok()),
-                    Mode::NotFound => Err(not_found()),
+                    Mode::NotFound | Mode::InvalidCursor => Err(not_found()),
                 }
             })
         }
@@ -295,7 +355,32 @@ mod tests {
                         stock: Vec::new(),
                         currency: "USD".into(),
                     }),
+                    Mode::NotFound | Mode::InvalidCursor => Err(not_found()),
+                }
+            })
+        }
+
+        fn page<'a>(
+            &'a self,
+            request: &'a CountPageHttpRequest<'a>,
+        ) -> CountPageHttpFuture<'a> {
+            self.seen.lock().unwrap().push(format!(
+                "page:{}:{}:{}",
+                request.query.q,
+                request.query.status,
+                request.query.cursor.as_deref().unwrap_or("-")
+            ));
+            let mode = self.mode.clone();
+            Box::pin(async move {
+                match mode {
+                    Mode::Ok => Ok(CountPage {
+                        items: vec![serde_json::json!({"id": "count-1", "page_key": "key-1"})],
+                        next_cursor: Some("next-1".into()),
+                        previous_cursor: None,
+                        has_more: true,
+                    }),
                     Mode::NotFound => Err(not_found()),
+                    Mode::InvalidCursor => Err(invalid_cursor()),
                 }
             })
         }
@@ -431,6 +516,92 @@ mod tests {
         )
         .await;
         assert_eq!(post.status, 405);
+    }
+
+    #[tokio::test]
+    async fn page_returns_filtered_page_and_detail_route_still_wins() {
+        let (target, seen) = target(Mode::Ok);
+        let addr = start(router(vec![target]).expect("router")).await;
+
+        let reply = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/acme/stock-counts/page?q=Main&status=draft&cursor=abc",
+            HOST,
+        )
+        .await;
+        assert_eq!(reply.status, 200, "{}", reply.head);
+        assert_eq!(
+            reply.json,
+            serde_json::json!({"data": {"items": [{"id": "count-1", "page_key": "key-1"}], "nextCursor": "next-1", "previousCursor": null, "hasMore": true}})
+        );
+        assert!(reply.head.contains("cache-control: private, no-store"));
+        assert_eq!(seen.lock().unwrap().as_slice(), ["page:Main:draft:abc"]);
+
+        // The static page segment must not swallow the detail route.
+        let detail = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/acme/stock-counts/count-1",
+            HOST,
+        )
+        .await;
+        assert_eq!(detail.status, 200, "{}", detail.head);
+        assert_eq!(detail.json["data"]["count"]["id"], "count-1");
+
+        let missing = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/acme/stock-counts/page?q=Main",
+            "northstar.example.test",
+        )
+        .await;
+        assert_eq!(missing.status, 404);
+        assert_eq!(
+            missing.json,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
+
+        let seen_before = seen.lock().unwrap().len();
+        let too_long = format!(
+            "/api/v1/holdings/acme/stock-counts/page?q={}",
+            "x".repeat(1001)
+        );
+        let invalid = call(addr, "GET", &too_long, HOST).await;
+        assert_eq!(invalid.status, 422);
+        assert_eq!(
+            invalid.json["error"]["code"],
+            "INVENTORY_COUNT_READ_REQUEST_INVALID"
+        );
+        assert_eq!(seen.lock().unwrap().len(), seen_before);
+
+        let post = call(
+            addr,
+            "POST",
+            "/api/v1/holdings/acme/stock-counts/page",
+            HOST,
+        )
+        .await;
+        assert_eq!(post.status, 405);
+    }
+
+    #[tokio::test]
+    async fn page_invalid_cursor_keeps_retained_code_and_status() {
+        let (target, seen) = target(Mode::InvalidCursor);
+        let addr = start(router(vec![target]).expect("router")).await;
+        let reply = call(
+            addr,
+            "GET",
+            "/api/v1/holdings/acme/stock-counts/page?cursor=bad",
+            HOST,
+        )
+        .await;
+        assert_eq!(reply.status, 422);
+        assert_eq!(
+            reply.json,
+            serde_json::json!({"error": {"code": "INVALID_CURSOR", "message": "Restart this search to load results."}})
+        );
+        assert_eq!(seen.lock().unwrap().as_slice(), ["page:::bad"]);
     }
 
     #[tokio::test]

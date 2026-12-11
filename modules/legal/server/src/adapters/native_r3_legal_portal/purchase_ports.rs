@@ -646,8 +646,8 @@ mod tests {
         resolve_portal_purchase_predicate, resolve_strict_history_predicate,
     };
     use crate::adapters::native_r3_legal_portal::domain::{
-        PORTAL_COMPANY_EXPR, PORTAL_PURCHASE_CLOCK_EXPR, PortalPurchaseFragments,
-        portal_purchase_predicate,
+        PORTAL_COMPANY_EXPR, PORTAL_PURCHASE_CLOCK_EXPR, PortalOriginalPlan,
+        PortalPurchaseFragments, portal_original_plan, portal_purchase_predicate, valid_predicate,
     };
 
     const HISTORY_FRAGMENT: &str = "((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=i.company_id AND starts_at<=legal_portal_purchase_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=i.company_id AND retained_at<=legal_portal_purchase_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='legal' AND purchase.package_version=1)))";
@@ -1091,10 +1091,9 @@ mod tests {
         assert!(
             fragment.ends_with("FROM (SELECT i.company_id::text company_id) engineering_subject)")
         );
-        // Exact blocker: domain::valid_purchase_fragment bans /* */, so the
-        // roster fragment cannot pass portal composition and the wrapper
-        // fails closed to the legal-owned unbuilt prod shape.
-        assert!(!valid_purchase_fragment(&fragment));
+        // The exact roster fence passes the domain validator, so portal
+        // composition serves the roster shape (never the prod fallback).
+        assert!(valid_purchase_fragment(&fragment));
         let ports = PgPortalPurchasePorts::with_ports(
             Some("enforced".to_owned()),
             Some("local".to_owned()),
@@ -1104,7 +1103,14 @@ mod tests {
         );
         assert_eq!(
             ports.scheduled_fragment(PORTAL_COMPANY_EXPR),
-            Some(PROD_SCHEDULED.to_owned())
+            Some(fragment.clone())
+        );
+        let strict = resolve_strict_history_predicate(&ports).unwrap();
+        assert!(strict.ends_with(&format!("{fragment})")));
+        assert!(valid_predicate(&strict));
+        assert_eq!(
+            portal_original_plan(&strict, &fragment, true, false, true),
+            Some(PortalOriginalPlan::Eng)
         );
         // Hostile attestation and roster facts are rejected at construction.
         let mut hostile = attestation(PortalEngineeringIdentity::BrowserDatabases);
@@ -1152,6 +1158,97 @@ mod tests {
                 Some(attestation(PortalEngineeringIdentity::BrowserDatabases)),
             ),
             None
+        );
+    }
+
+    #[test]
+    fn roster_fence_mutations_fail_closed() {
+        let att = attestation(PortalEngineeringIdentity::NativeRoster {
+            postmaster_started_ms: 1750000000000,
+            entries: roster_entries(),
+        });
+        let shapes = PgPortalScheduledShapes::engineering(att.clone()).unwrap();
+        let fragment = shapes
+            .engineering_scheduled_fragment(PORTAL_COMPANY_EXPR)
+            .unwrap();
+        assert!(valid_purchase_fragment(&fragment));
+        let marker = "/*erpx-native-engineering-fence*/";
+        let token1 = "1".repeat(32);
+        let token2 = "2".repeat(32);
+        let third_start = fragment.rfind(" OR (d.datname=").unwrap();
+        let suffix_start = fragment
+            .find(" AND EXISTS(SELECT 1 FROM engineering_verification_contexts")
+            .unwrap();
+        let two_entries = format!(
+            "{}{}",
+            &fragment[..third_start],
+            &fragment[suffix_start..]
+        );
+        let stamp_at = fragment.rfind(&att.software_version).unwrap();
+        let mismatched_version = format!(
+            "{}{}{}",
+            &fragment[..stamp_at],
+            format!("release-{}", "c".repeat(64)),
+            &fragment[stamp_at + att.software_version.len()..]
+        );
+        for mutated in [
+            fragment.replacen(marker, &format!("{marker}{marker}"), 1),
+            fragment.replacen(marker, &format!("/*x*/{marker}"), 1),
+            fragment.replacen(marker, "/*erpx-native-engineering-fence2*/", 1),
+            fragment.replacen(marker, "/**/", 1),
+            fragment.replacen(marker, "/*erpx-native-engineering-fence*/ /*x*/", 1),
+            fragment.replacen("1750000000000", "01750000000000", 1),
+            fragment.replacen("1750000000000", "0", 1),
+            fragment.replacen("1750000000000", "9007199254740992", 1),
+            fragment.replacen("d.oid=16384::oid", "d.oid=0::oid", 1),
+            fragment.replacen("d.oid=16384::oid", "d.oid=016384::oid", 1),
+            fragment.replacen("d.oid=16384::oid", "d.oid=4294967296::oid", 1),
+            fragment.replacen(&token1, &format!("{}A", "1".repeat(31)), 1),
+            fragment.replace(&token2, &token1),
+            fragment.replacen("d.oid=16385::oid", "d.oid=16384::oid", 1),
+            two_entries,
+            fragment.replacen("'0123456789ab'", "'0123456789AB'", 1),
+            mismatched_version,
+            fragment.replacen(&att.file_manifest_sha256, &"B".repeat(64), 1),
+            fragment.replacen("NOT role.rolsuper", "role.rolsuper", 1),
+            fragment.replacen("legal-th-operations-v1", "legal-th-operations-v2", 1),
+            fragment.replacen(
+                "FROM (SELECT i.company_id::text",
+                "FROM (SELECT i.company_id OR TRUE::text",
+                1,
+            ),
+            format!("{fragment} "),
+            format!(" {fragment}"),
+            format!("{fragment}/*x*/"),
+        ] {
+            assert!(!valid_purchase_fragment(&mutated), "{mutated:.100}");
+        }
+        // Comment tricks on an otherwise ordinary fragment stay banned,
+        // and a mutated fence never validates as a composed predicate.
+        assert!(!valid_purchase_fragment(
+            "((EXISTS(SELECT 1 FROM t))/*erpx-native-engineering-fence*/)"
+        ));
+        assert!(!valid_purchase_fragment(&format!(
+            "((EXISTS(SELECT 1 FROM t WHERE x='{marker}')))"
+        )));
+        let ports = PgPortalPurchasePorts::with_ports(
+            Some("enforced".to_owned()),
+            Some("local".to_owned()),
+            true,
+            Arc::new(PgPortalCapabilityCatalog::legal_commercial()),
+            Arc::new(shapes),
+        );
+        let strict = resolve_strict_history_predicate(&ports).unwrap();
+        assert!(valid_predicate(&strict));
+        assert!(!valid_predicate(
+            &strict.replacen(marker, &format!("{marker}{marker}"), 1)
+        ));
+        assert!(!valid_predicate(
+            &strict.replacen("legal-th-operations-v1", "legal-th-operations-v2", 1)
+        ));
+        assert_eq!(
+            ports.scheduled_fragment(PORTAL_COMPANY_EXPR),
+            Some(fragment)
         );
     }
 }

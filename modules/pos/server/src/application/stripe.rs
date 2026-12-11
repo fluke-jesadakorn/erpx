@@ -325,6 +325,26 @@ impl StripeProviderRequest {
         payment_intent: &str,
         amount: i64,
     ) -> Result<Self, BusinessError> {
+        Self::refund_with_instructions(
+            snapshot,
+            refund_payment_id,
+            payment_intent,
+            amount,
+            None,
+            0,
+        )
+    }
+    /// TS pos-stripe.ts:801-803 replay bodies: attempt 0 uses the recorded
+    /// payer email; each later attempt substitutes the corrected
+    /// instruction email under its own idempotency key.
+    pub fn refund_with_instructions(
+        snapshot: &StripePaymentSnapshot,
+        refund_payment_id: &str,
+        payment_intent: &str,
+        amount: i64,
+        instructions_email: Option<&str>,
+        attempt: usize,
+    ) -> Result<Self, BusinessError> {
         snapshot.validate()?;
         if refund_payment_id.is_empty()
             || refund_payment_id.len() > 200
@@ -358,18 +378,25 @@ impl StripeProviderRequest {
             ),
         ];
         // TS refund parity (pos-stripe.ts:939): PromptPay refunds carry the
-        // payer's instructions email when one was recorded.
+        // payer's instructions email when one was recorded. A corrected
+        // attempt substitutes its reviewed replacement email.
         if snapshot.method == "stripe_promptpay" {
-            if let Some(email) = &snapshot.payer_email {
-                form.push(("instructions_email".into(), email.clone()));
+            let email = instructions_email.or(snapshot.payer_email.as_deref());
+            if let Some(email) = email {
+                form.push(("instructions_email".into(), email.to_owned()));
             }
         }
+        let idempotency_key = if attempt == 0 {
+            format!("pos-refund-{refund_payment_id}")
+        } else {
+            format!("pos-refund-{refund_payment_id}-instructions-{attempt}")
+        };
         Ok(Self {
             mode: snapshot.mode,
             method: StripeHttpMethod::Post,
             path: "refunds".into(),
             account_id: Some(snapshot.account_id.clone()),
-            idempotency_key: Some(format!("pos-refund-{refund_payment_id}")),
+            idempotency_key: Some(idempotency_key),
             form,
         })
     }
@@ -449,6 +476,32 @@ impl StripeProviderRequest {
             form,
         })
     }
+    /// TS pos-stripe.ts:693 balance_sync walk: balance_transactions at
+    /// limit=100 with starting_after pagination.
+    pub fn balance_transactions(
+        mode: StripeMode,
+        account_id: &str,
+        starting_after: Option<&str>,
+    ) -> Result<Self, BusinessError> {
+        if !stripe_id(account_id, "acct_") {
+            return Err(provider_mismatch());
+        }
+        let mut form = vec![("limit".into(), "100".into())];
+        if let Some(after) = starting_after {
+            if !stripe_id(after, "txn_") {
+                return Err(provider_mismatch());
+            }
+            form.push(("starting_after".into(), after.into()));
+        }
+        Ok(Self {
+            mode,
+            method: StripeHttpMethod::Get,
+            path: "balance_transactions".into(),
+            account_id: Some(account_id.into()),
+            idempotency_key: None,
+            form,
+        })
+    }
 }
 
 /// An authority reference, not a stored grant. The worker re-reads current IAM
@@ -500,6 +553,11 @@ pub enum StripeWork {
         refund_payment_id: String,
         payment_intent_id: String,
         amount_minor: i64,
+        // TS payload.refundInstructionsAttempts (pos-core.ts:1566): each
+        // entry replaces the PromptPay instruction email only after the
+        // provider rejects the previous body as restricted.
+        #[serde(default)]
+        refund_instructions_attempts: Vec<String>,
     },
     CheckRefund {
         payment: StripePaymentSnapshot,
@@ -519,6 +577,16 @@ pub enum StripeWork {
         event_type: String,
         object_id: String,
     },
+    /// TS pos-core.ts:1470 `balance_sync` enqueue: a user-requested
+    /// bounded balance-transaction walk for the ready connection. The
+    /// worker revalidates finance.approve before any provider read.
+    BalanceSync {
+        account_id: String,
+        #[serde(default)]
+        mode: StripeMode,
+        accounting_date: String,
+        reason: String,
+    },
 }
 impl StripeWork {
     pub fn job_kind(&self) -> &'static str {
@@ -532,13 +600,15 @@ impl StripeWork {
             Self::Refund { .. } => "stripe_native_refund",
             Self::CheckRefund { .. } => "stripe_native_check_refund",
             Self::Settlement { .. } => "stripe_native_settlement",
+            Self::BalanceSync { .. } => "stripe_native_balance_sync",
         }
     }
     pub fn mode(&self) -> StripeMode {
         match self {
             Self::Connect { mode, .. }
             | Self::Refresh { mode, .. }
-            | Self::Settlement { mode, .. } => *mode,
+            | Self::Settlement { mode, .. }
+            | Self::BalanceSync { mode, .. } => *mode,
             other => other.payment().map_or(StripeMode::Test, |p| p.mode),
         }
     }
@@ -655,6 +725,38 @@ impl StripeWorkPayload {
                     return Err(provider_mismatch());
                 }
             }
+            StripeWork::BalanceSync {
+                account_id,
+                mode: _,
+                accounting_date,
+                reason,
+            } => {
+                let reason_len = crate::domain::commands::js_trim(reason).chars().count();
+                if self.actor.branch_id.is_some()
+                    || !stripe_id(account_id, "acct_")
+                    || !crate::domain::commands::valid_stripe_accounting_date(accounting_date)
+                    || !(3..=1000).contains(&reason_len)
+                {
+                    return Err(provider_mismatch());
+                }
+            }
+            StripeWork::Refund {
+                payment,
+                refund_instructions_attempts,
+                ..
+            } => {
+                // TS pos-core.ts:1561-1563 bounds corrections at ten, and
+                // pos-stripe.ts:795 locks them to PromptPay refunds.
+                if refund_instructions_attempts.len() > 10
+                    || refund_instructions_attempts
+                        .iter()
+                        .any(|email| !crate::domain::commands::valid_email(email))
+                    || (!refund_instructions_attempts.is_empty()
+                        && payment.method != "stripe_promptpay")
+                {
+                    return Err(provider_mismatch());
+                }
+            }
             _ => {}
         }
         if let Some(p) = self.work.payment() {
@@ -721,6 +823,13 @@ pub enum StripeWorkOutcome {
         balance_transactions: Vec<Value>,
         payout_items: Vec<Value>,
         manual_balance_transaction: Option<Value>,
+    },
+    /// TS pos-stripe.ts:683-700 balance_sync completion: the bounded
+    /// page walk finished without exceeding 100 pages.
+    BalanceSync {
+        account_id: String,
+        mode: StripeMode,
+        pages: u32,
     },
 }
 async fn call<P: StripeProviderPort, A: StripeWorkAuthority>(
@@ -1137,19 +1246,49 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
             refund_payment_id,
             payment_intent_id,
             amount_minor,
+            refund_instructions_attempts,
         } => {
-            let refund = call(
-                provider,
-                authority,
-                &job.payload,
-                StripeProviderRequest::refund(
-                    payment,
-                    refund_payment_id,
-                    payment_intent_id,
-                    *amount_minor,
-                )?,
-            )
-            .await?;
+            // TS pos-stripe.ts:801-812: replay the original body first;
+            // only Stripe's explicit instruction-email rejection permits
+            // the next corrected body under its own idempotency key.
+            let mut refund: Option<Value> = None;
+            for attempt in 0..=refund_instructions_attempts.len() {
+                let corrected = if attempt == 0 {
+                    None
+                } else {
+                    Some(refund_instructions_attempts[attempt - 1].as_str())
+                };
+                match call(
+                    provider,
+                    authority,
+                    &job.payload,
+                    StripeProviderRequest::refund_with_instructions(
+                        payment,
+                        refund_payment_id,
+                        payment_intent_id,
+                        *amount_minor,
+                        corrected,
+                        attempt,
+                    )?,
+                )
+                .await
+                {
+                    Ok(value) => {
+                        refund = Some(value);
+                        break;
+                    }
+                    Err(error)
+                        if attempt < refund_instructions_attempts.len()
+                            && error.code == "POS_PROVIDER_REFUND_EMAIL_RESTRICTED" => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            let refund = refund.ok_or_else(|| {
+                crate::domain::stripe::stripe_invalid(
+                    "POS_PROVIDER_LOOKUP_REQUIRED",
+                    "Review the refund with Stripe before another attempt.",
+                )
+            })?;
             let id = provider_text(&refund, "id")?.to_owned();
             let state = verify_refund(
                 &refund,
@@ -1422,6 +1561,55 @@ pub async fn perform_stripe_work<P: StripeProviderPort, A: StripeWorkAuthority>(
                 payout_items,
                 manual_balance_transaction: None,
             })
+        }
+        StripeWork::BalanceSync {
+            account_id, mode, ..
+        } => {
+            // TS pos-stripe.ts:692-699: walk every page at limit=100;
+            // more than the bounded 100 pages fail closed. The walk
+            // itself settles nothing; returns carry no money fields.
+            let mut after: Option<String> = None;
+            let mut pages: u32 = 0;
+            for page in 0..100u32 {
+                let list = call(
+                    provider,
+                    authority,
+                    &job.payload,
+                    StripeProviderRequest::balance_transactions(
+                        *mode,
+                        account_id,
+                        after.as_deref(),
+                    )?,
+                )
+                .await?;
+                let data = list
+                    .get("data")
+                    .and_then(Value::as_array)
+                    .ok_or_else(provider_mismatch)?;
+                let has_more = list
+                    .get("has_more")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(provider_mismatch)?;
+                pages += 1;
+                if !has_more {
+                    return Ok(StripeWorkOutcome::BalanceSync {
+                        account_id: account_id.clone(),
+                        mode: *mode,
+                        pages,
+                    });
+                }
+                if data.is_empty() || page == 99 {
+                    return Err(crate::domain::stripe::stripe_invalid(
+                        "POS_PAYOUT_TOO_LARGE",
+                        "The balance transactions exceed the bounded page limit.",
+                    ));
+                }
+                after = Some(provider_text(data.last().ok_or_else(provider_mismatch)?, "id")?.to_owned());
+            }
+            Err(crate::domain::stripe::stripe_invalid(
+                "POS_PAYOUT_TOO_LARGE",
+                "The balance transactions exceed the bounded page limit.",
+            ))
         }
     }
 }

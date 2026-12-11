@@ -675,3 +675,221 @@ pub fn storefront_presentation(
         identity_revision: published.map(|active| active.revision),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::identity::{BrandIdentity, IdentitySection, VisualSection};
+
+    fn context() -> BrandPresentationContext {
+        BrandPresentationContext::new("Acme Holding", "acme", "/api/v1/holdings/acme", false)
+            .unwrap()
+    }
+
+    fn profile(mode: &str) -> BrandingProfile {
+        BrandingProfile {
+            scope_kind: "branch".into(),
+            scope_id: "br-1".into(),
+            company_id: Some("company".into()),
+            primary_attachment_id: Some("att-1".into()),
+            inverse_attachment_id: Some("att-2".into()),
+            primary_publication_id: Some("pub-1".into()),
+            inverse_publication_id: None,
+            document_mode: mode.into(),
+            updated_at: 7,
+        }
+    }
+
+    fn storefront() -> BrandingStorefront {
+        BrandingStorefront {
+            company_id: "company".into(),
+            company_slug: "acme".into(),
+            company_name: "Acme Company With A Rather Long Name".into(),
+            short_name: None,
+            accent_color: None,
+            logo_attachment_id: Some("att-logo".into()),
+            logo_publication_id: None,
+            updated_at: 3,
+        }
+    }
+
+    fn active() -> ActiveBrandIdentity {
+        ActiveBrandIdentity {
+            id: "ver-1".into(),
+            company_id: "company".into(),
+            revision: 5,
+            identity_json: "{}".into(),
+            draft_id: "draft-1".into(),
+            draft_version: 2,
+            created_by: "owner".into(),
+            published_by: "owner".into(),
+            published_at: 9,
+            active_version: 1,
+            identity: BrandIdentity {
+                identity: IdentitySection {
+                    short_name: "Published".into(),
+                    tagline: String::new(),
+                },
+                visual: VisualSection {
+                    accent_color: "#445566".into(),
+                    logo_publication_id: None,
+                },
+            },
+        }
+    }
+
+    #[test]
+    fn context_validates_every_fact_fail_closed() {
+        assert!(BrandPresentationContext::new("Acme", "acme", "/api/v1/holdings/acme", true).is_ok());
+        for (name, slug, base) in [
+            ("", "acme", "/api/v1/holdings/acme"),
+            ("   ", "acme", "/api/v1/holdings/acme"),
+            ("Acme", "ACME", "/api/v1/holdings/acme"),
+            ("Acme", "bad/slug", "/api/v1/holdings/acme"),
+            ("Acme", "", "/api/v1/holdings/acme"),
+            ("Acme", "acme", "api/v1/holdings/acme"),
+            ("Acme", "acme", ""),
+            ("Acme", "acme", "/api/v1/bad base"),
+        ] {
+            let error = BrandPresentationContext::new(name, slug, base, true).unwrap_err();
+            assert_eq!(error.code, "BRAND_PRESENTATION_INVALID", "{name}/{slug}/{base}");
+        }
+        let long = "x".repeat(201);
+        assert!(BrandPresentationContext::new(&long, "acme", "/api", true).is_err());
+    }
+
+    #[test]
+    fn presentation_publication_wins_and_modes_follow_scope() {
+        let urls = BrandMediaUrls::new("/api/v1/holdings/acme", "acme");
+        let holding = brand_presentation(
+            BrandScopeKind::Holding,
+            "h001",
+            "Acme Holding",
+            Some(&profile("branch")),
+            &urls,
+            false,
+        );
+        assert_eq!(holding.document_mode, "holding");
+        assert_eq!(holding.initials, "AH");
+        assert_eq!(
+            holding.primary_url.as_deref(),
+            Some("/api/public/holdings/acme/media-publications/pub-1/content")
+        );
+        assert_eq!(
+            holding.inverse_url.as_deref(),
+            Some("/api/v1/holdings/acme/attachments/att-2/content")
+        );
+        let branch = brand_presentation(
+            BrandScopeKind::Branch,
+            "br-1",
+            "North",
+            None,
+            &urls,
+            false,
+        );
+        assert_eq!(branch.document_mode, "branch");
+        assert_eq!(branch.primary_url, None);
+        assert_eq!(branch.initials, "N");
+        let bare = brand_presentation(BrandScopeKind::Holding, "h001", "  ", None, &urls, false);
+        assert_eq!(bare.initials, "—");
+    }
+
+    #[test]
+    fn presentation_legacy_attachment_only_when_legacy_unreadable() {
+        let urls = BrandMediaUrls::new("/api/v1/holdings/acme", "acme");
+        let mut bare = profile("branch");
+        bare.primary_publication_id = None;
+        let legacy_off = brand_presentation(
+            BrandScopeKind::Branch,
+            "br-1",
+            "North",
+            Some(&bare),
+            &urls,
+            false,
+        );
+        assert_eq!(
+            legacy_off.primary_url.as_deref(),
+            Some("/api/v1/holdings/acme/attachments/att-1/content")
+        );
+        let legacy_on = brand_presentation(
+            BrandScopeKind::Branch,
+            "br-1",
+            "North",
+            Some(&bare),
+            &urls,
+            true,
+        );
+        assert_eq!(legacy_on.primary_url, None);
+    }
+
+    #[test]
+    fn media_urls_escape_identifiers() {
+        let urls = BrandMediaUrls::new("/api/v1/holdings/acme", "acme");
+        assert_eq!(
+            urls.attachment(Some("a/b c")).as_deref(),
+            Some("/api/v1/holdings/acme/attachments/a%2Fb%20c/content")
+        );
+        assert_eq!(urls.attachment(Some("")), None);
+        assert_eq!(urls.attachment(None), None);
+        assert_eq!(
+            urls.publication(Some("pub 1")).as_deref(),
+            Some("/api/public/holdings/acme/media-publications/pub%201/content")
+        );
+    }
+
+    #[test]
+    fn storefront_fallback_derives_name_and_default_accent() {
+        let brand = storefront_presentation("company", &context(), &storefront(), None, context().media());
+        assert_eq!(brand.short_name, "Acme Company With A Rather Long Name");
+        assert_eq!(brand.accent_color, "#3659c9");
+        assert_eq!(brand.identity_revision, None);
+        assert_eq!(
+            brand.logo_url.as_deref(),
+            Some("/api/v1/holdings/acme/attachments/att-logo/content")
+        );
+    }
+
+    #[test]
+    fn storefront_published_overlay_suppresses_legacy_logo() {
+        let brand = storefront_presentation(
+            "company",
+            &context(),
+            &storefront(),
+            Some(&active()),
+            context().media(),
+        );
+        assert_eq!(brand.short_name, "Published");
+        assert_eq!(brand.accent_color, "#445566");
+        assert_eq!(brand.logo_url, None);
+        assert_eq!(brand.identity_revision, Some(5));
+    }
+
+    #[test]
+    fn enums_parse_round_trip_and_reject_unknown() {
+        assert_eq!(BrandScopeKind::parse("holding"), Some(BrandScopeKind::Holding));
+        assert_eq!(BrandScopeKind::parse("Branch"), None);
+        assert_eq!(BrandVariant::parse("inverse"), Some(BrandVariant::Inverse));
+        assert_eq!(BrandVariant::parse("logo"), None);
+        assert_eq!(DocumentMode::parse("both"), Some(DocumentMode::Both));
+        assert_eq!(DocumentMode::Both.as_str(), "both");
+        assert_eq!(DocumentMode::parse(""), None);
+    }
+
+    #[test]
+    fn image_dimensions_bounds() {
+        assert!(validate_brand_image_dimensions(Some(32), Some(32)).is_ok());
+        assert!(validate_brand_image_dimensions(Some(4096), Some(4096)).is_ok());
+        assert_eq!(
+            validate_brand_image_dimensions(Some(31), Some(32)).unwrap_err().code,
+            "LOGO_DIMENSIONS"
+        );
+        assert_eq!(
+            validate_brand_image_dimensions(None, Some(32)).unwrap_err().code,
+            "LOGO_DIMENSIONS"
+        );
+        assert_eq!(
+            validate_brand_image_dimensions(Some(5000), Some(5000)).unwrap_err().code,
+            "LOGO_PIXELS"
+        );
+    }
+}
