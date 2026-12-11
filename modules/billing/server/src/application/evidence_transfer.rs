@@ -10,12 +10,11 @@
 use super::BillingFuture;
 use crate::domain::access_event::{AccessOutcome, ValidatedAccessEvent};
 use crate::domain::actor::BillingActor;
-use crate::domain::command::{account_required, idempotency_conflict};
 use crate::domain::evidence_transfer::{
     DownloadEvidence, EvidenceSource, UploadEvidence, attachment_upload_freeze,
-    attachments_read_only, evidence_file_unavailable, evidence_not_available,
-    evidence_not_found, evidence_store_unavailable, invalid_file, quarantine_object_key,
-    scanner_unavailable,
+    attachments_read_only, evidence_account_required, evidence_file_unavailable,
+    evidence_key_conflict, evidence_not_available, evidence_not_found,
+    evidence_store_unavailable, invalid_file, quarantine_object_key, scanner_unavailable,
 };
 use erpx_platform_shared_server::public::{BusinessError, HoldingId, TimestampMillis};
 
@@ -265,7 +264,7 @@ pub async fn upload_evidence<
     let sha = repository.digest_bytes(&command.bytes).await?;
     if let Some(old) = repository.existing_evidence(&id).await? {
         if old.sha256 != sha || old.filename != validated.filename || old.mime != validated.mime {
-            return Err(idempotency_conflict().into());
+            return Err(evidence_key_conflict().into());
         }
         let pending = old.is_pending();
         let state = old.source_state.clone();
@@ -276,7 +275,7 @@ pub async fn upload_evidence<
         });
     }
     if !repository.billing_account_exists(target).await? {
-        return Err(account_required().into());
+        return Err(evidence_account_required().into());
     }
     if !intake.scanner_ready().await.map_err(R::Error::from)? {
         return Err(scanner_unavailable().into());
@@ -292,7 +291,7 @@ pub async fn upload_evidence<
             .await
             .map_err(R::Error::from)?;
         if existing.as_deref() != Some(sha.as_str()) {
-            return Err(idempotency_conflict().into());
+            return Err(evidence_key_conflict().into());
         }
     }
     repository

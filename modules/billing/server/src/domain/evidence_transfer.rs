@@ -59,6 +59,24 @@ pub fn scanner_unavailable() -> BusinessError {
     )
 }
 
+/// Retained TS upload conflict (`409 KEY_CONFLICT`, evidence-specific text).
+pub fn evidence_key_conflict() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "KEY_CONFLICT",
+        "Upload key already used.",
+    )
+}
+
+/// Retained TS upload account gate (`409 ACCOUNT_REQUIRED`).
+pub fn evidence_account_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ACCOUNT_REQUIRED",
+        "Enroll this Holding before adding evidence.",
+    )
+}
+
 pub fn evidence_store_unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
@@ -109,7 +127,9 @@ pub struct ValidatedUpload {
 
 impl UploadEvidence {
     pub fn validate(&self) -> Result<ValidatedUpload, BusinessError> {
-        if !ALLOWED_MIMES.contains(&self.mime.as_str()) || self.filename.chars().count() > 200 {
+        // Retained TS bounds `filename.length`, i.e. UTF-16 code units.
+        let filename_units: usize = self.filename.chars().map(|c| c.len_utf16()).sum();
+        if !ALLOWED_MIMES.contains(&self.mime.as_str()) || filename_units > 200 {
             return Err(invalid_file("Use a PDF, PNG or JPEG up to 10 MiB."));
         }
         if self.bytes.len() > MAX_EVIDENCE_BYTES {
@@ -165,6 +185,14 @@ mod tests {
             .validate()
             .unwrap_err();
         assert_eq!(long.code, "INVALID_FILE");
+        // TS `length` counts UTF-16 units: 101 astral chars = 202 units.
+        let astral = upload("application/pdf", &"😀".repeat(101), 3)
+            .validate()
+            .unwrap_err();
+        assert_eq!(astral.code, "INVALID_FILE");
+        assert!(upload("application/pdf", &"😀".repeat(100), 3)
+            .validate()
+            .is_ok());
     }
 
     #[test]

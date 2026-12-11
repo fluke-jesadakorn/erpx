@@ -179,6 +179,71 @@ pub fn expense_ai_allowed(
         && inputs.treasury_users.iter().any(|id| id == &actor.user_id)
 }
 
+/// Stored-object facts returned by the derivative byte store `stat` port.
+/// `bytes` is the stored length and `checksum_sha256` the owner-supplied
+/// digest recorded at `put` time; both are rechecked before any commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DerivativeByteStat {
+    pub bytes: u64,
+    pub checksum_sha256: String,
+}
+
+/// Object keys are opaque to the store but never free-form: non-empty,
+/// bounded, NUL-free, and without empty, `.` or `..` segments (the same
+/// segment rule the verified local original store enforces on disk).
+pub fn valid_derivative_object_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 4096
+        && !key.contains('\0')
+        && key
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// The owner checksum is a lowercase SHA-256 hex digest, exactly as
+/// `hex::encode(Sha256)` mints it and `is_checksum` accepts it elsewhere.
+pub fn is_derivative_checksum(checksum: &str) -> bool {
+    checksum.len() == 64
+        && checksum
+            .bytes()
+            .all(|v| v.is_ascii_digit() || (b'a'..=b'f').contains(&v))
+}
+
+/// Pure `put` gate shared by every byte-store adapter: a valid key, a
+/// non-empty page within the retained 2 MB bound, and a well-shaped
+/// checksum. Digest equality against the bytes is the adapter's check.
+pub fn validate_derivative_put(
+    key: &str,
+    bytes_len: usize,
+    checksum: &str,
+) -> Result<(), BusinessError> {
+    if !valid_derivative_object_key(key) {
+        return Err(BusinessError::invalid(
+            "DERIVATIVE_OBJECT_KEY_INVALID",
+            "The derivative object key is invalid.",
+        ));
+    }
+    if bytes_len == 0 || bytes_len > MAX_PAGE_BYTES {
+        return Err(BusinessError::invalid(
+            "DOCUMENT_PAGE_LIMIT",
+            "Use up to 20 pages, each at most 2 MB.",
+        ));
+    }
+    if !is_derivative_checksum(checksum) {
+        return Err(BusinessError::invalid(
+            "DERIVATIVE_CHECKSUM_INVALID",
+            "The derivative checksum is invalid.",
+        ));
+    }
+    Ok(())
+}
+
+/// A `stat` result authorizes the commit only when size and checksum are
+/// exactly the bytes the application just put.
+pub fn stat_matches(stat: &DerivativeByteStat, bytes_len: usize, checksum: &str) -> bool {
+    stat.bytes == bytes_len as u64 && stat.checksum_sha256 == checksum
+}
+
 /// Validate page bounds and the JPEG signature exactly as the retained route.
 pub fn validate_page(input: &DocumentPageInput) -> Result<(), BusinessError> {
     if input.page == 0
@@ -400,6 +465,49 @@ mod tests {
         assert!(!expense_ai_allowed(&ai_actor(), &c, None, &inputs));
         let stale = AiAllowedInputs::default();
         assert!(!expense_ai_allowed(&ai_actor(), &claim("draft"), None, &stale));
+    }
+
+    #[test]
+    fn byte_store_put_gate_rejects_bad_keys_sizes_and_checksums() {
+        let checksum = "a".repeat(64);
+        assert!(validate_derivative_put("acme/document-pages/d1", 4, &checksum).is_ok());
+        for key in ["", "/leading", "trailing/", "a//b", "a/./b", "a/../b", "a\0b"] {
+            assert_eq!(
+                validate_derivative_put(key, 4, &checksum).unwrap_err().code,
+                "DERIVATIVE_OBJECT_KEY_INVALID",
+                "{key:?}"
+            );
+        }
+        assert_eq!(
+            validate_derivative_put("acme/document-pages/d1", 0, &checksum)
+                .unwrap_err()
+                .code,
+            "DOCUMENT_PAGE_LIMIT"
+        );
+        assert_eq!(
+            validate_derivative_put("acme/document-pages/d1", MAX_PAGE_BYTES + 1, &checksum)
+                .unwrap_err()
+                .code,
+            "DOCUMENT_PAGE_LIMIT"
+        );
+        for bad in ["", "abc", "A".repeat(64).as_str(), "g".repeat(64).as_str()] {
+            assert_eq!(
+                validate_derivative_put("acme/document-pages/d1", 4, bad)
+                    .unwrap_err()
+                    .code,
+                "DERIVATIVE_CHECKSUM_INVALID",
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn byte_store_stat_must_match_exactly() {
+        let checksum = "a".repeat(64);
+        let stat = DerivativeByteStat { bytes: 4, checksum_sha256: checksum.clone() };
+        assert!(stat_matches(&stat, 4, &checksum));
+        assert!(!stat_matches(&stat, 5, &checksum));
+        assert!(!stat_matches(&stat, 4, &"b".repeat(64)));
     }
 
     #[test]

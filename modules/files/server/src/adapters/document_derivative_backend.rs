@@ -15,6 +15,7 @@ use crate::adapters::document_derivative_http::{
     unique_header, DerivativeHttpFuture, DocumentDerivativeBackend, DocumentDerivativeReply,
     DocumentDerivativeSaveRequest,
 };
+use crate::adapters::document_derivative_byte_store::UnavailableDocumentDerivativeByteStore;
 use crate::adapters::document_derivative_postgres::PgDocumentDerivativePorts;
 use crate::application::document_derivative::{
     save_document_page, DocumentDerivativeByteStore, SaveDocumentPage,
@@ -102,6 +103,24 @@ impl PgDocumentDerivativeBackend {
             resolver,
             holding_id: holding_id.into(),
         }
+    }
+
+    /// Fail-closed construction until composition binds the durable
+    /// Postgres/MinIO byte store: every save fails unavailable at the
+    /// store instead of discarding or pretending to persist page bytes.
+    pub fn new_fail_closed(
+        pool: DatabasePool,
+        ports: PgDocumentDerivativePorts<PgExpenseDerivativeAuthority>,
+        resolver: Arc<dyn DocumentDerivativeActorResolver>,
+        holding_id: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            pool,
+            ports,
+            Arc::new(UnavailableDocumentDerivativeByteStore),
+            resolver,
+            holding_id,
+        )
     }
 }
 

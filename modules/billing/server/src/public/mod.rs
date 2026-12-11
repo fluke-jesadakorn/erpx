@@ -1,4 +1,5 @@
 pub mod access_event;
+pub mod approve_target;
 pub mod admin_command;
 pub mod admin_command_http;
 pub mod access_event_http;

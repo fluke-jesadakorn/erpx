@@ -28,6 +28,7 @@ pub mod attachment_create_set_use_cases;
 pub mod document_derivative_authority;
 pub mod document_derivative_authority_sql;
 pub mod document_derivative_backend;
+pub mod document_derivative_byte_store;
 pub mod document_derivative_http;
 pub mod document_derivative_postgres;
 pub mod files_wave1b_http;

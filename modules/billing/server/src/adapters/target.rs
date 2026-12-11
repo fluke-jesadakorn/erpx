@@ -1,6 +1,8 @@
-//! PostgreSQL read adapter for the Billing target billing period. The caller
-//! owns the Control connection and transaction; this adapter never writes,
-//! commits, calls a provider or approves a period.
+//! PostgreSQL adapter for the Billing target billing period read, the
+//! `rate-target` command and the `approve-target` / `advanceBilling`
+//! writes. The caller owns the Control connection and transaction; this
+//! adapter never commits or calls a provider (the Stripe customer mint is
+//! a composition port, never faked here).
 use crate::application::target::TargetBillingRepository;
 use crate::domain::target::{
     ApprovedExtrasRow, ApprovedInvoiceRow, ApprovedRatingRow, AssignmentRow, CostRow,
@@ -968,6 +970,725 @@ pub async fn execute_rate_target(
         target,
         command,
         &mut PgTargetBillingRepository::new(connection),
+        now,
+    )
+    .await
+}
+
+type ApproveError = PgTransactionError<BusinessError>;
+
+impl crate::application::approve_target::ApproveTargetRepository
+    for PgTargetBillingRepository<'_>
+{
+    fn digest<'a>(
+        &'a mut self,
+        value: &'a str,
+    ) -> crate::application::BillingFuture<'a, String, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            Ok(
+                sqlx::query_scalar("SELECT encode(sha256(convert_to($1,'UTF8')),'hex')")
+                    .bind(value)
+                    .fetch_one(&mut *self.connection)
+                    .await?,
+            )
+        })
+    }
+
+    fn lock_holding<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+    ) -> crate::application::BillingFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+                .bind(format!("billing:{}", holding.as_str()))
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn lock_command<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> crate::application::BillingFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+                .bind(format!("billing-command:{key}"))
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> crate::application::BillingFuture<
+        'a,
+        Option<crate::application::cost::ReceiptSnapshot>,
+        Self::Error,
+    > {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query("SELECT digest,result_json FROM billing_receipts WHERE id=$1")
+                .bind(key)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            row.map(|row| {
+                Ok::<_, ApproveError>(crate::application::cost::ReceiptSnapshot {
+                    digest: row.try_get("digest")?,
+                    result_json: row.try_get("result_json")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn holding_exists<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            Ok(sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM holding_bindings WHERE holding_id=$1)",
+            )
+            .bind(holding.as_str())
+            .fetch_one(&mut *self.connection)
+            .await?)
+        })
+    }
+
+    fn account_for_update<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+    ) -> crate::application::BillingFuture<
+        'a,
+        Option<crate::application::approve_target::ApproveAccountSnapshot>,
+        Self::Error,
+    > {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query(
+                "SELECT version,payment_mode,consent_at,card_json,customer_id \
+                 FROM billing_accounts WHERE holding_id=$1 FOR UPDATE",
+            )
+            .bind(holding.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok::<_, ApproveError>(
+                    crate::application::approve_target::ApproveAccountSnapshot {
+                        version: i64::from(row.try_get::<i32, _>("version")?),
+                        payment_mode: row.try_get("payment_mode")?,
+                        consent_at: row.try_get("consent_at")?,
+                        card_json: row.try_get("card_json")?,
+                        customer_id: row.try_get("customer_id")?,
+                    },
+                )
+            })
+            .transpose()
+        })
+    }
+
+    fn record_rating_run<'a>(
+        &'a mut self,
+        draft: &'a crate::application::target_rate_command::RateTargetDraft,
+        actor: &'a crate::domain::actor::BillingActor,
+        reason: &'a str,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            sqlx::query(
+                "INSERT INTO billing_target_rating_runs\
+                 (id,holding_id,month,price_id,meter_snapshot_id,state,missing_json,\
+                  lines_json,total_satang,actor,reason,created_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+            )
+            .bind(&draft.id)
+            .bind(&draft.holding_id)
+            .bind(&draft.month)
+            .bind(&draft.price_id)
+            .bind(&draft.snapshot_id)
+            .bind(&draft.state)
+            .bind(&draft.missing_json)
+            .bind(&draft.lines_json)
+            .bind(draft.total_satang)
+            .bind(actor.user_id.as_str())
+            .bind(reason)
+            .bind(now.get())
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn retain_rated_period<'a>(
+        &'a mut self,
+        draft: &'a crate::application::target_rate_command::RateTargetDraft,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query(
+                "INSERT INTO billing_target_rated_periods\
+                 (holding_id,month,price_id,assignment_month,mode,meter_snapshot_id,\
+                  service_start,service_end,state,missing_json,lines_json,total_satang,rated_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) \
+                 ON CONFLICT(holding_id,month) DO UPDATE SET \
+                  price_id=excluded.price_id,assignment_month=excluded.assignment_month,\
+                  mode=excluded.mode,meter_snapshot_id=excluded.meter_snapshot_id,\
+                  service_start=excluded.service_start,service_end=excluded.service_end,\
+                  state=excluded.state,missing_json=excluded.missing_json,\
+                  lines_json=excluded.lines_json,total_satang=excluded.total_satang,\
+                  rated_at=excluded.rated_at \
+                 WHERE billing_target_rated_periods.state<>'approved' RETURNING holding_id",
+            )
+            .bind(&draft.holding_id)
+            .bind(&draft.month)
+            .bind(&draft.price_id)
+            .bind(&draft.assignment_month)
+            .bind(&draft.mode)
+            .bind(&draft.snapshot_id)
+            .bind(draft.service_start)
+            .bind(draft.service_end)
+            .bind(&draft.state)
+            .bind(&draft.missing_json)
+            .bind(&draft.lines_json)
+            .bind(draft.total_satang)
+            .bind(now.get())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            Ok(row.is_some())
+        })
+    }
+
+    fn active_enrollment_for_advance<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+    ) -> crate::application::BillingFuture<
+        'a,
+        Option<crate::domain::approve_target::AdvanceEnrollment>,
+        Self::Error,
+    > {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query(
+                "SELECT id,plan_id,started_at,pending_plan,pending_end,effective_at \
+                 FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL \
+                 FOR UPDATE",
+            )
+            .bind(holding.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok::<_, ApproveError>(crate::domain::approve_target::AdvanceEnrollment {
+                    id: row.try_get("id")?,
+                    plan_id: row.try_get("plan_id")?,
+                    started_at: row.try_get("started_at")?,
+                    pending_plan: row.try_get("pending_plan")?,
+                    pending_end: row.try_get("pending_end")?,
+                    effective_at: row.try_get("effective_at")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn latest_enrollment_period_end<'a>(
+        &'a mut self,
+        enrollment_id: &'a str,
+    ) -> crate::application::BillingFuture<'a, Option<i64>, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            sqlx::query_scalar(
+                "SELECT end_at FROM billing_periods WHERE enrollment_id=$1 \
+                 ORDER BY month DESC LIMIT 1",
+            )
+            .bind(enrollment_id)
+            .fetch_optional(&mut *self.connection)
+            .await
+            .map_err(Into::into)
+        })
+    }
+
+    fn record_scheduled_change<'a>(
+        &'a mut self,
+        id: &'a str,
+        holding: &'a HoldingId,
+        actor: &'a str,
+        kind: &'a str,
+        reason: &'a str,
+        details_json: &'a str,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_audit(id,holding_id,actor,action,reason,details_json,created_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7)",
+            )
+            .bind(id)
+            .bind(holding.as_str())
+            .bind(actor)
+            .bind(kind)
+            .bind(reason)
+            .bind(details_json)
+            .bind(now.get())
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn end_enrollment<'a>(
+        &'a mut self,
+        enrollment_id: &'a str,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "UPDATE billing_enrollments SET ended_at=effective_at,pending_end=FALSE,effective_at=NULL WHERE id=$1",
+            )
+            .bind(enrollment_id)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn activate_pending_plan<'a>(
+        &'a mut self,
+        enrollment_id: &'a str,
+        plan_id: &'a str,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "UPDATE billing_enrollments SET plan_id=$2,pending_plan=NULL,effective_at=NULL WHERE id=$1",
+            )
+            .bind(enrollment_id)
+            .bind(plan_id)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn effective_plan<'a>(
+        &'a mut self,
+        plan_id: &'a str,
+        month: &'a str,
+    ) -> crate::application::BillingFuture<
+        'a,
+        Option<crate::domain::approve_target::AdvancePlan>,
+        Self::Error,
+    > {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query(
+                "SELECT id,revision,support_satang FROM billing_plans \
+                 WHERE id=$1 AND effective_month<=$2 ORDER BY revision DESC LIMIT 1",
+            )
+            .bind(plan_id)
+            .bind(month)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok::<_, ApproveError>(crate::domain::approve_target::AdvancePlan {
+                    id: row.try_get("id")?,
+                    revision: i64::from(row.try_get::<i32, _>("revision")?),
+                    support_satang: row.try_get("support_satang")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn create_billing_period<'a>(
+        &'a mut self,
+        id: &'a str,
+        holding: &'a HoldingId,
+        enrollment_id: &'a str,
+        month: &'a str,
+        start: i64,
+        end: i64,
+        plan_id: &'a str,
+        plan_revision: i64,
+        support_satang: i64,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_periods(id,holding_id,enrollment_id,month,start_at,end_at,plan_id,plan_revision,support_satang) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
+            )
+            .bind(id)
+            .bind(holding.as_str())
+            .bind(enrollment_id)
+            .bind(month)
+            .bind(start)
+            .bind(end)
+            .bind(plan_id)
+            .bind(i32::try_from(plan_revision).map_err(|_| source_invalid())?)
+            .bind(support_satang)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn close_elapsed_periods<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "UPDATE billing_periods SET closed_at=$2 WHERE holding_id=$1 AND end_at<=$2 AND closed_at IS NULL",
+            )
+            .bind(holding.as_str())
+            .bind(now.get())
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed >= 1)
+        })
+    }
+
+    fn lock_target_snapshot<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+        month: &'a str,
+    ) -> crate::application::BillingFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            sqlx::query(
+                "SELECT snapshot_id FROM (SELECT \"holding_id\",\"month\",\"snapshot_id\",\"refreshed_at\",\"source_count\",\"ai_coverage\",\"storage_coverage\",\"unreconciled_originals\",\"seat_coverage\",\"seat_source_count\",\"active_seat_count\",\"active_seat_observed_at\" FROM billing_usage_snapshots) billing_usage_snapshots WHERE holding_id=$1 AND month=$2 FOR UPDATE",
+            )
+            .bind(holding.as_str())
+            .bind(month)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn active_target_enrollment<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+    ) -> crate::application::BillingFuture<'a, Option<String>, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            sqlx::query_scalar(
+                "SELECT id FROM billing_enrollments WHERE holding_id=$1 AND plan_id='platform_usage' AND ended_at IS NULL",
+            )
+            .bind(holding.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await
+            .map_err(Into::into)
+        })
+    }
+
+    fn enroll_target<'a>(
+        &'a mut self,
+        id: &'a str,
+        holding: &'a HoldingId,
+        started_at: i64,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_enrollments(id,holding_id,plan_id,started_at) VALUES($1,$2,'platform_usage',$3)",
+            )
+            .bind(id)
+            .bind(holding.as_str())
+            .bind(started_at)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn target_period<'a>(
+        &'a mut self,
+        enrollment_id: &'a str,
+        month: &'a str,
+    ) -> crate::application::BillingFuture<
+        'a,
+        Option<crate::application::approve_target::TargetPeriodRow>,
+        Self::Error,
+    > {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query(
+                "SELECT id,closed_at FROM billing_periods WHERE enrollment_id=$1 AND month=$2",
+            )
+            .bind(enrollment_id)
+            .bind(month)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok::<_, ApproveError>(crate::application::approve_target::TargetPeriodRow {
+                    id: row.try_get("id")?,
+                    closed_at: row.try_get("closed_at")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn retain_customer<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+        customer_id: &'a str,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "UPDATE billing_accounts SET customer_id=$2 WHERE holding_id=$1",
+            )
+            .bind(holding.as_str())
+            .bind(customer_id)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn insert_target_invoice<'a>(
+        &'a mut self,
+        id: &'a str,
+        holding: &'a HoldingId,
+        period_id: &'a str,
+        total_satang: i64,
+        lines_json: &'a str,
+        payment_mode: &'a str,
+        now: TimestampMillis,
+        actor: &'a str,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_invoices \
+                 (id,holding_id,period_id,kind,total_satang,lines_json,payment_mode,created_at, \
+                  approved_by,original_invoice_id,updated_at,rating_model) \
+                 VALUES($1,$2,$3,'main',$4,$5,$6,$7,$8,NULL,$7,'target')",
+            )
+            .bind(id)
+            .bind(holding.as_str())
+            .bind(period_id)
+            .bind(total_satang)
+            .bind(lines_json)
+            .bind(payment_mode)
+            .bind(now.get())
+            .bind(actor)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn approve_target_rating<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+        month: &'a str,
+        actor: &'a str,
+        now: TimestampMillis,
+        reason: &'a str,
+        invoice_id: &'a str,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "UPDATE billing_target_rated_periods SET state='approved', approved_by=$3, \
+                 approved_at=$4,approval_reason=$5,invoice_id=$6 \
+                 WHERE holding_id=$1 AND month=$2 AND state='ready'",
+            )
+            .bind(holding.as_str())
+            .bind(month)
+            .bind(actor)
+            .bind(now.get())
+            .bind(reason)
+            .bind(invoice_id)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn queue_target_issue<'a>(
+        &'a mut self,
+        id: &'a str,
+        holding: &'a HoldingId,
+        invoice_id: &'a str,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_jobs(id,holding_id,invoice_id,kind,next_at,created_at) VALUES($1,$2,$3,'issue',$4,$4)",
+            )
+            .bind(id)
+            .bind(holding.as_str())
+            .bind(invoice_id)
+            .bind(now.get())
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn increment_account_version<'a>(
+        &'a mut self,
+        holding: &'a HoldingId,
+        expected_version: i64,
+    ) -> crate::application::BillingFuture<'a, Option<i64>, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query(
+                "UPDATE billing_accounts SET version=version+1 \
+                 WHERE holding_id=$1 AND version=$2 RETURNING version",
+            )
+            .bind(holding.as_str())
+            .bind(expected_version)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            Ok(row.map(|row| i64::from(row.get::<i32, _>("version"))))
+        })
+    }
+
+    fn insert_audit<'a>(
+        &'a mut self,
+        entry: &'a crate::application::cost::AuditEntry<'a>,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_audit(id,holding_id,actor,action,reason,details_json,created_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7)",
+            )
+            .bind(format!("billing-audit-{}", entry.key))
+            .bind(entry.target.as_str())
+            .bind(entry.actor.user_id.as_str())
+            .bind(entry.action)
+            .bind(entry.reason)
+            .bind(entry.details_json)
+            .bind(now.get())
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn insert_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+        digest: &'a str,
+        result_json: &'a str,
+        now: TimestampMillis,
+    ) -> crate::application::BillingFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let changed = sqlx::query(
+                "INSERT INTO billing_receipts(id,digest,result_json,created_at) \
+                 VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING",
+            )
+            .bind(key)
+            .bind(digest)
+            .bind(result_json)
+            .bind(now.get())
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            Ok(changed == 1)
+        })
+    }
+
+    fn serialized_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> crate::application::BillingFuture<
+        'a,
+        Option<crate::application::cost::ReceiptSnapshot>,
+        Self::Error,
+    > {
+        Box::pin(async move {
+            serializable(&mut *self.connection).await?;
+            let row = sqlx::query("SELECT digest,result_json FROM billing_receipts WHERE id=$1")
+                .bind(key)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            row.map(|row| {
+                Ok::<_, ApproveError>(crate::application::cost::ReceiptSnapshot {
+                    digest: row.try_get("digest")?,
+                    result_json: row.try_get("result_json")?,
+                })
+            })
+            .transpose()
+        })
+    }
+}
+
+/// Approve a target period on the caller's serializable Control
+/// transaction with the fail-closed Stripe customer port: an approval
+/// for an account without a Stripe customer is rejected, never minted
+/// or faked. Composition that can mint must call
+/// [`execute_approve_target_with_customer_port`] with its real port.
+pub async fn execute_approve_target(
+    connection: &mut PgConnection,
+    actor: &crate::domain::actor::BillingActor,
+    target: &HoldingId,
+    command: &crate::domain::approve_target::ApproveTarget,
+    now: TimestampMillis,
+) -> Result<crate::domain::command::CommandReceipt, PgTransactionError<BusinessError>> {
+    let mut port = crate::application::approve_target::UnavailableStripeCustomer;
+    crate::application::approve_target::execute_approve_target(
+        actor,
+        target,
+        command,
+        &mut PgTargetBillingRepository::new(connection),
+        &mut port,
+        now,
+    )
+    .await
+}
+
+/// Approve a target period with a composition-provided Stripe customer
+/// port. The port error is carried through the transaction error type.
+pub async fn execute_approve_target_with_customer_port<C>(
+    connection: &mut PgConnection,
+    actor: &crate::domain::actor::BillingActor,
+    target: &HoldingId,
+    command: &crate::domain::approve_target::ApproveTarget,
+    customer_port: &mut C,
+    now: TimestampMillis,
+) -> Result<crate::domain::command::CommandReceipt, PgTransactionError<BusinessError>>
+where
+    C: crate::application::approve_target::StripeCustomerPort<Error = BusinessError>,
+{
+    crate::application::approve_target::execute_approve_target(
+        actor,
+        target,
+        command,
+        &mut PgTargetBillingRepository::new(connection),
+        customer_port,
         now,
     )
     .await

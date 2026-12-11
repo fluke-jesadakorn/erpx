@@ -6,8 +6,8 @@
 //! derivative/storage effects. One command key fences one transaction boundary,
 //! and every validation gate runs before the byte store is touched.
 use crate::domain::document_derivative::{
-    DERIVATIVE_OPERATION, DerivativeAuthority, DocumentDerivativeResult, DocumentPageInput,
-    DocumentPageSource, validate_page, validate_type,
+    DERIVATIVE_OPERATION, DerivativeAuthority, DerivativeByteStat, DocumentDerivativeResult,
+    DocumentPageInput, DocumentPageSource, stat_matches, validate_page, validate_type,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -123,9 +123,23 @@ pub trait DocumentDerivativePorts<C>: Send + Sync {
 
 /// Private immutable byte store. The checksum is computed by the owner, and a
 /// failed commit removes the staged object exactly as the retained route did.
+///
+/// `delete` is replay-safe: removing an already-deleted key succeeds
+/// (mirroring idempotent object-store deletes). `stat` reports the stored
+/// size and checksum, or `None` when the key is absent; its default fails
+/// closed, so a put/delete-only adapter can never authorize a commit until
+/// the composition binding implements `stat` for real.
 pub trait DocumentDerivativeByteStore: Send + Sync {
     fn put<'a>(&'a self, key: &'a str, bytes: &'a [u8], checksum: &'a str) -> StoreFuture<'a, ()>;
-    fn remove<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()>;
+    fn delete<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()>;
+    fn stat<'a>(&'a self, _key: &'a str) -> StoreFuture<'a, Option<DerivativeByteStat>> {
+        Box::pin(async {
+            Err(unavailable(
+                "DOCUMENT_DERIVATIVE_STORE_UNAVAILABLE",
+                "The native document writer is unavailable.",
+            ))
+        })
+    }
 }
 
 /// Prepare and commit one rendered page. Authority and every gate precede the
@@ -234,6 +248,24 @@ where
         command.holding_id, command.derivative_id
     );
     store.put(&object_key, command.bytes, &checksum).await?;
+    // The staged object must stat back exactly what was put before any row
+    // commits; a missing, mismatched or unverifiable object is deleted and
+    // fails closed, never committed on the put alone.
+    match store.stat(&object_key).await {
+        Ok(Some(stat)) if stat_matches(&stat, command.bytes.len(), &checksum) => {}
+        Ok(_) => {
+            let _ = store.delete(&object_key).await;
+            return Err(unavailable(
+                "DOCUMENT_DERIVATIVE_STORE_UNAVAILABLE",
+                "The native document writer is unavailable.",
+            )
+            .into());
+        }
+        Err(error) => {
+            let _ = store.delete(&object_key).await;
+            return Err(error.into());
+        }
+    }
     let result = DocumentDerivativeResult {
         id: command.derivative_id.to_owned(),
         page: command.page,
@@ -253,7 +285,7 @@ where
     {
         Ok(()) => Ok(result),
         Err(error) => {
-            let _ = store.remove(&object_key).await;
+            let _ = store.delete(&object_key).await;
             Err(error)
         }
     }
@@ -429,14 +461,59 @@ mod tests {
 
     struct FakeStore {
         writes: Arc<Mutex<Vec<String>>>,
+        objects: Arc<Mutex<std::collections::HashMap<String, (usize, String)>>>,
+        stat_override: Option<Option<DerivativeByteStat>>,
+    }
+    fn fake_store(writes: Arc<Mutex<Vec<String>>>) -> FakeStore {
+        FakeStore {
+            writes,
+            objects: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            stat_override: None,
+        }
     }
     impl DocumentDerivativeByteStore for FakeStore {
+        fn put<'a>(&'a self, key: &'a str, bytes: &'a [u8], checksum: &'a str) -> StoreFuture<'a, ()> {
+            self.objects
+                .lock()
+                .unwrap()
+                .insert(key.to_owned(), (bytes.len(), checksum.to_owned()));
+            self.writes.lock().unwrap().push(format!("put:{key}"));
+            Box::pin(async { Ok(()) })
+        }
+        fn delete<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()> {
+            self.objects.lock().unwrap().remove(key);
+            self.writes.lock().unwrap().push(format!("delete:{key}"));
+            Box::pin(async { Ok(()) })
+        }
+        fn stat<'a>(&'a self, key: &'a str) -> StoreFuture<'a, Option<DerivativeByteStat>> {
+            if let Some(forced) = &self.stat_override {
+                let forced = forced.clone();
+                return Box::pin(async move { Ok(forced) });
+            }
+            let found = self
+                .objects
+                .lock()
+                .unwrap()
+                .get(key)
+                .map(|(bytes, checksum)| DerivativeByteStat {
+                    bytes: *bytes as u64,
+                    checksum_sha256: checksum.clone(),
+                });
+            Box::pin(async move { Ok(found) })
+        }
+    }
+
+    /// Put/delete-only store: inherits the fail-closed default `stat`.
+    struct PutOnlyStore {
+        writes: Arc<Mutex<Vec<String>>>,
+    }
+    impl DocumentDerivativeByteStore for PutOnlyStore {
         fn put<'a>(&'a self, key: &'a str, _: &'a [u8], _: &'a str) -> StoreFuture<'a, ()> {
             self.writes.lock().unwrap().push(format!("put:{key}"));
             Box::pin(async { Ok(()) })
         }
-        fn remove<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()> {
-            self.writes.lock().unwrap().push(format!("remove:{key}"));
+        fn delete<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()> {
+            self.writes.lock().unwrap().push(format!("delete:{key}"));
             Box::pin(async { Ok(()) })
         }
     }
@@ -445,9 +522,7 @@ mod tests {
     async fn commits_the_exact_derivative_after_authority() {
         let ports = FakePorts::ok();
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore {
-            writes: writes.clone(),
-        };
+        let store = fake_store(writes.clone());
         let actor = actor();
         let checksum = "a".repeat(64);
         let result = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
@@ -473,9 +548,7 @@ mod tests {
             page: 1,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore {
-            writes: writes.clone(),
-        };
+        let store = fake_store(writes.clone());
         let actor = actor();
         let checksum = "a".repeat(64);
         let result = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
@@ -495,9 +568,7 @@ mod tests {
         ports.source.owner_type = "expense_payment".into();
         ports.source.owner_id = "pay-1".into();
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore {
-            writes: writes.clone(),
-        };
+        let store = fake_store(writes.clone());
         let actor = actor();
         let checksum = "a".repeat(64);
         let result = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
@@ -517,9 +588,7 @@ mod tests {
         ports.source.owner_id = "pay-1".into();
         ports.payment_expense = None;
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore {
-            writes: writes.clone(),
-        };
+        let store = fake_store(writes.clone());
         let actor = actor();
         let checksum = "a".repeat(64);
         let error = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
@@ -541,9 +610,7 @@ mod tests {
         let mut ports = FakePorts::ok();
         ports.authority.allowed = false;
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore {
-            writes: writes.clone(),
-        };
+        let store = fake_store(writes.clone());
         let actor = actor();
         let checksum = "a".repeat(64);
         assert!(
@@ -559,9 +626,7 @@ mod tests {
         let mut ports = FakePorts::ok();
         ports.commit_error = true;
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore {
-            writes: writes.clone(),
-        };
+        let store = fake_store(writes.clone());
         let actor = actor();
         let checksum = "a".repeat(64);
         assert!(
@@ -573,8 +638,72 @@ mod tests {
             *writes.lock().unwrap(),
             vec![
                 "put:acme/document-pages/derivative-1",
-                "remove:acme/document-pages/derivative-1"
+                "delete:acme/document-pages/derivative-1"
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn stat_mismatch_after_put_deletes_and_never_commits() {
+        let ports = FakePorts::ok();
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let mut store = fake_store(writes.clone());
+        store.stat_override = Some(Some(DerivativeByteStat {
+            bytes: 999,
+            checksum_sha256: "b".repeat(64),
+        }));
+        let actor = actor();
+        let checksum = "a".repeat(64);
+        let error = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
+            .await
+            .unwrap_err();
+        match error {
+            PgTransactionError::Business(e) => {
+                assert_eq!(e.code, "DOCUMENT_DERIVATIVE_STORE_UNAVAILABLE");
+            }
+            other => panic!("expected store unavailable, got {other:?}"),
+        }
+        assert_eq!(
+            *writes.lock().unwrap(),
+            vec![
+                "put:acme/document-pages/derivative-1",
+                "delete:acme/document-pages/derivative-1"
+            ]
+        );
+        assert_eq!(
+            *ports.reads.lock().unwrap(),
+            vec!["authority:claim-1:-", "replay"]
+        );
+    }
+
+    #[tokio::test]
+    async fn put_only_store_fails_closed_on_the_default_stat() {
+        let ports = FakePorts::ok();
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let store = PutOnlyStore {
+            writes: writes.clone(),
+        };
+        let actor = actor();
+        let checksum = "a".repeat(64);
+        let error = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
+            .await
+            .unwrap_err();
+        match error {
+            PgTransactionError::Business(e) => {
+                assert_eq!(e.code, "DOCUMENT_DERIVATIVE_STORE_UNAVAILABLE");
+            }
+            other => panic!("expected store unavailable, got {other:?}"),
+        }
+        assert_eq!(
+            *writes.lock().unwrap(),
+            vec![
+                "put:acme/document-pages/derivative-1",
+                "delete:acme/document-pages/derivative-1"
+            ]
+        );
+        assert_eq!(
+            *ports.reads.lock().unwrap(),
+            vec!["authority:claim-1:-", "replay"]
         );
     }
 }

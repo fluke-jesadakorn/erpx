@@ -14,12 +14,17 @@ pub use crate::adapters::document_derivative_backend::{
 pub use crate::adapters::document_derivative_postgres::{
     ExpenseDerivativeAuthority, PgDocumentDerivativePorts,
 };
+pub use crate::adapters::document_derivative_byte_store::{
+    InMemoryDocumentDerivativeByteStore, UnavailableDocumentDerivativeByteStore,
+};
 pub use crate::application::document_derivative::{
     save_document_page, DocumentDerivativeByteStore, DocumentDerivativePorts, SaveDocumentPage,
+    StoreFuture,
 };
 pub use crate::domain::document_derivative::{
-    validate_page, validate_type, AiActorFacts, AiAllowedInputs, AiClaimFacts,
-    DerivativeAuthority, DocumentDerivativeResult, DocumentPageInput, DocumentPageSource,
-    EvidenceVariant, DERIVATIVE_OPERATION, MAX_PAGE_BYTES, MAX_PAGES, accounting_prepared_by,
-    expense_ai_allowed, same_person,
+    validate_derivative_put, validate_page, validate_type, valid_derivative_object_key,
+    AiActorFacts, AiAllowedInputs, AiClaimFacts, DerivativeAuthority, DerivativeByteStat,
+    DocumentDerivativeResult, DocumentPageInput, DocumentPageSource, EvidenceVariant,
+    DERIVATIVE_OPERATION, MAX_PAGE_BYTES, MAX_PAGES, accounting_prepared_by, expense_ai_allowed,
+    is_derivative_checksum, same_person, stat_matches,
 };

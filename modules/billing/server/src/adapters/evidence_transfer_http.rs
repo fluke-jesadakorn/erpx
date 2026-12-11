@@ -184,9 +184,13 @@ fn percent_decode(value: &str) -> Result<String, BusinessError> {
 }
 
 fn content_disposition(filename: &str) -> String {
+    // Retained TS uses `encodeURIComponent`, whose unescaped set also
+    // leaves `! ~ * ' ( )` intact.
     let mut encoded = String::with_capacity(filename.len());
     for byte in filename.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b'~') {
+        if byte.is_ascii_alphanumeric()
+            || matches!(byte, b'.' | b'-' | b'_' | b'~' | b'!' | b'*' | b'\'' | b'(' | b')')
+        {
             encoded.push(byte as char);
         } else {
             encoded.push_str(&format!("%{byte:02X}"));
@@ -231,9 +235,6 @@ impl BillingEvidenceTransferHttpState {
             .targets
             .get(&(host.to_owned(), holding_slug.to_owned()))
             .ok_or_else(missing)?;
-        if unique_header(headers, "origin")?.is_some_and(|value| value != target.origin) {
-            return Err(origin_forbidden());
-        }
         Ok(ParsedTarget { target, host })
     }
 
@@ -261,6 +262,12 @@ impl BillingEvidenceTransferHttpState {
             return Err(request_invalid());
         }
         let target = self.target(headers, holding_slug)?;
+        // Retained TS checks Origin on upload only, never on download.
+        if unique_header(headers, "origin")?
+            .is_some_and(|value| value != target.target.origin)
+        {
+            return Err(origin_forbidden());
+        }
         let key = unique_header(headers, "idempotency-key")?
             .filter(|value| !value.is_empty())
             .ok_or_else(key_required)?;
@@ -271,13 +278,16 @@ impl BillingEvidenceTransferHttpState {
         {
             return Err(key_required());
         }
+        // Retained TS matches the raw Content-Type exactly (no casing or
+        // parameter folding) and bounds `filename.length` in UTF-16 units.
         let mime = unique_header(headers, "content-type")?
             .unwrap_or_default()
             .trim()
-            .to_ascii_lowercase();
+            .to_owned();
         let filename_raw = unique_header(headers, "x-filename")?.unwrap_or("evidence");
         let filename = percent_decode(filename_raw)?;
-        if !ALLOWED_MIMES.contains(&mime.as_str()) || filename.chars().count() > 200 {
+        let filename_units: usize = filename.chars().map(|c| c.len_utf16()).sum();
+        if !ALLOWED_MIMES.contains(&mime.as_str()) || filename_units > 200 {
             return Err(invalid_file("Use a PDF, PNG or JPEG up to 10 MiB."));
         }
         if body.len() > MAX_EVIDENCE_BYTES {
@@ -411,6 +421,26 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        upload_error: Mutex<Option<BusinessError>>,
+        download_error: Mutex<Option<BusinessError>>,
+        download_mime: String,
+        download_filename: String,
+        upload_status: u16,
+        upload_state: String,
+    }
+
+    impl Default for Fake {
+        fn default() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                upload_error: Mutex::new(None),
+                download_error: Mutex::new(None),
+                download_mime: "application/pdf".into(),
+                download_filename: "my invoice.pdf".into(),
+                upload_status: 202,
+                upload_state: "quarantined".into(),
+            }
+        }
     }
 
     impl BillingEvidenceTransferHttpBackend for Fake {
@@ -425,10 +455,13 @@ mod tests {
                     request.command.mime,
                     request.command.filename
                 ));
+                if let Some(error) = self.upload_error.lock().unwrap().clone() {
+                    return Err(error);
+                }
                 Ok(BillingEvidenceUploadHttpResponse {
                     id: "ev-1".into(),
-                    state: "quarantined".into(),
-                    http_status: 202,
+                    state: self.upload_state.clone(),
+                    http_status: self.upload_status,
                     context: json!({"companyId": "acme-co"}),
                 })
             })
@@ -442,17 +475,23 @@ mod tests {
                     "download:{}:{}",
                     request.holding_slug, request.command.evidence_id
                 ));
+                if let Some(error) = self.download_error.lock().unwrap().clone() {
+                    return Err(error);
+                }
                 Ok(BillingEvidenceDownloadHttpResponse {
                     bytes: vec![1, 2, 3],
-                    mime: "application/pdf".into(),
-                    filename: "my invoice.pdf".into(),
+                    mime: self.download_mime.clone(),
+                    filename: self.download_filename.clone(),
                 })
             })
         }
     }
 
     fn state() -> (BillingEvidenceTransferHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake { seen: Mutex::new(Vec::new()) });
+        state_with(Arc::new(Fake::default()))
+    }
+
+    fn state_with(fake: Arc<Fake>) -> (BillingEvidenceTransferHttpState, Arc<Fake>) {
         let state = BillingEvidenceTransferHttpState::new(vec![BillingEvidenceTransferHttpTarget {
             host: "holding.erpxbrowser.test:3102".into(),
             holding_slug: "acme".into(),
@@ -550,6 +589,220 @@ mod tests {
         assert_eq!(
             block_on(state.upload(&h, "acme", None, &big)).status(),
             StatusCode::PAYLOAD_TOO_LARGE
+        );
+    }
+
+    // --- TS contract parity (application/api.ts evidence branch) ---
+
+    fn body_json(response: Response) -> Value {
+        let bytes = block_on(to_bytes(response.into_body(), 16 * 1024)).unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    fn assert_error(response: Response, status: StatusCode, code: &str, message: &str) {
+        assert_eq!(response.status(), status, "{code}");
+        assert_eq!(
+            response.headers().get("cache-control").unwrap(),
+            "private, no-store"
+        );
+        let body = body_json(response);
+        assert_eq!(
+            body,
+            json!({"error": {"code": code, "message": message}}),
+            "{code}"
+        );
+    }
+
+    #[test]
+    fn upload_success_pins_ts_envelope_and_headers() {
+        let (state, _fake) = state();
+        let h = headers(Some("http://127.0.0.1:3102"), Some("billing:evidence:1"), "application/pdf");
+        let response = block_on(state.upload(&h, "acme", None, &[1, 2, 3]));
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        assert_eq!(
+            response.headers().get("content-type").unwrap(),
+            "application/json"
+        );
+        assert_eq!(
+            response.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
+        assert_eq!(
+            response.headers().get("referrer-policy").unwrap(),
+            "no-referrer"
+        );
+        // TS success body is exactly `{data:{id,state}}`; native adds the
+        // composition `context` alongside it.
+        assert_eq!(
+            body_json(response),
+            json!({
+                "data": {"id": "ev-1", "state": "quarantined"},
+                "context": {"companyId": "acme-co"},
+            })
+        );
+    }
+
+    #[test]
+    fn upload_replay_status_200_passthrough() {
+        let fake = Arc::new(Fake { upload_status: 200, upload_state: "available".into(), ..Fake::default() });
+        let (state, _fake) = state_with(fake);
+        let h = headers(None, Some("billing:evidence:1"), "image/png");
+        let response = block_on(state.upload(&h, "acme", None, &[1]));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response)["data"]["state"], json!("available"));
+    }
+
+    #[test]
+    fn upload_transport_errors_pin_ts_codes_and_messages() {
+        let (state, fake) = state();
+        let ok = headers(Some("http://127.0.0.1:3102"), Some("billing:evidence:1"), "application/pdf");
+
+        assert_error(
+            block_on(state.upload(&headers(Some("http://127.0.0.1:3102"), None, "application/pdf"), "acme", None, &[1])),
+            StatusCode::UNPROCESSABLE_ENTITY, "KEY_REQUIRED", "Upload command key required.",
+        );
+        // TS matches Content-Type exactly: casing is not folded.
+        assert_error(
+            block_on(state.upload(&headers(Some("http://127.0.0.1:3102"), Some("billing:evidence:1"), "Application/PDF"), "acme", None, &[1])),
+            StatusCode::UNPROCESSABLE_ENTITY, "INVALID_FILE", "Use a PDF, PNG or JPEG up to 10 MiB.",
+        );
+        assert_error(
+            block_on(state.upload(&headers(Some("https://evil.example"), Some("billing:evidence:1"), "application/pdf"), "acme", None, &[1])),
+            StatusCode::FORBIDDEN, "ORIGIN_FORBIDDEN", "Use the application origin.",
+        );
+        assert_error(
+            block_on(state.upload(&ok, "other", None, &[1])),
+            StatusCode::NOT_FOUND, "NOT_FOUND", "Not found.",
+        );
+        assert_error(
+            block_on(state.upload(&ok, "acme", Some("holdingId=h001"), &[1])),
+            StatusCode::UNPROCESSABLE_ENTITY, "BILLING_REQUEST_INVALID", "Use one bounded Billing request.",
+        );
+        let big = vec![0u8; MAX_EVIDENCE_BYTES + 1];
+        assert_error(
+            block_on(state.upload(&ok, "acme", None, &big)),
+            StatusCode::PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Maximum 10 MiB.",
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn upload_filename_parity_percent_utf16_and_duplicates() {
+        let (state, fake) = state();
+        let mut h = headers(None, Some("billing:evidence:1"), "application/pdf");
+
+        // Malformed percent-encoding: TS decodeURIComponent throws; native 422.
+        h.insert("x-filename", "%ZZ".parse().unwrap());
+        assert_error(
+            block_on(state.upload(&h, "acme", None, &[1])),
+            StatusCode::UNPROCESSABLE_ENTITY, "BILLING_REQUEST_INVALID", "Use one bounded Billing request.",
+        );
+        // 101 astral chars = 202 UTF-16 units > TS `length` bound of 200
+        // (sent percent-encoded, as clients send `x-filename`).
+        let astral = "%F0%9F%98%80".repeat(101);
+        h.insert("x-filename", astral.parse().unwrap());
+        assert_error(
+            block_on(state.upload(&h, "acme", None, &[1])),
+            StatusCode::UNPROCESSABLE_ENTITY, "INVALID_FILE", "Use a PDF, PNG or JPEG up to 10 MiB.",
+        );
+        // Duplicate Idempotency-Key headers are rejected before the backend.
+        let mut dup = headers(None, Some("billing:evidence:1"), "application/pdf");
+        dup.append("idempotency-key", "billing:evidence:2".parse().unwrap());
+        assert_error(
+            block_on(state.upload(&dup, "acme", None, &[1])),
+            StatusCode::UNPROCESSABLE_ENTITY, "BILLING_REQUEST_INVALID", "Use one bounded Billing request.",
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+
+        // Absent x-filename defaults to the retained TS name `evidence`.
+        let bare = headers(None, Some("billing:evidence:1"), "image/jpeg");
+        let response = block_on(state.upload(&bare, "acme", None, &[1]));
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["upload:acme:image/jpeg:evidence"]
+        );
+    }
+
+    #[test]
+    fn download_ignores_origin_and_rejects_query_like_ts() {
+        let (state, fake) = state();
+        // TS checks Origin on upload only; a foreign Origin still downloads.
+        let foreign = headers(Some("https://evil.example"), None, "application/pdf");
+        let response = block_on(state.download(&foreign, "acme", "ev-1", None));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_error(
+            block_on(state.download(&foreign, "acme", "ev-1", Some("holdingId=h001"))),
+            StatusCode::UNPROCESSABLE_ENTITY, "BILLING_REQUEST_INVALID", "Use one bounded Billing request.",
+        );
+        assert_eq!(fake.seen.lock().unwrap().as_slice(), ["download:acme:ev-1"]);
+    }
+
+    #[test]
+    fn download_headers_pin_encode_uri_component_set() {
+        let fake = Arc::new(Fake {
+            download_filename: "a'b(1)!*.pdf".into(),
+            ..Fake::default()
+        });
+        let (state, _fake) = state_with(fake);
+        let h = headers(None, None, "application/pdf");
+        let response = block_on(state.download(&h, "acme", "ev-1", None));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get("content-disposition").unwrap(),
+            "attachment; filename*=UTF-8''a'b(1)!*.pdf"
+        );
+        assert_eq!(
+            response.headers().get("content-type").unwrap(),
+            "application/pdf"
+        );
+        assert_eq!(
+            response.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
+        let bytes = block_on(to_bytes(response.into_body(), 16)).unwrap();
+        assert_eq!(&bytes[..], &[1, 2, 3]);
+    }
+
+    #[test]
+    fn backend_errors_pin_ts_status_mapping() {
+        use crate::domain::evidence_transfer::{
+            attachments_read_only, evidence_account_required, evidence_key_conflict,
+            evidence_not_available, evidence_not_found, invalid_file, scanner_unavailable,
+        };
+        let cases: [(BusinessError, StatusCode); 7] = [
+            (evidence_not_available(), StatusCode::LOCKED),
+            (evidence_not_found(), StatusCode::NOT_FOUND),
+            (evidence_key_conflict(), StatusCode::CONFLICT),
+            (evidence_account_required(), StatusCode::CONFLICT),
+            (invalid_file("The file contents do not match its type."), StatusCode::UNPROCESSABLE_ENTITY),
+            (attachments_read_only(), StatusCode::SERVICE_UNAVAILABLE),
+            (scanner_unavailable(), StatusCode::SERVICE_UNAVAILABLE),
+        ];
+        for (error, status) in cases {
+            let fake = Arc::new(Fake {
+                download_error: Mutex::new(Some(error.clone())),
+                ..Fake::default()
+            });
+            let (state, _fake) = state_with(fake);
+            let h = headers(None, None, "application/pdf");
+            let response = block_on(state.download(&h, "acme", "ev-1", None));
+            assert_eq!(response.status(), status, "{}", error.code);
+            let body = body_json(response);
+            assert_eq!(body["error"]["code"], json!(error.code));
+            assert_eq!(body["error"]["message"], json!(error.message));
+        }
+        // Platform-private download denial keeps the retained TS message.
+        let (state, _fake) = state_with(Arc::new(Fake {
+            download_error: Mutex::new(Some(BusinessError::new(
+                FailureKind::Forbidden, "FORBIDDEN", "Evidence is private to Platform billing.",
+            ))),
+            ..Fake::default()
+        }));
+        let h = headers(None, None, "application/pdf");
+        assert_error(
+            block_on(state.download(&h, "acme", "ev-1", None)),
+            StatusCode::FORBIDDEN, "FORBIDDEN", "Evidence is private to Platform billing.",
         );
     }
 }
