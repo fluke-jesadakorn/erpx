@@ -41,14 +41,14 @@ use crate::adapters::flow_purchase_guard::{
 };
 use crate::adapters::marked_count_authority::MarkedCountAuthorityPort;
 use crate::adapters::native_command_sql::{RD_COUNT_DECISIONS, RD_COUNT_LINES, RD_COUNT_SCOPED};
-use crate::adapters::native_lane_17::domain::LaneReadKind;
-use crate::adapters::native_lane_17::postgres::numbered_owner_sql;
 use crate::adapters::native_count_reads::domain::{
     COUNT_CAPABILITIES, CountPageCursor, CountPageQuery, PAGE_SIZE, decode_page_cursor,
     encode_page_cursor, invalid_request, list_kind, not_found, package_required, page_kind,
     page_scope_hash, probe_kind, scope_required, unavailable, valid_id,
 };
 use crate::adapters::native_count_reads::postgres::page_statement;
+use crate::adapters::native_lane_17::domain::LaneReadKind;
+use crate::adapters::native_lane_17::postgres::numbered_owner_sql;
 use erpx_platform_runtime_server::public::http_support::serde_json::{self, Value};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
@@ -143,14 +143,18 @@ fn shape_count_page(
             .get("page_key")
             .and_then(Value::as_str)
             .ok_or_else(unavailable)?;
-        let id = row.get("id").and_then(Value::as_str).ok_or_else(unavailable)?;
+        let id = row
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(unavailable)?;
         encode_page_cursor(key, id, backwards, scope)
     };
-    let previous_cursor = if !items.is_empty() && (if reverse { overflow } else { cursor.is_some() }) {
-        Some(encode(&items[0], true)?)
-    } else {
-        None
-    };
+    let previous_cursor =
+        if !items.is_empty() && (if reverse { overflow } else { cursor.is_some() }) {
+            Some(encode(&items[0], true)?)
+        } else {
+            None
+        };
     let next_cursor = if !items.is_empty() && (if reverse { cursor.is_some() } else { overflow }) {
         Some(encode(&items[items.len() - 1], false)?)
     } else {
@@ -230,12 +234,7 @@ fn readable(actor: &InventoryFlowActor) -> Result<(), BusinessError> {
 }
 
 fn actor_ids_valid(actor: &InventoryFlowActor) -> bool {
-    valid_id(&actor.company_id)
-        && actor
-            .branch_id
-            .as_deref()
-            .map(valid_id)
-            .unwrap_or(true)
+    valid_id(&actor.company_id) && actor.branch_id.as_deref().map(valid_id).unwrap_or(true)
 }
 
 async fn rows(
@@ -263,9 +262,7 @@ async fn first_row(
     inner_sql: &str,
     binds: &[Option<String>],
 ) -> TxResult<Option<Value>> {
-    let sql = format!(
-        "SELECT to_jsonb(__count_row)::text FROM ({inner_sql}) __count_row"
-    );
+    let sql = format!("SELECT to_jsonb(__count_row)::text FROM ({inner_sql}) __count_row");
     let mut query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql.as_str()));
     for bind in binds {
         query = match bind {
@@ -296,15 +293,21 @@ async fn count_access_no_id(
     }
     require_count_current(connection, actor).await?;
     let accesses = facts
-        .purchased_accesses(connection, &actor.company_id, &COUNT_CAPABILITIES, mode, now)
+        .purchased_accesses(
+            connection,
+            &actor.company_id,
+            &COUNT_CAPABILITIES,
+            mode,
+            now,
+        )
         .await?;
-    Ok(Some(
-        accesses.get("supply.counts").copied().unwrap_or(InventoryPurchasedAccess {
+    Ok(Some(accesses.get("supply.counts").copied().unwrap_or(
+        InventoryPurchasedAccess {
             new_work: false,
             settle_existing: false,
             history: false,
-        }),
-    ))
+        },
+    )))
 }
 
 /// Retained `requireCountListHistory`: disabled mode admits, a
@@ -358,7 +361,12 @@ pub async fn read_count_list_pg(
         actor.branch_id.clone(),
         actor.branch_id.clone(),
     ];
-    rows(connection, &statement_sql(list_kind(authority_current, enforced)), &binds).await
+    rows(
+        connection,
+        &statement_sql(list_kind(authority_current, enforced)),
+        &binds,
+    )
+    .await
 }
 
 /// Read one retained `countsPage` page on the caller's connection:
@@ -422,8 +430,7 @@ pub async fn read_count_page_pg(
             serde_json::from_str(text).map_err(|_| PgTransactionError::Business(unavailable()))
         })
         .collect::<Result<Vec<Value>, _>>()?;
-    shape_count_page(fetched, cursor.as_ref(), &scope)
-        .map_err(PgTransactionError::Business)
+    shape_count_page(fetched, cursor.as_ref(), &scope).map_err(PgTransactionError::Business)
 }
 
 /// Read one count detail in retained gate/SQL order on the caller's
@@ -520,7 +527,10 @@ mod tests {
     fn readable_requires_inventory_read_without_department() {
         let mut denied = actor();
         denied.has_inventory_read = false;
-        assert_eq!(readable(&denied).expect_err("denied").code, "INVENTORY_SCOPE_REQUIRED");
+        assert_eq!(
+            readable(&denied).expect_err("denied").code,
+            "INVENTORY_SCOPE_REQUIRED"
+        );
 
         let mut department = actor();
         department.department_id = Some("department-1".into());
@@ -616,8 +626,7 @@ mod tests {
     #[test]
     fn page_shape_forward_cursor_keeps_previous_without_overflow() {
         let scope = page_scope_hash("company-1", None, "", "");
-        let page =
-            shape_count_page(page_rows(3), Some(&cursor(false, &scope)), &scope).unwrap();
+        let page = shape_count_page(page_rows(3), Some(&cursor(false, &scope)), &scope).unwrap();
         assert_eq!(page.items.len(), 3);
         assert!(page.next_cursor.is_none());
         assert!(!page.has_more);
@@ -630,9 +639,12 @@ mod tests {
     fn page_shape_reverse_fetch_flips_back_and_keeps_both_cursors() {
         let scope = page_scope_hash("company-1", None, "", "");
         // Ascending fetch of the previous window, 31 rows incl. overflow.
-        let page =
-            shape_count_page(page_rows(PAGE_SIZE + 1), Some(&cursor(true, &scope)), &scope)
-                .unwrap();
+        let page = shape_count_page(
+            page_rows(PAGE_SIZE + 1),
+            Some(&cursor(true, &scope)),
+            &scope,
+        )
+        .unwrap();
         assert_eq!(page.items.len(), PAGE_SIZE);
         assert_eq!(page.items[0]["id"], "count-30");
         assert_eq!(page.items[PAGE_SIZE - 1]["id"], "count-1");
@@ -648,8 +660,7 @@ mod tests {
     #[test]
     fn page_shape_empty_and_missing_keys_fail_as_retained() {
         let scope = page_scope_hash("company-1", None, "", "");
-        let empty =
-            shape_count_page(Vec::new(), Some(&cursor(false, &scope)), &scope).unwrap();
+        let empty = shape_count_page(Vec::new(), Some(&cursor(false, &scope)), &scope).unwrap();
         assert!(empty.items.is_empty());
         assert!(empty.next_cursor.is_none());
         assert!(empty.previous_cursor.is_none());

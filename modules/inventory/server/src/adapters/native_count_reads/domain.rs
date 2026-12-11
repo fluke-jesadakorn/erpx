@@ -7,13 +7,13 @@
 //! `domain/counts.ts` `canReadCounts`). No SQL, I/O or authority here.
 
 use crate::adapters::native_command_sql::{
-    INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT, INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,
-    INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT, INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,
-    INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT,
+    INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,
+    INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE, INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,
+    INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE, INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT,
     INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE, INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT,
     INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE, INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,
-    INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE, INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,
-    INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,
+    INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,
+    INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT, INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -84,19 +84,18 @@ pub fn page_scope_hash(company: &str, branch: Option<&str>, q: &str, status: &st
         Some(branch) => Value::String(branch.to_owned()),
         None => Value::Null,
     };
-    let raw = serde_json::json!([
-        [company, branch, "counts", q, status],
-        true,
-        PAGE_SIZE,
-    ])
-    .to_string();
+    let raw =
+        serde_json::json!([[company, branch, "counts", q, status], true, PAGE_SIZE,]).to_string();
     let mut hasher = Sha256::new();
     hasher.update(raw.as_bytes());
-    hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
-const BASE64URL: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 fn base64url_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
@@ -206,8 +205,7 @@ pub fn decode_page_cursor(
         return Err(invalid_cursor());
     }
     let bytes = base64url_decode(raw)?;
-    let cursor: CountPageCursor =
-        serde_json::from_slice(&bytes).map_err(|_| invalid_cursor())?;
+    let cursor: CountPageCursor = serde_json::from_slice(&bytes).map_err(|_| invalid_cursor())?;
     if cursor.scope != scope {
         return Err(invalid_cursor());
     }
@@ -341,7 +339,10 @@ mod tests {
             "Stock counts require the Supply purchase or retained history."
         );
         assert_eq!(not_found().code, "COUNT_NOT_FOUND");
-        assert_eq!(not_found().message, "Stock count not found in your workspace.");
+        assert_eq!(
+            not_found().message,
+            "Stock count not found in your workspace."
+        );
         assert_eq!(COUNT_CAPABILITIES, ["supply.counts"]);
     }
 
@@ -375,7 +376,10 @@ mod tests {
 
     #[test]
     fn page_variants_and_path_follow_retained_selection() {
-        assert_eq!(PAGE_PATH, "/api/v1/holdings/{holding_slug}/stock-counts/page");
+        assert_eq!(
+            PAGE_PATH,
+            "/api/v1/holdings/{holding_slug}/stock-counts/page"
+        );
         assert_eq!(
             page_kind(true, true),
             "inventory_rd_count_history_page_enforced_current"
@@ -464,7 +468,9 @@ mod tests {
         // Valid base64url carrying non-JSON and JSON of the wrong shape.
         for raw in [base64url_encode(b"nope"), base64url_encode(b"{\"key\":1}")] {
             assert_eq!(
-                decode_page_cursor(Some(&raw), &scope).expect_err("denied").code,
+                decode_page_cursor(Some(&raw), &scope)
+                    .expect_err("denied")
+                    .code,
                 "INVALID_CURSOR"
             );
         }

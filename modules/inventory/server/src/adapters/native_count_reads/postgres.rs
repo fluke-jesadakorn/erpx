@@ -212,8 +212,7 @@ impl CountOptionsReadPort for PgCountOptionsReadPort {
             let stock_sql = stock_statement();
             let stock = rows(connection, &stock_sql, &branch_binds).await?;
             let currency_sql = currency_statement();
-            let mut query =
-                sqlx::query_scalar::<_, String>(AssertSqlSafe(currency_sql.as_str()));
+            let mut query = sqlx::query_scalar::<_, String>(AssertSqlSafe(currency_sql.as_str()));
             query = query.bind(company);
             let text: Option<String> = query
                 .fetch_optional(&mut *connection)
@@ -241,7 +240,11 @@ mod tests {
     fn hash(value: &str) -> String {
         let mut hasher = Sha256::new();
         hasher.update(value.as_bytes());
-        hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
     }
 
     #[test]
@@ -299,7 +302,10 @@ mod tests {
             (warehouses_statement(), "($2::text IS NULL OR branch_id=$3)"),
             (stock_statement(), "($2::text IS NULL OR w.branch_id=$3)"),
         ] {
-            assert!(sql.contains("w.company_id=$1") || sql.contains("company_id=$1"), "{sql}");
+            assert!(
+                sql.contains("w.company_id=$1") || sql.contains("company_id=$1"),
+                "{sql}"
+            );
             assert!(sql.contains(probe), "{sql}");
             assert!(!sql.contains('?'));
             assert_eq!(sql.matches('$').count(), 3);
@@ -341,17 +347,34 @@ mod tests {
         };
 
         let first = page_statement(&inner, None, true);
-        assert!(first.starts_with(&format!("WITH list AS ({inner}) SELECT to_jsonb(__count_page)::text FROM list __count_page")));
-        assert!(first.ends_with("ORDER BY page_key DESC,id DESC LIMIT $8"), "{first}");
+        assert!(first.starts_with(&format!(
+            "WITH list AS ({inner}) SELECT to_jsonb(__count_page)::text FROM list __count_page"
+        )));
+        assert!(
+            first.ends_with("ORDER BY page_key DESC,id DESC LIMIT $8"),
+            "{first}"
+        );
         assert!(!first.contains("WHERE (page_key,id)"), "{first}");
 
         let forward = page_statement(&inner, Some(&cursor), true);
-        assert!(forward.contains("WHERE (page_key,id) < ($8,$9)"), "{forward}");
-        assert!(forward.ends_with("ORDER BY page_key DESC,id DESC LIMIT $10"), "{forward}");
+        assert!(
+            forward.contains("WHERE (page_key,id) < ($8,$9)"),
+            "{forward}"
+        );
+        assert!(
+            forward.ends_with("ORDER BY page_key DESC,id DESC LIMIT $10"),
+            "{forward}"
+        );
 
         let backward = page_statement(&inner, Some(&cursor), false);
-        assert!(backward.contains("WHERE (page_key,id) > ($8,$9)"), "{backward}");
-        assert!(backward.ends_with("ORDER BY page_key ASC,id ASC LIMIT $10"), "{backward}");
+        assert!(
+            backward.contains("WHERE (page_key,id) > ($8,$9)"),
+            "{backward}"
+        );
+        assert!(
+            backward.ends_with("ORDER BY page_key ASC,id ASC LIMIT $10"),
+            "{backward}"
+        );
         for sql in [&first, &forward, &backward] {
             assert!(!sql.contains('?'), "{sql}");
         }
@@ -361,15 +384,16 @@ mod tests {
     fn page_statement_wraps_the_registered_page_kinds() {
         use crate::adapters::flow_purchase_guard::statement_sql;
         use crate::adapters::native_count_reads::domain::page_kind;
-        for (current, enforced) in [
-            (true, true),
-            (true, false),
-            (false, true),
-            (false, false),
-        ] {
+        for (current, enforced) in [(true, true), (true, false), (false, true), (false, false)] {
             let inner = statement_sql(page_kind(current, enforced));
-            assert!(inner.contains("c.updated_at::text AS page_key"), "{current}/{enforced}");
-            assert!(inner.contains("chart.base_currency currency"), "{current}/{enforced}");
+            assert!(
+                inner.contains("c.updated_at::text AS page_key"),
+                "{current}/{enforced}"
+            );
+            assert!(
+                inner.contains("chart.base_currency currency"),
+                "{current}/{enforced}"
+            );
             assert!(!inner.contains('?'), "{current}/{enforced}");
             let sql = page_statement(&inner, None, true);
             assert!(sql.contains(&inner), "{current}/{enforced}");
@@ -396,7 +420,13 @@ mod tests {
         let _history: &dyn CountHistoryReadPort = &history;
         let options = PgCountOptionsReadPort::new();
         let _options: &dyn CountOptionsReadPort = &options;
-        assert_eq!(PgCountHistoryReadPort::default(), PgCountHistoryReadPort::new());
-        assert_eq!(PgCountOptionsReadPort::default(), PgCountOptionsReadPort::new());
+        assert_eq!(
+            PgCountHistoryReadPort::default(),
+            PgCountHistoryReadPort::new()
+        );
+        assert_eq!(
+            PgCountOptionsReadPort::default(),
+            PgCountOptionsReadPort::new()
+        );
     }
 }

@@ -10,12 +10,9 @@
 //! command mount — this router never authorizes by itself and never
 //! accepts a predicate, a reader or SQL from the request.
 
-use crate::adapters::native_count_reads::application::{
-    CountDetail, CountOptionsData, CountPage,
-};
+use crate::adapters::native_count_reads::application::{CountDetail, CountOptionsData, CountPage};
 use crate::adapters::native_count_reads::domain::{
-    CountPageQuery, DETAIL_PATH, LIST_PATH, PAGE_PATH, invalid_cursor, invalid_request, valid_id,
-    valid_slug,
+    CountPageQuery, DETAIL_PATH, LIST_PATH, PAGE_PATH, invalid_request, valid_id, valid_slug,
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router, State,
@@ -67,14 +64,8 @@ pub struct CountDetailHttpRequest<'a> {
 /// composition must fail closed instead of admitting.
 pub trait InventoryCountReadHttpBackend: Send + Sync {
     fn list<'a>(&'a self, request: &'a CountListHttpRequest<'a>) -> CountListHttpFuture<'a>;
-    fn detail<'a>(
-        &'a self,
-        request: &'a CountDetailHttpRequest<'a>,
-    ) -> CountDetailHttpFuture<'a>;
-    fn options<'a>(
-        &'a self,
-        request: &'a CountListHttpRequest<'a>,
-    ) -> CountOptionsHttpFuture<'a>;
+    fn detail<'a>(&'a self, request: &'a CountDetailHttpRequest<'a>) -> CountDetailHttpFuture<'a>;
+    fn options<'a>(&'a self, request: &'a CountListHttpRequest<'a>) -> CountOptionsHttpFuture<'a>;
     fn page<'a>(&'a self, request: &'a CountPageHttpRequest<'a>) -> CountPageHttpFuture<'a>;
 }
 
@@ -142,10 +133,7 @@ pub fn router(targets: Vec<CountReadTarget>) -> Result<Router, BusinessError> {
         if target.host.is_empty()
             || !valid_slug(&target.holding_slug)
             || configured
-                .insert(
-                    (target.host.clone(), target.holding_slug.clone()),
-                    target,
-                )
+                .insert((target.host.clone(), target.holding_slug.clone()), target)
                 .is_some()
         {
             return Err(configuration_invalid());
@@ -158,7 +146,9 @@ pub fn router(targets: Vec<CountReadTarget>) -> Result<Router, BusinessError> {
         .route(LIST_PATH, get(list))
         .route(PAGE_PATH, get(page))
         .route(DETAIL_PATH, get(detail))
-        .with_state(Arc::new(ReadState { targets: configured })))
+        .with_state(Arc::new(ReadState {
+            targets: configured,
+        })))
 }
 
 fn target_for(
@@ -280,7 +270,7 @@ async fn detail(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::native_count_reads::domain::not_found;
+    use crate::adapters::native_count_reads::domain::{invalid_cursor, not_found};
     use erpx_platform_runtime_server::public::http_support::serve;
     use std::net::SocketAddr;
     use std::sync::Mutex as StdMutex;
@@ -360,10 +350,7 @@ mod tests {
             })
         }
 
-        fn page<'a>(
-            &'a self,
-            request: &'a CountPageHttpRequest<'a>,
-        ) -> CountPageHttpFuture<'a> {
+        fn page<'a>(&'a self, request: &'a CountPageHttpRequest<'a>) -> CountPageHttpFuture<'a> {
             self.seen.lock().unwrap().push(format!(
                 "page:{}:{}:{}",
                 request.query.q,
@@ -392,7 +379,10 @@ mod tests {
             CountReadTarget {
                 host: HOST.into(),
                 holding_slug: "acme".into(),
-                backend: Arc::new(FakeBackend { mode, seen: seen.clone() }),
+                backend: Arc::new(FakeBackend {
+                    mode,
+                    seen: seen.clone(),
+                }),
             },
             seen,
         )
@@ -416,9 +406,7 @@ mod tests {
     }
 
     async fn call(addr: SocketAddr, method: &str, path: &str, host: &str) -> Reply {
-        let raw = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
-        );
+        let raw = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
         let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
         stream.write_all(raw.as_bytes()).await.expect("write");
         let mut bytes = Vec::new();
