@@ -4,6 +4,7 @@ pub(crate) mod customer_authority_wave3;
 pub mod duplicates;
 pub mod executive;
 pub mod identity;
+pub mod portal_binding;
 pub mod portal_enrollment;
 pub mod portal_invitation_delivery;
 pub mod portal_invitations;

@@ -9,6 +9,8 @@ pub mod identity_http;
 pub mod identity_postgres;
 pub mod owner_read_sql;
 pub(crate) mod native_lock_plan;
+pub mod portal_binding_http;
+pub mod portal_binding_postgres;
 pub mod portal_enrollment;
 pub mod portal_enrollment_http;
 pub mod portal_evidence;

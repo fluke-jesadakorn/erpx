@@ -114,5 +114,9 @@ name = "executive"
 path = "tests/executive.test.rs"
 
 [[test]]
+name = "portal_binding"
+path = "tests/portal_binding.test.rs"
+
+[[test]]
 name = "portal_read_parity_postgres"
 path = "../../../tests/integration/customer_authority/rust-portal-read-parity-postgres.test.rs"
