@@ -32,4 +32,5 @@ pub(crate) mod native_r3_supplier_bill_workspace_http;
 pub(crate) mod native_r3_rfq_http;
 pub(crate) mod native_r3_rfq_read;
 pub(crate) mod native_r3_rfq_write;
+pub(crate) mod rfq_write_staging;
 pub(crate) mod procurement_work;
