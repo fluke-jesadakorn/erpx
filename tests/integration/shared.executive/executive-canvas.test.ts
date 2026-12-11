@@ -4,7 +4,7 @@ import {readExecutiveMetricProjection as financeProjection} from "@erpx/finance-
 import type {SqlDatabase} from "@erpx/platform-runtime-server/adapters/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {MetricId,Filters,Breakdown,MetricData} from "@erpx/platform-shared-ui/lib/executive/canvas";
-import type {MetricSourceGroup,MetricSourcePage} from "@erpx/platform-runtime-server/public/executive/metric-sources";
+import type {MetricSourceGroup,MetricSourcePage} from "@erpx/platform-runtime-server/domain/executive/metric-sources";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { env, applyMigrations } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
