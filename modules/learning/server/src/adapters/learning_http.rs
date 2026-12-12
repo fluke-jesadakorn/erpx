@@ -888,15 +888,31 @@ fn route_string(value: &Value) -> Result<String, BusinessError> {
 
 fn route_text(value: &Value, maximum: usize) -> Result<String, BusinessError> {
     let text = value.as_str().ok_or_else(malformed)?;
-    if trim_js(text).is_empty() || text.len() > maximum || text.chars().any(char::is_control) {
+    // Retained bridge rejects U+0000..U+001F and U+007F only; C1 controls pass.
+    if trim_js(text).is_empty()
+        || text.len() > maximum
+        || text.chars().any(|c| c <= '\u{1f}' || c == '\u{7f}')
+    {
         return Err(malformed());
     }
     Ok(text.to_owned())
 }
 
 fn route_integer(value: &Value, minimum: i64) -> Result<i64, BusinessError> {
-    let number = value.as_i64().ok_or_else(malformed)?;
-    if number < minimum {
+    // Mirrors the retained bridge `Number.isSafeInteger` gate.
+    const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+    let number = if let Some(number) = value.as_i64() {
+        number
+    } else if let Some(number) = value.as_f64().filter(|number| {
+        number.is_finite()
+            && number.fract() == 0.0
+            && number.abs() <= MAX_SAFE_INTEGER as f64
+    }) {
+        number as i64
+    } else {
+        return Err(malformed());
+    };
+    if number < minimum || !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&number) {
         return Err(malformed());
     }
     Ok(number)
@@ -997,7 +1013,7 @@ fn exact_command(body: &Value, key: String) -> Result<LearningHttpCommand, Busin
                     _ => return Err(malformed()),
                 };
                 let attachments = match body.get("attachmentSetIds") {
-                    None | Some(Value::Null) => Vec::new(),
+                    None => Vec::new(),
                     Some(Value::Array(items)) if items.len() <= 20 => items
                         .iter()
                         .map(|item| item.as_str().map(ToOwned::to_owned))
@@ -1134,5 +1150,101 @@ async fn command_exact(
     match result {
         Ok(reply) => bounded(reply.value()),
         Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn route_integer_matches_retained_safe_integer_gate() {
+        assert_eq!(route_integer(&serde_json::json!(90), 1).unwrap(), 90);
+        assert_eq!(route_integer(&serde_json::json!(90.0), 1).unwrap(), 90);
+        assert_eq!(route_integer(&serde_json::json!(0), 0).unwrap(), 0);
+        assert_eq!(
+            route_integer(&serde_json::json!(9_007_199_254_740_991_i64), 1).unwrap(),
+            9_007_199_254_740_991
+        );
+        for invalid in [
+            serde_json::json!(1.5),
+            serde_json::json!(9_007_199_254_740_992_i64),
+            serde_json::json!(-1),
+            serde_json::json!("90"),
+            serde_json::json!(null),
+        ] {
+            let error = route_integer(&invalid, 1).unwrap_err();
+            assert_eq!(error.code, "LEARNING_REQUEST_INVALID");
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+        }
+        assert_eq!(
+            route_integer(&serde_json::json!(-1), 0).unwrap_err().code,
+            "LEARNING_REQUEST_INVALID"
+        );
+    }
+
+    #[test]
+    fn route_text_matches_retained_control_set() {
+        let accepted = serde_json::json!("Safe\u{85}equipment");
+        assert_eq!(route_text(&accepted, 160).unwrap(), "Safe\u{85}equipment");
+        for rejected in ["a\u{1f}b", "a\u{7f}b", "a\0b", "   "] {
+            assert_eq!(
+                route_text(&serde_json::json!(rejected), 160)
+                    .unwrap_err()
+                    .code,
+                "LEARNING_REQUEST_INVALID"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_assignment_null_attachments_fail_closed_like_retained_bridge() {
+        let start = |extra: Value| {
+            let mut body = serde_json::json!({
+                "id": "learning-assignment-1",
+                "action": "start",
+                "expectedVersion": 1,
+                "reason": "Learner started the course"
+            });
+            body.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            exact_command(&body, "learning-inline-pin-1".to_owned())
+        };
+        assert!(start(serde_json::json!({})).is_ok());
+        assert!(start(serde_json::json!({"attachmentSetIds": []})).is_ok());
+        let error = start(serde_json::json!({"attachmentSetIds": null})).unwrap_err();
+        assert_eq!(error.code, "LEARNING_REQUEST_INVALID");
+        assert_eq!(status(error.kind), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
+    fn missing_idempotency_key_pin() {
+        let error = strict_key(&HeaderMap::new()).unwrap_err();
+        assert_eq!(error.code, "COMMAND_KEY_REQUIRED");
+        assert_eq!(status(error.kind), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
+    fn success_envelope_body_is_exact() {
+        let reply = LearningHttpResponse {
+            data: serde_json::json!({"id": "learning-assignment-1"}),
+            context: serde_json::json!({"userId": "reviewer"}),
+        };
+        assert_eq!(
+            serde_json::to_string(&reply.value()).unwrap(),
+            r#"{"context":{"userId":"reviewer"},"data":{"id":"learning-assignment-1"}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn error_body_is_exact() {
+        let response = error_response(malformed());
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            String::from_utf8(bytes.to_vec()).unwrap(),
+            r#"{"error":{"code":"LEARNING_REQUEST_INVALID","message":"Review the Learning course, assignment or result."}}"#
+        );
     }
 }
