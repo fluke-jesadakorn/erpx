@@ -4,7 +4,8 @@
 //! the owner-existence handler the Finance consumer splices today via
 //! `rootOwnerExistsSql(roots, journal, 'owner_source')`; nothing here
 //! opens a transaction, locks, or writes.
-//! Composition mounts `journal_owner_exists` on its Holding connection.
+//! `journal_owner_exists` is exported for composition to mount on its
+//! Holding connection; no caller is mounted yet.
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -134,8 +135,6 @@ pub fn journal_owner_exists_sql(root_sql: &str) -> String {
     )
 }
 
-/// Human-readable form of the {@link journal_owner_exists_sql} for humans.
-///
 /// Executes the owner-existence predicate on the caller-owned connection.
 pub async fn journal_owner_exists(
     connection: &mut PgConnection,
