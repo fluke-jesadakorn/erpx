@@ -6,13 +6,13 @@
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 249,
-  "retired": 64,
-  "remaining": 185,
+  "retired": 65,
+  "remaining": 184,
   "deleteReady": 0,
   "catchAlls": 46,
   "R3-ts-read": 155,
   "R2-native-exec": 7,
-  "R5-provider": 23,
+  "R5-provider": 22,
   "R4-transport": 0,
   "R1-native": 0
  },
@@ -48,7 +48,7 @@
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 6,
-    "R5-provider": 5,
+    "R5-provider": 4,
     "R4-transport": 0
    }
   },
@@ -2750,7 +2750,16 @@
    "class": "R5-provider",
    "catchAll": false,
    "deleteReady": false,
-   "rust": [],
+   "rust": [
+    {
+     "path": "/api/v1/holdings/{holding_slug}/attachments/{attachment_id}/derivatives",
+     "methods": [
+      "POST"
+     ],
+     "executesSql": true,
+     "planOnly": false
+    }
+   ],
    "consumers": [
     "apps/recruit/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
     "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
@@ -2770,21 +2779,13 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts"
    ],
-   "blockers": [
-    "No gateway entry found in tracked config: ERPX_DEV_NATIVE_PATHS has no entry for this public path; native routes exist only on the private loopback service.",
-    "Rendered page bytes are posted as a content stream: R5 unless a native derivative/content command is proven.",
-    "No Rust route for POST /attachments/{id}/derivatives.",
-    "TS owner still writes derivative rows and storage ledger."
+   "blockers": [],
+   "gatewayEntries": [
+    "acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/attachments/{id}/derivatives"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "delete handler file",
-    "delete all app re-export route files",
-    "implement native derivative/publication command and route",
-    "add gateway entry and native-route parity test before removal"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L04",
