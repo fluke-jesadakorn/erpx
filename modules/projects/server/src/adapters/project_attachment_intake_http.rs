@@ -534,3 +534,517 @@ async fn status(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use std::sync::Mutex;
+
+    const BASE: &str = "/api/v1/holdings/acme/project-attachments";
+    const GOOD_HEADERS: [(&str, &str); 4] = [
+        ("host", "acme.example.test"),
+        ("origin", "https://acme.example.test"),
+        ("idempotency-key", "create-key-0001"),
+        ("content-type", "application/json"),
+    ];
+    const NOT_FOUND_BODY: &[u8] = br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const REQUEST_INVALID_BODY: &[u8] =
+        br#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Project file intake request."}}"#;
+    const ORIGIN_FORBIDDEN_BODY: &[u8] =
+        br#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#;
+    const COMMAND_KEY_REQUIRED_BODY: &[u8] =
+        br#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#;
+    const POLICY_UNKNOWN_BODY: &[u8] = br#"{"error":{"code":"ATTACHMENT_POLICY_UNKNOWN","message":"This file purpose is not registered for the selected record and context."}}"#;
+    const UPLOAD_SIZE_BODY: &[u8] = br#"{"error":{"code":"UPLOAD_SIZE","message":"The uploaded bytes must exactly match the reserved size."}}"#;
+    const CREATE_BODY: &[u8] = br#"{"targetType":"project","targetId":"project-1","componentKind":"record","purposeKey":"project_document","expectedTargetVersion":3}"#;
+    const RESERVE_BODY: &[u8] =
+        br#"{"filename":"plan.pdf","mediaType":"application/pdf","bytes":5}"#;
+
+    #[derive(Clone, Copy)]
+    enum FakeMode {
+        Ok,
+        Conflict,
+    }
+
+    struct Fake {
+        mode: FakeMode,
+        seen: Arc<Mutex<Vec<String>>>,
+    }
+
+    fn failure(mode: FakeMode) -> Result<(), BusinessError> {
+        match mode {
+            FakeMode::Ok => Ok(()),
+            FakeMode::Conflict => Err(BusinessError::new(
+                FailureKind::Conflict,
+                "ATTACHMENT_TARGET_CHANGED",
+                "The record changed. Refresh before adding files.",
+            )),
+        }
+    }
+
+    impl ProjectAttachmentIntakeHttpBackend for Fake {
+        fn create<'a>(
+            &'a self,
+            request: ProjectAttachmentSetCreateHttpRequest<'a>,
+        ) -> ProjectAttachmentIntakeHttpFuture<'a, ProjectAttachmentIntakeHttpResponse> {
+            Box::pin(async move {
+                failure(self.mode)?;
+                self.seen.lock().unwrap().push(format!(
+                    "create:{}:{}:{}:{}:{}",
+                    request.host,
+                    request.holding_slug,
+                    request.key,
+                    request.input.target_id,
+                    request.input.expected_target_version
+                ));
+                Ok(ProjectAttachmentIntakeHttpResponse {
+                    data: serde_json::json!({"id": "set-1", "state": "draft"}),
+                    context: serde_json::json!({"userId": "user-1"}),
+                })
+            })
+        }
+
+        fn reserve<'a>(
+            &'a self,
+            request: ProjectAttachmentReserveHttpRequest<'a>,
+        ) -> ProjectAttachmentIntakeHttpFuture<'a, ProjectAttachmentIntakeHttpResponse> {
+            Box::pin(async move {
+                failure(self.mode)?;
+                self.seen.lock().unwrap().push(format!(
+                    "reserve:{}:{}:{}:{}:{}",
+                    request.set_id,
+                    request.key,
+                    request.input.filename,
+                    request.input.media_type,
+                    request.input.bytes
+                ));
+                Ok(ProjectAttachmentIntakeHttpResponse {
+                    data: serde_json::json!({"uploadIntentId": "upload-1"}),
+                    context: serde_json::json!({"userId": "user-1"}),
+                })
+            })
+        }
+
+        fn complete<'a>(
+            &'a self,
+            request: ProjectAttachmentCompleteHttpRequest<'a>,
+        ) -> ProjectAttachmentIntakeHttpFuture<'a, ProjectAttachmentIntakeHttpResponse> {
+            Box::pin(async move {
+                failure(self.mode)?;
+                self.seen.lock().unwrap().push(format!(
+                    "complete:{}:{}:{}:{}",
+                    request.upload_id,
+                    request.content_type,
+                    request.bytes.len(),
+                    request.bytes.first().copied().unwrap_or_default()
+                ));
+                Ok(ProjectAttachmentIntakeHttpResponse {
+                    data: serde_json::json!({
+                        "status": "scan_pending",
+                        "uploadIntentId": request.upload_id,
+                    }),
+                    context: serde_json::json!({"userId": "user-1"}),
+                })
+            })
+        }
+
+        fn status<'a>(
+            &'a self,
+            request: ProjectAttachmentUploadStatusHttpRequest<'a>,
+        ) -> ProjectAttachmentIntakeHttpFuture<'a, ProjectAttachmentIntakeHttpResponse> {
+            Box::pin(async move {
+                failure(self.mode)?;
+                self.seen
+                    .lock()
+                    .unwrap()
+                    .push(format!("status:{}", request.upload_id));
+                Ok(ProjectAttachmentIntakeHttpResponse {
+                    data: serde_json::json!({
+                        "status": "reserved",
+                        "uploadIntentId": request.upload_id,
+                    }),
+                    context: serde_json::json!({"userId": "user-1"}),
+                })
+            })
+        }
+    }
+
+    fn plain_target() -> ProjectAttachmentIntakeHttpTarget {
+        ProjectAttachmentIntakeHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(Fake {
+                mode: FakeMode::Ok,
+                seen: Arc::new(Mutex::new(Vec::new())),
+            }),
+        }
+    }
+
+    fn fake_state(
+        mode: FakeMode,
+    ) -> (
+        Arc<Mutex<Vec<String>>>,
+        Arc<ProjectAttachmentIntakeHttpState>,
+    ) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let target = ProjectAttachmentIntakeHttpTarget {
+            backend: Arc::new(Fake {
+                mode,
+                seen: seen.clone(),
+            }),
+            ..plain_target()
+        };
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            (target.host.clone(), target.holding_slug.clone()),
+            target,
+        );
+        (
+            seen,
+            Arc::new(ProjectAttachmentIntakeHttpState { targets }),
+        )
+    }
+
+    fn request(
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> Request {
+        let mut builder = Request::builder().method(method).uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body.to_vec())).unwrap()
+    }
+
+    async fn result(response: Response) -> (StatusCode, Vec<u8>) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, bytes.to_vec())
+    }
+
+    #[test]
+    fn project_attachment_intake_configuration_pins_exact_error() {
+        let expected = BusinessError::invalid(
+            "PROJECTS_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        );
+        assert!(project_attachment_intake_router(vec![plain_target()]).is_ok());
+        assert_eq!(
+            project_attachment_intake_router(vec![plain_target(), plain_target()])
+                .err()
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_attachment_intake_router(vec![ProjectAttachmentIntakeHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..plain_target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_attachment_intake_router(vec![ProjectAttachmentIntakeHttpTarget {
+                holding_slug: "ACME".into(),
+                ..plain_target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_attachment_intake_router(vec![ProjectAttachmentIntakeHttpTarget {
+                host: String::new(),
+                ..plain_target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+    }
+
+    #[tokio::test]
+    async fn project_attachment_intake_success_pins_exact_bodies() {
+        let (seen, state) = fake_state(FakeMode::Ok);
+
+        let response = create_set(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets"),
+                &GOOD_HEADERS,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_TYPE, "application/json"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+        let (_, bytes) = result(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"id":"set-1","state":"draft"}}"#
+                as &[u8]
+        );
+
+        let response = reserve(
+            State(state.clone()),
+            Path(("acme".to_owned(), "set-1".to_owned())),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets/set-1/files"),
+                &GOOD_HEADERS,
+                RESERVE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"uploadIntentId":"upload-1"}}"# as &[u8]
+        );
+
+        let complete_headers: [(&str, &str); 3] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("content-type", "application/pdf"),
+        ];
+        let response = complete(
+            State(state.clone()),
+            Path(("acme".to_owned(), "upload-1".to_owned())),
+            request(
+                "PUT",
+                &format!("{BASE}/uploads/upload-1/content"),
+                &complete_headers,
+                b"%PDF-",
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::ACCEPTED);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"status":"scan_pending","uploadIntentId":"upload-1"}}"#
+                as &[u8]
+        );
+
+        let host_only: [(&str, &str); 1] = [("host", "acme.example.test")];
+        let response = status(
+            State(state.clone()),
+            Path(("acme".to_owned(), "upload-1".to_owned())),
+            request(
+                "GET",
+                &format!("{BASE}/uploads/upload-1/status"),
+                &host_only,
+                b"",
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"status":"reserved","uploadIntentId":"upload-1"}}"#
+                as &[u8]
+        );
+
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "create:acme.example.test:acme:create-key-0001:project-1:3",
+                "reserve:set-1:create-key-0001:plan.pdf:application/pdf:5",
+                "complete:upload-1:application/pdf:5:37",
+                "status:upload-1",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn project_attachment_intake_backend_error_pins_exact_body() {
+        let (_seen, state) = fake_state(FakeMode::Conflict);
+        let response = create_set(
+            State(state),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets"),
+                &GOOD_HEADERS,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::CONFLICT);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"error":{"code":"ATTACHMENT_TARGET_CHANGED","message":"The record changed. Refresh before adding files."}}"#
+                as &[u8]
+        );
+    }
+
+    #[tokio::test]
+    async fn project_attachment_intake_transport_rejections_pin_exact_bodies() {
+        let (seen, state) = fake_state(FakeMode::Ok);
+
+        let response = create_set(
+            State(state.clone()),
+            Path("other".to_owned()),
+            request(
+                "POST",
+                "/api/v1/holdings/other/project-attachments/attachment-sets",
+                &GOOD_HEADERS,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let no_key: [(&str, &str); 3] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("content-type", "application/json"),
+        ];
+        let response = create_set(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets"),
+                &no_key,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), COMMAND_KEY_REQUIRED_BODY);
+
+        let wrong_origin: [(&str, &str); 4] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://other.example.test"),
+            ("idempotency-key", "create-key-0001"),
+            ("content-type", "application/json"),
+        ];
+        let response = create_set(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets"),
+                &wrong_origin,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_FORBIDDEN_BODY);
+
+        let wrong_content_type: [(&str, &str); 4] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("idempotency-key", "create-key-0001"),
+            ("content-type", "text/plain"),
+        ];
+        let response = create_set(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets"),
+                &wrong_content_type,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let response = create_set(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets?target=2"),
+                &GOOD_HEADERS,
+                CREATE_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let response = create_set(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            request(
+                "POST",
+                &format!("{BASE}/attachment-sets"),
+                &GOOD_HEADERS,
+                br#"{"targetType":"project","targetId":"project-1","componentKind":"record","purposeKey":"payment_slip","expectedTargetVersion":3}"#,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), POLICY_UNKNOWN_BODY);
+
+        let complete_headers: [(&str, &str); 3] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("content-type", "application/pdf"),
+        ];
+        let response = complete(
+            State(state.clone()),
+            Path(("acme".to_owned(), "upload-1".to_owned())),
+            request(
+                "PUT",
+                &format!("{BASE}/uploads/upload-1/content"),
+                &complete_headers,
+                b"",
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), UPLOAD_SIZE_BODY);
+
+        let host_only: [(&str, &str); 1] = [("host", "acme.example.test")];
+        let response = status(
+            State(state),
+            Path(("acme".to_owned(), "upload-1".to_owned())),
+            request(
+                "GET",
+                &format!("{BASE}/uploads/upload-1/status"),
+                &host_only,
+                b"x",
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        assert!(seen.lock().unwrap().is_empty());
+    }
+}
