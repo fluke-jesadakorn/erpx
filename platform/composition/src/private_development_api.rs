@@ -11159,6 +11159,14 @@ async fn assemble_checked(
             );
         }
         #[cfg(feature = "existing-business")]
+        let support_ticket_portal_target_keys: BTreeSet<(String, String)> =
+            support_ticket_portal_targets
+                .iter()
+                .map(|target| (target.host.clone(), target.holding_slug.clone()))
+                .collect();
+        #[cfg(not(feature = "existing-business"))]
+        let support_ticket_portal_target_keys: BTreeSet<(String, String)> = BTreeSet::new();
+        #[cfg(feature = "existing-business")]
         if !support_ticket_portal_targets.is_empty() {
             router = router.merge(
                 erpx_support_server::public::ticket_portal_http::ticket_portal_http_router(
@@ -13920,6 +13928,7 @@ async fn assemble_checked(
                     .map(|h| (h.host.clone(), h.registration.slug.clone()))
             })
             .collect(),
+        support_ticket_portal_targets: support_ticket_portal_target_keys,
         inventory_availability_targets: config
             .inventory_availability_reads
             .keys()
@@ -14121,6 +14130,7 @@ struct Boundary {
     support_session_targets: BTreeSet<(String, String)>,
     support_sla_targets: BTreeSet<(String, String)>,
     support_evidence_targets: BTreeSet<(String, String)>,
+    support_ticket_portal_targets: BTreeSet<(String, String)>,
     inventory_availability_targets: BTreeSet<(String, String)>,
     inventory_stock_targets: BTreeSet<(String, String)>,
     organization_targets: BTreeSet<(String, String)>,
@@ -15648,6 +15658,43 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         {
             ["", "api", "v1", "holdings", slug, "support", "evidence"] => state
                 .support_evidence_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            _ => false,
+        };
+    let support_ticket_portal = request.method() == axum::http::Method::POST
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            ["", "api", "v1", "holdings", slug, "support", "ticket-portal"] => state
+                .support_ticket_portal_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "support",
+                "ticket-portal",
+                binding_id,
+                "decisions" | "responses",
+            ] if !binding_id.is_empty() => state
+                .support_ticket_portal_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            [
+                "",
+                "api",
+                "customer-portal",
+                slug,
+                "tickets",
+                binding_id,
+                "acknowledgements",
+            ] if !binding_id.is_empty() => state
+                .support_ticket_portal_targets
                 .contains(&(host.to_owned(), (*slug).to_owned())),
             _ => false,
         };
@@ -17854,6 +17901,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || support_session
         || support_sla
         || support_evidence
+        || support_ticket_portal
         || inventory_availability
         || inventory_stock
         || organization_nodes
@@ -17922,6 +17970,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || support_session
             || support_sla
             || support_evidence
+            || support_ticket_portal
             || organization_setup
             || workflow_approvals
             || handbook
