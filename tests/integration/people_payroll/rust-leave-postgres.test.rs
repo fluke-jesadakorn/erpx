@@ -156,6 +156,7 @@ impl LeaveRoutePort for FakeRoute {
         _: Option<&'a mut PgConnection>,
         _: &'a str,
         _: &'a str,
+        _: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveRoute, BusinessError> {
         Box::pin(async { Ok(LeaveRoute::default()) })
     }
@@ -185,6 +186,8 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a LeaveRoute,
         _: i64,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveApprovalInstance, BusinessError> {
         Box::pin(async move {
             self.opens += 1;
@@ -203,6 +206,8 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: i64,
         _: bool,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveDecisionFact, BusinessError> {
         Box::pin(async move {
             Ok(LeaveDecisionFact {
@@ -221,6 +226,8 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: i64,
         _: bool,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError> {
         Box::pin(async { Ok(()) })
     }
@@ -232,6 +239,8 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a str,
         _: i64,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError> {
         Box::pin(async { Ok(()) })
     }

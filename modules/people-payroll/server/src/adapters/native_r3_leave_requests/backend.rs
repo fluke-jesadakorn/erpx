@@ -20,32 +20,39 @@
 //! from the Account authorizer inside the request and runs
 //! [`PgLeaveRequestsBackend::detail_on`]/`command_on` on that authorizer
 //! connection, so the fail-closed resolver there is never consulted.
-//! Staff (`staff_people` predicate) and route blocked-reason
-//! (`PgExpenseDepartmentPort::department_route`, the landed precedent in
-//! `leave_approval.rs`) are real owner Pg ports below, as is the Files
-//! evidence *read* port ([`PgLeaveEvidencePort`]: manifest / available /
-//! pending counts over the Files-owned attachment rows on the caller's
-//! transaction, the `leave-evidence-sources` precedent). Workflow
-//! approval *writes* (`open`/`prepare_decision`/`apply_decision`/`close`)
-//! and the Files evidence *bind* stay fail-closed: the
-//! `application/leave.rs` port signatures carry neither the deciding
-//! actor + company + timestamp the Workflow transitions require nor the
-//! route steps/scope the retained `openApproval` stamps, and the Files
-//! bind must reauthorize the current approver before freezing draft
-//! sets. Binding those needs the trait redesign sketched on
-//! [`PgLeaveApprovalViewAdapter`] / [`PgLeaveEvidencePort`]; until the
-//! lead lands it (with the composition-side Workflow/Files ports), the
-//! convenience constructors keep submit/approve paths that need a
-//! Workflow instance fail-closed. Purchase gating
+//! Staff (`staff_people` predicate) and the full retained
+//! `peopleRequestRoute` (department route steps/scope plus the
+//! independent-HR tail, [`PgLeaveRoutePort`]) are real owner Pg ports
+//! below, as is the Files evidence *read* port
+//! ([`PgLeaveEvidencePort`]: manifest / available / pending counts
+//! over the Files-owned attachment rows on the caller's transaction,
+//! the `leave-evidence-sources` precedent). Workflow approval writes
+//! delegate through the narrow mirror port
+//! [`LeaveWorkflowApprovalPort`] ([`PgLeaveApprovalAdapter`]):
+//! `prepare_decision` is a read-only preview over the owner-local
+//! full view, `open`/`apply_decision`/`close` forward 1:1 to the
+//! landed Workflow owner ports once composition binds them via
+//! [`pg_leave_requests_backend_authorized_with_workflow`]; the
+//! convenience constructors bind the fail-closed
+//! [`NoLeaveWorkflowApprovalPort`], preserving today's behaviour.
+//! The Files evidence *bind* stays fail-closed: it must reauthorize
+//! the current approver before freezing draft sets, which needs a
+//! separate Files-bind trait change. Purchase gating
 //! (`withWorkforcePurchasedCommand`) likewise stays composition-owned.
 
 use super::application::{LeaveActor, LeaveFuture, LeaveRequestsBackend};
 use super::domain::{LeaveCommandKind, invalid, valid_id};
 use super::preview;
+use crate::adapters::expense_approval::{SQL_ELIGIBLE_ROLE_USERS, SQL_HR_SEAT};
+use crate::adapters::expense_flow_facts::{
+    ExpenseDecisionEvidenceActor, override_decision_evidence_json, plain_decision_evidence_json,
+};
 use crate::adapters::expense_ports::PgExpenseDepartmentPort;
 use crate::adapters::expense_route::ExpenseDepartmentPort;
 use crate::adapters::leave::PgLeaveCommand;
-use crate::adapters::leave_approval::PgLeaveApprovalFull;
+use crate::adapters::leave_approval::{
+    LeaveDecisionPreview, PgLeaveApprovalFull, leave_decision_preview,
+};
 use crate::adapters::leave_attachment_read::{
     LeaveAttachmentApprovalPort as _, PgLeaveAttachmentApproval,
 };
@@ -56,25 +63,25 @@ use crate::adapters::native_r3_leave_summary::{
     LeaveSummaryQuery, PgLeaveSummaryRead, leave_summary,
 };
 use crate::application::leave::{
-    LeaveApprovalPort as ApplicationApprovalPort, LeaveApprovalView, LeaveEvidencePort,
-    LeaveRoute, LeaveRoutePort, LeaveStaffFacts, LeaveStaffPort,
-    create_leave, decide_leave, decide_leave_cancellation, get_leave, save_or_submit_leave,
-    transition_leave,
+    LeaveApprovalInstance, LeaveApprovalPort as ApplicationApprovalPort, LeaveApprovalView,
+    LeaveDecisionFact, LeaveEvidencePort, LeaveRoute, LeaveRoutePort, LeaveRouteStep,
+    LeaveStaffFacts, LeaveStaffPort, create_leave, decide_leave, decide_leave_cancellation,
+    get_leave, save_or_submit_leave, transition_leave,
 };
 use crate::domain::leave::{
     LEAVE_EVIDENCE_PURPOSES, LeaveEvidenceFile, LeaveEvidenceManifest, LeaveEvidenceRequirement,
-    LeaveWriteResult, leave_evidence_policy_port_unavailable, leave_route_port_unavailable,
-    leave_staff_port_unavailable, purpose_allowed,
+    LeaveWriteResult, leave_approval_port_unavailable, leave_evidence_policy_port_unavailable,
+    leave_route_port_unavailable, leave_staff_port_unavailable, purpose_allowed,
 };
 use crate::domain::workforce::WorkforceCommandActor;
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName};
 use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
+    DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, TimestampMillis};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -196,8 +203,16 @@ impl LeaveStaffPort for PgLeaveStaffPort {
     }
 }
 
-/// Owner Pg route port: blocked reason from the landed department-route
-/// port (same precedent as `leave_approval.rs` draft/rejected decorate).
+/// Owner Pg route port: the full retained `peopleRequestRoute` —
+/// the landed department route (`PgExpenseDepartmentPort`) mapped
+/// 1:1 into [`LeaveRouteStep`]s with its scope, plus the independent
+/// HR tail (appointed `hr` seat person, else the first eligible
+/// `hr_admin` outside the requester/step set at `now`). Mirrors the
+/// blocked-reason half in `leave_approval.rs`
+/// `people_request_route_blocked`, whose steps half this port now
+/// also carries; a blocked department route or a missing HR reviewer
+/// blocks unchanged (`Appoint an independent HR reviewer for this
+/// request.`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PgLeaveRoutePort;
 
@@ -213,47 +228,343 @@ impl LeaveRoutePort for PgLeaveRoutePort {
         unit: Option<&'a mut PgConnection>,
         company_id: &'a str,
         user_id: &'a str,
+        now: TimestampMillis,
     ) -> crate::application::leave::LeaveCommandFuture<'a, LeaveRoute, BusinessError> {
         Box::pin(async move {
             let Some(connection) = unit else {
                 return Err(leave_route_port_unavailable());
             };
+            let unavailable = leave_route_port_unavailable();
             let mut department = PgExpenseDepartmentPort;
             let route = department
                 .department_route(connection, company_id, user_id, &[])
                 .await
                 .map_err(|e| match e {
                     PgTransactionError::Business(b) => b,
-                    PgTransactionError::Persistence(_) => leave_route_port_unavailable(),
+                    PgTransactionError::Persistence(_) => unavailable.clone(),
                 })?;
+            if let Some(blocked_reason) = route.blocked_reason {
+                return Ok(LeaveRoute {
+                    steps: vec![],
+                    branch_id: route.scope.branch_id,
+                    department_id: route.scope.department_id,
+                    blocked_reason: Some(blocked_reason),
+                });
+            }
+            let mut steps: Vec<LeaveRouteStep> = route
+                .steps
+                .iter()
+                .map(|step| LeaveRouteStep {
+                    user_id: step.user_id.clone(),
+                    authority: step.authority.clone(),
+                    candidate_user_ids: step.candidate_user_ids.clone(),
+                    required_role: step.required_role.clone(),
+                    stage: step.stage.clone(),
+                    snapshot: step.snapshot.clone(),
+                })
+                .collect();
+            let mut forbidden: HashSet<String> =
+                steps.iter().map(|step| step.user_id.clone()).collect();
+            forbidden.insert(user_id.to_owned());
+            let seat = sqlx::query(SQL_HR_SEAT)
+                .bind(company_id)
+                .bind("hr")
+                .bind(company_id)
+                .fetch_optional(&mut *connection)
+                .await
+                .map_err(|_| unavailable.clone())?;
+            let appointed_person: Option<String> = match seat {
+                Some(row) => row
+                    .try_get::<Option<String>, _>("person_id")
+                    .map_err(|_| unavailable.clone())?,
+                None => None,
+            };
+            let people = crate::adapters::staff_facts::staff_people(connection, company_id)
+                .await
+                .map_err(|_| unavailable.clone())?;
+            let appointed_user = appointed_person
+                .as_ref()
+                .and_then(|person_id| {
+                    people
+                        .iter()
+                        .find(|person| &person.person_id == person_id)
+                })
+                .map(|person| person.user_id.clone())
+                .filter(|candidate| !forbidden.contains(candidate));
+            let (reviewer, reviewer_appointed_person) = match appointed_user {
+                Some(user) => (Some(user), appointed_person.clone()),
+                None => {
+                    let rows = sqlx::query(SQL_ELIGIBLE_ROLE_USERS)
+                        .bind(company_id)
+                        .bind("hr_admin")
+                        .bind(now.get())
+                        .bind(now.get())
+                        .bind("hr_admin")
+                        .bind(route.scope.branch_id.as_deref())
+                        .bind(route.scope.department_id.as_deref())
+                        .fetch_all(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable.clone())?;
+                    let mut found = None;
+                    for row in rows {
+                        let candidate: String =
+                            row.try_get("user_id").map_err(|_| unavailable.clone())?;
+                        if !forbidden.contains(&candidate) {
+                            found = Some(candidate);
+                            break;
+                        }
+                    }
+                    (found, None)
+                }
+            };
+            let Some(reviewer) = reviewer else {
+                return Ok(LeaveRoute {
+                    steps: vec![],
+                    branch_id: route.scope.branch_id,
+                    department_id: route.scope.department_id,
+                    blocked_reason: Some(
+                        "Appoint an independent HR reviewer for this request.".to_owned(),
+                    ),
+                });
+            };
+            steps.push(LeaveRouteStep {
+                user_id: reviewer,
+                authority: "hr_admin".to_owned(),
+                candidate_user_ids: vec![],
+                required_role: None,
+                stage: Some("hr_approval".to_owned()),
+                snapshot: Some(json!({
+                    "appointmentKind": "hr",
+                    "appointedPersonId": reviewer_appointed_person,
+                })),
+            });
             Ok(LeaveRoute {
-                blocked_reason: route.blocked_reason,
+                steps,
+                branch_id: route.scope.branch_id,
+                department_id: route.scope.department_id,
+                blocked_reason: None,
             })
         })
     }
 }
 
-/// Owner-local approval *view* adapter over `PgLeaveApprovalFull` facts.
-/// Writes (`open`/`prepare_decision`/`apply_decision`/`close`) stay
-/// Workflow-owned and fail closed here: the `application/leave.rs`
-/// signatures carry no deciding actor, company or timestamp and no
-/// route steps/scope, all of which the retained Workflow transitions
-/// (`openApproval` route guards/notifications, `prepareDecision`
-/// eligibility + decision rows) consume. Binding them faithfully is a
-/// lead trait redesign (pass the `WorkforceCommandActor` + `now` into
-/// the port, carry route steps/scope on `LeaveRoute`) with a
-/// composition-side Workflow port — see `leave_flow_facts` for the
-/// people-payroll facts half of that contract. Narrowing: `can_view`
-/// is inferred from non-empty facts, and the `leave_row` visibility
-/// predicate remains the application layer's. `recorded_decision` is
-/// the real owner-local fact from `leave_attachment_read` (the
-/// Workflow `wf_native_leave_evidence_decision` statement).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct PgLeaveApprovalViewAdapter;
+/// One approval-open step: field-for-field mirror of the Workflow
+/// `StaffApprovalStep` subset with `snapshot_json` stringified at
+/// this boundary (`None` stays `None`, exactly as TS `openApproval`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveApprovalOpenStep {
+    pub user_id: String,
+    pub authority: String,
+    pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
+    pub stage: Option<String>,
+    pub snapshot_json: Option<String>,
+}
 
-impl PgLeaveApprovalViewAdapter {
-    pub fn new() -> Self {
-        Self
+/// Workflow approval-open request for one leave/cancellation
+/// submission (field-for-field the workflow `OpenOwnerApproval`
+/// subset with `kind` explicit, since leave has two kinds, and
+/// `phase` fixed `"request"` by the submit path; `assignee` is
+/// always `None`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveWorkflowOpenRequest {
+    pub key: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub record_id: String,
+    pub kind: String,
+    pub phase: String,
+    pub requester_user_id: String,
+    pub assignee_user_id: Option<String>,
+    pub record_version: i64,
+    pub steps: Vec<LeaveApprovalOpenStep>,
+    pub now: i64,
+    pub blocked_reason: Option<String>,
+}
+
+/// Workflow prepare-decision request (the single Workflow write
+/// behind `apply_decision`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveWorkflowPrepareRequest {
+    pub key: String,
+    pub company_id: String,
+    pub user_id: String,
+    pub assignment_id: String,
+    pub role: String,
+    pub record_id: String,
+    pub kind: String,
+    pub approve: bool,
+    pub note: String,
+    /// INSTANCE version the Workflow decide compares against —
+    /// never the people record version (OC92 §7.3).
+    pub expected_version: i64,
+    pub override_decision: bool,
+    /// Only consumed on the override arm.
+    pub can_override: bool,
+    /// Plain activeAuthority or override evidence payload.
+    pub evidence_json: String,
+    pub now: i64,
+}
+
+/// Workflow decision outcome mirrored back to the application.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveWorkflowDecisionOutcome {
+    pub final_decision: bool,
+    pub phase: String,
+}
+
+/// Workflow close request (record version passes through verbatim;
+/// the Workflow close stores it as `reviewed_version` only).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveWorkflowCloseRequest {
+    pub key: String,
+    pub company_id: String,
+    pub record_id: String,
+    pub kind: String,
+    pub user_id: String,
+    pub reason: String,
+    pub expected_version: i64,
+    pub now: i64,
+}
+
+/// Workflow-owned approval port. People Payroll deliberately has no
+/// Workflow dependency (the `expense_flow_facts`/`overtime_flow_facts`
+/// precedent); composition binds this narrow port 1:1 to the landed
+/// Workflow owner ports. Errors propagate unchanged.
+pub trait LeaveWorkflowApprovalPort: Send + Sync {
+    fn open_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveWorkflowOpenRequest,
+    ) -> PgWorkFuture<'a, String, BusinessError>;
+    fn prepare_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveWorkflowPrepareRequest,
+    ) -> PgWorkFuture<'a, LeaveWorkflowDecisionOutcome, BusinessError>;
+    fn close_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveWorkflowCloseRequest,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
+/// Fail-loud unbound Workflow port: every write unavailable, so a
+/// composition that has not bound the real Workflow ports can never
+/// fabricate an approval instance or decision.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoLeaveWorkflowApprovalPort;
+
+impl LeaveWorkflowApprovalPort for NoLeaveWorkflowApprovalPort {
+    fn open_owner<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a LeaveWorkflowOpenRequest,
+    ) -> PgWorkFuture<'a, String, BusinessError> {
+        Box::pin(async move { Err(leave_approval_port_unavailable().into()) })
+    }
+
+    fn prepare_owner<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a LeaveWorkflowPrepareRequest,
+    ) -> PgWorkFuture<'a, LeaveWorkflowDecisionOutcome, BusinessError> {
+        Box::pin(async move { Err(leave_approval_port_unavailable().into()) })
+    }
+
+    fn close_owner<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a LeaveWorkflowCloseRequest,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move { Err(leave_approval_port_unavailable().into()) })
+    }
+}
+
+/// Cached read-only `prepare_decision` preview, matched against the
+/// `apply_decision` params before the single Workflow write runs.
+#[derive(Clone, Debug)]
+struct PreparedDecision {
+    key: String,
+    kind: String,
+    record_id: String,
+    approve: bool,
+    note: String,
+    expected_version: i64,
+    instance_id: String,
+    instance_version: i64,
+    final_decision: bool,
+    can_override: bool,
+    current_approver_user_id: String,
+}
+
+impl PreparedDecision {
+    fn matches(
+        &self,
+        key: &str,
+        kind: &str,
+        record_id: &str,
+        approve: bool,
+        note: &str,
+        expected_version: i64,
+    ) -> bool {
+        self.key == key
+            && self.kind == kind
+            && self.record_id == record_id
+            && self.approve == approve
+            && self.note == note
+            && self.expected_version == expected_version
+    }
+
+    fn from_preview(
+        key: &str,
+        kind: &str,
+        record_id: &str,
+        approve: bool,
+        note: &str,
+        expected_version: i64,
+        preview: &LeaveDecisionPreview,
+    ) -> Self {
+        Self {
+            key: key.to_owned(),
+            kind: kind.to_owned(),
+            record_id: record_id.to_owned(),
+            approve,
+            note: note.to_owned(),
+            expected_version,
+            instance_id: preview.instance_id.clone(),
+            instance_version: preview.instance_version,
+            final_decision: preview.final_decision,
+            can_override: preview.can_override,
+            current_approver_user_id: preview.current_approver_user_id.clone(),
+        }
+    }
+}
+
+/// Delegating approval adapter over the narrow
+/// [`LeaveWorkflowApprovalPort`]. `view` and `recorded_decision` are
+/// the owner-local facts verbatim (`PgLeaveApprovalFull` view,
+/// `PgLeaveAttachmentApproval` recorded-decision read); `open` and
+/// `close` forward 1:1, `prepare_decision` is a read-only preview
+/// (owner-local full view, exact `final_decision` from the saved
+/// steps) whose result `apply_decision` replays against the
+/// Workflow write in the same caller-owned transaction. Constructed
+/// fresh per command by the backend factory closures, so it may
+/// cache the preview. Narrowing unchanged: `can_view` is inferred
+/// from non-empty facts, and the `leave_row` visibility predicate
+/// remains the application layer's.
+pub struct PgLeaveApprovalAdapter<W: LeaveWorkflowApprovalPort> {
+    workflow: W,
+    prepared: Option<PreparedDecision>,
+}
+
+impl<W: LeaveWorkflowApprovalPort> PgLeaveApprovalAdapter<W> {
+    pub fn new(workflow: W) -> Self {
+        Self {
+            workflow,
+            prepared: None,
+        }
     }
 }
 
@@ -269,59 +580,340 @@ fn work_actor(actor: &WorkforceCommandActor) -> LeaveWorkActor {
     }
 }
 
-impl ApplicationApprovalPort for PgLeaveApprovalViewAdapter {
+/// Company-bound leave source row for the owner-local approval view
+/// and decision preview (the former inline `view` read, verbatim).
+async fn read_leave_source(
+    connection: &mut PgConnection,
+    company_id: &str,
+    record_id: &str,
+) -> Result<Option<LeaveWorkSourceRow>, BusinessError> {
+    let unavailable = leave_approval_port_unavailable();
+    let row = sqlx::query(
+        "SELECT id,number,state,start_date::text start_date,days,handover_note,created_by,updated_at,cancellation_state FROM leave_requests WHERE id=$1 AND company_id=$2",
+    )
+    .bind(record_id)
+    .bind(company_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(|_| unavailable.clone())?;
+    let Some(row) = row else { return Ok(None) };
+    Ok(Some(LeaveWorkSourceRow {
+        id: row.try_get("id").map_err(|_| unavailable.clone())?,
+        number: row.try_get("number").map_err(|_| unavailable.clone())?,
+        state: row.try_get("state").map_err(|_| unavailable.clone())?,
+        start_date: row.try_get("start_date").map_err(|_| unavailable.clone())?,
+        days: row.try_get::<i32, _>("days").map(i64::from).or_else(|_| row.try_get::<i64, _>("days")).map_err(|_| unavailable.clone())?,
+        handover_note: row.try_get("handover_note").map_err(|_| unavailable.clone())?,
+        created_by: row.try_get("created_by").map_err(|_| unavailable.clone())?,
+        updated_at: row.try_get("updated_at").map_err(|_| unavailable.clone())?,
+        cancellation_state: row.try_get("cancellation_state").map_err(|_| unavailable.clone())?,
+    }))
+}
+
+/// `open` request mapping: actor company, route scope, `phase`
+/// fixed `"request"` (all three TS leave opens), assignee always
+/// `None`, snapshots stringified only here. `blocked_reason`
+/// forwards so the Workflow port's retained first-statement refusal
+/// (`409 APPROVAL_ROUTE_BLOCKED`) stands for any other caller; the
+/// application already refuses a blocked route before calling.
+#[allow(clippy::too_many_arguments)]
+fn workflow_open_request(
+    key: &str,
+    record_type: &str,
+    record_id: &str,
+    requester: &str,
+    route: &LeaveRoute,
+    version: i64,
+    actor: &WorkforceCommandActor,
+    now: i64,
+) -> Result<LeaveWorkflowOpenRequest, BusinessError> {
+    let mut steps = Vec::with_capacity(route.steps.len());
+    for step in &route.steps {
+        let snapshot_json = match step.snapshot.as_ref() {
+            Some(snapshot) => Some(
+                serde_json::to_string(snapshot)
+                    .map_err(|_| leave_approval_port_unavailable())?,
+            ),
+            None => None,
+        };
+        steps.push(LeaveApprovalOpenStep {
+            user_id: step.user_id.clone(),
+            authority: step.authority.clone(),
+            candidate_user_ids: step.candidate_user_ids.clone(),
+            required_role: step.required_role.clone(),
+            stage: step.stage.clone(),
+            snapshot_json,
+        });
+    }
+    Ok(LeaveWorkflowOpenRequest {
+        key: key.to_owned(),
+        company_id: actor.company_id.as_str().to_owned(),
+        branch_id: route.branch_id.clone(),
+        department_id: route.department_id.clone(),
+        record_id: record_id.to_owned(),
+        kind: record_type.to_owned(),
+        phase: "request".to_owned(),
+        requester_user_id: requester.to_owned(),
+        assignee_user_id: None,
+        record_version: version,
+        steps,
+        now,
+        blocked_reason: route.blocked_reason.clone(),
+    })
+}
+
+/// `close` request mapping: actor company/user, record version
+/// verbatim (stored as `reviewed_version` only by the Workflow close).
+#[allow(clippy::too_many_arguments)]
+fn workflow_close_request(
+    key: &str,
+    record_type: &str,
+    record_id: &str,
+    reason: &str,
+    expected_version: i64,
+    actor: &WorkforceCommandActor,
+    now: i64,
+) -> LeaveWorkflowCloseRequest {
+    LeaveWorkflowCloseRequest {
+        key: key.to_owned(),
+        company_id: actor.company_id.as_str().to_owned(),
+        record_id: record_id.to_owned(),
+        kind: record_type.to_owned(),
+        user_id: actor.user_id.clone(),
+        reason: reason.to_owned(),
+        expected_version,
+        now,
+    }
+}
+
+/// Decision-evidence actor from the sealed actor fields only (the
+/// retained `activeAuthority` evidence subset: `WorkforceCommandActor`
+/// carries no authority object, so entries stay empty — OC92 §8).
+fn decision_evidence_actor(actor: &WorkforceCommandActor) -> ExpenseDecisionEvidenceActor {
+    ExpenseDecisionEvidenceActor {
+        user_id: actor.user_id.clone(),
+        company_id: actor.company_id.as_str().to_owned(),
+        assignment_id: actor.assignment_id.clone(),
+        role: actor.role.clone(),
+        branch_id: actor.branch_id.as_ref().map(|id| id.as_str().to_owned()),
+        department_id: actor
+            .department_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        authority_entries: vec![],
+    }
+}
+
+impl<W: LeaveWorkflowApprovalPort> ApplicationApprovalPort for PgLeaveApprovalAdapter<W> {
     fn open<'a>(
         &'a mut self,
-        _unit: Option<&'a mut PgConnection>,
-        _key: &'a str,
-        _record_type: &'a str,
-        _record_id: &'a str,
-        _requester: &'a str,
-        _route: &'a LeaveRoute,
-        _version: i64,
+        unit: Option<&'a mut PgConnection>,
+        key: &'a str,
+        record_type: &'a str,
+        record_id: &'a str,
+        requester: &'a str,
+        route: &'a LeaveRoute,
+        version: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> crate::application::leave::LeaveCommandFuture<'a, crate::application::leave::LeaveApprovalInstance, BusinessError> {
-        Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(leave_approval_port_unavailable());
+            };
+            let request = workflow_open_request(
+                key,
+                record_type,
+                record_id,
+                requester,
+                route,
+                version,
+                actor,
+                now.get(),
+            )?;
+            let instance_id = self
+                .workflow
+                .open_owner(connection, &request)
+                .await
+                .map_err(map_tx)?;
+            Ok(LeaveApprovalInstance { instance_id })
+        })
     }
 
     fn prepare_decision<'a>(
         &'a mut self,
-        _unit: Option<&'a mut PgConnection>,
-        _key: &'a str,
-        _record_type: &'a str,
-        _record_id: &'a str,
-        _approve: bool,
-        _note: &'a str,
-        _expected_version: i64,
-        _override_decision: bool,
+        unit: Option<&'a mut PgConnection>,
+        key: &'a str,
+        record_type: &'a str,
+        record_id: &'a str,
+        approve: bool,
+        note: &'a str,
+        expected_version: i64,
+        override_decision: bool,
+        actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> crate::application::leave::LeaveCommandFuture<'a, crate::application::leave::LeaveDecisionFact, BusinessError> {
-        Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(leave_approval_port_unavailable());
+            };
+            let source = read_leave_source(connection, actor.company_id.as_str(), record_id)
+                .await?
+                .ok_or_else(crate::domain::leave::not_found)?;
+            let preview = leave_decision_preview(
+                connection,
+                &work_actor(actor),
+                record_type,
+                &source,
+                approve,
+                override_decision,
+                note,
+            )
+            .await
+            .map_err(map_tx)?;
+            self.prepared = Some(PreparedDecision::from_preview(
+                key,
+                record_type,
+                record_id,
+                approve,
+                note,
+                expected_version,
+                &preview,
+            ));
+            Ok(LeaveDecisionFact {
+                instance_id: preview.instance_id,
+                final_decision: preview.final_decision,
+            })
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
     fn apply_decision<'a>(
         &'a mut self,
-        _unit: Option<&'a mut PgConnection>,
-        _key: &'a str,
-        _record_type: &'a str,
-        _record_id: &'a str,
-        _approve: bool,
-        _note: &'a str,
-        _expected_version: i64,
-        _override_decision: bool,
+        unit: Option<&'a mut PgConnection>,
+        key: &'a str,
+        record_type: &'a str,
+        record_id: &'a str,
+        approve: bool,
+        note: &'a str,
+        expected_version: i64,
+        override_decision: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> crate::application::leave::LeaveCommandFuture<'a, (), BusinessError> {
-        Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(leave_approval_port_unavailable());
+            };
+            let cached = self.prepared.clone().filter(|prepared| {
+                prepared.matches(
+                    key,
+                    record_type,
+                    record_id,
+                    approve,
+                    note,
+                    expected_version,
+                )
+            });
+            let prepared = match cached {
+                Some(prepared) => prepared,
+                // Apply must be correct stand-alone: re-run the
+                // read-only preview fresh in this transaction.
+                None => {
+                    let source =
+                        read_leave_source(connection, actor.company_id.as_str(), record_id)
+                            .await?
+                            .ok_or_else(crate::domain::leave::not_found)?;
+                    let preview = leave_decision_preview(
+                        connection,
+                        &work_actor(actor),
+                        record_type,
+                        &source,
+                        approve,
+                        override_decision,
+                        note,
+                    )
+                    .await
+                    .map_err(map_tx)?;
+                    PreparedDecision::from_preview(
+                        key,
+                        record_type,
+                        record_id,
+                        approve,
+                        note,
+                        expected_version,
+                        &preview,
+                    )
+                }
+            };
+            let evidence_actor = decision_evidence_actor(actor);
+            let evidence_json = if override_decision {
+                override_decision_evidence_json(
+                    &evidence_actor,
+                    approve,
+                    &prepared.current_approver_user_id,
+                )
+            } else {
+                plain_decision_evidence_json(&evidence_actor)
+            };
+            let request = LeaveWorkflowPrepareRequest {
+                key: key.to_owned(),
+                company_id: actor.company_id.as_str().to_owned(),
+                user_id: actor.user_id.clone(),
+                assignment_id: actor.assignment_id.clone(),
+                role: actor.role.clone(),
+                record_id: record_id.to_owned(),
+                kind: record_type.to_owned(),
+                approve,
+                note: note.to_owned(),
+                // INSTANCE version, never the record version (§7.3).
+                expected_version: prepared.instance_version,
+                override_decision,
+                can_override: prepared.can_override,
+                evidence_json,
+                now: now.get(),
+            };
+            let outcome = self
+                .workflow
+                .prepare_owner(connection, &request)
+                .await
+                .map_err(map_tx)?;
+            if outcome.final_decision != prepared.final_decision {
+                return Err(leave_approval_port_unavailable());
+            }
+            Ok(())
+        })
     }
 
     fn close<'a>(
         &'a mut self,
-        _unit: Option<&'a mut PgConnection>,
-        _key: &'a str,
-        _record_type: &'a str,
-        _record_id: &'a str,
-        _reason: &'a str,
-        _expected_version: i64,
+        unit: Option<&'a mut PgConnection>,
+        key: &'a str,
+        record_type: &'a str,
+        record_id: &'a str,
+        reason: &'a str,
+        expected_version: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> crate::application::leave::LeaveCommandFuture<'a, (), BusinessError> {
-        Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(leave_approval_port_unavailable());
+            };
+            let request = workflow_close_request(
+                key,
+                record_type,
+                record_id,
+                reason,
+                expected_version,
+                actor,
+                now.get(),
+            );
+            self.workflow
+                .close_owner(connection, &request)
+                .await
+                .map_err(map_tx)
+        })
     }
 
     fn view<'a>(
@@ -335,25 +927,10 @@ impl ApplicationApprovalPort for PgLeaveApprovalViewAdapter {
             let Some(connection) = unit else {
                 return Err(crate::domain::leave::leave_approval_port_unavailable());
             };
-            let row = sqlx::query(
-                "SELECT id,number,state,start_date::text start_date,days,handover_note,created_by,updated_at,cancellation_state FROM leave_requests WHERE id=$1 AND company_id=$2",
-            )
-            .bind(record_id)
-            .bind(actor.company_id.as_str())
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?;
-            let Some(row) = row else { return Ok(None) };
-            let source = LeaveWorkSourceRow {
-                id: row.try_get("id").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                number: row.try_get("number").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                state: row.try_get("state").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                start_date: row.try_get("start_date").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                days: row.try_get::<i32, _>("days").map(i64::from).or_else(|_| row.try_get::<i64, _>("days")).map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                handover_note: row.try_get("handover_note").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                created_by: row.try_get("created_by").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                updated_at: row.try_get("updated_at").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
-                cancellation_state: row.try_get("cancellation_state").map_err(|_| crate::domain::leave::leave_approval_port_unavailable())?,
+            let Some(source) =
+                read_leave_source(connection, actor.company_id.as_str(), record_id).await?
+            else {
+                return Ok(None);
             };
             let facts = PgLeaveApprovalFull
                 .leave_view(Some(connection), &work_actor(actor), &source)
@@ -787,9 +1364,11 @@ where
 }
 
 /// Exact constructor for `crate::leave_r3::register_leave_backend`:
-/// real staff/route Pg ports, owner approval view, and the real Files
-/// evidence *read* port; Workflow approval writes and the Files
-/// evidence *bind* fail closed until the lead trait redesign lands.
+/// real staff/route Pg ports, the delegating approval adapter over
+/// the fail-closed narrow Workflow port, and the real Files evidence
+/// *read* port; Workflow approval writes stay unavailable and the
+/// Files evidence *bind* stays fail-closed until composition binds
+/// the real Workflow port.
 pub fn pg_leave_requests_backend(
     pools: BTreeMap<String, DatabasePool>,
     resolve_actor: LeaveActorResolver,
@@ -799,17 +1378,18 @@ pub fn pg_leave_requests_backend(
         resolve_actor,
         PgLeaveStaffPort::new,
         PgLeaveRoutePort::new,
-        PgLeaveApprovalViewAdapter::new,
+        || PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort),
         PgLeaveEvidencePort::new,
     ))
 }
 
-/// Concrete backend with real staff/route Pg ports, the owner approval
-/// *view* adapter and the Files evidence read port (bind fail-closed).
+/// Concrete backend with real staff/route Pg ports, the delegating
+/// approval adapter over the fail-closed narrow Workflow port, and
+/// the Files evidence read port (bind fail-closed).
 pub type PgLeaveRequestsBackendDefault = PgLeaveRequestsBackend<
     PgLeaveStaffPort,
     PgLeaveRoutePort,
-    PgLeaveApprovalViewAdapter,
+    PgLeaveApprovalAdapter<NoLeaveWorkflowApprovalPort>,
     PgLeaveEvidencePort,
 >;
 
@@ -825,7 +1405,39 @@ pub fn pg_leave_requests_backend_authorized(
         Arc::new(|_, _| Err(unavailable())),
         PgLeaveStaffPort::new,
         PgLeaveRoutePort::new,
-        PgLeaveApprovalViewAdapter::new,
+        || PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort),
+        PgLeaveEvidencePort::new,
+    ))
+}
+
+/// Concrete backend whose approval adapter delegates to the bound
+/// narrow Workflow port `W` (composition's binding, OC92 §6).
+pub type PgLeaveRequestsBackendWorkflow<W> = PgLeaveRequestsBackend<
+    PgLeaveStaffPort,
+    PgLeaveRoutePort,
+    PgLeaveApprovalAdapter<W>,
+    PgLeaveEvidencePort,
+>;
+
+/// Authorized constructor with the real Workflow port bound: the
+/// resolver always fails closed (composition resolves the sealed
+/// actor itself and calls `detail_on`/`command_on` on its authorizer
+/// connection, the same caller-owned transaction the Workflow ports
+/// run on). `W: Clone` because the approval factory clones the
+/// binding fresh per command (composition's binding is a unit struct).
+pub fn pg_leave_requests_backend_authorized_with_workflow<W>(
+    pools: BTreeMap<String, DatabasePool>,
+    workflow: W,
+) -> Arc<PgLeaveRequestsBackendWorkflow<W>>
+where
+    W: LeaveWorkflowApprovalPort + Clone + 'static,
+{
+    Arc::new(PgLeaveRequestsBackend::new(
+        pools,
+        Arc::new(|_, _| Err(unavailable())),
+        PgLeaveStaffPort::new,
+        PgLeaveRoutePort::new,
+        move || PgLeaveApprovalAdapter::new(workflow.clone()),
         PgLeaveEvidencePort::new,
     ))
 }
@@ -1147,7 +1759,7 @@ mod tests {
             Arc::new(resolver),
             PgLeaveStaffPort::new,
             PgLeaveRoutePort::new,
-            PgLeaveApprovalViewAdapter::new,
+            || PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort),
             || NoLeaveEvidencePort,
         );
         let actor = LeaveActor {
@@ -1182,7 +1794,7 @@ mod tests {
             Arc::new(resolver),
             PgLeaveStaffPort::new,
             PgLeaveRoutePort::new,
-            PgLeaveApprovalViewAdapter::new,
+            || PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort),
             || NoLeaveEvidencePort,
         );
         let mut headers = HeaderMap::new();
@@ -1278,10 +1890,29 @@ mod tests {
         assert_eq!(error.code, "LEAVE_EVIDENCE_PORT_UNAVAILABLE");
     }
 
+    fn approval_actor() -> WorkforceCommandActor {
+        use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+        WorkforceCommandActor {
+            user_id: "owner".into(),
+            holding_id: HoldingId::new("holding").unwrap(),
+            company_id: CompanyId::new("company").unwrap(),
+            branch_id: None,
+            department_id: None,
+            assignment_id: "assignment".into(),
+            role: "employee".into(),
+            permissions: vec![],
+            work_context: "a".repeat(64),
+            expires_at: 1_800_000_100_000,
+            beta: true,
+        }
+    }
+
     #[test]
     fn approval_writes_and_recorded_decision_fail_closed_without_connection() {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut adapter = PgLeaveApprovalViewAdapter::new();
+        let actor = approval_actor();
+        let now = TimestampMillis::new(1_800_000_000_000);
+        let mut adapter = PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort);
         let route = LeaveRoute::default();
         let error = rt
             .block_on(adapter.open(
@@ -1292,28 +1923,32 @@ mod tests {
                 "owner",
                 &route,
                 1,
+                &actor,
+                now,
             ))
             .unwrap_err();
         assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE");
         let error = rt
             .block_on(adapter.prepare_decision(
-                None, "key-1", "leave", "leave-1", true, "ok", 2, false,
+                None, "key-1", "leave", "leave-1", true, "ok", 2, false, &actor, now,
             ))
             .unwrap_err();
         assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE");
         let error = rt
             .block_on(adapter.apply_decision(
-                None, "key-1", "leave", "leave-1", true, "ok", 2, false,
+                None, "key-1", "leave", "leave-1", true, "ok", 2, false, &actor, now,
             ))
             .unwrap_err();
         assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE");
         let error = rt
-            .block_on(adapter.close(None, "key-1", "leave", "leave-1", "cancel", 2))
+            .block_on(adapter.close(
+                None, "key-1", "leave", "leave-1", "cancel", 2, &actor, now,
+            ))
             .unwrap_err();
         assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE");
         // Recorded decision is a real read: no connection fails closed
         // instead of answering a fabricated `false`.
-        let mut adapter = PgLeaveApprovalViewAdapter::new();
+        let mut adapter = PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort);
         let error = rt
             .block_on(ApplicationApprovalPort::recorded_decision(
                 &mut adapter,
@@ -1321,6 +1956,124 @@ mod tests {
                 "company",
                 "leave-1",
                 "owner",
+            ))
+            .unwrap_err();
+        assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE");
+    }
+
+    #[test]
+    fn workflow_open_request_maps_phase_kind_scope_and_snapshots() {
+        let actor = approval_actor();
+        let route = LeaveRoute {
+            steps: vec![
+                LeaveRouteStep {
+                    user_id: "manager".into(),
+                    authority: "department".into(),
+                    candidate_user_ids: vec!["manager".into()],
+                    required_role: None,
+                    stage: Some("department_approval".into()),
+                    snapshot: Some(json!({"departmentPolicyVersion": 3})),
+                },
+                LeaveRouteStep {
+                    user_id: "hr".into(),
+                    authority: "hr_admin".into(),
+                    candidate_user_ids: vec![],
+                    required_role: None,
+                    stage: Some("hr_approval".into()),
+                    snapshot: None,
+                },
+            ],
+            branch_id: Some("branch-1".into()),
+            department_id: Some("dept-1".into()),
+            blocked_reason: None,
+        };
+        let request = workflow_open_request(
+            "key-1", "leave", "leave-1", "owner", &route, 2, &actor, 42,
+        )
+        .unwrap();
+        assert_eq!(request.key, "key-1");
+        assert_eq!(request.company_id, "company");
+        assert_eq!(request.branch_id.as_deref(), Some("branch-1"));
+        assert_eq!(request.department_id.as_deref(), Some("dept-1"));
+        assert_eq!(request.record_id, "leave-1");
+        assert_eq!(request.kind, "leave");
+        assert_eq!(request.phase, "request");
+        assert_eq!(request.requester_user_id, "owner");
+        assert_eq!(request.assignee_user_id, None);
+        assert_eq!(request.record_version, 2);
+        assert_eq!(request.now, 42);
+        assert_eq!(request.blocked_reason, None);
+        assert_eq!(request.steps.len(), 2);
+        assert_eq!(
+            request.steps[0].snapshot_json.as_deref(),
+            Some("{\"departmentPolicyVersion\":3}")
+        );
+        assert_eq!(request.steps[1].snapshot_json, None);
+        assert_eq!(request.steps[1].stage.as_deref(), Some("hr_approval"));
+    }
+
+    #[test]
+    fn workflow_close_request_passes_actor_and_version_through() {
+        let actor = approval_actor();
+        let request =
+            workflow_close_request("key-1", "leave", "leave-1", "cancel", 7, &actor, 99);
+        assert_eq!(request.key, "key-1");
+        assert_eq!(request.company_id, "company");
+        assert_eq!(request.record_id, "leave-1");
+        assert_eq!(request.kind, "leave");
+        assert_eq!(request.user_id, "owner");
+        assert_eq!(request.reason, "cancel");
+        assert_eq!(request.expected_version, 7);
+        assert_eq!(request.now, 99);
+    }
+
+    #[test]
+    fn prepared_decision_cache_mismatch_never_reaches_workflow_without_connection() {
+        let cached = PreparedDecision {
+            key: "key-1".into(),
+            kind: "leave".into(),
+            record_id: "leave-1".into(),
+            approve: true,
+            note: "ok".into(),
+            expected_version: 2,
+            instance_id: "approval-key-1".into(),
+            instance_version: 3,
+            final_decision: true,
+            can_override: false,
+            current_approver_user_id: "manager".into(),
+        };
+        assert!(cached.matches("key-1", "leave", "leave-1", true, "ok", 2));
+        assert!(!cached.matches("key-2", "leave", "leave-1", true, "ok", 2));
+        assert!(!cached.matches(
+            "key-1",
+            "leave_cancellation",
+            "leave-1",
+            true,
+            "ok",
+            2
+        ));
+        assert!(!cached.matches("key-1", "leave", "leave-2", true, "ok", 2));
+        assert!(!cached.matches("key-1", "leave", "leave-1", false, "ok", 2));
+        assert!(!cached.matches("key-1", "leave", "leave-1", true, "no", 2));
+        assert!(!cached.matches("key-1", "leave", "leave-1", true, "ok", 3));
+        // Even a matched cache fails closed without a connection,
+        // before the Workflow port is touched.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let actor = approval_actor();
+        let mut adapter = PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort);
+        adapter.prepared = Some(cached);
+        let error = rt
+            .block_on(adapter.apply_decision(
+                None,
+                "key-2",
+                "leave",
+                "leave-1",
+                true,
+                "ok",
+                2,
+                false,
+                &actor,
+                TimestampMillis::new(42),
             ))
             .unwrap_err();
         assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE");

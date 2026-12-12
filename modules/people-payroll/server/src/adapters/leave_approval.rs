@@ -173,6 +173,7 @@ struct InstanceRow {
     blocked_reason: Option<String>,
     branch_id: Option<String>,
     department_id: Option<String>,
+    version: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -184,6 +185,7 @@ struct StepRow {
     required_role: Option<String>,
     stage: Option<String>,
     route_snapshot_json: Option<String>,
+    state: String,
 }
 
 impl StepRow {
@@ -205,14 +207,17 @@ struct FullView {
 
 /// Workflow `read_latest_instance` CURRENT form (provenance:
 /// `modules/workflow/server/src/adapters/staff_approval.rs`),
-/// extended with the instance branch/department columns and the
+/// extended with the instance branch/department/version columns
+/// (version is the decision-preview apply guard, OC92 §5.2) and the
 /// record-type bind the retained view reads per kind.
-const SQL_CURRENT_INSTANCE: &str = "SELECT id,phase,requester_user_id,assignee_user_id,state,current_step,blocked_reason,branch_id,department_id FROM approval_instances WHERE record_type=$3 AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1";
+const SQL_CURRENT_INSTANCE: &str = "SELECT id,phase,requester_user_id,assignee_user_id,state,current_step,blocked_reason,branch_id,department_id,version FROM approval_instances WHERE record_type=$3 AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1";
 
 /// Workflow `read_steps` columns (ibid.), including the approver
-/// legal name; the expense-only pool column the retained step
-/// carries is not read because no leave branch consumes it.
-const SQL_STEPS: &str = "SELECT s.ordinal,s.approver_user_id,s.authority,s.required_role,s.stage,s.route_snapshot_json,p.legal_name approver_name FROM approval_steps s LEFT JOIN hr_people p ON p.user_id=s.approver_user_id AND p.company_id=$2 AND p.merged_into_id IS NULL WHERE s.instance_id=$1 ORDER BY s.ordinal LIMIT 100";
+/// legal name and the step state the decision preview's
+/// final-ness read consumes; the expense-only pool column the
+/// retained step carries is not read because no leave branch
+/// consumes it.
+const SQL_STEPS: &str = "SELECT s.ordinal,s.approver_user_id,s.authority,s.required_role,s.stage,s.route_snapshot_json,s.state,p.legal_name approver_name FROM approval_steps s LEFT JOIN hr_people p ON p.user_id=s.approver_user_id AND p.company_id=$2 AND p.merged_into_id IS NULL WHERE s.instance_id=$1 ORDER BY s.ordinal LIMIT 100";
 
 /// Organization `org_read_appointed_authority`
 /// (`organization_owner_write.rs`), binds `[company, person, now]`.
@@ -599,6 +604,7 @@ async fn approval_view(
         blocked_reason: instance_row.try_get("blocked_reason")?,
         branch_id: instance_row.try_get("branch_id")?,
         department_id: instance_row.try_get("department_id")?,
+        version: instance_row.try_get("version")?,
     };
     let step_rows = sqlx::query(SQL_STEPS)
         .bind(&instance.id)
@@ -615,6 +621,7 @@ async fn approval_view(
             required_role: found.try_get("required_role")?,
             stage: found.try_get("stage")?,
             route_snapshot_json: found.try_get("route_snapshot_json")?,
+            state: found.try_get("state")?,
         });
     }
     let current = if instance.state == "pending" {
@@ -675,6 +682,142 @@ async fn approval_view(
         can_override,
         blocked_reason,
         current_approver_name: current.and_then(|step| step.approver_name.clone()),
+    })
+}
+
+/// Read-only decision preview for the application leave command's
+/// `prepare_decision` (OC92 §5.2): retained reason gates first, then
+/// the latest instance/step state and the TS-`approvalView`-faithful
+/// eligibility from [`approval_view`]. Errors carry the Workflow
+/// inner codes (`REASON_REQUIRED`, `APPROVAL_INSTANCE_NOT_FOUND`,
+/// `APPROVAL_NOT_PENDING`, `APPROVAL_STEP_MISSING`,
+/// `CURRENT_APPROVER_REQUIRED`) so the composing Workflow apply
+/// surfaces the retained refusal verbatim. `instance_version` is the
+/// version the Workflow apply compares its `expected_version`
+/// against (the instance version, not the people record version).
+pub(crate) struct LeaveDecisionPreview {
+    pub instance_id: String,
+    pub instance_version: i64,
+    pub final_decision: bool,
+    pub can_decide: bool,
+    pub can_override: bool,
+    pub current_approver_user_id: String,
+    pub blocked_reason: Option<String>,
+}
+
+pub(crate) async fn leave_decision_preview(
+    connection: &mut PgConnection,
+    actor: &LeaveWorkActor,
+    kind: &str,
+    row: &LeaveWorkSourceRow,
+    approve: bool,
+    override_decision: bool,
+    note: &str,
+) -> Result<LeaveDecisionPreview, Error> {
+    if !approve && note.trim().is_empty() {
+        return Err(Error::from(BusinessError::invalid(
+            "REASON_REQUIRED",
+            "Explain why this work is being rejected.",
+        )));
+    }
+    if override_decision && note.trim().chars().count() < 3 {
+        return Err(Error::from(BusinessError::invalid(
+            "REASON_REQUIRED",
+            "Explain why this work is being rejected.",
+        )));
+    }
+    let instance_row = sqlx::query(SQL_CURRENT_INSTANCE)
+        .bind(&row.id)
+        .bind(&actor.company_id)
+        .bind(kind)
+        .fetch_optional(&mut *connection)
+        .await?;
+    let Some(instance_row) = instance_row else {
+        return Err(Error::from(BusinessError::new(
+            FailureKind::NotFound,
+            "APPROVAL_INSTANCE_NOT_FOUND",
+            "The approval is not available.",
+        )));
+    };
+    let instance = InstanceRow {
+        id: instance_row.try_get("id")?,
+        phase: instance_row.try_get("phase")?,
+        requester_user_id: instance_row.try_get("requester_user_id")?,
+        assignee_user_id: instance_row.try_get("assignee_user_id")?,
+        state: instance_row.try_get("state")?,
+        current_step: instance_row.try_get("current_step")?,
+        blocked_reason: instance_row.try_get("blocked_reason")?,
+        branch_id: instance_row.try_get("branch_id")?,
+        department_id: instance_row.try_get("department_id")?,
+        version: instance_row.try_get("version")?,
+    };
+    if instance.state != "pending" {
+        return Err(Error::from(BusinessError::new(
+            FailureKind::Conflict,
+            "APPROVAL_NOT_PENDING",
+            "Only a pending approval can be decided.",
+        )));
+    }
+    let step_rows = sqlx::query(SQL_STEPS)
+        .bind(&instance.id)
+        .bind(&actor.company_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut steps = Vec::with_capacity(step_rows.len());
+    for found in step_rows {
+        steps.push(StepRow {
+            ordinal: found.try_get("ordinal")?,
+            approver_user_id: found.try_get("approver_user_id")?,
+            approver_name: found.try_get("approver_name")?,
+            authority: found.try_get("authority")?,
+            required_role: found.try_get("required_role")?,
+            stage: found.try_get("stage")?,
+            route_snapshot_json: found.try_get("route_snapshot_json")?,
+            state: found.try_get("state")?,
+        });
+    }
+    let Some(current) = steps
+        .iter()
+        .find(|step| step.ordinal == instance.current_step)
+    else {
+        return Err(Error::from(BusinessError::new(
+            FailureKind::Conflict,
+            "APPROVAL_STEP_MISSING",
+            "The current approval step is missing.",
+        )));
+    };
+    let current_approver_user_id = current.approver_user_id.clone();
+    let current_ordinal = current.ordinal;
+    let view = approval_view(connection, actor, kind, &row.id).await?;
+    let final_decision = !approve
+        || !steps
+            .iter()
+            .any(|step| step.ordinal > current_ordinal && step.state == "pending");
+    let eligible = if override_decision {
+        view.can_override
+    } else {
+        view.can_decide
+    };
+    if !eligible {
+        // `BusinessError` messages are `&'static str`, so the view's
+        // dynamic `blocked_reason` cannot ride in the message; the
+        // Workflow static message stands (code/kind verbatim). The
+        // reason itself still surfaces on the eligible preview and
+        // in the owner-local view.
+        return Err(Error::from(BusinessError::new(
+            FailureKind::Forbidden,
+            "CURRENT_APPROVER_REQUIRED",
+            "Only the named approver of the current step can decide.",
+        )));
+    }
+    Ok(LeaveDecisionPreview {
+        instance_id: instance.id,
+        instance_version: instance.version,
+        final_decision,
+        can_decide: view.can_decide,
+        can_override: view.can_override,
+        current_approver_user_id,
+        blocked_reason: view.blocked_reason,
     })
 }
 

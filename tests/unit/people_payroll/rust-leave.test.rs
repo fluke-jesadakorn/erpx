@@ -11,7 +11,8 @@ use erpx_people_payroll_server::public::leave::{
     LeaveCancellationWrite, LeaveCommandFuture, LeaveCommandRepository, LeaveDecisionFact,
     LeaveDecisionWrite, LeaveEmployeeInsert, LeaveEvidenceBindRequest, LeaveEvidenceManifest,
     LeaveEvidenceManifestWrite, LeaveEvidencePolicyRule, LeaveInsert, LeaveLedgerEntry,
-    LeaveRequestRow, LeaveRoute, LeaveRoutePort, LeaveStaffFacts, LeaveStaffPort, LeaveUpdate,
+    LeaveRequestRow, LeaveRoute, LeaveRoutePort, LeaveRouteStep, LeaveStaffFacts, LeaveStaffPort,
+    LeaveUpdate,
     NoLeaveApprovalPort, NoLeaveEvidencePort, StoredLeaveReceipt, create_leave, decide_leave,
     decide_leave_cancellation, run_leave_accruals, save_or_submit_leave, transition_leave,
 };
@@ -340,7 +341,7 @@ impl LeaveStaffPort for FakeStaff {
     }
 }
 
-struct FakeRoute;
+struct FakeRoute(LeaveRoute);
 
 impl LeaveRoutePort for FakeRoute {
     fn route<'a>(
@@ -348,8 +349,9 @@ impl LeaveRoutePort for FakeRoute {
         _: Option<&'a mut PgConnection>,
         _: &'a str,
         _: &'a str,
+        _: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveRoute, BusinessError> {
-        Box::pin(async { Ok(LeaveRoute::default()) })
+        Box::pin(async move { Ok(self.0.clone()) })
     }
 }
 
@@ -358,6 +360,11 @@ struct FakeApproval {
     opens: usize,
     decisions: usize,
     closes: usize,
+    /// `(actor.user_id, now)` per write call, in call order.
+    calls: Vec<(String, i64)>,
+    opened_steps: Vec<LeaveRouteStep>,
+    opened_branch: Option<String>,
+    opened_department: Option<String>,
 }
 
 impl Default for FakeApproval {
@@ -367,6 +374,10 @@ impl Default for FakeApproval {
             opens: 0,
             decisions: 0,
             closes: 0,
+            calls: Vec::new(),
+            opened_steps: Vec::new(),
+            opened_branch: None,
+            opened_department: None,
         }
     }
 }
@@ -379,11 +390,17 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a str,
         _: &'a str,
-        _: &'a LeaveRoute,
+        route: &'a LeaveRoute,
         _: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveApprovalInstance, BusinessError> {
         Box::pin(async move {
             self.opens += 1;
+            self.calls.push((actor.user_id.clone(), now.get()));
+            self.opened_steps = route.steps.clone();
+            self.opened_branch = route.branch_id.clone();
+            self.opened_department = route.department_id.clone();
             Ok(LeaveApprovalInstance {
                 instance_id: "approval".into(),
             })
@@ -399,8 +416,11 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: i64,
         _: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveDecisionFact, BusinessError> {
         Box::pin(async move {
+            self.calls.push((actor.user_id.clone(), now.get()));
             Ok(LeaveDecisionFact {
                 instance_id: "approval".into(),
                 final_decision: self.final_decision,
@@ -417,9 +437,12 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: i64,
         _: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError> {
         Box::pin(async move {
             self.decisions += 1;
+            self.calls.push((actor.user_id.clone(), now.get()));
             Ok(())
         })
     }
@@ -431,9 +454,12 @@ impl LeaveApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a str,
         _: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError> {
         Box::pin(async move {
             self.closes += 1;
+            self.calls.push((actor.user_id.clone(), now.get()));
             Ok(())
         })
     }
@@ -539,7 +565,7 @@ fn decision_body() -> Value {
 async fn create_is_idempotent_and_writes_once() {
     let mut repo = FakeRepo::default();
     let mut staff = FakeStaff(Some(staff()));
-    let mut route = FakeRoute;
+    let mut route = FakeRoute(LeaveRoute::default());
     let mut approval = FakeApproval::default();
     let mut evidence = FakeEvidence::default();
     let first = create_leave(
@@ -579,7 +605,19 @@ async fn create_is_idempotent_and_writes_once() {
 async fn submit_requires_the_requester_and_current_version() {
     let mut repo = FakeRepo::with_row(row());
     let mut staff_port = FakeStaff(Some(staff()));
-    let mut route = FakeRoute;
+    let mut route = FakeRoute(LeaveRoute {
+        steps: vec![LeaveRouteStep {
+            user_id: "manager".into(),
+            authority: "department".into(),
+            candidate_user_ids: vec!["manager".into()],
+            required_role: None,
+            stage: Some("department_approval".into()),
+            snapshot: None,
+        }],
+        branch_id: Some("branch".into()),
+        department_id: Some("department".into()),
+        blocked_reason: None,
+    });
     let mut approval = FakeApproval::default();
     let mut evidence = FakeEvidence::default();
     let result = save_or_submit_leave(
@@ -599,6 +637,13 @@ async fn submit_requires_the_requester_and_current_version() {
     assert_eq!(result.state, "pending_approval");
     assert_eq!(result.version, 2);
     assert_eq!(approval.opens, 1);
+    // The sealed actor + timestamp and the stepped route (steps and
+    // scope) reach `open` unchanged (OC92 §10.1).
+    assert_eq!(approval.calls, vec![("owner".to_owned(), NOW.get())]);
+    assert_eq!(approval.opened_steps.len(), 1);
+    assert_eq!(approval.opened_steps[0].user_id, "manager");
+    assert_eq!(approval.opened_branch.as_deref(), Some("branch"));
+    assert_eq!(approval.opened_department.as_deref(), Some("department"));
     assert_eq!(repo.update_calls, 1);
 
     let mut foreign = FakeRepo::with_row(LeaveRequestRow {
@@ -612,7 +657,7 @@ async fn submit_requires_the_requester_and_current_version() {
         &key("leave-submit-2"),
         &mut foreign,
         &mut FakeStaff(Some(staff())),
-        &mut FakeRoute,
+        &mut FakeRoute(LeaveRoute::default()),
         &mut FakeApproval::default(),
         &mut FakeEvidence::default(),
         NOW,
@@ -632,7 +677,7 @@ async fn submit_requires_the_requester_and_current_version() {
         &key("leave-submit-3"),
         &mut stale,
         &mut FakeStaff(Some(staff())),
-        &mut FakeRoute,
+        &mut FakeRoute(LeaveRoute::default()),
         &mut FakeApproval::default(),
         &mut FakeEvidence::default(),
         NOW,
@@ -711,6 +756,14 @@ async fn final_approval_requires_clean_evidence_and_commits_usage() {
     assert_eq!(result.state, "approved");
     assert_eq!(repo.balance_calls, 2);
     assert_eq!(repo.decide_calls, 1);
+    // Three previews (two refused before apply) plus one apply, each
+    // carrying the sealed actor + timestamp (OC92 §10.1).
+    assert_eq!(approval.calls.len(), 4);
+    assert!(approval
+        .calls
+        .iter()
+        .all(|(user, at)| user == "owner" && *at == NOW.get()));
+    assert_eq!(approval.decisions, 1);
     pending.state = "approved".into();
 }
 
@@ -747,7 +800,7 @@ async fn approved_cancellation_opens_review_and_reverses_usage() {
         state: "approved".into(),
         ..row()
     });
-    let mut route = FakeRoute;
+    let mut route = FakeRoute(LeaveRoute::default());
     let mut approval = FakeApproval::default();
     let mut evidence = FakeEvidence::default();
     let body = json!({"action": "cancel", "expectedVersion": 1, "note": "Plans changed"});
@@ -789,6 +842,40 @@ async fn approved_cancellation_opens_review_and_reverses_usage() {
     assert_eq!(result.state, "cancelled");
     assert_eq!(result.cancellation_state.as_deref(), Some("approved"));
     assert_eq!(repo.balance_calls, 1);
+    // Cancellation decide passes the sealed actor + timestamp
+    // through preview and apply (OC92 §10.1).
+    assert_eq!(approval.calls.len(), 2);
+    assert!(approval
+        .calls
+        .iter()
+        .all(|(user, at)| user == "owner" && *at == NOW.get()));
+    assert_eq!(approval.decisions, 1);
+}
+
+#[tokio::test]
+async fn cancel_of_pending_closes_with_sealed_actor() {
+    let mut repo = FakeRepo::with_row(LeaveRequestRow {
+        state: "pending_approval".into(),
+        ..row()
+    });
+    let mut approval = FakeApproval::default();
+    let body = json!({"action": "cancel", "expectedVersion": 1, "note": "Plans changed"});
+    let result = transition_leave(
+        &actor(),
+        "leave-request-1",
+        &body,
+        &key("leave-cancel-pending-1"),
+        &mut repo,
+        &mut FakeRoute(LeaveRoute::default()),
+        &mut approval,
+        &mut FakeEvidence::default(),
+        NOW,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.state, "cancelled");
+    assert_eq!(approval.closes, 1);
+    assert_eq!(approval.calls, vec![("owner".to_owned(), NOW.get())]);
 }
 
 #[tokio::test]
@@ -820,7 +907,7 @@ async fn default_ports_fail_closed() {
         &key("leave-submit-closed"),
         &mut repo,
         &mut FakeStaff(Some(staff())),
-        &mut FakeRoute,
+        &mut FakeRoute(LeaveRoute::default()),
         &mut NoLeaveApprovalPort,
         &mut NoLeaveEvidencePort,
         NOW,

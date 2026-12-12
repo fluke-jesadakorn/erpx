@@ -94,8 +94,28 @@ impl LeaveStaffPort for NoLeaveStaffPort {
     }
 }
 
+/// One resolved `peopleRequestRoute` step. Field-for-field mirror of
+/// the department route's `RouteStepFact` (stringification of
+/// `snapshot` happens only at the Workflow boundary).
+#[derive(Clone, Debug, Default)]
+pub struct LeaveRouteStep {
+    pub user_id: String,
+    pub authority: String,
+    pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
+    pub stage: Option<String>,
+    pub snapshot: Option<Value>,
+}
+
+/// The retained `peopleRequestRoute`: ordered steps plus the route
+/// scope (company comes from the actor, not duplicated here) and any
+/// blocking reason. `Default` (empty steps) is the unreachable
+/// approved-branch fallback in `transition_leave`.
 #[derive(Clone, Debug, Default)]
 pub struct LeaveRoute {
+    pub steps: Vec<LeaveRouteStep>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
     pub blocked_reason: Option<String>,
 }
 
@@ -107,6 +127,7 @@ pub trait LeaveRoutePort: Send {
         unit: Option<&'a mut PgConnection>,
         company_id: &'a str,
         user_id: &'a str,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveRoute, BusinessError>;
 }
 
@@ -118,6 +139,7 @@ impl LeaveRoutePort for NoLeaveRoutePort {
         _unit: Option<&'a mut PgConnection>,
         _company_id: &'a str,
         _user_id: &'a str,
+        _now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveRoute, BusinessError> {
         Box::pin(async { Err(crate::domain::leave::leave_route_port_unavailable()) })
     }
@@ -144,7 +166,9 @@ pub struct LeaveApprovalView {
 
 /// Workflow-owned approval instance/decision port. The implementation writes
 /// and re-reads Workflow rows inside the caller's transaction; the default
-/// fails closed for every mutation.
+/// fails closed for every mutation. Write methods carry the sealed actor
+/// and `now` because the Workflow transitions require company/branch/
+/// department, actor user/assignment/role and a timestamp.
 pub trait LeaveApprovalPort: Send {
     #[allow(clippy::too_many_arguments)]
     fn open<'a>(
@@ -156,11 +180,16 @@ pub trait LeaveApprovalPort: Send {
         requester: &'a str,
         route: &'a LeaveRoute,
         version: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveApprovalInstance, BusinessError>;
 
-    /// Read and validate the current approval decision without writing. The
-    /// caller writes its command receipt first, then calls `apply_decision` so
-    /// Workflow decision rows can reference that receipt.
+    /// Read and validate the current approval decision WITHOUT writing
+    /// (unchanged contract: caller writes its command receipt first,
+    /// then calls `apply_decision`). Implementations must also enforce
+    /// the retained reason gates (!approve needs a note; override needs
+    /// trimmed length >= 3) and return the CURRENT instance id and the
+    /// final-ness apply_decision will produce.
     #[allow(clippy::too_many_arguments)]
     fn prepare_decision<'a>(
         &'a mut self,
@@ -172,6 +201,8 @@ pub trait LeaveApprovalPort: Send {
         note: &'a str,
         expected_version: i64,
         override_decision: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveDecisionFact, BusinessError>;
 
     #[allow(clippy::too_many_arguments)]
@@ -185,8 +216,11 @@ pub trait LeaveApprovalPort: Send {
         note: &'a str,
         expected_version: i64,
         override_decision: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError>;
 
+    #[allow(clippy::too_many_arguments)]
     fn close<'a>(
         &'a mut self,
         unit: Option<&'a mut PgConnection>,
@@ -195,6 +229,8 @@ pub trait LeaveApprovalPort: Send {
         record_id: &'a str,
         reason: &'a str,
         expected_version: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError>;
 
     /// Read-only current approval view. `None` means composition has not
@@ -230,6 +266,8 @@ impl LeaveApprovalPort for NoLeaveApprovalPort {
         _requester: &'a str,
         _route: &'a LeaveRoute,
         _version: i64,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveApprovalInstance, BusinessError> {
         Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
     }
@@ -244,6 +282,8 @@ impl LeaveApprovalPort for NoLeaveApprovalPort {
         _note: &'a str,
         _expected_version: i64,
         _override_decision: bool,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, LeaveDecisionFact, BusinessError> {
         Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
     }
@@ -258,6 +298,8 @@ impl LeaveApprovalPort for NoLeaveApprovalPort {
         _note: &'a str,
         _expected_version: i64,
         _override_decision: bool,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError> {
         Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
     }
@@ -270,6 +312,8 @@ impl LeaveApprovalPort for NoLeaveApprovalPort {
         _record_id: &'a str,
         _reason: &'a str,
         _expected_version: i64,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> LeaveCommandFuture<'a, (), BusinessError> {
         Box::pin(async { Err(crate::domain::leave::leave_approval_port_unavailable()) })
     }
@@ -711,6 +755,7 @@ where
                 repository.connection(),
                 actor.company_id.as_str(),
                 &actor.user_id,
+                now,
             )
             .await?;
         if route.blocked_reason.is_some() {
@@ -765,6 +810,8 @@ where
                 &actor.user_id,
                 route,
                 1,
+                actor,
+                now,
             )
             .await?;
     }
@@ -910,6 +957,7 @@ where
                 repository.connection(),
                 actor.company_id.as_str(),
                 &actor.user_id,
+                now,
             )
             .await?;
         if route.blocked_reason.is_some() {
@@ -964,6 +1012,8 @@ where
                 &actor.user_id,
                 route,
                 plan.version,
+                actor,
+                now,
             )
             .await?;
     }
@@ -1036,6 +1086,8 @@ where
             &input.note,
             input.expected_version,
             input.override_decision,
+            actor,
+            now,
         )
         .await?;
     let rule = policy_rule(
@@ -1117,6 +1169,8 @@ where
             &input.note,
             input.expected_version,
             input.override_decision,
+            actor,
+            now,
         )
         .await?;
     let evidence_increment = i64::from(!manifest.is_empty());
@@ -1208,6 +1262,7 @@ where
                 repository.connection(),
                 actor.company_id.as_str(),
                 &actor.user_id,
+                now,
             )
             .await?;
         if route.blocked_reason.is_some() {
@@ -1252,6 +1307,8 @@ where
                 &actor.user_id,
                 resolved_route.as_ref().unwrap_or(&LeaveRoute::default()),
                 plan.version,
+                actor,
+                now,
             )
             .await?;
         repository
@@ -1286,6 +1343,8 @@ where
                 id,
                 &input.note,
                 input.expected_version,
+                actor,
+                now,
             )
             .await?;
         repository
@@ -1353,6 +1412,8 @@ where
             &input.note,
             input.expected_version,
             input.override_decision,
+            actor,
+            now,
         )
         .await?;
     let plan = plan_cancellation_decision(&input, &row, approve, decision.final_decision)?;
@@ -1393,6 +1454,8 @@ where
             &input.note,
             input.expected_version,
             input.override_decision,
+            actor,
+            now,
         )
         .await?;
     repository
