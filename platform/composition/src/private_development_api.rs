@@ -11608,6 +11608,8 @@ async fn assemble_checked(
             );
         }
         #[cfg(feature = "existing-business")]
+        let mut cust360_attachments_mounted = false;
+        #[cfg(feature = "existing-business")]
         if !config.holdings.is_empty() {
             let cust360_environment = erpx_files_server::public::attachment_create_set::AttachmentCreateSetEnvironment {
                 v2_enabled: erpx_files_server::public::attachment_features::attachments_v2_enabled(),
@@ -11629,6 +11631,7 @@ async fn assemble_checked(
                 });
             }
             if !cust360_targets.is_empty() {
+                cust360_attachments_mounted = true;
                 router = router.merge(erpx_customer_360_server::public::customer_portal_attachments_http::customer_portal_attachments_http_router(cust360_targets).map_err(|_| "PRIVATE_API_CUST360_CONFIGURATION_INVALID")?);
             }
         }
@@ -12131,8 +12134,11 @@ async fn assemble_checked(
                     .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
             );
         }
+        // The cust360 attachment router owns POST .../attachment-links/{link_id}/withdraw
+        // when mounted; merging the files withdraw router too would panic on the
+        // overlapping method route.
         #[cfg(feature = "existing-business")]
-        if !portal_attachment_targets.is_empty() {
+        if !portal_attachment_targets.is_empty() && !cust360_attachments_mounted {
             router = router.merge(
                 erpx_files_server::public::portal_attachment_http::portal_attachment_http_router(
                     portal_attachment_targets,
