@@ -52,6 +52,10 @@ where
     F: FnOnce(System) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping with_system: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     database::with_database(3,move |control|async move{
   database::with_database(3,move |a|async move{
    database::with_database(3,move |b|async move{
