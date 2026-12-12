@@ -317,6 +317,8 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        data: Value,
+        fail: Option<BusinessError>,
     }
 
     impl BillingRateTargetHttpBackend for Fake {
@@ -326,23 +328,32 @@ mod tests {
         ) -> BillingRateTargetHttpFuture<'a, BillingRateTargetHttpResponse> {
             Box::pin(async move {
                 self.seen.lock().unwrap().push(format!(
-                    "{}:{}:{}:{}",
+                    "{}:{}:{}:{}:{}",
                     request.host,
                     request.holding_slug,
                     request.command.target_month,
-                    request.command.expected_version
+                    request.command.expected_version,
+                    request.command.key.as_str()
                 ));
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
                 Ok(BillingRateTargetHttpResponse {
-                    data: json!({"ok": true}),
+                    data: self.data.clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
         }
     }
 
-    fn state() -> (BillingRateTargetHttpState, Arc<Fake>) {
+    fn state_with(
+        data: Value,
+        fail: Option<BusinessError>,
+    ) -> (BillingRateTargetHttpState, Arc<Fake>) {
         let fake = Arc::new(Fake {
             seen: Mutex::new(Vec::new()),
+            data,
+            fail,
         });
         let state = BillingRateTargetHttpState::new(vec![BillingRateTargetHttpTarget {
             host: "holding.erpxbrowser.test:3102".into(),
@@ -352,6 +363,23 @@ mod tests {
         }])
         .unwrap();
         (state, fake)
+    }
+
+    fn state() -> (BillingRateTargetHttpState, Arc<Fake>) {
+        state_with(json!({"ok": true}), None)
+    }
+
+    fn target(host: &str, slug: &str, origin: &str) -> BillingRateTargetHttpTarget {
+        BillingRateTargetHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: origin.into(),
+            backend: Arc::new(Fake {
+                seen: Mutex::new(Vec::new()),
+                data: json!({"ok": true}),
+                fail: None,
+            }),
+        }
     }
 
     fn headers(origin: Option<&str>, key: Option<&str>) -> HeaderMap {
@@ -374,38 +402,393 @@ mod tests {
     const BODY: &[u8] =
         br#"{"version":2,"reason":"Rated from reviewed target evidence","targetMonth":"2027-01"}"#;
 
-    #[test]
-    fn rate_forwards_exact_target_and_month() {
-        let (state, fake) = state();
-        let response = block_on(state.rate(
-            &headers(Some("http://127.0.0.1:3102"), Some("billing:rate:1")),
-            "acme",
-            None,
-            BODY,
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            fake.seen.lock().unwrap().as_slice(),
-            ["holding.erpxbrowser.test:3102:acme:2027-01:2"]
-        );
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const REQUEST_INVALID: (&str, &str) =
+        ("VALIDATION_FAILED", "Use a valid target rating request.");
+    const DOMAIN_INVALID: (&str, &str) = (
+        "BILLING_REQUEST_INVALID",
+        "Use one bounded Billing request.",
+    );
+    const COMMAND_KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_TARGET_RATE_SOURCE_INVALID",
+        "The native target rating response is unavailable.",
+    );
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_TARGET_RATE_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+    const SUCCESS: &str = r#"{"context":{"companyId":"acme-co"},"data":{"ok":true}}"#;
+    const ROUTE: &str = "/api/v1/holdings/acme/billing/target/rate";
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 64 * 1024)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
+    fn assert_success(response: Response) {
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, SUCCESS);
+    }
+
+    fn default_headers() -> HeaderMap {
+        headers(Some("http://127.0.0.1:3102"), Some("billing:rate:1"))
     }
 
     #[test]
-    fn rejects_wrong_origin_holding_key_and_body() {
-        let (state, _) = state();
-        for (origin, slug, key, body) in [
-            (Some("https://evil.test"), "acme", Some("billing:rate:1"), BODY),
-            (Some("http://127.0.0.1:3102"), "other", Some("billing:rate:1"), BODY),
-            (Some("http://127.0.0.1:3102"), "acme", None, BODY),
-            (
-                Some("http://127.0.0.1:3102"),
+    fn rate_forwards_exact_command_and_success_bytes() {
+        let (state1, fake) = state();
+        assert_success(block_on(state1.rate(
+            &default_headers(),
+            "acme",
+            None,
+            BODY,
+        )));
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["holding.erpxbrowser.test:3102:acme:2027-01:2:billing:rate:1"]
+        );
+
+        // An absent Origin and a charset parameter are also accepted.
+        let (state2, fake2) = state();
+        let mut bounded = headers(None, Some("billing:rate:1"));
+        bounded.insert(
+            "content-type",
+            "application/json; charset=utf-8".parse().unwrap(),
+        );
+        assert_success(block_on(state2.rate(&bounded, "acme", None, BODY)));
+        assert_eq!(fake2.seen.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rejects_origin_holding_and_host_edges_exact() {
+        let (state, fake) = state();
+        assert_error(
+            block_on(state.rate(
+                &headers(Some("https://evil.test"), Some("billing:rate:1")),
                 "acme",
-                Some("billing:rate:1"),
-                br#"{"version":2,"reason":"Rated from reviewed target evidence","targetMonth":"2027-01","extra":true}"#,
-            ),
-        ] {
-            let response = block_on(state.rate(&headers(origin, key), slug, None, body));
-            assert!(response.status().is_client_error(), "{origin:?} {slug} {key:?}");
+                None,
+                BODY,
+            )),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        assert_error(
+            block_on(state.rate(&default_headers(), "other", None, BODY)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+
+        let mut no_host = default_headers();
+        no_host.remove("host");
+        assert_error(
+            block_on(state.rate(&no_host, "acme", None, BODY)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+
+        let mut duplicate_host = default_headers();
+        duplicate_host.append("host", "holding.erpxbrowser.test:3102".parse().unwrap());
+        assert_error(
+            block_on(state.rate(&duplicate_host, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_origin = default_headers();
+        duplicate_origin.append("origin", "http://127.0.0.1:3102".parse().unwrap());
+        assert_error(
+            block_on(state.rate(&duplicate_origin, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn rejects_query_content_type_and_key_edges_exact() {
+        let (state, fake) = state();
+        assert_error(
+            block_on(state.rate(&default_headers(), "acme", Some("x=1"), BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+
+        let mut plain = default_headers();
+        plain.insert("content-type", "text/plain".parse().unwrap());
+        assert_error(
+            block_on(state.rate(&plain, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+
+        let mut no_content_type = default_headers();
+        no_content_type.remove("content-type");
+        assert_error(
+            block_on(state.rate(&no_content_type, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_content_type = default_headers();
+        duplicate_content_type.append("content-type", "application/json".parse().unwrap());
+        assert_error(
+            block_on(state.rate(&duplicate_content_type, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+
+        for key in [None, Some(""), Some("short"), Some("billing rate 1")] {
+            assert_error(
+                block_on(state.rate(
+                    &headers(Some("http://127.0.0.1:3102"), key),
+                    "acme",
+                    None,
+                    BODY,
+                )),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                COMMAND_KEY_REQUIRED,
+            );
         }
+
+        let mut duplicate_key = default_headers();
+        duplicate_key.append("idempotency-key", "billing:rate:1".parse().unwrap());
+        assert_error(
+            block_on(state.rate(&duplicate_key, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_body_edges_exact() {
+        let (state, fake) = state();
+        for body in [
+            &br#"{"version":2,"reason":"Rated from reviewed target evidence","targetMonth":"2027-01","extra":true}"#[..],
+            br#"{"version":2,"reason":"Rated from reviewed target evidence"}"#,
+            br#"{"version":2,"reason":"Rated from reviewed target evidence","targetMonth":"2027-01""#,
+            br#"{"version":"2","reason":"Rated from reviewed target evidence","targetMonth":"2027-01"}"#,
+            br#"{"version":1.5,"reason":"Rated from reviewed target evidence","targetMonth":"2027-01"}"#,
+        ] {
+            assert_error(
+                block_on(state.rate(&default_headers(), "acme", None, body)),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            );
+        }
+        for body in [
+            &br#"{"version":-1,"reason":"Rated from reviewed target evidence","targetMonth":"2027-01"}"#[..],
+            br#"{"version":2,"reason":"ab","targetMonth":"2027-01"}"#,
+            br#"{"version":2,"reason":"Bad\u0001reason here","targetMonth":"2027-01"}"#,
+            br#"{"version":2,"reason":"Rated from reviewed target evidence","targetMonth":"2027-13"}"#,
+            br#"{"version":2,"reason":"Rated from reviewed target evidence","targetMonth":"2027-1"}"#,
+        ] {
+            assert_error(
+                block_on(state.rate(&default_headers(), "acme", None, body)),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                DOMAIN_INVALID,
+            );
+        }
+
+        let oversize = format!(
+            "{{\"version\":2,\"reason\":\"{}\",\"targetMonth\":\"2027-01\"}}",
+            "a".repeat(9_000)
+        );
+        assert_error(
+            block_on(state.rate(&default_headers(), "acme", None, oversize.as_bytes())),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn backend_errors_map_exact_and_source_mismatch_is_unavailable() {
+        for (kind, status) in [
+            (FailureKind::InvalidInput, StatusCode::UNPROCESSABLE_ENTITY),
+            (FailureKind::Unauthenticated, StatusCode::UNAUTHORIZED),
+            (FailureKind::Forbidden, StatusCode::FORBIDDEN),
+            (FailureKind::NotFound, StatusCode::NOT_FOUND),
+            (FailureKind::Conflict, StatusCode::CONFLICT),
+            (FailureKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            let (state, _) = state_with(
+                json!({"ok": true}),
+                Some(BusinessError::new(kind, "BACKEND_X", "Backend failed.")),
+            );
+            assert_error(
+                block_on(state.rate(&default_headers(), "acme", None, BODY)),
+                status,
+                ("BACKEND_X", "Backend failed."),
+            );
+        }
+
+        for data in [json!({"ok": false}), json!({"ok": true, "extra": 1})] {
+            let (state, _) = state_with(data, None);
+            assert_error(
+                block_on(state.rate(&default_headers(), "acme", None, BODY)),
+                StatusCode::SERVICE_UNAVAILABLE,
+                SOURCE_INVALID,
+            );
+        }
+    }
+
+    #[test]
+    fn configuration_errors_pin_exact_code_and_message() {
+        let slug_too_long = "a".repeat(129);
+        for invalid in [
+            target("", "acme", "https://acme.example.test"),
+            target("acme.example.test", "", "https://acme.example.test"),
+            target(
+                "acme.example.test",
+                &slug_too_long,
+                "https://acme.example.test",
+            ),
+            target("acme.example.test", "Acme", "https://acme.example.test"),
+            target("acme.example.test", "acme!", "https://acme.example.test"),
+            target(
+                "acme.example.test",
+                "acme",
+                "https://acme.example.test:3102",
+            ),
+            target(
+                "acme.example.test",
+                "acme",
+                "https://acme.example.test/path",
+            ),
+            target("acme.example.test", "acme", "http://acme.example.test"),
+        ] {
+            let error = match BillingRateTargetHttpState::new(vec![invalid]) {
+                Ok(_) => panic!("invalid target configuration must fail"),
+                Err(error) => error,
+            };
+            assert_eq!(error.code, CONFIGURATION_INVALID.0);
+            assert_eq!(error.message, CONFIGURATION_INVALID.1);
+        }
+
+        let duplicate = billing_rate_target_router(vec![
+            target("acme.example.test", "acme", "https://acme.example.test"),
+            target("acme.example.test", "acme", "https://acme.example.test"),
+        ])
+        .unwrap_err();
+        assert_eq!(duplicate.code, CONFIGURATION_INVALID.0);
+        assert_eq!(duplicate.message, CONFIGURATION_INVALID.1);
+        assert!(
+            billing_rate_target_router(vec![target(
+                "acme.example.test",
+                "acme",
+                "https://acme.example.test"
+            )])
+            .is_ok()
+        );
+        assert!(billing_rate_target_router(vec![]).is_ok());
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    #[tokio::test]
+    async fn router_serves_post_and_rejects_edges_exact() {
+        let fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            data: json!({"ok": true}),
+            fail: None,
+        });
+        let router = billing_rate_target_router(vec![BillingRateTargetHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend: fake.clone(),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+
+        let post = format!(
+            "POST {ROUTE} HTTP/1.1\r\nHost: holding.erpxbrowser.test:3102\r\nOrigin: http://127.0.0.1:3102\r\nIdempotency-Key: billing:rate:1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            BODY.len(),
+            String::from_utf8_lossy(BODY)
+        );
+        let (status, head, text) = http_raw(addr, post.clone()).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, SUCCESS);
+        let head = head.to_ascii_lowercase();
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["holding.erpxbrowser.test:3102:acme:2027-01:2:billing:rate:1"]
+        );
+
+        let wrong_origin = post.replacen(
+            "Origin: http://127.0.0.1:3102",
+            "Origin: https://evil.test",
+            1,
+        );
+        let (status, _, text) = http_raw(addr, wrong_origin).await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let get = format!(
+            "GET {ROUTE} HTTP/1.1\r\nHost: holding.erpxbrowser.test:3102\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, text) = http_raw(addr, get).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let unknown = "GET /api/v1/holdings/acme/billing/unknown HTTP/1.1\r\nHost: holding.erpxbrowser.test:3102\r\nConnection: close\r\n\r\n".to_string();
+        let (status, _, text) = http_raw(addr, unknown).await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
     }
 }
