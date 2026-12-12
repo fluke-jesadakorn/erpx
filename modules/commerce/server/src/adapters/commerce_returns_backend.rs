@@ -10,12 +10,17 @@
 //!   scope plus `commerce.sales` / `commerce.purchase` / `commerce.approve`
 //!   / `finance.approve` permission facts). No actor -> 401.
 //! - journals (approve only): the Finance stock/credit journal ids the TS
-//!   approve path posts in the same unit. No credit journal -> unavailable.
-//!   Stock/lot moves and Quality holds for an approved return also remain
-//!   composition effects in the mount unit (see the service doc).
+//!   approve path posts in the same unit, prepared by the port on the
+//!   unit's own connection after the approver guard and the replay probe.
+//!   No credit journal -> unavailable. Stock/lot moves and Quality holds
+//!   for an approved return also remain composition effects in the mount
+//!   unit (see the service doc).
 //! - invoice (complete only): the carried base credit and invoice
 //!   outstanding amounts the TS completion reads from the posted credit
-//!   journal and invoice. No facts -> unavailable.
+//!   journal and invoice, read by the port on the unit's own connection
+//!   after the finance guard and the replay probe. No facts ->
+//!   unavailable; a negative or mismatching carry fails with the TS
+//!   `RETURN_CARRYING_RECONCILIATION_REQUIRED` conflict.
 //!
 //! Kind permission (`sales`/`purchase`), independent-approver
 //! (`commerce.approve` + different person) and independent finance review
@@ -27,14 +32,18 @@
 //!
 //! Binding map for the lead mount:
 //! - `session`: `requireWorkContext(holdingSlug)` + permission facts.
-//! - `journals`: prepare the return stock/credit journals in the same
-//!   serializable unit and return their ids.
+//! - `journals`: prepare the return stock/credit journals on the passed
+//!   connection inside the same serializable unit and return their ids.
+//!   The runner probes the command receipt first, so an exact replay
+//!   never re-posts journals.
 //! - `invoice`: read the credit-journal control carry and invoice
-//!   outstanding/base-outstanding for the return's invoice.
+//!   outstanding/base-outstanding for the return's invoice on the passed
+//!   connection inside the same unit.
 //! - pool: the Holding write pool; [`PgCommerceReturnsTx`] runs the
 //!   retained `request_return` / `decide_return` / `complete_return`
 //!   services on one serializable unit per operation.
 use crate::adapters::commerce_returns::{complete_return, decide_return, request_return};
+use crate::domain::commerce_returns::{APPROVE_OPERATION, COMPLETE_OPERATION};
 use crate::adapters::commerce_returns_http::{
     CommerceReturnsHttpBackend, CommerceReturnsHttpFuture, CommerceReturnsHttpRequest,
 };
@@ -127,12 +136,15 @@ pub struct DenyCommerceReturnsSession;
 impl CommerceReturnsSessionPort for DenyCommerceReturnsSession {}
 
 /// Approve journal port: `(stockJournalId, creditJournalId)` for the TS
-/// approve path. The default fails closed; a missing credit journal also
-/// fails closed in the backend.
+/// approve path, prepared on the caller's serializable connection so the
+/// postings commit or roll back with the return decision. The default
+/// fails closed; a missing credit journal also fails closed in the
+/// transaction runner.
 pub trait CommerceReturnsJournalPort: Send + Sync {
     fn approve_journals<'a>(
         &'a self,
-        _company_id: &'a str,
+        _connection: &'a mut PgConnection,
+        _actor: &'a CommerceReturnsActor,
         _return_id: &'a str,
         _key: &'a str,
         _now: i64,
@@ -149,11 +161,13 @@ impl CommerceReturnsJournalPort for DenyCommerceReturnsJournals {}
 
 /// Complete carrying port: `(carriedBaseCreditMinor,
 /// invoiceOutstandingMinor, invoiceBaseOutstandingMinor)` for the TS
-/// completion reconciliation. The default fails closed.
+/// completion reconciliation, read on the caller's serializable
+/// connection inside the completion unit. The default fails closed.
 pub trait CommerceReturnsInvoicePort: Send + Sync {
     fn carrying<'a>(
         &'a self,
-        _company_id: &'a str,
+        _connection: &'a mut PgConnection,
+        _actor: &'a CommerceReturnsActor,
         _return_id: &'a str,
     ) -> CommerceReturnsBackendFuture<'a, (i64, i64, i64)> {
         Box::pin(async { Err(unavailable()) })
@@ -186,8 +200,6 @@ pub trait CommerceReturnsTx: Send + Sync {
         body: &'a Value,
         key: &'a str,
         now: i64,
-        stock_journal_id: Option<&'a str>,
-        credit_journal_id: Option<&'a str>,
     ) -> CommerceReturnsBackendFuture<'a, Value>;
     fn complete_return<'a>(
         &'a self,
@@ -196,9 +208,6 @@ pub trait CommerceReturnsTx: Send + Sync {
         body: &'a Value,
         key: &'a str,
         now: i64,
-        carried_base_credit_minor: i64,
-        invoice_outstanding_minor: i64,
-        invoice_base_outstanding_minor: i64,
     ) -> CommerceReturnsBackendFuture<'a, Value>;
 }
 
@@ -225,8 +234,6 @@ impl CommerceReturnsTx for DenyCommerceReturnsTx {
         _body: &'a Value,
         _key: &'a str,
         _now: i64,
-        _stock_journal_id: Option<&'a str>,
-        _credit_journal_id: Option<&'a str>,
     ) -> CommerceReturnsBackendFuture<'a, Value> {
         Box::pin(async { Err(unavailable()) })
     }
@@ -237,9 +244,6 @@ impl CommerceReturnsTx for DenyCommerceReturnsTx {
         _body: &'a Value,
         _key: &'a str,
         _now: i64,
-        _carried_base_credit_minor: i64,
-        _invoice_outstanding_minor: i64,
-        _invoice_base_outstanding_minor: i64,
     ) -> CommerceReturnsBackendFuture<'a, Value> {
         Box::pin(async { Err(unavailable()) })
     }
@@ -280,7 +284,7 @@ async fn require_return_kind(
         if !allowed {
             return Err(forbidden(
                 "PERMISSION_REQUIRED",
-                "Use a Commerce sales or purchase assignment for this action.",
+                "Your selected role does not grant this permission.",
             )
             .into());
         }
@@ -304,14 +308,51 @@ async fn requested_by(
     .await?)
 }
 
+/// Receipt existence probe with the service's own predicates. A hit
+/// means the service returns the prior result (or its hash conflict)
+/// without any journal/invoice port work, mirroring the TS replay-first
+/// order for port effects.
+async fn replay_exists(
+    c: &mut PgConnection,
+    actor: &CommerceReturnsActor,
+    key: &str,
+    operation: &str,
+    return_id: &str,
+) -> Result<bool, PgTransactionError<BusinessError>> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM command_receipts WHERE command_id=$1 AND operation=$2 \
+         AND record_id=$3 AND actor_id=$4 AND authority_json::jsonb->>'companyId'=$5)",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(return_id)
+    .bind(&actor.user_id)
+    .bind(&actor.company_id)
+    .fetch_one(&mut *c)
+    .await?)
+}
+
 /// PostgreSQL transaction runner: one serializable unit per operation.
+/// The journal and invoice ports run on the unit's connection, after the
+/// permission guards and the replay probe, so their effects commit or
+/// roll back with the return state.
 pub struct PgCommerceReturnsTx {
     pool: DatabasePool,
+    journals: Arc<dyn CommerceReturnsJournalPort>,
+    invoice: Arc<dyn CommerceReturnsInvoicePort>,
 }
 
 impl PgCommerceReturnsTx {
-    pub fn new(pool: DatabasePool) -> Self {
-        Self { pool }
+    pub fn new(
+        pool: DatabasePool,
+        journals: Arc<dyn CommerceReturnsJournalPort>,
+        invoice: Arc<dyn CommerceReturnsInvoicePort>,
+    ) -> Self {
+        Self {
+            pool,
+            journals,
+            invoice,
+        }
     }
 }
 
@@ -362,15 +403,12 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
         body: &'a Value,
         key: &'a str,
         now: i64,
-        stock_journal_id: Option<&'a str>,
-        credit_journal_id: Option<&'a str>,
     ) -> CommerceReturnsBackendFuture<'a, Value> {
         let actor = actor.clone();
         let return_id = return_id.to_owned();
         let body = body.clone();
         let key = key.to_owned();
-        let stock_journal_id = stock_journal_id.map(str::to_owned);
-        let credit_journal_id = credit_journal_id.map(str::to_owned);
+        let journals = self.journals.clone();
         let unit = PgUnitOfWork::new(self.pool.clone());
         Box::pin(async move {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
@@ -378,13 +416,11 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
                 let return_id = return_id.clone();
                 let body = body.clone();
                 let key = key.clone();
-                let stock_journal_id = stock_journal_id.clone();
-                let credit_journal_id = credit_journal_id.clone();
+                let journals = journals.clone();
                 Box::pin(async move {
-                    if let Some(requested_by) =
-                        requested_by(&mut *connection, &actor, &return_id).await?
-                    {
-                        if !actor.approve || actor.same_person(&requested_by) {
+                    let requested = requested_by(&mut *connection, &actor, &return_id).await?;
+                    if let Some(requested_by) = &requested {
+                        if !actor.approve || actor.same_person(requested_by) {
                             return Err(forbidden(
                                 "INDEPENDENT_APPROVER_REQUIRED",
                                 "A different commerce manager must review the return.",
@@ -392,6 +428,28 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
                             .into());
                         }
                     }
+                    let (stock_journal_id, credit_journal_id) = if approve
+                        && requested.is_some()
+                        && !replay_exists(
+                            &mut *connection,
+                            &actor,
+                            &key,
+                            APPROVE_OPERATION,
+                            &return_id,
+                        )
+                        .await?
+                    {
+                        let prepared = journals
+                            .approve_journals(&mut *connection, &actor, &return_id, &key, now)
+                            .await
+                            .map_err(PgTransactionError::Business)?;
+                        if prepared.1.is_none() {
+                            return Err(unavailable().into());
+                        }
+                        prepared
+                    } else {
+                        (None, None)
+                    };
                     decide_return(
                         &mut *connection,
                         &actor.company_id,
@@ -419,14 +477,12 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
         body: &'a Value,
         key: &'a str,
         now: i64,
-        carried_base_credit_minor: i64,
-        invoice_outstanding_minor: i64,
-        invoice_base_outstanding_minor: i64,
     ) -> CommerceReturnsBackendFuture<'a, Value> {
         let actor = actor.clone();
         let return_id = return_id.to_owned();
         let body = body.clone();
         let key = key.to_owned();
+        let invoice = self.invoice.clone();
         let unit = PgUnitOfWork::new(self.pool.clone());
         Box::pin(async move {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
@@ -434,11 +490,11 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
                 let return_id = return_id.clone();
                 let body = body.clone();
                 let key = key.clone();
+                let invoice = invoice.clone();
                 Box::pin(async move {
-                    if let Some(requested_by) =
-                        requested_by(&mut *connection, &actor, &return_id).await?
-                    {
-                        if !actor.finance_approve || actor.same_person(&requested_by) {
+                    let requested = requested_by(&mut *connection, &actor, &return_id).await?;
+                    if let Some(requested_by) = &requested {
+                        if !actor.finance_approve || actor.same_person(requested_by) {
                             return Err(forbidden(
                                 "INDEPENDENT_FINANCE_REVIEW_REQUIRED",
                                 "A different finance approver must complete the credit or debit note.",
@@ -446,6 +502,40 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
                             .into());
                         }
                     }
+                    let (carried, outstanding, base_outstanding) = if requested.is_some()
+                        && !replay_exists(
+                            &mut *connection,
+                            &actor,
+                            &key,
+                            COMPLETE_OPERATION,
+                            &return_id,
+                        )
+                        .await?
+                    {
+                        let facts = invoice
+                            .carrying(&mut *connection, &actor, &return_id)
+                            .await
+                            .map_err(PgTransactionError::Business)?;
+                        let base: Option<i64> = sqlx::query_scalar(
+                            "SELECT base_credit_minor FROM commerce_returns \
+                             WHERE id=$1 AND company_id=$2",
+                        )
+                        .bind(&return_id)
+                        .bind(&actor.company_id)
+                        .fetch_optional(&mut *connection)
+                        .await?;
+                        if facts.0 < 0 || base.is_some_and(|value| value != facts.0) {
+                            return Err(BusinessError::new(
+                                FailureKind::Conflict,
+                                "RETURN_CARRYING_RECONCILIATION_REQUIRED",
+                                "Reconcile the posted original credit-note control value before completion.",
+                            )
+                            .into());
+                        }
+                        facts
+                    } else {
+                        (0, 0, 0)
+                    };
                     complete_return(
                         &mut *connection,
                         &actor.company_id,
@@ -454,9 +544,9 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
                         &body,
                         &key,
                         now,
-                        carried_base_credit_minor,
-                        invoice_outstanding_minor,
-                        invoice_base_outstanding_minor,
+                        carried,
+                        outstanding,
+                        base_outstanding,
                     )
                     .await
                 })
@@ -473,13 +563,12 @@ impl CommerceReturnsTx for PgCommerceReturnsTx {
 pub struct CommerceReturnsBackend {
     tx: Arc<dyn CommerceReturnsTx>,
     session: Arc<dyn CommerceReturnsSessionPort>,
-    journals: Arc<dyn CommerceReturnsJournalPort>,
-    invoice: Arc<dyn CommerceReturnsInvoicePort>,
 }
 
 impl CommerceReturnsBackend {
-    /// Production wiring: PostgreSQL serializable runner plus the three
-    /// composition gate ports.
+    /// Production wiring: PostgreSQL serializable runner (carrying the
+    /// journal and invoice ports on its unit connection) plus the
+    /// session gate port.
     pub fn new(
         pool: DatabasePool,
         session: Arc<dyn CommerceReturnsSessionPort>,
@@ -487,10 +576,8 @@ impl CommerceReturnsBackend {
         invoice: Arc<dyn CommerceReturnsInvoicePort>,
     ) -> Self {
         Self::with_tx(
-            Arc::new(PgCommerceReturnsTx::new(pool)),
+            Arc::new(PgCommerceReturnsTx::new(pool, journals, invoice)),
             session,
-            journals,
-            invoice,
         )
     }
 
@@ -498,15 +585,8 @@ impl CommerceReturnsBackend {
     pub fn with_tx(
         tx: Arc<dyn CommerceReturnsTx>,
         session: Arc<dyn CommerceReturnsSessionPort>,
-        journals: Arc<dyn CommerceReturnsJournalPort>,
-        invoice: Arc<dyn CommerceReturnsInvoicePort>,
     ) -> Self {
-        Self {
-            tx,
-            session,
-            journals,
-            invoice,
-        }
+        Self { tx, session }
     }
 
     /// No pool and deny-by-default ports: every path fails closed.
@@ -514,8 +594,6 @@ impl CommerceReturnsBackend {
         Self::with_tx(
             Arc::new(DenyCommerceReturnsTx),
             Arc::new(DenyCommerceReturnsSession),
-            Arc::new(DenyCommerceReturnsJournals),
-            Arc::new(DenyCommerceReturnsInvoice),
         )
     }
 
@@ -575,29 +653,8 @@ impl CommerceReturnsHttpBackend for CommerceReturnsBackend {
             let body = request_body(&request)?;
             let id = request.id;
             let actor = self.resolve_actor(request).await?;
-            let (stock_journal_id, credit_journal_id) = if approve {
-                let journals = self
-                    .journals
-                    .approve_journals(&actor.company_id, id, &key, now_millis())
-                    .await?;
-                if journals.1.is_none() {
-                    return Err(unavailable());
-                }
-                journals
-            } else {
-                (None, None)
-            };
             self.tx
-                .decide_return(
-                    &actor,
-                    id,
-                    approve,
-                    &body,
-                    &key,
-                    now_millis(),
-                    stock_journal_id.as_deref(),
-                    credit_journal_id.as_deref(),
-                )
+                .decide_return(&actor, id, approve, &body, &key, now_millis())
                 .await
         })
     }
@@ -611,21 +668,8 @@ impl CommerceReturnsHttpBackend for CommerceReturnsBackend {
             let body = request_body(&request)?;
             let id = request.id;
             let actor = self.resolve_actor(request).await?;
-            let (carried, outstanding, base_outstanding) = self
-                .invoice
-                .carrying(&actor.company_id, id)
-                .await?;
             self.tx
-                .complete_return(
-                    &actor,
-                    id,
-                    &body,
-                    &key,
-                    now_millis(),
-                    carried,
-                    outstanding,
-                    base_outstanding,
-                )
+                .complete_return(&actor, id, &body, &key, now_millis())
                 .await
         })
     }
@@ -693,18 +737,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn resolved_actor_still_fails_closed_at_journal_and_invoice_ports() {
+    async fn resolved_actor_still_fails_closed_at_tx_port() {
         let backend = CommerceReturnsBackend::with_tx(
             Arc::new(DenyCommerceReturnsTx),
             Arc::new(FixedSession),
-            Arc::new(DenyCommerceReturnsJournals),
-            Arc::new(DenyCommerceReturnsInvoice),
         );
         let headers = HeaderMap::new();
         let key = CommandKey::new("return-key-0002").unwrap();
         let body = serde_json::json!({"expectedVersion":1,"reason":"Checked the returned goods"});
-        // Approve stops at the deny journal port; complete at the deny
-        // invoice port; reject reaches the deny tx port. All unavailable.
+        // Every op reaches the deny tx port. All unavailable.
         for error in [
             backend.decide_return(true, request(&headers, &key, &body)).await.unwrap_err(),
             backend.complete_return(request(&headers, &key, &body)).await.unwrap_err(),
