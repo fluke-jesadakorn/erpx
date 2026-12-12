@@ -619,7 +619,7 @@ async fn unbounded_session_lock_timeout_is_bounded_by_the_owner_and_retryable() 
             started.elapsed()
         );
         assert!(
-            matches!(&outcome, Err(PgTransactionError::Persistence(ref e))
+            matches!(&outcome, Err(PgTransactionError::Persistence(e))
                 if e.code == "PRE_SNAPSHOT_LOCK_CONTENDED"
                     && e.sql_state() == Some("55P03")
                     && e.retryable()),
