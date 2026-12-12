@@ -1,0 +1,40 @@
+//! Native owner slice for the Sales initial-physical stock-count
+//! workspace/flow reads and seed capture.
+//!
+//! `application` owns the retained gate order and shaping;
+//! `http` owns only transport (registered targets + `{data}`
+//! envelope). Composition owns the mount, the account proof, actor
+//! projection, and every source/flow port binding. The retained
+//! TypeScript route stays live until composition mounts this router
+//! behind a gateway entry and chains the seed capture into the
+//! native generic create/seed command.
+
+pub mod application;
+pub mod domain;
+pub mod http;
+pub mod postgres;
+
+pub use application::{
+    FinanceFacts, InitialChoices, InitialFlowReadPort, InitialPhysicalSourcePort, SelectionFacts,
+    UnavailableInitialFlowReadPort, UnavailableInitialPhysicalSourcePort, assert_selection,
+    build_seed, capture_initial_physical_seed_pg, read_initial_physical_flow_pg,
+    read_initial_physical_workspace_pg, shape_record, shape_workspace,
+};
+pub use domain::{
+    CAPABILITIES, FLOW_PATH, InitialPhysicalActor, InitialSelection, InitialView, RECORD_PATH,
+    SeedInput, SeedProof, WORKSPACE_PATH, context_changed, context_key, flow_query_invalid,
+    minor_to_decimal, parse_seed_input, parse_selection_query, period_unavailable, prior_history,
+    record_flags, record_unavailable, route_not_found, selection_context_invalid,
+    selection_image, selection_unavailable, setup_required, source_unavailable, unavailable,
+    valid_id, valid_slug, variance_required,
+};
+pub use http::{
+    InitialFlowHttpRequest, InitialHttpFuture, InitialPhysicalReadTarget, InitialSeedHttpRequest,
+    InitialWorkspaceHttpRequest, InventoryInitialPhysicalReadHttpBackend,
+    UnavailableInitialPhysicalHttpBackend, router,
+};
+pub use postgres::{
+    PgInitialPhysicalSourcePort, SQL_FINANCE_IMAGE, SQL_GOODS, SQL_OPEN_PERIODS, SQL_ORG_NODES,
+    SQL_PRODUCT_ACTIVE, SQL_PRODUCTS_CHOICES, SQL_VARIANCE_CONFIG, SQL_WAREHOUSE_ACTIVE,
+    SQL_WAREHOUSES_CHOICES,
+};
