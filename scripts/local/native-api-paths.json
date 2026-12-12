@@ -651,6 +651,18 @@
       "path": "iam/people-access/apply"
     },
     {
+      "method": "GET",
+      "path": "attachment-sets"
+    },
+    {
+      "method": "GET",
+      "path": "attachment-links/{linkId}/content"
+    },
+    {
+      "method": "GET",
+      "path": "attachments/{id}/content"
+    },
+    {
       "method": "POST",
       "path": "attachment-sets/{setId}/sanitization-attestation"
     },
