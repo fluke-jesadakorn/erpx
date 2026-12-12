@@ -43,7 +43,12 @@ pub struct FinanceSetupWorkspace {
 pub struct CreateChartInput {
     pub name: String,
     pub base_currency: String,
+    #[serde(default = "default_accounting_basis")]
     pub accounting_basis: String,
+}
+
+fn default_accounting_basis() -> String {
+    "IFRS".into()
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -249,6 +254,15 @@ fn valid_category(value: &str) -> bool {
 
 fn valid_control(value: &str) -> bool {
     matches!(value, "none" | "receivable" | "payable" | "bank")
+}
+
+/// TS parity (`z.string().length(3).transform(toUpperCase)`): any
+/// three-character currency is accepted and stored uppercase.
+fn currency3(value: &str) -> Option<String> {
+    if value.chars().count() != 3 {
+        return None;
+    }
+    Some(value.to_uppercase())
 }
 
 fn parse(value: String) -> Result<Value, Error> {
@@ -510,14 +524,14 @@ pub async fn create_chart(
 ) -> Result<ChartResult, Error> {
     serializable(c).await?;
     require_company(actor)?;
+    let Some(base_currency) = currency3(&input.base_currency) else {
+        return Err(invalid(
+            "INVALID_CHART",
+            "Use a chart name, ISO currency and accounting basis.",
+        ));
+    };
     if input.name.trim().is_empty()
         || input.name.trim().len() > 160
-        || input.base_currency.len() != 3
-        || !input
-            .base_currency
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase())
-        || input.accounting_basis.trim().is_empty()
         || input.accounting_basis.trim().len() > 40
     {
         return Err(invalid(
@@ -553,7 +567,7 @@ pub async fn create_chart(
     .bind(&id)
     .bind(&actor.company_id)
     .bind(input.name.trim())
-    .bind(&input.base_currency)
+    .bind(&base_currency)
     .bind(input.accounting_basis.trim())
     .bind(&actor.user_id)
     .bind(now)
@@ -562,7 +576,7 @@ pub async fn create_chart(
     let result = ChartResult {
         id: id.clone(),
         name: input.name.trim().into(),
-        base_currency: input.base_currency.clone(),
+        base_currency: base_currency.clone(),
         accounting_basis: input.accounting_basis.trim().into(),
         company_id: actor.company_id.clone(),
         version: 1,
@@ -608,15 +622,21 @@ pub async fn create_account(
 ) -> Result<AccountResult, Error> {
     serializable(c).await?;
     require_company(actor)?;
-    if input.code.trim().is_empty()
+    if input.chart_id.is_empty()
+        || input.code.trim().is_empty()
         || input.code.trim().len() > 40
         || input.name.trim().is_empty()
         || input.name.trim().len() > 160
         || !valid_category(&input.category)
         || !valid_control(&input.control_kind)
-        || input.currency.as_deref().is_some_and(|value| {
-            value.len() != 3 || !value.bytes().all(|byte| byte.is_ascii_uppercase())
-        })
+        || input
+            .parent_id
+            .as_deref()
+            .is_some_and(|value| value.chars().count() > 128)
+        || input
+            .currency
+            .as_deref()
+            .is_some_and(|value| currency3(value).is_none())
     {
         return Err(invalid(
             "INVALID_ACCOUNT",
@@ -647,7 +667,8 @@ pub async fn create_account(
     }
     let currency = input
         .currency
-        .clone()
+        .as_deref()
+        .and_then(currency3)
         .unwrap_or_else(|| base_currency.clone());
     let is_control = input.is_control || input.control_kind != "none";
     sqlx::query(
@@ -716,9 +737,10 @@ pub async fn import_accounts(
                     .control_kind
                     .as_deref()
                     .is_some_and(|value| !valid_control(value))
-                || row.currency.as_deref().is_some_and(|value| {
-                    value.len() != 3 || !value.bytes().all(|byte| byte.is_ascii_uppercase())
-                })
+                || row
+                    .currency
+                    .as_deref()
+                    .is_some_and(|value| currency3(value).is_none())
         })
     {
         return Err(invalid(
@@ -762,7 +784,8 @@ pub async fn import_accounts(
         let id = format!("acct-{}-{index}", command.as_str());
         let currency = row
             .currency
-            .clone()
+            .as_deref()
+            .and_then(currency3)
             .unwrap_or_else(|| base_currency.clone());
         let control_kind = row.control_kind.clone().unwrap_or_else(|| "none".into());
         let is_control = control_kind != "none";
@@ -1117,6 +1140,30 @@ mod tests {
                 "{raw}"
             );
         }
+    }
+
+    #[test]
+    fn currency3_uppercases_any_three_characters() {
+        // TS: z.string().length(3).transform(toUpperCase) — no alphabet check.
+        assert_eq!(currency3("thb").as_deref(), Some("THB"));
+        assert_eq!(currency3("Thb").as_deref(), Some("THB"));
+        assert_eq!(currency3("THB").as_deref(), Some("THB"));
+        assert_eq!(currency3("123").as_deref(), Some("123"));
+        assert_eq!(currency3("€€€").as_deref(), Some("€€€"));
+        assert_eq!(currency3("TH"), None);
+        assert_eq!(currency3("THBX"), None);
+        assert_eq!(currency3(""), None);
+    }
+
+    #[test]
+    fn create_chart_input_defaults_accounting_basis_to_ifrs() {
+        let input: CreateChartInput =
+            serde_json::from_str(r#"{"name":"Main","baseCurrency":"thb"}"#).unwrap();
+        assert_eq!(input.accounting_basis, "IFRS");
+        let input: CreateChartInput =
+            serde_json::from_str(r#"{"name":"Main","baseCurrency":"THB","accountingBasis":""}"#)
+                .unwrap();
+        assert_eq!(input.accounting_basis, "");
     }
 
     #[test]
