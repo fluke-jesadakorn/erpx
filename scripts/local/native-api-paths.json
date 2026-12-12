@@ -1057,6 +1057,56 @@
       "host": "account-dev-erpx.jesadakorn.com",
       "method": "PATCH",
       "path": "/api/v1/account/profile"
+    },
+    {
+      "host": "127.0.0.1:3100",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "localhost:3100",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "[::1]:3100",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "console-dev-erpx.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "account-dev-erpx.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "acme.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "northstar.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "erpx-internal.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "host": "ezze-dev.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/health"
     }
   ],
   "platformPrefixes": [
