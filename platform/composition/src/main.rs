@@ -332,6 +332,18 @@ pub async fn run_cli(arguments: impl IntoIterator<Item = String>) -> Result<(), 
             .map_err(str::to_owned)
         }
         #[cfg(feature = "existing-business")]
+        [command, once, option, path]
+            if command == "beta-webhook-legacy-worker"
+                && once == "--once"
+                && option == "--database-manifest" =>
+        {
+            let outcome =
+                erpx_platform_composition::beta_webhook::run_once_file(std::path::Path::new(path))
+                    .await?;
+            println!("{outcome}");
+            Ok(())
+        }
+        #[cfg(feature = "existing-business")]
         [command, once, option, path, holding_flag, holding]
             if command == "customer-portal-invitation-worker"
                 && once == "--once"

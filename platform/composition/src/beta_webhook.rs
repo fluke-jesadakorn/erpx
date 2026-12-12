@@ -6,17 +6,21 @@
 //! from `billing_owner_write` (`?` placeholders become `$n`). The router
 //! path needs only [`BetaWebhookBindBackend`] as [`BetaWebhookBackend`];
 //! [`BetaLegacyApplyBackend`] and [`BetaStripeSubscriptionRetriever`] serve
-//! the jobs drain (`apply_legacy_stripe_event`). Secrets are the platform
+//! the jobs drain ([`drain_legacy_beta_events`], which calls
+//! `apply_legacy_stripe_event`). Secrets are the platform
 //! beta pair `STRIPE_WEBHOOK_SECRET` / `STRIPE_SECRET_KEY`, read unset as
 //! `None` and set-empty as `Some("")` exactly like TS env access; the POS
 //! `POS_STRIPE_*` pair is never consulted here.
 use erpx_billing_server::public::beta_webhook_http::{
     BetaApplyFacts, BetaLegacyApplyBackend, BetaStripeEvent, BetaSubscription,
     BetaSubscriptionRetriever, BetaWebhookBackend, BetaWebhookFuture, BetaWebhookTarget,
+    apply_legacy_stripe_event,
 };
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
-use std::{sync::Arc, time::Duration};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabaseBinding, DatabaseManifest, DatabasePool, PoolLimits, connect_pool,
+};
+use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, TimestampMillis};
+use std::{path::Path, sync::Arc, time::Duration, time::SystemTime};
 
 fn unavailable() -> BusinessError {
     BusinessError::new(
@@ -255,6 +259,138 @@ pub fn beta_webhook_target(
     }
 }
 
+/// Pending legacy-only inbox rows (TS `billing_rd_legacy_events`): pending,
+/// due, and no `billing_accounts` customer match — rows whose customer
+/// matches a billing account belong to the per-Holding billing drain, not
+/// this one. No `ORDER BY` in TS; kept verbatim. Columns narrowed to the
+/// two the TS `BillingInboxRow` reads.
+const LEGACY_EVENTS_SQL: &str = "SELECT id,payload_json FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20";
+
+/// TS `jobs_retry_legacy_event` bind (`$n` form): attempts+1, reschedule,
+/// record the error. No state guard in TS; an applied row keeps its state.
+const RETRY_LEGACY_SQL: &str =
+    "UPDATE stripe_inbox SET attempts=attempts+1,next_at=$1,last_error=$2 WHERE id=$3";
+
+/// One drain pass counts. `acknowledged` covers applied, ignored, and
+/// non-pending no-ops alike (owner `apply_legacy_stripe_event` returns
+/// `Ok` for all three, TS `{received:true}`); the applied/ignored split
+/// is observable only in `stripe_inbox.state`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BetaLegacyDrainReport {
+    pub examined: usize,
+    pub acknowledged: usize,
+    pub retried: usize,
+}
+
+fn parse_inbox_payload(payload_json: &str) -> Option<BetaStripeEvent> {
+    let value: serde_json::Value = serde_json::from_str(payload_json).ok()?;
+    BetaStripeEvent::from_value(value)
+}
+
+/// Drain one bounded pass (LIMIT 20) of legacy-only pending beta events
+/// on the control pool: the TS `drainBilling` legacy tail
+/// (`application/jobs.ts` legacy loop) against the landed binds. Any
+/// per-row failure (payload parse, retriever, live-subscription
+/// rejection, bind error) reschedules that row at `now+60_000` with
+/// `last_error='STRIPE_RECONCILIATION_REQUIRED'` exactly as TS, and the
+/// pass continues; a failed retry bind aborts the pass. The retriever
+/// client is built only when the selection is non-empty.
+pub async fn drain_legacy_beta_events(
+    control: &DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+) -> Result<BetaLegacyDrainReport, BusinessError> {
+    let now = clock.now().get();
+    let rows: Vec<(String, String)> = sqlx::query_as(LEGACY_EVENTS_SQL)
+        .bind(now)
+        .fetch_all(control.raw())
+        .await
+        .map_err(|_| unavailable())?;
+    let mut report = BetaLegacyDrainReport {
+        examined: rows.len(),
+        acknowledged: 0,
+        retried: 0,
+    };
+    if rows.is_empty() {
+        return Ok(report);
+    }
+    let backend = BetaWebhookBindBackend::new(control.clone());
+    let retriever = BetaStripeSubscriptionRetriever::new(std::env::var("STRIPE_SECRET_KEY").ok())?;
+    for (event_id, payload_json) in &rows {
+        let outcome = match parse_inbox_payload(payload_json) {
+            Some(event) => {
+                apply_legacy_stripe_event(&event, &backend, &retriever, clock.as_ref()).await
+            }
+            None => Err(unavailable()),
+        };
+        match outcome {
+            Ok(()) => report.acknowledged += 1,
+            Err(_) => {
+                sqlx::query(RETRY_LEGACY_SQL)
+                    .bind(now + 60_000)
+                    .bind("STRIPE_RECONCILIATION_REQUIRED")
+                    .bind(event_id)
+                    .execute(control.raw())
+                    .await
+                    .map_err(|_| unavailable())?;
+                report.retried += 1;
+            }
+        }
+    }
+    Ok(report)
+}
+
+struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> TimestampMillis {
+        TimestampMillis::new(
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                .try_into()
+                .unwrap_or(i64::MAX),
+        )
+    }
+}
+
+/// CLI entry: `beta-webhook-legacy-worker --once --database-manifest
+/// <path>`. Opens only the control pool from the reviewed jobs manifest
+/// (no Holding attestation: the inbox is control-owned) and drains one
+/// pass. The native jobs supervisor runs the same drain every cycle.
+pub async fn run_once_file(path: &Path) -> Result<String, &'static str> {
+    if !path.is_absolute() {
+        return Err("BETA_WEBHOOK_DRAIN_ABSOLUTE_MANIFEST_REQUIRED");
+    }
+    let manifest = DatabaseManifest::load(path)
+        .await
+        .map_err(|_| "BETA_WEBHOOK_DRAIN_MANIFEST_INVALID")?;
+    let config = manifest
+        .database(DatabaseBinding::ControlWrite)
+        .map_err(|_| "BETA_WEBHOOK_DRAIN_CONTROL_INVALID")?;
+    let control = connect_pool(
+        &config,
+        PoolLimits {
+            max_connections: 1,
+            acquire_timeout: Duration::from_secs(5),
+        },
+    )
+    .await
+    .map_err(|_| "BETA_WEBHOOK_DRAIN_DATABASE_UNAVAILABLE")?;
+    let clock: Arc<dyn Clock + Send + Sync> = Arc::new(SystemClock);
+    let report = drain_legacy_beta_events(&control, clock)
+        .await
+        .map_err(|_| "BETA_WEBHOOK_DRAIN_FAILED")?;
+    control.close().await;
+    Ok(serde_json::json!({
+        "worker": "beta-webhook-legacy",
+        "examined": report.examined,
+        "acknowledged": report.acknowledged,
+        "retried": report.retried,
+    })
+    .to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +418,28 @@ mod tests {
         }))
         .expect("nullable period end");
         assert_eq!(no_period.current_period_end, None);
+    }
+
+    #[test]
+    fn inbox_payload_parse_requires_event_shape() {
+        let event = parse_inbox_payload(
+            r#"{"id":"evt_1","type":"invoice.paid","created":100,"data":{"object":{"customer":"cus_1"}}}"#,
+        )
+        .expect("valid payload");
+        assert_eq!(event.id, "evt_1");
+        assert_eq!(event.customer(), Some("cus_1"));
+        assert!(parse_inbox_payload("not json").is_none());
+        assert!(parse_inbox_payload(r#"{"id":"evt_1"}"#).is_none());
+    }
+
+    #[test]
+    fn legacy_drain_sql_keeps_ts_selection_and_retry_shape() {
+        assert!(LEGACY_EVENTS_SQL.contains("state='pending' AND next_at<=$1"));
+        assert!(LEGACY_EVENTS_SQL.contains("NOT EXISTS(SELECT 1 FROM billing_accounts a"));
+        assert!(LEGACY_EVENTS_SQL.ends_with("LIMIT 20"));
+        assert_eq!(
+            RETRY_LEGACY_SQL,
+            "UPDATE stripe_inbox SET attempts=attempts+1,next_at=$1,last_error=$2 WHERE id=$3"
+        );
     }
 }

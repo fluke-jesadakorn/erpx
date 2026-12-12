@@ -15,7 +15,12 @@
 //! * `executive-generation-worker` for every reviewed Holding, on the
 //!   120s AI-drain cadence and ungated for beta Holdings (matching the
 //!   retained TypeScript sweep; the native worker fails closed until its
-//!   context port lands, so no job is claimed before then).
+//!   context port lands, so no job is claimed before then);
+//! * `beta-webhook-legacy` once per cycle on the control pool (no Holding
+//!   loop): drains pending `stripe_inbox` rows with no `billing_accounts`
+//!   customer match through `apply_legacy_stripe_event` — the legacy tail
+//!   of the TS billing drain. Per-Holding billing-account events stay
+//!   with the retained TS billing drain.
 //!
 //! Each Holding is attested on both tracks: outbox claims and owner sources
 //! use HoldingWrite, while Work projection receipts/checkpoints use the
@@ -31,8 +36,9 @@
 //! jobs-role manifest. Precise blockers: POS only has native `complete_sale`
 //! (other `pos_jobs` kinds and provider flows are TS); Support SLA has a native
 //! drain but its target Companies exist only in `support_sla_writes`; Legal
-//! reminders/invitations still carry TS application logic. None may be split
-//! across two loops.
+//! reminders/invitations still carry TS application logic. The beta
+//! legacy inbox tail above is native; the rest of billing (per-Holding
+//! events, jobs, invoices) remains TS. None may be split across two loops.
 use crate::records_request_ai;
 use crate::user_management_worker;
 use crate::workflow_projection_worker::ProjectionHolding;
@@ -197,6 +203,7 @@ fn worker_report<E: std::fmt::Display>(
 async fn run_worker_cycle(
     path: &Path,
     config: &Configuration,
+    clock: &Arc<dyn Clock + Send + Sync>,
     request_ai: bool,
     executive_generation: bool,
 ) -> Vec<Value> {
@@ -251,6 +258,20 @@ async fn run_worker_cycle(
         None,
         user_management_worker::run_all_file(path).await,
     ));
+    #[cfg(feature = "existing-business")]
+    reports.push(worker_report(
+        "beta-webhook-legacy",
+        None,
+        crate::beta_webhook::drain_legacy_beta_events(&config.control, clock.clone())
+            .await
+            .map(|report| {
+                format!(
+                    "examined={} acknowledged={} retried={}",
+                    report.examined, report.acknowledged, report.retried
+                )
+            })
+            .map_err(|error| error.code),
+    ));
     reports
 }
 
@@ -275,10 +296,11 @@ pub async fn run_once_file(path: &Path) -> Result<String, &'static str> {
         clock.clone(),
     )
     .await?;
+    let worker_clock = clock.clone();
     let report =
         workflow_projection_worker::run_workflow_projection_once(config.holdings.clone(), clock)
             .await?;
-    let workers = run_worker_cycle(path, &config, true, true).await;
+    let workers = run_worker_cycle(path, &config, &worker_clock, true, true).await;
     config.close().await;
     Ok(json!({"supervisor": pass_json(&report), "workers": workers}).to_string())
 }
@@ -304,6 +326,7 @@ pub async fn run_loop_file(
     );
     let (stop, mut stopped) = watch::channel(false);
     let holdings = config.holdings.clone();
+    let worker_clock = clock.clone();
     let mut supervisor = tokio::spawn(async move {
         workflow_projection_worker::run_workflow_projection_supervisor(
             holdings,
@@ -331,7 +354,7 @@ pub async fn run_loop_file(
                 // The AI drains poll the provider on the retained 120s cadence;
                 // directory reconciliation stays on every 10s tick.
                 let ai_due = ticks % 12 == 0;
-                let _ = run_worker_cycle(path, &config, ai_due, ai_due).await;
+                let _ = run_worker_cycle(path, &config, &worker_clock, ai_due, ai_due).await;
                 ticks = ticks.wrapping_add(1);
             }
         }
