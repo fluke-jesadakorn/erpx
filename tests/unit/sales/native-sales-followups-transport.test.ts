@@ -90,10 +90,17 @@ describe('native Sales customer follow-up transport', () => {
     expect(headers.get('cookie')).toBe('__Host-erpx-product=session');
     expect(JSON.parse(new TextDecoder().decode(body))).toEqual(create);
 
-    await client.change(incoming(), actor, 'followup-1', change, 'followup-key-0002');
+    await client.change(
+      incoming(),
+      actor,
+      'followup-1',
+      { id: 'followup-1', ...change },
+      'followup-key-0002',
+    );
     expect(transport.mock.calls[1][1].toString()).toBe(
       'http://127.0.0.1:44994/api/v1/holdings/acme/customer-followups/followup-1',
     );
+    expect(JSON.parse(new TextDecoder().decode(transport.mock.calls[1][3]))).toEqual(change);
   });
 
   it('strictly validates create and change bodies', () => {
@@ -104,6 +111,15 @@ describe('native Sales customer follow-up transport', () => {
       expectedVersion: 2,
       reason: 'Recorded outcome',
     });
+    expect(customerFollowupChangeInput({ id: 'followup-1', ...change })).toEqual(change);
+    expect(
+      customerFollowupChangeInput({
+        id: 'followup-1',
+        action: 'complete',
+        expectedVersion: 2,
+        reason: 'Recorded outcome',
+      }),
+    ).toEqual({ action: 'complete', expectedVersion: 2, reason: 'Recorded outcome' });
     for (const invalid of [
       null,
       { ...create, expectedVersion: 2 },
@@ -124,6 +140,12 @@ describe('native Sales customer follow-up transport', () => {
       { action: 'complete', expectedVersion: 1, reason: 'Recorded outcome', ownerId: 'x' },
       { action: 'reassign', expectedVersion: 1, reason: 'Recorded outcome' },
       { action: 'unknown', expectedVersion: 1, reason: 'Recorded outcome' },
+      { id: 'followup-1', action: 'complete', expectedVersion: 1, reason: 'Recorded outcome', ownerId: 'x' },
+      { id: 'followup-1', action: 'reassign', expectedVersion: 1, reason: 'Recorded outcome' },
+      { id: 'followup-1', ...change, extra: true },
+      { id: 'a/b', ...change },
+      { id: 42, ...change },
+      { id: '', action: 'complete', expectedVersion: 1, reason: 'Recorded outcome' },
     ]) {
       let error: unknown;
       try {
@@ -177,6 +199,15 @@ describe('native Sales customer follow-up transport', () => {
         }),
       ).change(incoming(), actor, 'followup-1', change, 'followup-key-0002'),
     ).rejects.toMatchObject({ code: 'CUSTOMER_FOLLOWUP_OWNER_REQUIRED', status: 403 });
+    await expect(
+      client(ok({ id: 'followup-1', version: 2, status: 'open' })).change(
+        incoming(),
+        actor,
+        'followup-1',
+        { id: 'followup-2', ...change },
+        'followup-key-0002',
+      ),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_FOLLOWUP_REQUEST_INVALID' });
   });
 
   it('maps owner codes without collapsing conflict truth', () => {

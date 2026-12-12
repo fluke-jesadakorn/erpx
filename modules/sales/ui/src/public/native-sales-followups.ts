@@ -118,7 +118,10 @@ export function customerFollowupCreateInput(raw: unknown): {
   };
 }
 
-/** Strict change body: reassign carries owner/due, outcome actions carry reason. */
+/** Strict change body: reassign carries owner/due, outcome actions carry reason.
+ * The browser body carries the follow-up id beside the change keys; the id is
+ * extracted here (the caller places it in the path) and the remaining keys are
+ * validated exactly: 3 keys, or 5 for reassign. */
 export function customerFollowupChangeInput(raw: unknown): {
   action: 'reassign' | 'complete' | 'cancel';
   expectedVersion: number;
@@ -126,34 +129,41 @@ export function customerFollowupChangeInput(raw: unknown): {
   dueDate?: string;
   reason: string;
 } {
+  let body: unknown = raw;
+  if (record(raw) && Object.hasOwn(raw, 'id')) {
+    if (!identifier(raw.id)) return failure('CUSTOMER_FOLLOWUP_REQUEST_INVALID', 422);
+    const rest: Row = { ...raw };
+    delete rest.id;
+    body = rest;
+  }
   if (
-    !record(raw) ||
-    !['reassign', 'complete', 'cancel'].includes(String(raw.action)) ||
-    !integer(raw.expectedVersion, 1) ||
-    !boundedText(raw.reason)
+    !record(body) ||
+    !['reassign', 'complete', 'cancel'].includes(String(body.action)) ||
+    !integer(body.expectedVersion, 1) ||
+    !boundedText(body.reason)
   )
     return failure('CUSTOMER_FOLLOWUP_REQUEST_INVALID', 422);
-  if (raw.action === 'reassign') {
+  if (body.action === 'reassign') {
     if (
-      Object.keys(raw).length !== 5 ||
-      !identifier(raw.ownerId) ||
-      !date(raw.dueDate)
+      Object.keys(body).length !== 5 ||
+      !identifier(body.ownerId) ||
+      !date(body.dueDate)
     )
       return failure('CUSTOMER_FOLLOWUP_REQUEST_INVALID', 422);
     return {
       action: 'reassign',
-      expectedVersion: raw.expectedVersion,
-      ownerId: raw.ownerId,
-      dueDate: raw.dueDate,
-      reason: raw.reason,
+      expectedVersion: body.expectedVersion,
+      ownerId: body.ownerId,
+      dueDate: body.dueDate,
+      reason: body.reason,
     };
   }
-  if (Object.keys(raw).length !== 3 || Object.hasOwn(raw, 'ownerId') || Object.hasOwn(raw, 'dueDate'))
+  if (Object.keys(body).length !== 3 || Object.hasOwn(body, 'ownerId') || Object.hasOwn(body, 'dueDate'))
     return failure('CUSTOMER_FOLLOWUP_REQUEST_INVALID', 422);
   return {
-    action: raw.action as 'complete' | 'cancel',
-    expectedVersion: raw.expectedVersion,
-    reason: raw.reason,
+    action: body.action as 'complete' | 'cancel',
+    expectedVersion: body.expectedVersion,
+    reason: body.reason,
   };
 }
 
@@ -441,6 +451,8 @@ export function createNativeFollowupClient(
       signal?: AbortSignal,
     ) {
       if (!identifier(id)) return Promise.reject(new NativeFollowupError('CUSTOMER_FOLLOWUP_REQUEST_INVALID'));
+      if (record(input) && Object.hasOwn(input, 'id') && input.id !== id)
+        return Promise.reject(new NativeFollowupError('CUSTOMER_FOLLOWUP_REQUEST_INVALID'));
       return send(
         incoming,
         actor,

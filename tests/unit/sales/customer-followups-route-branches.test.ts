@@ -38,4 +38,10 @@ describe('customer-followups route branch ownership', () => {
     expect(route).toContain("'ORIGIN_FORBIDDEN'");
     expect(route).toContain("'COMMAND_KEY_REQUIRED'");
   });
+
+  it('extracts the browser body id into the change path and forwards only the remaining keys', () => {
+    expect(route).toContain('const{id,...rest}=input');
+    expect(route).toContain('nativeChangeCustomerFollowup(a,id,rest,key');
+    expect(route).not.toContain('nativeChangeCustomerFollowup(a,input.id,input,key');
+  });
 });

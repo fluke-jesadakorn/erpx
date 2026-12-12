@@ -132,29 +132,73 @@ impl FollowupActor {
     }
 }
 
-fn valid_text(value: &str, min: usize, max: usize) -> bool {
-    let trimmed = value.trim();
-    trimmed.chars().count() >= min
-        && trimmed.chars().count() <= max
-        && !trimmed.chars().any(char::is_control)
+/// ECMAScript `String.prototype.trim` whitespace (WhiteSpace + LineTerminator).
+/// Differs from Rust `char::is_whitespace`: JS trims U+FEFF but not U+0085.
+fn is_js_whitespace(candidate: char) -> bool {
+    matches!(
+        candidate,
+        '\u{0009}'
+            | '\u{000A}'
+            | '\u{000B}'
+            | '\u{000C}'
+            | '\u{000D}'
+            | '\u{0020}'
+            | '\u{00A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+            | '\u{FEFF}'
+    )
 }
 
-/// Calendar-valid `YYYY-MM-DD` due date.
+/// Mirrors TS `boundedText`: JS-trim must be identity (no surrounding JS
+/// whitespace) and the UTF-16 length must fit `min..=max`. Interior controls
+/// are allowed, exactly as in TS.
+fn valid_text(value: &str, min: usize, max: usize) -> bool {
+    if !(min..=max).contains(&value.encode_utf16().count()) {
+        return false;
+    }
+    match (value.chars().next(), value.chars().next_back()) {
+        (Some(first), Some(last)) => !is_js_whitespace(first) && !is_js_whitespace(last),
+        _ => true,
+    }
+}
+
+/// Mirrors TS `identifier`: non-empty, at most 200 UTF-8 bytes, and free of
+/// U+0000..U+001F, U+007F, `/`, `\`, `?`, `#`. Surrounding spaces are allowed.
+fn valid_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 200
+        && !value.chars().any(|candidate| {
+            matches!(
+                candidate,
+                '\u{0000}'..='\u{001F}' | '\u{007F}' | '/' | '\\' | '?' | '#'
+            )
+        })
+}
+
+/// Calendar-valid `YYYY-MM-DD` due date, years 0000..=9999 as in TS `date`.
 pub fn valid_due_date(value: &str) -> bool {
-    if value.len() != 10
-        || value.as_bytes().get(4) != Some(&b'-')
-        || value.as_bytes().get(7) != Some(&b'-')
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .enumerate()
+        .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
     {
         return false;
     }
-    let (Ok(year), Ok(month), Ok(day)) = (
-        value[0..4].parse::<i32>(),
-        value[5..7].parse::<u32>(),
-        value[8..10].parse::<u32>(),
-    ) else {
-        return false;
-    };
-    if year < 1900 || year > 9999 || !(1..=12).contains(&month) {
+    let digit = |index: usize| i32::from(bytes[index] - b'0');
+    let year = digit(0) * 1000 + digit(1) * 100 + digit(2) * 10 + digit(3);
+    let month = digit(5) * 10 + digit(6);
+    let day = digit(8) * 10 + digit(9);
+    if !(1..=12).contains(&month) {
         return false;
     }
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
@@ -183,20 +227,15 @@ pub struct CreateFollowup {
 
 impl CreateFollowup {
     pub fn validate(self) -> Result<Self, BusinessError> {
-        if self.order_id.trim().is_empty()
-            || self.order_id.len() > 200
+        if !valid_identifier(&self.order_id)
             || self.expected_version != 1
-            || self.owner_id.trim().is_empty()
-            || self.owner_id.len() > 200
+            || !valid_identifier(&self.owner_id)
             || !valid_due_date(&self.due_date)
             || !valid_text(&self.next_action, MIN_TEXT, MAX_TEXT)
         {
             return Err(request_invalid());
         }
-        Ok(Self {
-            next_action: self.next_action.trim().to_owned(),
-            ..self
-        })
+        Ok(self)
     }
 
     pub fn operation(&self) -> &'static str {
@@ -279,10 +318,7 @@ impl ChangeFollowup {
             || !valid_text(&self.reason, MIN_TEXT, MAX_TEXT)
             || match self.action {
                 FollowupAction::Reassign => {
-                    !self
-                        .owner_id
-                        .as_deref()
-                        .is_some_and(|value| !value.trim().is_empty() && value.len() <= 200)
+                    !self.owner_id.as_deref().is_some_and(valid_identifier)
                         || !self.due_date.as_deref().is_some_and(valid_due_date)
                 }
                 _ => self.owner_id.is_some() || self.due_date.is_some(),
@@ -290,10 +326,7 @@ impl ChangeFollowup {
         {
             return Err(request_invalid());
         }
-        Ok(Self {
-            reason: self.reason.trim().to_owned(),
-            ..self
-        })
+        Ok(self)
     }
 
     pub fn identity(&self, actor: &FollowupActor, id: &str, key: &str) -> String {

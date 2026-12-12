@@ -1,10 +1,10 @@
 //! Native Sales customer follow-up command rules and orchestration.
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::customer_followup_commands::{
     ChangeFollowup, CreateFollowup, FollowupAction, FollowupActor, FollowupCommandRepository,
     FollowupFuture, FollowupOrder, FollowupPurpose, FollowupReceiptSnapshot, FollowupSource,
     change_customer_followup, create_customer_followup, valid_due_date,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use std::sync::{Arc, Mutex};
 
 const NOW: i64 = 1_800_000_000_000;
@@ -20,7 +20,10 @@ fn actor(user: &str, permissions: &[&str]) -> FollowupActor {
         role: "sales_manager".into(),
         session_id: Some("session".into()),
         assignment_version: Some(1),
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
     }
 }
 
@@ -29,7 +32,10 @@ fn owner() -> FollowupActor {
 }
 
 fn manager() -> FollowupActor {
-    actor("manager", &["commerce.read", "commerce.sales", "commerce.approve"])
+    actor(
+        "manager",
+        &["commerce.read", "commerce.sales", "commerce.approve"],
+    )
 }
 
 fn order() -> FollowupOrder {
@@ -198,15 +204,184 @@ fn calendar_due_dates_and_bounded_text_are_enforced() {
     for valid in ["2026-09-22", "2024-02-29", "2026-12-31"] {
         assert!(valid_due_date(valid), "{valid}");
     }
-    for invalid in ["2026-9-22", "2026-02-29", "2025-13-01", "2025-04-31", "2026-00-10"] {
+    for invalid in [
+        "2026-9-22",
+        "2026-02-29",
+        "2025-13-01",
+        "2025-04-31",
+        "2026-00-10",
+    ] {
         assert!(!valid_due_date(invalid), "{invalid}");
     }
     assert!(create_input().validate().is_ok());
-    assert!(CreateFollowup { expected_version: 2, ..create_input() }.validate().is_err());
-    assert!(CreateFollowup { due_date: "2026-02-30".into(), ..create_input() }.validate().is_err());
-    assert!(CreateFollowup { next_action: "x".into(), ..create_input() }.validate().is_err());
-    assert!(ChangeFollowup { action: FollowupAction::Reassign, owner_id: None, ..change_input(FollowupAction::Reassign) }.validate().is_err());
-    assert!(ChangeFollowup { action: FollowupAction::Complete, owner_id: Some("owner".into()), ..change_input(FollowupAction::Complete) }.validate().is_err());
+    assert!(
+        CreateFollowup {
+            expected_version: 2,
+            ..create_input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        CreateFollowup {
+            due_date: "2026-02-30".into(),
+            ..create_input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        CreateFollowup {
+            next_action: "x".into(),
+            ..create_input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ChangeFollowup {
+            action: FollowupAction::Reassign,
+            owner_id: None,
+            ..change_input(FollowupAction::Reassign)
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ChangeFollowup {
+            action: FollowupAction::Complete,
+            owner_id: Some("owner".into()),
+            ..change_input(FollowupAction::Complete)
+        }
+        .validate()
+        .is_err()
+    );
+}
+
+#[test]
+fn ts_accept_set_boundaries_are_enforced() {
+    // TS `date`: any 4-digit year 0000..=9999, proleptic Gregorian calendar.
+    for valid in [
+        "0000-01-01",
+        "0000-02-29",
+        "0400-02-29",
+        "1899-12-31",
+        "9999-12-31",
+    ] {
+        assert!(valid_due_date(valid), "{valid}");
+    }
+    for invalid in [
+        "0001-02-29",
+        "0100-02-29",
+        "9999-02-29",
+        "2026-+1-01",
+        "2026-01-+1",
+        "2026-0a-01",
+        "10000-01-01",
+    ] {
+        assert!(!valid_due_date(invalid), "{invalid}");
+    }
+
+    let create_with_text = |next_action: &str| {
+        CreateFollowup {
+            next_action: next_action.to_owned(),
+            ..create_input()
+        }
+        .validate()
+    };
+    // TS `boundedText` accepts: UTF-16 length 3..=2000, no surrounding JS
+    // whitespace (U+0085 is not JS whitespace), interior controls allowed.
+    for valid in [
+        "abc",
+        "a\u{1F600}",
+        "\u{1F600}\u{1F600}",
+        "a\tb\u{0}c\nd relevant",
+        "\u{85}abc relevant",
+        "abc relevant\u{85}",
+    ] {
+        assert!(create_with_text(valid).is_ok(), "{valid:?}");
+    }
+    assert!(create_with_text(&"a".repeat(2000)).is_ok());
+    assert!(create_with_text(&"\u{1F600}".repeat(1000)).is_ok());
+    // Accepted text is preserved verbatim, never Rust-trimmed.
+    assert_eq!(
+        create_with_text("\u{85}abc relevant").unwrap().next_action,
+        "\u{85}abc relevant"
+    );
+    // TS `boundedText` rejects in both directions.
+    for invalid in [
+        "",
+        "ab",
+        "   ",
+        " abc relevant",
+        "abc relevant ",
+        "\u{A0}abc relevant",
+        "\u{FEFF}abc relevant",
+        "\tabc relevant",
+        "abc relevant\u{2028}",
+    ] {
+        assert!(create_with_text(invalid).is_err(), "{invalid:?}");
+    }
+    assert!(create_with_text(&"a".repeat(2001)).is_err());
+    assert!(create_with_text(&"\u{1F600}".repeat(1001)).is_err());
+    assert!(
+        ChangeFollowup {
+            reason: " abc relevant".into(),
+            ..change_input(FollowupAction::Complete)
+        }
+        .validate()
+        .is_err()
+    );
+
+    // TS `identifier`: non-empty, <=200 UTF-8 bytes, rejects only
+    // U+0000..U+001F, U+007F, `/`, `\`, `?`, `#`. Spaces and C1 controls pass.
+    let create_with_order = |order_id: &str| {
+        CreateFollowup {
+            order_id: order_id.to_owned(),
+            ..create_input()
+        }
+        .validate()
+    };
+    for valid in [
+        "   ",
+        " order ",
+        "a\u{85}b",
+        "a\u{9F}b",
+        "a\u{FEFF}b",
+    ] {
+        assert!(create_with_order(valid).is_ok(), "{valid:?}");
+    }
+    assert!(create_with_order(&"\u{E9}".repeat(100)).is_ok());
+    for invalid in ["", "a/b", "a\\b", "a?b", "a#b", "a\tb", "a\u{0}b", "a\u{1F}b", "a\u{7F}b"] {
+        assert!(create_with_order(invalid).is_err(), "{invalid:?}");
+    }
+    let mut overlong = "\u{E9}".repeat(100);
+    overlong.push('a');
+    assert!(create_with_order(&overlong).is_err());
+    assert!(
+        CreateFollowup {
+            owner_id: "a/b".into(),
+            ..create_input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ChangeFollowup {
+            owner_id: Some("a#b".into()),
+            ..change_input(FollowupAction::Reassign)
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ChangeFollowup {
+            owner_id: Some("   ".into()),
+            ..change_input(FollowupAction::Reassign)
+        }
+        .validate()
+        .is_ok()
+    );
 }
 
 #[tokio::test]
@@ -217,21 +392,23 @@ async fn create_replays_and_settles_new_work() {
         .unwrap();
     assert_eq!(receipt.version, 1);
     assert_eq!(receipt.status, "open");
-    assert_eq!(repo.capability, [("sales.quotes".to_owned(), FollowupPurpose::NewWork)]);
+    assert_eq!(
+        repo.capability,
+        [("sales.quotes".to_owned(), FollowupPurpose::NewWork)]
+    );
     assert_eq!(repo.commits.lock().unwrap().len(), 1);
 
     let mut replay = Fake::ready();
     replay.receipt = Some(FollowupReceiptSnapshot {
-        request_hash: format!(
-            "{:064x}",
-            {
-                use std::collections::hash_map::DefaultHasher;
-                use std::hash::{Hash, Hasher};
-                let mut hasher = DefaultHasher::new();
-                create_input().identity(&owner(), &format!("followup-{KEY}"), KEY).hash(&mut hasher);
-                hasher.finish()
-            }
-        ),
+        request_hash: format!("{:064x}", {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut hasher = DefaultHasher::new();
+            create_input()
+                .identity(&owner(), &format!("followup-{KEY}"), KEY)
+                .hash(&mut hasher);
+            hasher.finish()
+        }),
         result_json: receipt.wire().to_string(),
         operation: "customer.followup.create".into(),
         actor_id: "owner".into(),
@@ -243,7 +420,10 @@ async fn create_replays_and_settles_new_work() {
             .unwrap(),
         receipt
     );
-    assert_eq!(replay.capability, [("sales.quotes".to_owned(), FollowupPurpose::History)]);
+    assert_eq!(
+        replay.capability,
+        [("sales.quotes".to_owned(), FollowupPurpose::History)]
+    );
     assert!(replay.commits.lock().unwrap().is_empty());
 }
 
