@@ -3,15 +3,13 @@ import { headers as incomingHeaders } from "next/headers";
 import { nativeHoldingConfiguration } from "@erpx/platform-native-sdk/benefits";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {nativeWorkAll,WP_RD_WORK_CACHE_REVISIONS} from "@erpx/work-projection-server/adapters/native-work-plan";
-import { after } from "next/server";
 import { z } from "zod";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import { holdingResources, runtimeEnv } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
+import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import { filtersSchema, generateSchema, metricIds, shareSchema, sharePreviewSchema, transferOwnershipSchema } from "@erpx/platform-shared-ui/lib/executive/canvas";
-import { createReport, reportLibrary, reportView, reportData, reportAccess, saveReport, saveSchema, saveShare, revokeShare, recipients, restoreReport, recipientPreviewContexts, previewShare, ownershipCandidates, transferReportOwnership } from "@erpx/platform-runtime-server/public/executive/reports";
-import { queueGeneration, drainExecutiveGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
+import { filtersSchema, metricIds } from "@erpx/platform-shared-ui/lib/executive/canvas";
+import { reportLibrary, reportView, reportData, reportAccess, recipients, recipientPreviewContexts, ownershipCandidates } from "@erpx/platform-runtime-server/public/executive/reports";
 import { executiveAiContext } from "@erpx/platform-runtime-server/public/executive/context";
 import { requireAuthor } from "@erpx/platform-runtime-server/public/executive/access";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -210,28 +208,6 @@ export async function POST(request:Request,context:Context) {
       const narrative = await nativeEzzeNarrative(actor, metrics);
       return Response.json({ data: { metrics, narrative } }, { headers });
     }
-    const key=request.headers.get("Idempotency-Key");if(!key||!/^[a-zA-Z0-9_-]{8,100}$/.test(key))throw new ApiError(422,"COMMAND_KEY_REQUIRED","Use a valid Idempotency-Key.");
-    const reader=request.body?.getReader();if(!reader)throw new ApiError(422,"INVALID_JSON","A request body is required.");
-    let body="",bytes=0;const decoder=new TextDecoder();
-    while(true){const p=await reader.read();if(p.done)break;bytes+=p.value.byteLength;if(bytes>256000){await reader.cancel();throw new ApiError(413,"BODY_TOO_LARGE","This report request is too large.");}body+=decoder.decode(p.value,{stream:true});}
-    let raw:unknown;try{raw=JSON.parse(body+decoder.decode());}catch{throw new ApiError(422,"INVALID_JSON","Use valid JSON.");}
-    const a=await requireWorkContext(holdingSlug),{write}=await holdingResources(a.holdingId),[id,action]=path;
-    const {withHolding}=await import('@erpx/platform-runtime-server/public/runtime/holding-scope');
-    return await withHolding(a.holdingId,async()=>{
-    let data:unknown;
-    if(!id)data=await createReport(write,a,key,z.object({title:z.string().max(120).optional()}).parse(raw).title);
-    else if(action==="save")data=await saveReport(write,a,id,saveSchema.parse(raw),key);
-    else if(action==="generate") {
-      const env=await runtimeEnv();
-      data=await queueGeneration(write,a,env,id,generateSchema.parse(raw),key);
-      after(()=>withHolding(a.holdingId,async()=>{await drainExecutiveGeneration(write,env);}));
-    }else if(action==="share")data=await saveShare(write,a,id,shareSchema.parse(raw),key);
-    else if(action==="preview")data=await previewShare(write,a,id,sharePreviewSchema.parse(raw));
-    else if(action==="transfer")data=await transferReportOwnership(write,a,id,transferOwnershipSchema.parse(raw),key);
-    else if(action==="revoke")data=await revokeShare(write,a,id,z.object({shareId:z.string()}).parse(raw).shareId,key);
-    else if(action==="restore"){const input=z.object({version:z.number().int().positive(),expectedVersion:z.number().int().positive()}).parse(raw);data=await restoreReport(write,a,id,input.version,input.expectedVersion,key);}
-    else throw new ApiError(404,"NOT_FOUND","This Executive action does not exist.");
-    return Response.json(canonicalDestinationLinks({data}),{headers});
-    });
+    throw new ApiError(404,"NOT_FOUND","This Executive action does not exist.");
   }catch(e){return errorResponse(e);}
 }
