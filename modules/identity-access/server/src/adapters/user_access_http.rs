@@ -91,6 +91,13 @@ fn configuration_invalid() -> BusinessError {
         "Use exact distinct registered Holding targets.",
     )
 }
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin.",
+    )
+}
 fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
@@ -173,6 +180,17 @@ fn target<'a>(
         .targets
         .get(&(host.to_owned(), slug.to_owned()))
         .ok_or_else(missing)
+}
+/// Retained `sameOrigin` rule: an absent Origin is allowed (non-browser
+/// callers), a present Origin must equal the registered Holding origin.
+fn require_origin(
+    target: &IamUserAccessHttpTarget,
+    headers: &HeaderMap,
+) -> Result<(), BusinessError> {
+    if unique_header(headers, header::ORIGIN)?.is_some_and(|value| value != target.origin) {
+        return Err(origin_forbidden());
+    }
+    Ok(())
 }
 fn ensure_no_query(request: &Request) -> Result<(), BusinessError> {
     match request.uri().query() {
@@ -270,6 +288,7 @@ async fn versioned_command(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
+        require_origin(target, request.headers())?;
         ensure_no_query(&request)?;
         if !valid_id(&user_id) {
             return Err(missing());
@@ -331,6 +350,7 @@ async fn sessions(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
+        require_origin(target, request.headers())?;
         ensure_no_query(&request)?;
         if !valid_id(&user_id) {
             return Err(missing());
@@ -482,6 +502,23 @@ mod tests {
         )
     }
 
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, text, body)
+    }
+
     fn post(path: &str, host: &str, key: Option<&str>, body: &str) -> String {
         let key_header = key
             .map(|value| format!("Idempotency-Key: {value}\r\n"))
@@ -593,5 +630,173 @@ mod tests {
         assert_eq!(seen[0], "suspend|acme.example.test|acme|target|3|command-1");
         assert_eq!(seen[1], "restore|acme.example.test|acme|target|3|command-2");
         assert_eq!(seen[2], "sessions|acme.example.test|acme|target|command-3");
+    }
+
+    #[tokio::test]
+    async fn router_pins_exact_bodies_and_origin_forbidden() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = iam_user_access_http_router(vec![IamUserAccessHttpTarget {
+            backend: Arc::new(Probe { seen: seen.clone() }),
+            ..target()
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+
+        let raw_post = |path: &str,
+                        host: &str,
+                        origin: Option<&str>,
+                        key: Option<&str>,
+                        body: &str| {
+            let origin_header = origin
+                .map(|value| format!("Origin: {value}\r\n"))
+                .unwrap_or_default();
+            let key_header = key
+                .map(|value| format!("Idempotency-Key: {value}\r\n"))
+                .unwrap_or_default();
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\n\
+                 Content-Type: application/json\r\n{origin_header}{key_header}Content-Length: {}\r\n\
+                 Connection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        let body = r#"{"expectedVersion":3,"reason":"Administrator action"}"#;
+        let success_body = r#"{"context":{"userId":"actor"},"data":{"suspended":true}}"#;
+
+        // Success with the exact registered Origin pins the exact bytes.
+        let (status, text, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/suspend",
+                "acme.example.test",
+                Some("https://acme.example.test"),
+                Some("command-1"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(value, success_body);
+        assert!(
+            text.to_lowercase()
+                .contains("cache-control: private, no-store"),
+            "{text}"
+        );
+
+        // Mismatched Origin is ORIGIN_FORBIDDEN before key/body/backend.
+        let (status, _, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/suspend",
+                "acme.example.test",
+                Some("https://elsewhere.example.test"),
+                Some("command-2"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            value,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+        assert_eq!(seen.lock().unwrap().len(), 1);
+
+        // Sessions tolerates an empty body; exact success bytes again.
+        let (status, _, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/sessions",
+                "acme.example.test",
+                None,
+                Some("command-3"),
+                "",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(value, success_body);
+
+        // Missing Idempotency-Key pins the exact 422 body.
+        let (status, _, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/suspend",
+                "acme.example.test",
+                None,
+                None,
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            value,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required for this user access command."}}"#
+        );
+
+        // Unknown body field pins the exact strict-shape 422 body.
+        let (status, _, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/suspend",
+                "acme.example.test",
+                None,
+                Some("command-4"),
+                r#"{"expectedVersion":3,"reason":"Administrator action","extra":1}"#,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            value,
+            r#"{"error":{"code":"IAM_USER_ACCESS_REQUEST_INVALID","message":"Review the user access request and try again."}}"#
+        );
+
+        // Unknown Host pins the exact 404 body.
+        let (status, _, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/suspend",
+                "elsewhere.example.test",
+                None,
+                Some("command-5"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(value, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert_eq!(seen[0], "suspend|acme.example.test|acme|target|3|command-1");
+        assert_eq!(seen[1], "sessions|acme.example.test|acme|target|command-3");
+
+        // A backend BusinessError passes through with exact status and bytes.
+        let failing =
+            iam_user_access_http_router(vec![target()]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, failing).await;
+        });
+        let (status, _, value) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/iam/users/target/restore",
+                "acme.example.test",
+                Some("https://acme.example.test"),
+                Some("command-6"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(value, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
     }
 }
