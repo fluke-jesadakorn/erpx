@@ -373,3 +373,57 @@ impl AccountMailProvider for SmtpAccountMail {
         })
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn account_mail_transport_from_validation_matches_header_safety() {
+        assert!(validate_from("noreply@example.test").is_ok());
+        assert!(validate_from("ERPX <noreply@example.test>").is_ok());
+        for bad in [
+            "",
+            "ERPX\r\nBcc: injected@example.test",
+            "ERPX <noreply@example.test",
+            "ERPX noreply@example.test>",
+            "ERPX <not-an-email>",
+            "a".repeat(999).as_str(),
+        ] {
+            assert!(validate_from(bad).is_err(), "{bad:?}");
+        }
+    }
+    #[test]
+    fn account_mail_transport_scope_binds_length_prefixed_boundaries() {
+        let left = scope("profile", &["ab", "c"]).unwrap();
+        let right = scope("profile", &["a", "bc"]).unwrap();
+        assert_ne!(left, right);
+        assert_eq!(left.len(), 64);
+        assert_eq!(left, scope("profile", &["ab", "c"]).unwrap());
+        for bad in ["", "has space", "dot.name", "slash/name"] {
+            assert!(scope(bad, &[]).is_err(), "{bad:?}");
+        }
+        assert!(scope(&"a".repeat(101), &[]).is_err());
+    }
+    #[test]
+    fn account_mail_transport_sink_accepts_only_unprotected_loopback() {
+        assert!(sink("127.0.0.1:2525".parse().unwrap()).is_ok());
+        assert!(sink("[::1]:2525".parse().unwrap()).is_ok());
+        for bad in ["203.0.113.10:2525", "127.0.0.1:80", "127.0.0.1:3000", "127.0.0.1:3101", "127.0.0.1:5432"] {
+            assert!(sink(bad.parse().unwrap()).is_err(), "{bad}");
+        }
+    }
+    #[cfg(feature = "mail-resend")]
+    #[test]
+    fn account_mail_transport_resend_rejects_weak_keys_and_injected_from() {
+        assert!(ResendAccountMail::new("p", "noreply@example.test".into(), "short".into()).is_err());
+        assert!(ResendAccountMail::new("p", "a@b.test\r\nBcc: x@y.test".into(), "public-synthetic-provider-key".into()).is_err());
+        assert!(ResendAccountMail::new("bad name", "noreply@example.test".into(), "public-synthetic-provider-key".into()).is_err());
+    }
+    #[cfg(feature = "mail-smtp")]
+    #[test]
+    fn account_mail_transport_smtp_rejects_unusable_endpoints() {
+        let from = "ERPX <noreply@example.test>".to_string();
+        assert!(SmtpAccountMail::new("p", from.clone(), "127.0.0.1".into(), 0, AccountSmtpTls::Implicit, "u".into(), "password-value".into()).is_err());
+        assert!(SmtpAccountMail::new("p", from.clone(), "bad host".into(), 465, AccountSmtpTls::Implicit, "u".into(), "password-value".into()).is_err());
+        assert!(SmtpAccountMail::new("p", from, "127.0.0.1".into(), 465, AccountSmtpTls::Implicit, "".into(), "password-value".into()).is_err());
+    }
+}
