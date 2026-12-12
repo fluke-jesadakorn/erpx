@@ -11447,13 +11447,6 @@
       "sha256": "e11beba3b3652a00a1e8ccba0770a0fc0148b55177216502622e9deca0c159f9"
     },
     {
-      "from": "src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-      "to": "packages/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-      "package": "@erpx/workplace",
-      "key": "routes/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route",
-      "sha256": "9eb5a6e02ebaf8f60c39c9d592d4d590f4681ab6229050fe98fb0fefda1cc189"
-    },
-    {
       "from": "src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
       "to": "packages/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
       "package": "@erpx/workplace",
