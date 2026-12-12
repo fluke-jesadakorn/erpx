@@ -699,6 +699,38 @@
       "path": "finance/payables/{id}/void"
     },
     {
+      "method": "GET",
+      "path": "finance/sales/invoices"
+    },
+    {
+      "method": "POST",
+      "path": "finance/sales/invoices"
+    },
+    {
+      "method": "GET",
+      "path": "finance/sales/defaults"
+    },
+    {
+      "method": "POST",
+      "path": "finance/sales/defaults"
+    },
+    {
+      "method": "POST",
+      "path": "finance/sales/defaults/{id}/decide"
+    },
+    {
+      "method": "GET",
+      "path": "finance/sales/receipts/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "finance/sales/receipts/{id}/export"
+    },
+    {
+      "method": "POST",
+      "path": "finance/sales/receipts/{id}/issue"
+    },
+    {
       "method": "POST",
       "path": "billing/plans/change"
     },
