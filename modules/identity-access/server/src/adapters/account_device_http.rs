@@ -241,7 +241,7 @@ mod tests {
     const ACCOUNT_ORIGIN: &str = "https://account.example.test";
     const ACME_ORIGIN: &str = "https://acme.example.test";
     const HOST: &str = "account.example.test";
-    const HANDLE: &str = "11111111-1111-1111-1111-111111111111";
+    const HANDLE: &str = "11111111-1111-4111-8111-111111111111";
     const TOKEN: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     struct ParityPasswords;
@@ -583,7 +583,7 @@ mod tests {
         assert_eq!(
             body,
             "{\"data\":{\"initialized\":true,\"revision\":1,\"maximum\":5,\"accounts\":[\
-             {\"handle\":\"11111111-1111-1111-1111-111111111111\",\
+             {\"handle\":\"11111111-1111-4111-8111-111111111111\",\
              \"name\":\"Alice Example\",\"email\":\"a@example.test\",\"image\":null,\
              \"current\":true}]}}"
         );
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!(
             body,
             "{\"data\":{\"initialized\":true,\"revision\":2,\"maximum\":5,\"accounts\":[\
-             {\"handle\":\"11111111-1111-1111-1111-111111111111\",\
+             {\"handle\":\"11111111-1111-4111-8111-111111111111\",\
              \"name\":\"Alice Example\",\"email\":\"a@example.test\",\"image\":null,\
              \"current\":true}]}}"
         );
