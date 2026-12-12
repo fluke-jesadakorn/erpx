@@ -304,4 +304,312 @@ mod tests {
         );
         assert!(validate_targets(&[]).is_err());
     }
+
+    use crate::domain::request_page::RequestPageActor;
+    use erpx_platform_runtime_server::public::http_support::serve;
+    use std::sync::Mutex;
+
+    #[derive(Clone)]
+    enum Outcome {
+        Ok(RequestPageFacts),
+        Err(BusinessError),
+    }
+
+    struct FakeBackend {
+        seen: Arc<Mutex<Vec<String>>>,
+        outcome: Outcome,
+    }
+
+    impl RequestPageHttpBackend for FakeBackend {
+        fn facts<'a>(
+            &'a self,
+            request: RequestPageHttpRequest<'a>,
+        ) -> RequestPageHttpFuture<'a, RequestPageFacts> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push(format!(
+                    "{}|{}|{}",
+                    request.host, request.holding_slug, request.kind
+                ));
+                match &self.outcome {
+                    Outcome::Ok(facts) => Ok(facts.clone()),
+                    Outcome::Err(error) => {
+                        Err(BusinessError::new(error.kind, error.code, error.message))
+                    }
+                }
+            })
+        }
+    }
+
+    fn facts() -> RequestPageFacts {
+        RequestPageFacts {
+            actor: RequestPageActor {
+                company_id: "c1".into(),
+                user_id: "u1".into(),
+                assignment_id: "a1".into(),
+                branch_id: Some("b-selected".into()),
+                department_id: Some("d-selected".into()),
+            },
+            nodes: vec![
+                serde_json::json!({"id": "n1", "kind": "branch", "display_name": "HQ", "branch_id": null}),
+            ],
+            currency: Some("THB".into()),
+            service_scope: None,
+        }
+    }
+
+    fn fake_target(
+        host: &str,
+        slug: &str,
+        seen: Arc<Mutex<Vec<String>>>,
+        outcome: Outcome,
+    ) -> RequestPageHttpTarget {
+        RequestPageHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: format!("https://{host}"),
+            backend: Arc::new(FakeBackend { seen, outcome }),
+        }
+    }
+
+    async fn start(router: Router) -> std::net::SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: &str) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body, text)
+    }
+
+    fn get(path: &str, host: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    }
+
+    const NODES: &str =
+        r#"[{"branch_id":null,"display_name":"HQ","id":"n1","kind":"branch"}]"#;
+
+    #[tokio::test]
+    async fn success_exact_bytes_purchase_and_service_scope() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut service = facts();
+        service.currency = None;
+        service.service_scope = Some((Some("b-staff".into()), None));
+        let router = request_page_http_router(vec![
+            fake_target(
+                "acme.example.test",
+                "acme",
+                seen.clone(),
+                Outcome::Ok(facts()),
+            ),
+            fake_target(
+                "svc.example.test",
+                "acme",
+                seen.clone(),
+                Outcome::Ok(service),
+            ),
+        ])
+        .unwrap();
+        let addr = start(router).await;
+
+        let (status, body, text) = http(
+            addr,
+            &get(
+                "/api/v1/holdings/acme/work/intake?kind=purchase_request",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            format!(
+                r#"{{"data":{{"kind":"purchase_request","options":{{"assignmentId":"a1","branchId":"b-selected","companyId":"c1","currency":"THB","departmentId":"d-selected","nodes":{NODES},"userId":"u1"}}}}}}"#
+            )
+        );
+        assert!(text.contains("cache-control: private, no-store"));
+
+        let (status, body, _) = http(
+            addr,
+            &get(
+                "/api/v1/holdings/acme/work/intake?kind=service%5Frequest",
+                "svc.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            format!(
+                r#"{{"data":{{"kind":"service_request","options":{{"assignmentId":"a1","branchId":"b-staff","companyId":"c1","currency":"","departmentId":null,"nodes":{NODES},"userId":"u1"}}}}}}"#
+            )
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                "acme.example.test|acme|purchase_request".to_owned(),
+                "svc.example.test|acme|service_request".to_owned(),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_errors_map_to_exact_status_and_bytes() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let cases = [
+            (
+                "unauth.example.test",
+                BusinessError::new(
+                    FailureKind::Unauthenticated,
+                    "UNAUTHENTICATED",
+                    "Sign in to continue.",
+                ),
+                401,
+                r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}"#,
+            ),
+            (
+                "forbid.example.test",
+                BusinessError::new(
+                    FailureKind::Forbidden,
+                    "INTAKE_FORBIDDEN",
+                    "This action is unavailable in your current role.",
+                ),
+                403,
+                r#"{"error":{"code":"INTAKE_FORBIDDEN","message":"This action is unavailable in your current role."}}"#,
+            ),
+            (
+                "conflict.example.test",
+                BusinessError::new(
+                    FailureKind::Conflict,
+                    "COMPANY_REQUIRED",
+                    "Select an active Company to continue.",
+                ),
+                409,
+                r#"{"error":{"code":"COMPANY_REQUIRED","message":"Select an active Company to continue."}}"#,
+            ),
+            (
+                "down.example.test",
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "REQUEST_PAGE_UNAVAILABLE",
+                    "The request page is unavailable.",
+                ),
+                503,
+                r#"{"error":{"code":"REQUEST_PAGE_UNAVAILABLE","message":"The request page is unavailable."}}"#,
+            ),
+        ];
+        let router = request_page_http_router(
+            cases
+                .iter()
+                .map(|(host, error, _, _)| {
+                    fake_target(
+                        host,
+                        "acme",
+                        seen.clone(),
+                        Outcome::Err(BusinessError::new(
+                            error.kind,
+                            error.code,
+                            error.message,
+                        )),
+                    )
+                })
+                .collect(),
+        )
+        .unwrap();
+        let addr = start(router).await;
+        for (host, _, expected_status, expected_body) in &cases {
+            let (status, body, _) = http(
+                addr,
+                &get(
+                    "/api/v1/holdings/acme/work/intake?kind=purchase_request",
+                    host,
+                ),
+            )
+            .await;
+            assert_eq!(status, *expected_status, "{host}");
+            assert_eq!(body, *expected_body, "{host}");
+        }
+        assert_eq!(seen.lock().unwrap().len(), cases.len());
+    }
+
+    #[tokio::test]
+    async fn transport_rejections_exact_bytes_and_skip_backend() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = request_page_http_router(vec![fake_target(
+            "acme.example.test",
+            "acme",
+            seen.clone(),
+            Outcome::Ok(facts()),
+        )])
+        .unwrap();
+        let addr = start(router).await;
+        let not_found = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        let kind_invalid =
+            r#"{"error":{"code":"INTAKE_KIND","message":"Choose a supported request type."}}"#;
+        for (raw, expected_status, expected_body) in [
+            (
+                get(
+                    "/api/v1/holdings/acme/work/intake?kind=purchase_request",
+                    "unknown.example.test",
+                ),
+                404,
+                not_found,
+            ),
+            (
+                get(
+                    "/api/v1/holdings/other/work/intake?kind=purchase_request",
+                    "acme.example.test",
+                ),
+                404,
+                not_found,
+            ),
+            (
+                get(
+                    "/api/v1/holdings/acme/work/intake?kind=expense",
+                    "acme.example.test",
+                ),
+                422,
+                kind_invalid,
+            ),
+            (
+                get("/api/v1/holdings/acme/work/intake", "acme.example.test"),
+                422,
+                kind_invalid,
+            ),
+            (
+                get(
+                    "/api/v1/holdings/acme/work/intake?kind=purchase_request&kind=service_request",
+                    "acme.example.test",
+                ),
+                422,
+                kind_invalid,
+            ),
+            (
+                "GET /api/v1/holdings/acme/work/intake?kind=purchase_request HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+                    .to_owned(),
+                422,
+                r#"{"error":{"code":"RECORDS_REQUEST_PAGE_REQUEST_INVALID","message":"Choose a valid request scope."}}"#,
+            ),
+        ] {
+            let (status, body, _) = http(addr, &raw).await;
+            assert_eq!(status, expected_status, "{raw}");
+            assert_eq!(body, expected_body, "{raw}");
+        }
+        assert!(seen.lock().unwrap().is_empty());
+    }
 }
