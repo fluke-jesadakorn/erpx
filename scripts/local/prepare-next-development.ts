@@ -29,7 +29,7 @@ export function guardPendingPerformanceMetadata(source: string): string {
 /** Called under the root startup lock before any workspace compiler starts. */
 export function clearDevelopmentCaches(root: string) {
   const canonical = realpathSync(root), build = process.env.ERPX_BUILD_DIR ?? ".next";
-  const directories = ["", "apps/compat", ...appDefinitions.map(app => app.directory)];
+  const directories = ["", ...appDefinitions.map(app => app.directory)];
   const caches = directories.map(directory => resolve(canonical, directory, build, "dev/cache"));
   // Validate the complete deletion set before changing any cache. Never follow
   // a linked build/cache directory into another checkout or external resource.

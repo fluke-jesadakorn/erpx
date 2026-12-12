@@ -61,7 +61,7 @@ Reviewed 2026-10-29. Start with the [documentation index](TOC.md) for task-based
 - [Product app workspaces and development verification](adr/ADR-049-product-app-workspaces-and-development-verification.md)
 
 
-ERPX has15 products,21 active application workspaces and33 modules. `apps/compat` is retained non-product compatibility source. Development has three exact Holding hosts plus central Account; application identities are distinct from public host registrations.
+ERPX has15 products,21 active application workspaces and33 modules. Development has three exact Holding hosts plus central Account; application identities are distinct from public host registrations.
 
 - [Service Count contributor Dev Container](contracts/next/service-count-devcontainer.md): scoped Linux-volume onboarding, HTTPS, native runtime and cache/recovery lifecycle
 - [Start and verify](../README.md), [developer instructions](../AGENTS.md), [local fictional seed](local-seed.md)

@@ -41,7 +41,7 @@ export async function recoverGatewayApps(input: unknown, root: string, ports: Re
   const owned: AppProcessLease[] = [];
   const seen = new Set<number>();
   for (const app of lease.apps) {
-    const port = assignedPorts ? assignedPorts.get(app.id) : app.id === 'compat' ? 3200 : appDefinitions.find(entry => entry.id === app.id)?.port;
+    const port = assignedPorts ? assignedPorts.get(app.id) : appDefinitions.find(entry => entry.id === app.id)?.port;
     if (!port || port < 3200 || port > 3299 || app.port !== port || !Number.isSafeInteger(app.pid) || app.pid <= 1 || seen.has(app.pid))
       throw new Error('INVALID_APP_PROCESS_LEASE');
     seen.add(app.pid);

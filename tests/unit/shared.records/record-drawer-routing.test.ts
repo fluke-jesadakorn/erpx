@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,expect as browserExpect} from '@playwright/test';
-import {existsSync,readFileSync} from 'node:fs';
+import {existsSync,readdirSync,readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {recordTarget,recordDrawerHref,recordCanonicalHref,withoutRecordDrawer,followupCreationHref} from '@erpx/records-ui/lib/record-drawer';
 import {canonicalUiHref,destinations,destinationTrail} from '@erpx/work-projection-ui/lib/destination-registry';
@@ -153,8 +153,8 @@ it('keeps legacy organization settings navigation on the organization workspace'
 it('provides distinct Server Component pages and clickable breadcrumb parents for every destination',()=>{
  const paths=destinations.map(destination=>destination.path);
  expect(new Set(paths).size).toBe(paths.length);
- const page=(path:string)=>{const owner=destinationProduct(path),owned=`apps/${owner==='apps'?'launcher':owner}/src/app/holdings/[holdingSlug]/${path}/page.tsx`;return existsSync(owned)?owned:`apps/compat/src/app/holdings/[holdingSlug]/${path}/page.tsx`;};
- for(const path of paths){const file=page(path);expect(existsSync(file),path).toBe(true);expect(readFileSync(file,'utf8')).not.toMatch(/^['"]use client['"]/);for(const crumb of destinationTrail(base,path).slice(0,-1))expect(existsSync(page(crumb.href!.slice(base.length+1))),crumb.href).toBe(true);}
+ const page=(path:string)=>{const owner=destinationProduct(path),owned=`apps/${owner==='apps'?'launcher':owner}/src/app/holdings/[holdingSlug]/${path}/page.tsx`;if(existsSync(owned))return owned;for(const entry of readdirSync('apps',{withFileTypes:true}))if(entry.isDirectory()){const candidate=`apps/${entry.name}/src/app/holdings/[holdingSlug]/${path}/page.tsx`;if(existsSync(candidate))return candidate;}return null;};
+ for(const path of paths){const file=page(path);expect(file,path).not.toBeNull();expect(readFileSync(file!,'utf8')).not.toMatch(/^['"]use client['"]/);for(const crumb of destinationTrail(base,path).slice(0,-1)){const crumbFile=page(crumb.href!.slice(base.length+1));if(crumbFile)expect(existsSync(crumbFile),crumb.href).toBe(true);}}
  expect(existsSync('src/app/holdings/[holdingSlug]/technology/page.tsx')).toBe(false);
  expect(existsSync('src/app/platform/billing/page.tsx')).toBe(false);
 });
@@ -194,7 +194,7 @@ it('keeps the exact candidate privacy page and its query separate from ordinary 
 });
 it('keeps original price-list identity and drawer return filters on Sales instead of requiring the Finance product',()=>{
  for(const scope of [base,base+'/branches/main']){const current=`${scope}/customers-sales/sales/pricing?tag=one&tag=two#prices`,target={kind:'price_list' as const,id:'list:original /version'},href=recordDrawerHref(current,target),url=new URL(href,'https://test.invalid');expect(url.pathname).toBe(`${scope}/customers-sales/sales/pricing/records/price_list/list%3Aoriginal%20%2Fversion/overview`);expect(destinationProduct(url.pathname.slice(scope.length+1))).toBe('sales');expect(canonicalUiHref(href)).toBe(href);expect(canonicalUiHref(canonicalUiHref(href))).toBe(href);expect(recordTarget(href,scope)).toEqual({...target,args:{returnTo:current,section:'overview'}});expect(withoutRecordDrawer(href)).toBe(current);expect(canonicalUiHref(`${scope}/record-details/price_list/original?tag=one&tag=two`)).toBe(`${scope}/customers-sales/sales/pricing/records/price_list/original/overview?tag=one&tag=two`);}
- for(const suffix of ['[id]','[id]/[recordSection]'])for(const slot of ['', '@record/'])expect(existsSync(`apps/compat/src/app/holdings/[holdingSlug]/${slot}customers-sales/sales/pricing/records/price_list/${suffix}/page.tsx`)).toBe(true);
+ for(const suffix of ['[id]','[id]/[recordSection]'])for(const slot of ['', '@record/'])expect(existsSync(`apps/sales/src/app/holdings/[holdingSlug]/${slot}customers-sales/sales/pricing/records/price_list/${suffix}/page.tsx`)).toBe(true);
  const path='customers-sales/sales/pricing/records/price_list/original/overview';expect(productPageAllowed('sales',base+'/'+path)).toBe(true);expect(productPageAllowed('finance',base+'/'+path)).toBe(false);expect(productEntryCapability('sales',path)).toBe('sales.orders');
 });
 

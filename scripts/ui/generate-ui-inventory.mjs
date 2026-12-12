@@ -11,7 +11,7 @@ const walk = (directory) => !existsSync(directory) ? [] : readdirSync(directory,
 const source = (path) => readFileSync(path, "utf8");
 const paths = (directory, pattern) => walk(resolve(root, directory)).filter((path) => pattern.test(path));
 const appRoot = path => relative(root, path).replace(/^(apps\/[^/]+\/src\/app)(?:\/.*)?$/, "$1");
-const appIdentities = new Map([...appDefinitions.map(app => [app.directory, app.id]), ["apps/compat", "compat"]]);
+const appIdentities = new Map(appDefinitions.map(app => [app.directory, app.id]));
 const appIdentity = path => {
   const directory = appRoot(path).replace(/\/src\/app$/, ""), id = appIdentities.get(directory);
   if (!id) throw new Error(`UI_APP_IDENTITY_UNREGISTERED:${directory}`);

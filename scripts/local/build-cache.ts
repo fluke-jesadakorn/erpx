@@ -55,7 +55,7 @@ function report(root: string) {
   }
 
   console.log('Next.js');
-  const appDirectories = [...appDefinitions.map(app => app.directory), 'apps/compat'];
+  const appDirectories = appDefinitions.map(app => app.directory);
   const nextSizes = allocatedKiB(appDirectories.map(directory => join(root, directory, '.next')).filter(directoryExists));
   printSizes(root, nextSizes);
   console.log(`  ${gibibytes([...nextSizes.values()].reduce((total, size) => total + size, 0))}  Next.js total`);

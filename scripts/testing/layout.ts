@@ -49,7 +49,7 @@ export function checkRepositoryLayout(root = repositoryRoot): void {
   }
   if (existsSync(resolve(root, "src/server"))) checkServer("src/server");
   if (existsSync(resolve(root, "apps"))) {
-    const registered = new Map([...appDefinitions.map(app => [app.directory, app.package] as const), ["apps/compat", "@erpx/app-compat"]]);
+    const registered = new Map<string, string>(appDefinitions.map(app => [app.directory, app.package] as const));
     for (const entry of readdirSync(resolve(root, "apps"), { withFileTypes: true })) {
       if (!entry.isDirectory()) throw new Error(`UNCATEGORIZED_APP_ROOT:apps/${entry.name}`);
       if (!registered.has(`apps/${entry.name}`)) throw new Error(`UNREGISTERED_APP:apps/${entry.name}`);

@@ -42,22 +42,22 @@ type RunningApp = { id: string; port: number; child: ChildProcess; started: Prom
 export type WorkspaceGatewayOptions = {
  root:string;node:string;port:3100|3104;environment?:NodeJS.ProcessEnv;
  settings?:()=>WorkspaceGatewaySettings;appPorts?:ReadonlyMap<string,number>;
- fallback?:"compat"|null;preview?:boolean;prewarm?:readonly string[];
+ fallback?:null;preview?:boolean;prewarm?:readonly string[];
 };
 /** Process supervision and streaming transport contain no business services. */
 export async function startWorkspaceGateway(options:WorkspaceGatewayOptions) {
 if(!isAbsolute(options.root))throw new Error("ABSOLUTE_WORKSPACE_ROOT_REQUIRED");
 const repository = resolve(options.root), node = options.node, environment = {...(options.environment ?? process.env)};
 if(JSON.parse(readFileSync(resolve(repository,"package.json"),"utf8")).name!=="erpx")throw new Error("ERPX_WORKSPACE_ROOT_REQUIRED");
-if(options.fallback!==undefined && options.fallback!==null && options.fallback!=="compat")throw new Error("INVALID_GATEWAY_FALLBACK");
+if(options.fallback!==undefined && options.fallback!==null)throw new Error("INVALID_GATEWAY_FALLBACK");
 if (process.version !== "v26.11.1" || !node || !node.startsWith("/") || execFileSync(node,["--version"],{encoding:"utf8"}).trim()!=="v26.11.1") throw new Error("PINNED_GATEWAY_RUNTIME_REQUIRED");
 if (![3100,3104].includes(options.port)) throw new Error("OWNED_GATEWAY_PORT_REQUIRED");
 // Fail before lease recovery, file writes or app startup on premature cutover.
 settings();
-const assignedPorts = new Map(options.appPorts ?? [["compat",3200],...appDefinitions.map(app=>[app.id,app.port] as [string,number])]);
+const assignedPorts = new Map(options.appPorts ?? appDefinitions.map(app=>[app.id,app.port] as [string,number]));
 const observedPorts = new Set<number>();
 for (const [id,port] of assignedPorts) {
- if ((id!=="compat" && !appDefinitions.some(app=>app.id===id)) || !Number.isInteger(port) || port<3200 || port>3299 || observedPorts.has(port)) throw new Error("INVALID_GATEWAY_APP_PORT_ASSIGNMENT");
+ if ((!appDefinitions.some(app=>app.id===id)) || !Number.isInteger(port) || port<3200 || port>3299 || observedPorts.has(port)) throw new Error("INVALID_GATEWAY_APP_PORT_ASSIGNMENT");
  observedPorts.add(port);
 }
 const logs = resolve(repository, ".scratch/dev/apps"); mkdirSync(logs, { recursive: true, mode: 0o700 });
@@ -189,7 +189,7 @@ async function acquire(id: string, startupAttempt = 0): Promise<RunningApp> {
     cwd: repository, stdio: ["ignore", "pipe", "pipe"], env: { ...childEnvironment, NODE_ENV: "development",
       ERPX_APP_ID: id, ERPX_APP_PORT: String(port), ERPX_PROCESS_ROLE: "app", ERPX_REPOSITORY_ROOT: repository,
       ERPX_DEV_PG_POOL_MAX: "1", ERPX_CONTROL_PG_POOL_MAX: "2",
-      NODE_OPTIONS: `--max-old-space-size=${id === "compat" ? "16384" : environment.ERPX_DEV_APP_HEAP_MIB ?? "4096"}` },
+      NODE_OPTIONS: `--max-old-space-size=${environment.ERPX_DEV_APP_HEAP_MIB ?? "4096"}` },
   });
   child.once("error",error=>console.error(`APP_PROCESS_START_FAILED:${id}:${(error as NodeJS.ErrnoException).code??"UNKNOWN"}`));
   child.stdout!.pipe(log, { end: false }); child.stderr!.pipe(log, { end: false });
@@ -284,8 +284,7 @@ function target(req: IncomingMessage) {
   const candidate = typeof header === "string" && /^[a-f0-9]{48}$/.test(header) ? Buffer.from(header) : null;
   const previewed = candidate && timingSafeEqual(candidate, Buffer.from(preview));
   if(app && (settings().activeApps.includes(app.id) || options.preview!==false && previewed))return app.id;
-  if(options.fallback===null)throw new Error("HOST_OUTSIDE_DEVELOPMENT_PROFILE");
-  return options.fallback ?? "compat";
+  throw new Error("HOST_OUTSIDE_DEVELOPMENT_PROFILE");
 }
 function failed(res: ServerResponse, error: unknown) {
   if (error instanceof Error && error.message === 'HOLDING_ROUTE_NOT_FOUND' && !res.headersSent) { res.writeHead(404, {'Cache-Control':'private, no-store','Content-Type':'text/plain; charset=utf-8'});res.end('Not Found\n');return; }
@@ -544,7 +543,7 @@ const server = createServer(async (req, res) => {
     const upstreamPath=holdingRoutingEnabled(environment)&&holdingHostForHost(req.headers.host)&&((req.url??'').startsWith(transportPrefix+'/api/')||holdingWorker)?req.url!.slice(transportPrefix.length):req.url;
     const upstream = httpRequest({ host: "127.0.0.1", port: app.port, method: req.method, path: upstreamPath, headers }, response => {
       if(holdingWorker&&response.statusCode===200)response.headers['service-worker-allowed']='/';
-      if(id!=='compat'&&holdingRoutingEnabled(environment)&&response.headers.location)response.headers.location=holdingGatewayLocation(req.headers.host??'',req.url??'/',response.headers.location,id);
+      if(holdingRoutingEnabled(environment)&&response.headers.location)response.headers.location=holdingGatewayLocation(req.headers.host??'',req.url??'/',response.headers.location,id);
       res.writeHead(response.statusCode ?? 502, response.statusMessage, response.headers); response.pipe(res);
       response.once("error", error => failed(res, error));
     });

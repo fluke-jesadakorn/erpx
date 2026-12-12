@@ -5,7 +5,7 @@ import {holdingRoutingEnabled,holdingHostForHost,accountDevelopmentOrigin} from 
 
 /** Routing ownership cannot grant authentication or broaden an owner API. */
 export function appProxy(id: string, registeredAppsPages: readonly string[] = []) {
-  const host = id === "compat" ? null : new URL(id === "account" && holdingRoutingEnabled(process.env) ? accountDevelopmentOrigin() : appDefinition(id).origin).host;
+  const host = new URL(id === "account" && holdingRoutingEnabled(process.env) ? accountDevelopmentOrigin() : appDefinition(id).origin).host;
   return async function ownedAppProxy(request: NextRequest) {
     const health = ["/api/health", "/api/ready"].includes(request.nextUrl.pathname);
     const actual = request.headers.get("host");

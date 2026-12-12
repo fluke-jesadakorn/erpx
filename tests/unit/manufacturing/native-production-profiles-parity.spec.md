@@ -91,7 +91,6 @@ were run. The lead must run, in order:
    (the `GET` export). `POST` is unaffected.
 5. App re-exports of that shared handler (delete with step 4):
    - `apps/manufacturing/src/app/api/v1/holdings/[holdingSlug]/production/route.ts:2`
-   - `apps/compat/src/app/api/v1/holdings/[holdingSlug]/production/route.ts:2`
 6. Canonical destination links for the workspace are produced by the existing
    client presentation helper; the deleted backend route supplies none.
 

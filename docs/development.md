@@ -48,7 +48,7 @@ The native unit command uses catalogue targets and case receipts without databas
 
 ## Structure
 
-- `apps/<id>/`: app-owned routes, layouts, handlers, config, route types and build output; no imports from another app. `apps/compat` retains non-product compatibility source. The authorized development Console cutover is active; its pages/APIs return404 and health/ready reads use Account. Holding paths dispatch to their owning applications. Apps keeps the stable `apps` app/CLI identity in `apps/launcher/`.
+- `apps/<id>/`: app-owned routes, layouts, handlers, config, route types and build output; no imports from another app. The authorized development Console cutover is active; its pages/APIs return404 and health/ready reads use Account. Holding paths dispatch to their owning applications. Apps keeps the stable `apps` app/CLI identity in `apps/launcher/`.
 - `modules/<owner>/server/src/{domain,application,adapters,public}/`: in-process business owners; consumers use named public exports and typed ports.
 - `modules/<owner>/ui/`, `platform/ui/`, `platform/workplace/`, `platform/front/`: owner presentation, primitives and shells with explicit subpath exports. `platform/contracts/` owns pure host/product metadata and shared contracts.
 - `tests/{unit,integration,e2e,journeys,uat,provider}/<owner>/`: executable suites, assigned from the catalogue rather than filenames. `tests/support/` holds helpers/setup; `tests/catalogue/` holds required-case registers; `tests/config/` holds runner/typecheck configuration.

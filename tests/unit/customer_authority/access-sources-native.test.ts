@@ -16,9 +16,9 @@ describe('Customer Access public source routing', () => {
     });
   });
 
-  it('limits public routing to Sales and compat and marks private paths for denial', () => {
+  it('limits public routing to Sales and marks private paths for denial', () => {
     expect(directHoldingResourceAppAllowed('customer-access', 'sales')).toBe(true);
-    expect(directHoldingResourceAppAllowed('customer-access', 'compat')).toBe(true);
+    expect(directHoldingResourceAppAllowed('customer-access', 'compat')).toBe(false);
     expect(directHoldingResourceAppAllowed('customer-access', 'finance')).toBe(false);
     for (const path of ['/browser-ingress/root', '/binding-1/detail-history']) {
       expect(directHoldingResourceRoute(root + path)?.resource).toBe('customer-access-private');

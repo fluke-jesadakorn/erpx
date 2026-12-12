@@ -912,7 +912,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(await call('GET', '/__erpx/finance' + scopedFinance + financeQuery, financeHeaders, '')).toEqual({
       status:200, allow:undefined, body:financeRootResponse,
     });
-    expect((await call('HEAD', '/__erpx/compat' + financeRootPath + '/' + financeQuery, financeHeaders)).status).toBe(200);
+    expect((await call('HEAD', '/__erpx/finance' + financeRootPath + '/' + financeQuery, financeHeaders)).status).toBe(200);
     expect((await call('GET', financeRootPath, financeHeaders)).status).toBe(200);
     expect(seen.map(({method,url}) => [method,url])).toEqual([
       ['GET', financeRootPath + financeQuery], ['HEAD', financeRootPath + financeQuery], ['GET', financeRootPath],
@@ -946,7 +946,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       .toEqual(expectedCostSources);
     expect(await call('GET', '/__erpx/sales' + financeCostSourcesPath + '/legacy-tail' + costSourcesQuery, financeHeaders, ''))
       .toEqual(expectedCostSources);
-    expect(await call('HEAD', '/__erpx/compat' + financeCostSourcesPath + '/' + costSourcesQuery, financeHeaders, ''))
+    expect(await call('HEAD', '/__erpx/finance' + financeCostSourcesPath + '/' + costSourcesQuery, financeHeaders, ''))
       .toEqual({status:200, allow:undefined, body:''});
     expect(await call('GET', financeCostSourcesPath, {Cookie:cookie}, '')).toEqual(expectedCostSources);
     expect(seen.map(({method,url}) => [method,url])).toEqual([
@@ -994,7 +994,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(await call('GET', '/__erpx/sales' + scopedCustomerAccess,
       {...customerReadHeaders, 'x-erpx-api-transport':'forged', 'x-erpx-private':'forged'}, ''))
       .toEqual({status:200, allow:undefined, body:customerAccessSources});
-    expect(await call('HEAD', '/__erpx/compat' + customerAccessPath + '/', customerReadHeaders, ''))
+    expect(await call('HEAD', '/__erpx/sales' + customerAccessPath + '/', customerReadHeaders, ''))
       .toEqual({status:200, allow:undefined, body:''});
     expect(await call('GET', customerAccessPath + '?invalid=%31', customerReadHeaders, ''))
       .toEqual({status:422, allow:undefined, body:'{"error":{"code":"CUSTOMER_ACCESS_SOURCES_REQUEST_INVALID"}}'});
@@ -1040,7 +1040,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(await call('POST', '/__erpx/assets' + scopedAssets + '?legacy=ignored',
       {...assetHeaders, Origin:origin, 'x-erpx-private':'forged', 'x-erpx-api-transport':'private'}, assetCommand))
       .toEqual({status:200, allow:undefined, body:assetResponse});
-    expect(await call('POST', '/__erpx/compat' + assetsPath + '/', assetHeaders, assetCommand))
+    expect(await call('POST', '/__erpx/assets' + assetsPath + '/', assetHeaders, assetCommand))
       .toEqual({status:200, allow:undefined, body:assetResponse});
     expect(await call('POST', assetsPath, assetHeaders, assetCommand))
       .toEqual({status:200, allow:undefined, body:assetResponse});
@@ -1072,7 +1072,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       expect(await call('GET', '/__erpx/assets' + scoped + '?ignored=1&%69d=one%2Btwo+three&id=second',
         {...readHeaders, 'x-erpx-maintenance-presentation':'forged'}, ''))
         .toEqual({status:200, allow:undefined, body:JSON.stringify({data:{path:selected}})});
-      expect(await call('HEAD', '/__erpx/compat' + direct + '/?id=&id=second', readHeaders, ''))
+      expect(await call('HEAD', '/__erpx/assets' + direct + '/?id=&id=second', readHeaders, ''))
         .toEqual({status:200, allow:undefined, body:''});
       expect(await call('OPTIONS', direct)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
       expect(await call('PATCH', direct)).toEqual({status:405, allow:undefined});
@@ -1091,7 +1091,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       expect(await call('POST', '/__erpx/assets' + scoped + '?legacy=ignored',
         {...commandHeaders, Origin:origin, 'x-erpx-private':'forged', 'x-erpx-api-transport':'private'}, command))
         .toEqual({status:200, allow:undefined, body:reply});
-      expect(await call('POST', '/__erpx/compat' + direct + '/', commandHeaders, command))
+      expect(await call('POST', '/__erpx/assets' + direct + '/', commandHeaders, command))
         .toEqual({status:200, allow:undefined, body:reply});
       expect(maintenanceBodies).toEqual([command, command]);
       expect(seen.map(({method,url}) => [method,url])).toEqual([
@@ -1134,7 +1134,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(await call('GET', '/__erpx/admin' + scopedAgent + agentQuery, agentHeaders, '')).toEqual({
       status:200, allow:undefined, body:agentEvidence,
     });
-    expect((await call('HEAD', '/__erpx/compat' + agentPath + '/' + agentQuery, agentHeaders)).status).toBe(200);
+    expect((await call('HEAD', '/__erpx/admin' + agentPath + '/' + agentQuery, agentHeaders)).status).toBe(200);
     expect(await call('POST', agentPath, agentPostHeaders, agentCommand)).toEqual({
       status:200, allow:undefined, body:'{"data":{"id":"agent-1","state":"retired"}}',
     });
@@ -1162,7 +1162,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect((await call('POST', staffPath + '/%61pproval/task-1/reroute', staffHeaders, staffCommand)).status).toBe(404);
     expect(await call('GET', '/__erpx/projects' + scopedStaff + '?id=ignored&%70rojectId=one+two&projectId=ignored',
       {...staffHeaders, 'x-erpx-api-transport':'private'}, '')).toEqual({status:200, allow:undefined, body:staffResponse});
-    expect((await call('HEAD', '/__erpx/compat' + staffPath + '?projectId=&projectId=ignored', staffHeaders)).status).toBe(200);
+    expect((await call('HEAD', '/__erpx/projects' + staffPath + '?projectId=&projectId=ignored', staffHeaders)).status).toBe(200);
     expect(await call('POST', '/__erpx/apps' + scopedStaff + '/task%201/transition?projectId=ignored',
       {...staffHeaders, 'Content-Type':'text/plain', 'Idempotency-Key':'staff-transition-001'}, staffCommand)).toEqual({
       status:200, allow:undefined, body:staffResponse,

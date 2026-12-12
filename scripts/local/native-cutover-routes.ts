@@ -226,15 +226,15 @@ export function directHoldingResourceRoute(url: string, method?: string) {
 export function directHoldingResourceAppAllowed(resource: DirectHoldingResource, app: string) {
   if (resource === 'leave/calendar') return app === 'people' || app === 'apps';
   if (resource === 'customer-reviews/counts') return app === 'sales';
-  if (resource === 'customer-access' || resource === 'customer-access-private') return app === 'sales' || app === 'compat';
+  if (resource === 'customer-access' || resource === 'customer-access-private') return app === 'sales';
   if (resource === 'finance-project-cost-sources' || resource === 'finance-project-cost-sources-private')
-    return app === 'finance' || app === 'sales' || app === 'compat';
-  if (resource === 'finance') return app === 'finance' || app === 'compat';
-  if (resource === 'agents') return app === 'admin' || app === 'compat';
+    return app === 'finance' || app === 'sales';
+  if (resource === 'finance') return app === 'finance';
+  if (resource === 'agents') return app === 'admin';
   if (resource === 'assets' || resource === 'maintenance' || resource === 'maintenance/plans')
-    return app === 'assets' || app === 'compat';
-  if (resource === 'staff-work') return app === 'compat' || app === 'apps' || app === 'projects';
-  if (resource === 'attachment-link-withdraw') return app === 'compat' || holdingSharedWriteAppAllowed(app);
+    return app === 'assets';
+  if (resource === 'staff-work') return app === 'apps' || app === 'projects';
+  if (resource === 'attachment-link-withdraw') return holdingSharedWriteAppAllowed(app);
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
 }
 

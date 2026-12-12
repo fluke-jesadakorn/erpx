@@ -39,6 +39,6 @@ export function unregisteredDevelopmentProductHost(host: string | undefined, env
     && host !== "console-dev-erpx.jesadakorn.com" && !appForHost(host, env, profile);
 }
 /** Filesystem placement is independent of stable host/CLI identities. */
-export function appDirectory(id: string): AppDefinition["directory"] | "apps/compat" {
-  return id === "compat" ? "apps/compat" : appDefinition(id).directory;
+export function appDirectory(id: string): AppDefinition["directory"] {
+  return appDefinition(id).directory;
 }

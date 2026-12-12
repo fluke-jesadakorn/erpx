@@ -302,13 +302,13 @@ it("maps all actual named-slot sources to Next public paths without collapsing t
   const { normalizeAppPath } = require("next/dist/shared/lib/router/utils/app-paths") as { normalizeAppPath: (source: string) => string };
   const pages = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry =>
     entry.isDirectory() ? pages(`${directory}/${entry.name}`) : entry.name === "page.tsx" ? [`${directory}/${entry.name}`] : []);
-  const sources = pages("apps/compat/src/app"), slots = sources.filter(source => source.split("/").some(segment => segment.startsWith("@")));
-  expect(slots).toHaveLength(295);
+  const sources = readdirSync("apps", { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => pages(`apps/${entry.name}/src/app`)), slots = sources.filter(source => source.split("/").some(segment => segment.startsWith("@")));
+  expect(slots).toHaveLength(296);
   const identities = new Set<string>();
   for (const source of slots) {
     const context = appPageContext(source);
     expect(context).not.toBeNull(); if (!context) throw new Error("The actual named-slot page was omitted.");
-    expect(context.route).toBe(normalizeAppPath(source.slice("apps/compat/src/app".length).replace(/\.tsx$/, "")));
+    expect(context.route).toBe(normalizeAppPath(source.slice(source.indexOf("/src/app") + "/src/app".length).replace(/\.tsx$/, "")));
     expect(context.route).not.toContain("/@");
     expect(context.routeContext.kind).toBe("parallel-slot");
     expect(context.routeContext.slots.map(slot => slot.name)).toEqual(["record"]);

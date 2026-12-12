@@ -167,7 +167,7 @@ for (const file of active) {
 for (const move of moves.values()) {
   if (!existsSync(resolve(root, move.to))) { mkdirSync(dirname(resolve(root, move.to)), { recursive: true }); renameSync(resolve(root, move.from), resolve(root, move.to)); }
 }
-for (const [id, selected] of [["compat", entries], ...plan.apps.map(app => [app.id, app.entries] as const)] as const) {
+for (const [id, selected] of plan.apps.map(app => [app.id, app.entries] as const)) {
   const entrySet = new Set(selected);
   for (const file of entryText.keys()) {
     const parent = dirname(file), ancestor = [...entrySet].some(entry => entry.startsWith(parent + "/"));
