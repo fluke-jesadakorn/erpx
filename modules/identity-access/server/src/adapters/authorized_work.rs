@@ -23,7 +23,9 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgRequestLease, PgTransactionError, PgUnitOfWork, PgWorkFuture, SessionLock,
     TransactionOptions,
 };
-use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, HoldingId, RecordId, UserId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, FailureKind, HoldingId, RecordId, UserId,
+};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -1474,4 +1476,309 @@ fn missing() -> BusinessError {
         "WORKSPACE_NOT_FOUND",
         "Workspace not found.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{
+        effective_authority::{
+            CommandIamMetadata, CurrentIamAuthorityFacts, EffectiveAuthorityFacts,
+            EffectiveRoleFact, PreparedHoldingToken, WorkAuthorizationRequest,
+            WorkPermissionRequirement,
+        },
+        work_context::{
+            CurrentWorkSelection, WorkAssignmentFact, WorkContextRequest, WorkScopeKind,
+            WorkspaceLineageFact,
+        },
+    };
+    use erpx_platform_shared_server::public::{AssignmentId, CompanyId};
+    use std::{
+        collections::BTreeSet,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
+
+    const NOW: i64 = 1_800_000_000_000;
+
+    fn selection() -> CurrentWorkSelection {
+        CurrentWorkSelection {
+            workspace: WorkspaceLineageFact {
+                company_id: CompanyId::new("company-1").unwrap(),
+                branch_id: None,
+                department_id: None,
+                branch_slug: None,
+                department_slug: None,
+            },
+            assignment: WorkAssignmentFact {
+                id: AssignmentId::new("assignment-1").unwrap(),
+                user_id: UserId::new("user-1").unwrap(),
+                company_id: CompanyId::new("company-1").unwrap(),
+                role: "counter".into(),
+                modules: vec!["inventory".into()],
+                scope_kind: WorkScopeKind::Holding,
+                scope_node_id: None,
+                version: 2,
+                valid_from: 0,
+                valid_until: NOW + 3_600_000,
+                revoked: false,
+            },
+            revision: 5,
+            role_revision: 2,
+            expires_at: NOW + 60_000,
+        }
+    }
+
+    fn facts() -> EffectiveAuthorityFacts {
+        EffectiveAuthorityFacts {
+            selection: selection(),
+            iam: CurrentIamAuthorityFacts {
+                role: EffectiveRoleFact {
+                    id: "counter".into(),
+                    revision: 2,
+                    permissions: vec!["inventory.read".into()],
+                    grantable_permissions: vec![],
+                    scopes: vec!["holding".into()],
+                },
+                member: None,
+                fallback_person_id: None,
+                aliases: vec![],
+                hr: None,
+                emergency_until: None,
+            },
+            beta: false,
+        }
+    }
+
+    fn request() -> WorkContextRequest {
+        WorkContextRequest {
+            holding_id: HoldingId::new("holding-1").unwrap(),
+            company_id: CompanyId::new("company-1").unwrap(),
+            branch_slug: None,
+            department_slug: None,
+            session_id: RecordId::new("session-1").unwrap(),
+            user_id: UserId::new("user-1").unwrap(),
+            session_expires_at: NOW + 60_000,
+            expected: None,
+            mutation: false,
+        }
+    }
+
+    fn access() -> WorkAuthorizationRequest {
+        WorkAuthorizationRequest {
+            permission: WorkPermissionRequirement::Exact("inventory.read".into()),
+            module: Some("inventory".into()),
+            destination: "/inventory".into(),
+            api: true,
+        }
+    }
+
+    #[derive(Clone, Debug)]
+    struct StubToken(u8);
+    impl HoldingPreparedSource for StubToken {
+        fn require_current<'c>(
+            &'c self,
+            _: &'c mut PgConnection,
+        ) -> PgWorkFuture<'c, (), BusinessError> {
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    fn erased<T: HoldingPreparedSource + 'static>(token: T) -> PreparedHoldingToken {
+        PreparedHoldingToken(Box::new(
+            Box::new(HoldingTokenValue(token)) as Box<dyn ErasedHoldingToken>
+        ) as Box<dyn std::any::Any + Send + Sync>)
+    }
+
+    fn context(token: Option<PreparedHoldingToken>) -> AuthorizedWorkContext {
+        let user = UserId::new("user-1").unwrap();
+        AuthorizedWorkContext {
+            prepared_holding_token: token,
+            admitted_access: access(),
+            selected_unit: None,
+            selected_request: None,
+            #[cfg(feature = "directory-ldaps")]
+            directory_administration: None,
+            holding_id: HoldingId::new("holding-1").unwrap(),
+            user_id: user.clone(),
+            session_id: RecordId::new("session-1").unwrap(),
+            selection: selection(),
+            beta: false,
+            permissions: BTreeSet::from(["inventory.read".to_owned()]),
+            grantable_permissions: vec![],
+            modules: vec!["inventory".to_owned()],
+            person_user_ids: BTreeSet::from([user]),
+            person_id: Some(RecordId::new("person-1").unwrap()),
+            principal_id: "principal-1".into(),
+            identity_version: 3,
+            hr_appointment_version: Some(2),
+            emergency_until: None,
+            expires_at: NOW + 60_000,
+            command_iam: CommandIamMetadata {
+                person_user_ids: vec![],
+                emergency_until: None,
+                role_revision: 2,
+                identity_version: 3,
+                permissions: vec!["inventory.read".into()],
+                hr_appointment_version: Some(2),
+                grantable_permissions: vec![],
+                principal_id: "principal-1".into(),
+                person_id: Some(RecordId::new("person-1").unwrap()),
+                fresh_until: None,
+            },
+        }
+    }
+
+    #[test]
+    fn missing_matches_retained_workspace_not_found() {
+        // Retained TS: fail(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found.')
+        // in native-account-context.ts. The Rust kind must stay NotFound so the
+        // HTTP status mapping remains the same 404.
+        let error = missing();
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(error.code, "WORKSPACE_NOT_FOUND");
+        assert_eq!(error.message, "Workspace not found.");
+    }
+
+    #[test]
+    fn prepared_source_required_for_missing_and_foreign_tokens() {
+        let foreign = PreparedHoldingToken(Box::new(7_u8) as Box<dyn std::any::Any + Send + Sync>);
+        let error = erased_token(&foreign)
+            .err()
+            .expect("foreign token must be rejected");
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "WORK_PREPARED_SOURCE_REQUIRED");
+        assert_eq!(
+            error.message,
+            "The prepared source is unavailable in this attempt."
+        );
+
+        let bare = context(None);
+        let error = typed_token::<StubToken>(&bare)
+            .err()
+            .expect("bare context has no token");
+        assert_eq!(error.code, "WORK_PREPARED_SOURCE_REQUIRED");
+
+        let other = context(Some(erased(StubToken(9))));
+        assert_eq!(typed_token::<StubToken>(&other).unwrap().0, 9);
+        let mine = context(Some(erased(StubToken(3))));
+        assert_eq!(typed_token::<StubToken>(&mine).unwrap().0, 3);
+    }
+
+    #[test]
+    fn same_authority_detects_sealed_drift_and_ignores_attempt_local_state() {
+        let base = context(None);
+        assert!(same_authority(&base, &context(None)));
+
+        for mutate in [
+            (|c: &mut AuthorizedWorkContext| c.user_id = UserId::new("user-2").unwrap())
+                as fn(&mut AuthorizedWorkContext),
+            (|c| c.session_id = RecordId::new("session-2").unwrap()),
+            (|c| c.holding_id = HoldingId::new("holding-2").unwrap()),
+            (|c| c.selection.assignment.id = AssignmentId::new("assignment-2").unwrap()),
+            (|c| c.selection.assignment.version += 1),
+            (|c| c.selection.revision += 1),
+            (|c| c.selection.role_revision += 1),
+            (|c| c.identity_version += 1),
+            (|c| c.hr_appointment_version = None),
+            (|c| c.emergency_until = Some(NOW + 1)),
+            (|c| c.principal_id = "principal-2".into()),
+            (|c| c.person_id = None),
+            (|c| {
+                c.person_user_ids.insert(UserId::new("user-9").unwrap());
+            }),
+            (|c| {
+                c.permissions.insert("inventory.write".into());
+            }),
+            (|c| c.grantable_permissions.push("x".into())),
+            (|c| c.modules.push("sales".into())),
+            (|c| c.expires_at += 1),
+        ] {
+            let mut drifted = context(None);
+            mutate(&mut drifted);
+            assert!(!same_authority(&base, &drifted));
+        }
+
+        // The final revalidation context is built fresh without the initial
+        // attempt's selected unit, request or token; those must not read as drift.
+        let mut initial = context(Some(erased(StubToken(1))));
+        initial.selected_unit = Some(("unit".into(), 1, "c".into(), "s".into()));
+        initial.selected_request = Some(request());
+        assert!(same_authority(&initial, &base));
+    }
+
+    #[test]
+    fn selected_transport_callbacks_package_without_invoking() {
+        let ingress_calls = Arc::new(AtomicUsize::new(0));
+        let action_calls = Arc::new(AtomicUsize::new(0));
+        let ingress_seen = ingress_calls.clone();
+        let action_seen = action_calls.clone();
+        let callbacks = SelectedTransportCallbacks::<_, String, &'static str, _>::new::<()>(
+            move |_: &SelectedWorkIngress<'_>| -> SelectedIngressFuture<String, &'static str> {
+                ingress_seen.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move { Ok("in".to_owned()) })
+            },
+            |_, error| Ok(error.code),
+            move |_: &mut PgConnection,
+                  _: &AuthorizedWorkContext,
+                  _: String|
+                  -> PgWorkFuture<'_, Result<(), &'static str>, BusinessError> {
+                action_seen.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move { Ok(Ok(())) })
+            },
+        );
+        assert_eq!(ingress_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(action_calls.load(Ordering::SeqCst), 0);
+        let denied = BusinessError::new(
+            FailureKind::Forbidden,
+            "PERMISSION_REQUIRED",
+            "Your selected role does not grant this permission.",
+        );
+        assert_eq!(
+            (callbacks.read_denied)(&"in".to_owned(), denied),
+            Ok("PERMISSION_REQUIRED")
+        );
+    }
+
+    #[test]
+    fn selected_work_ingress_exposes_scope_and_read_deadline() {
+        let holding = HoldingId::new("holding-1").unwrap();
+        let company = CompanyId::new("company-1").unwrap();
+        let request = request();
+        let facts = facts();
+        let ingress = SelectedWorkIngress {
+            holding_id: &holding,
+            company_id: &company,
+            request: &request,
+            facts: &facts,
+            now: NOW,
+            deadline: NOW + 60_000,
+        };
+        assert_eq!(ingress.holding_id().as_str(), "holding-1");
+        assert_eq!(ingress.company_id().as_str(), "company-1");
+
+        let read = ingress.read_context().unwrap();
+        assert_eq!(read.holding_id().as_str(), "holding-1");
+        assert_eq!(read.user_id().as_str(), "user-1");
+        assert_eq!(read.permissions(), ["inventory.read"]);
+        assert_eq!(read.expires_at(), NOW + 60_000);
+
+        let expired = SelectedWorkIngress {
+            holding_id: &holding,
+            company_id: &company,
+            request: &request,
+            facts: &facts,
+            now: NOW + 60_000,
+            deadline: NOW + 60_000,
+        };
+        let error = expired.read_context().unwrap_err();
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "WORK_AUTHORITY_EXPIRED");
+        assert_eq!(
+            error.message,
+            "Your work authority expired. Review your current access."
+        );
+    }
 }
