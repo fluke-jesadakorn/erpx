@@ -819,8 +819,17 @@ mod tests {
             let (status, reply, headers) =
                 http(addr, post(path, host, origin, Some(key), body)).await;
             assert_eq!(status, 200, "{expected}");
-            assert!(reply["data"]["id"].is_string(), "{expected}");
-            assert_eq!(reply["context"]["userId"], "user", "{expected}");
+            let want_data = if expected.starts_with("req-") {
+                serde_json::json!({"id": "talent-req-1", "version": 1})
+            } else {
+                serde_json::json!({"id": "talent-1", "version": 2})
+            };
+            assert_eq!(reply["data"], want_data, "{expected}");
+            assert_eq!(
+                reply["context"],
+                serde_json::json!({"userId": "user"}),
+                "{expected}"
+            );
             assert!(
                 headers.contains("cache-control: private, no-store"),
                 "{expected}"
@@ -875,10 +884,15 @@ mod tests {
         .await;
         assert_eq!(status, 403);
         assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+        assert_eq!(body["error"]["message"], "Use the application origin.");
 
         let (status, body, _) = http(addr, post(path, host, None, None, good_body)).await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+        assert_eq!(
+            body["error"]["message"],
+            "Idempotency-Key is required for this Talent command."
+        );
 
         let (status, body, _) = http(
             addr,
@@ -893,6 +907,10 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "TALENT_ENTITY_REQUIRED");
+        assert_eq!(
+            body["error"]["message"],
+            "Choose a registered Recruitment record type."
+        );
 
         let (status, body, _) = http(
             addr,
@@ -907,6 +925,10 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "TALENT_ENTITY_REQUIRED");
+        assert_eq!(
+            body["error"]["message"],
+            "Choose a registered Recruitment record type."
+        );
 
         let (status, body, _) = http(
             addr,
@@ -921,6 +943,10 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "VALIDATION_FAILED");
+        assert_eq!(
+            body["error"]["message"],
+            "Review the candidate privacy request."
+        );
 
         let (status, body, _) = http(
             addr,
@@ -935,6 +961,10 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "VALIDATION_FAILED");
+        assert_eq!(
+            body["error"]["message"],
+            "Choose a registered candidate privacy action."
+        );
 
         let (status, body, _) = http(
             addr,
@@ -949,6 +979,10 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "TALENT_REQUISITION_INVALID");
+        assert_eq!(
+            body["error"]["message"],
+            "A new requisition does not accept a transition action."
+        );
 
         let (status, body, _) = http(
             addr,
@@ -963,6 +997,10 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "TALENT_REQUISITION_INVALID");
+        assert_eq!(
+            body["error"]["message"],
+            "Choose a registered requisition transition."
+        );
 
         let oversized = "a".repeat(201);
         let (status, body, _) = http(
@@ -980,8 +1018,9 @@ mod tests {
         .await;
         assert_eq!(status, 404);
         assert_eq!(body["error"]["code"], "TALENT_RECORD_NOT_FOUND");
+        assert_eq!(body["error"]["message"], "Talent record not found.");
 
-        let (status, _, _) = http(
+        let (status, body, _) = http(
             addr,
             post(
                 path,
@@ -993,7 +1032,9 @@ mod tests {
         )
         .await;
         assert_eq!(status, 404);
-        let (status, _, _) = http(
+        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        assert_eq!(body["error"]["message"], "Not found.");
+        let (status, body, _) = http(
             addr,
             post(
                 &format!("{path}?extra=1"),
@@ -1005,12 +1046,22 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422);
-        let (status, _, _) = http(
+        assert_eq!(body["error"]["code"], "TALENT_CANDIDATE_INVALID");
+        assert_eq!(
+            body["error"]["message"],
+            "Review the candidate details and try again."
+        );
+        let (status, body, _) = http(
             addr,
             post(path, host, None, Some("talent-command-9"), "{not-json"),
         )
         .await;
         assert_eq!(status, 422);
+        assert_eq!(body["error"]["code"], "TALENT_CANDIDATE_INVALID");
+        assert_eq!(
+            body["error"]["message"],
+            "Review the candidate details and try again."
+        );
         let (status, _, _) = http(
             addr,
             format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"),
