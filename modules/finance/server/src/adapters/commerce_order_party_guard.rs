@@ -131,3 +131,24 @@ fn changed() -> BusinessError {
         "The Finance party source changed.",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Retained TS guard binds `input.kind === "purchase" ? "supplier" :
+    // "customer"` against finance_guard_commerce_party_active_currency;
+    // the Rust kind strings are those exact bind values.
+    #[test]
+    fn commerce_order_party_kind_binds_match_retained_guard() {
+        assert_eq!(CommerceOrderPartyKind::Customer.as_str(), "customer");
+        assert_eq!(CommerceOrderPartyKind::Supplier.as_str(), "supplier");
+    }
+
+    #[test]
+    fn commerce_order_party_changed_error_code_and_kind() {
+        let error = changed();
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "COMMERCE_PARTY_SOURCE_CHANGED");
+    }
+}
