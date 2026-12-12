@@ -72,7 +72,7 @@ use crate::adapters::expense_work::{
 use crate::adapters::staff_facts::{StaffPersonFact, staff_people};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
 use std::collections::BTreeMap;
 
@@ -179,18 +179,26 @@ pub fn workflow_role_for_step(authority: &str, required_role: Option<&str>) -> S
 #[derive(Clone, Debug)]
 pub(crate) struct InstanceRow {
     id: String,
+    company_id: String,
+    branch_id: Option<String>,
+    department_id: Option<String>,
+    record_type: String,
+    record_id: String,
     phase: String,
+    cycle: i64,
     requester_user_id: String,
     assignee_user_id: Option<String>,
     state: String,
     current_step: i64,
     blocked_reason: Option<String>,
-    branch_id: Option<String>,
-    department_id: Option<String>,
+    version: i64,
+    created_at: i64,
 }
 
 #[derive(Clone, Debug)]
 struct StepRow {
+    id: String,
+    instance_id: String,
     ordinal: i64,
     approver_user_id: String,
     authority: String,
@@ -236,12 +244,18 @@ impl StepRow {
 /// extended with the instance branch/department columns the
 /// retained instance carries for the active-scope binds. Binds:
 /// record_id, company, record_type.
-const SQL_CURRENT_INSTANCE: &str = "SELECT id,phase,requester_user_id,assignee_user_id,state,current_step,blocked_reason,branch_id,department_id FROM approval_instances WHERE record_type=$3 AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1";
+const SQL_CURRENT_INSTANCE: &str = "SELECT id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,blocked_reason,version,created_at FROM approval_instances WHERE record_type=$3 AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1";
 
 /// Workflow `read_steps` columns (ibid.), extended with
 /// `route_snapshot_json` the retained step carries and the
 /// approver display name join. Binds: instance_id, company.
-const SQL_STEPS: &str = "SELECT s.ordinal,s.approver_user_id,s.authority,s.state,s.approver_pool_json,s.required_role,s.stage,s.route_snapshot_json,p.legal_name approver_name FROM approval_steps s LEFT JOIN hr_people p ON p.user_id=s.approver_user_id AND p.company_id=$2 AND p.merged_into_id IS NULL WHERE s.instance_id=$1 ORDER BY s.ordinal LIMIT 100";
+const SQL_STEPS: &str = "SELECT s.id,s.instance_id,s.ordinal,s.approver_user_id,s.authority,s.state,s.approver_pool_json,s.required_role,s.stage,s.route_snapshot_json,p.legal_name approver_name FROM approval_steps s LEFT JOIN hr_people p ON p.user_id=s.approver_user_id AND p.company_id=$2 AND p.merged_into_id IS NULL WHERE s.instance_id=$1 ORDER BY s.ordinal LIMIT 100";
+
+/// Retained `approvalView` history read (`wf_native_approval_view_history`,
+/// workflow `workflow_wave3` statement): every `approval_decisions`
+/// column plus actor/previous-approver/approver display names, scoped
+/// by kind, record and company. Binds: record_type, record_id, company.
+const SQL_HISTORY: &str = "SELECT d.id,d.instance_id,d.step_id,d.action,d.actor_user_id,d.previous_approver_user_id,d.approver_user_id,d.reason,d.reviewed_version,d.command_id,d.created_at,d.authority_json,COALESCE(p.legal_name,d.actor_user_id) actor_name,(SELECT legal_name FROM hr_people WHERE company_id=i.company_id AND iam_same_person(user_id,d.previous_approver_user_id,company_id) AND merged_into_id IS NULL LIMIT 1) previous_approver_name,(SELECT legal_name FROM hr_people WHERE company_id=i.company_id AND iam_same_person(user_id,d.approver_user_id,company_id) AND merged_into_id IS NULL LIMIT 1) approver_name FROM approval_decisions d JOIN approval_instances i ON i.id=d.instance_id LEFT JOIN hr_people p ON p.user_id=d.actor_user_id AND p.company_id=i.company_id AND p.merged_into_id IS NULL WHERE i.record_type=$1 AND i.record_id=$2 AND i.company_id=$3 ORDER BY d.created_at,d.insertion_order";
 
 /// Identity Access lane-12 `APPROVAL_OVERRIDE_SQL`
 /// (`readCanOverrideStaffStepRole`), renumbered. Binds:
@@ -588,11 +602,25 @@ impl FullApprovalView {
     };
 }
 
+/// Shared `approvalView` core result: the narrow
+/// [`FullApprovalView`] plus the instance/steps/current step and
+/// the identity-expanded eligible ids the full retained
+/// `ApprovalView` JSON carries. `eligible_ids` is empty when there
+/// is no current step or a blocked reason stands (retained fold).
+#[derive(Clone, Debug)]
+struct ApprovalCore {
+    view: FullApprovalView,
+    instance: Option<InstanceRow>,
+    steps: Vec<StepRow>,
+    current: Option<StepRow>,
+    eligible_ids: Vec<String>,
+}
+
 /// Retained `approvalView(kind, id, actor)` read semantics
 /// (initialization writes excluded — see module docs), executed
 /// owner-side over the registered/provenanced predicates.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn approval_view_for(
+async fn approval_view_core(
     connection: &mut PgConnection,
     user_id: &str,
     assignment_id: &str,
@@ -601,7 +629,7 @@ pub(crate) async fn approval_view_for(
     permissions: &[String],
     record_type: &'static str,
     record_id: &str,
-) -> Result<FullApprovalView, Error> {
+) -> Result<ApprovalCore, Error> {
     let now = clock_now(connection).await?;
     let instance_row = sqlx::query(SQL_CURRENT_INSTANCE)
         .bind(record_id)
@@ -610,18 +638,30 @@ pub(crate) async fn approval_view_for(
         .fetch_optional(&mut *connection)
         .await?;
     let Some(instance_row) = instance_row else {
-        return Ok(FullApprovalView::NONE);
+        return Ok(ApprovalCore {
+            view: FullApprovalView::NONE,
+            instance: None,
+            steps: Vec::new(),
+            current: None,
+            eligible_ids: Vec::new(),
+        });
     };
     let instance = InstanceRow {
         id: instance_row.try_get("id")?,
+        company_id: instance_row.try_get("company_id")?,
+        branch_id: instance_row.try_get("branch_id")?,
+        department_id: instance_row.try_get("department_id")?,
+        record_type: instance_row.try_get("record_type")?,
+        record_id: instance_row.try_get("record_id")?,
         phase: instance_row.try_get("phase")?,
+        cycle: instance_row.try_get("cycle")?,
         requester_user_id: instance_row.try_get("requester_user_id")?,
         assignee_user_id: instance_row.try_get("assignee_user_id")?,
         state: instance_row.try_get("state")?,
         current_step: instance_row.try_get("current_step")?,
         blocked_reason: instance_row.try_get("blocked_reason")?,
-        branch_id: instance_row.try_get("branch_id")?,
-        department_id: instance_row.try_get("department_id")?,
+        version: instance_row.try_get("version")?,
+        created_at: instance_row.try_get("created_at")?,
     };
     let step_rows = sqlx::query(SQL_STEPS)
         .bind(&instance.id)
@@ -631,6 +671,8 @@ pub(crate) async fn approval_view_for(
     let mut steps = Vec::with_capacity(step_rows.len());
     for found in step_rows {
         steps.push(StepRow {
+            id: found.try_get("id")?,
+            instance_id: found.try_get("instance_id")?,
             ordinal: found.try_get("ordinal")?,
             approver_user_id: found.try_get("approver_user_id")?,
             authority: found.try_get("authority")?,
@@ -700,22 +742,29 @@ pub(crate) async fn approval_view_for(
         .fetch_optional(&mut *connection)
         .await?
         .is_some();
+    let seed_ids: Vec<String> = match current {
+        Some(step) => match &pool {
+            Some(candidates) => candidates.clone(),
+            None => vec![step.approver_user_id.clone()],
+        },
+        None => Vec::new(),
+    };
+    let eligible_ids = if current.is_some() && blocked_reason.is_none() && !seed_ids.is_empty() {
+        let mut identities = PgExpenseIdentityPort;
+        identities
+            .identity_ids(connection, company_id, &seed_ids)
+            .await?
+    } else {
+        Vec::new()
+    };
     let can_decide = match (current, &blocked_reason) {
         (Some(step), None) if active_scope => {
-            let seed_ids: Vec<String> = match &pool {
-                Some(candidates) => candidates.clone(),
-                None => vec![step.approver_user_id.clone()],
-            };
-            let mut identities = PgExpenseIdentityPort;
-            let eligible = identities
-                .identity_ids(connection, company_id, &seed_ids)
-                .await?;
             let permitted = policy
                 || has_perm(
                     permissions,
                     &workflow_role_for_step(&step.authority, step.required_role.as_deref()),
                 );
-            permitted && eligible.iter().any(|id| *id == user_id)
+            permitted && eligible_ids.iter().any(|id| *id == user_id)
         }
         _ => false,
     };
@@ -734,13 +783,212 @@ pub(crate) async fn approval_view_for(
         }
         None => false,
     };
-    Ok(FullApprovalView {
+    let view = FullApprovalView {
         can_decide,
         can_override,
         blocked_reason,
         current_approver_id: current.map(|step| step.approver_user_id.clone()),
         current_approver_name: current.and_then(|step| step.approver_name.clone()),
+    };
+    Ok(ApprovalCore {
+        view,
+        instance: Some(instance),
+        current: current.cloned(),
+        steps,
+        eligible_ids,
     })
+}
+
+/// Retained `approvalView` narrow projection over the shared
+/// [`approval_view_core`] (existing consumers: expense work rows,
+/// overtime, attachment authority).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn approval_view_for(
+    connection: &mut PgConnection,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    company_id: &str,
+    permissions: &[String],
+    record_type: &'static str,
+    record_id: &str,
+) -> Result<FullApprovalView, Error> {
+    Ok(approval_view_core(
+        connection,
+        user_id,
+        assignment_id,
+        role,
+        company_id,
+        permissions,
+        record_type,
+        record_id,
+    )
+    .await?
+    .view)
+}
+
+/// One `approval_decisions` history row (retained
+/// `ApprovalDecision` columns plus the joined display names).
+#[derive(Clone, Debug)]
+struct DecisionRow {
+    id: String,
+    instance_id: String,
+    step_id: Option<String>,
+    action: String,
+    actor_user_id: String,
+    previous_approver_user_id: Option<String>,
+    approver_user_id: Option<String>,
+    reason: String,
+    reviewed_version: i64,
+    command_id: String,
+    created_at: i64,
+    authority_json: Option<String>,
+    actor_name: Option<String>,
+    previous_approver_name: Option<String>,
+    approver_name: Option<String>,
+}
+
+impl DecisionRow {
+    fn json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "instance_id": self.instance_id,
+            "step_id": self.step_id,
+            "action": self.action,
+            "actor_user_id": self.actor_user_id,
+            "previous_approver_user_id": self.previous_approver_user_id,
+            "approver_user_id": self.approver_user_id,
+            "reason": self.reason,
+            "reviewed_version": self.reviewed_version,
+            "command_id": self.command_id,
+            "created_at": self.created_at,
+            "authority_json": self.authority_json,
+            "actor_name": self.actor_name,
+            "previous_approver_name": self.previous_approver_name,
+            "approver_name": self.approver_name,
+        })
+    }
+}
+
+async fn approval_history(
+    connection: &mut PgConnection,
+    company_id: &str,
+    record_id: &str,
+) -> Result<Vec<DecisionRow>, Error> {
+    let rows = sqlx::query(SQL_HISTORY)
+        .bind("expense")
+        .bind(record_id)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut history = Vec::with_capacity(rows.len());
+    for found in rows {
+        history.push(DecisionRow {
+            id: found.try_get("id")?,
+            instance_id: found.try_get("instance_id")?,
+            step_id: found.try_get("step_id")?,
+            action: found.try_get("action")?,
+            actor_user_id: found.try_get("actor_user_id")?,
+            previous_approver_user_id: found.try_get("previous_approver_user_id")?,
+            approver_user_id: found.try_get("approver_user_id")?,
+            reason: found.try_get("reason")?,
+            reviewed_version: found.try_get("reviewed_version")?,
+            command_id: found.try_get("command_id")?,
+            created_at: found.try_get("created_at")?,
+            authority_json: found.try_get("authority_json")?,
+            actor_name: found.try_get("actor_name")?,
+            previous_approver_name: found.try_get("previous_approver_name")?,
+            approver_name: found.try_get("approver_name")?,
+        });
+    }
+    Ok(history)
+}
+
+fn instance_json(instance: &InstanceRow) -> Value {
+    json!({
+        "id": instance.id,
+        "company_id": instance.company_id,
+        "branch_id": instance.branch_id,
+        "department_id": instance.department_id,
+        "record_type": instance.record_type,
+        "record_id": instance.record_id,
+        "phase": instance.phase,
+        "cycle": instance.cycle,
+        "requester_user_id": instance.requester_user_id,
+        "assignee_user_id": instance.assignee_user_id,
+        "state": instance.state,
+        "current_step": instance.current_step,
+        "blocked_reason": instance.blocked_reason,
+        "version": instance.version,
+        "created_at": instance.created_at,
+    })
+}
+
+fn step_json(step: &StepRow) -> Value {
+    json!({
+        "id": step.id,
+        "instance_id": step.instance_id,
+        "ordinal": step.ordinal,
+        "approver_user_id": step.approver_user_id,
+        "authority": step.authority,
+        "state": step.state,
+        // Retained steps read coalesces the display name to the id.
+        "approver_name": step
+            .approver_name
+            .clone()
+            .unwrap_or_else(|| step.approver_user_id.clone()),
+        "approver_pool_json": step.approver_pool_json,
+        "required_role": step.required_role,
+        "stage": step.stage,
+        // Raw DB text by contract: consumers parse it themselves.
+        "route_snapshot_json": step.route_snapshot_json,
+    })
+}
+
+fn approval_view_json(core: &ApprovalCore, history: &[DecisionRow]) -> Value {
+    json!({
+        "instance": core.instance.as_ref().map(instance_json),
+        "steps": core.steps.iter().map(step_json).collect::<Vec<_>>(),
+        "history": history.iter().map(DecisionRow::json).collect::<Vec<_>>(),
+        "currentApprover": core.current.as_ref().map(step_json),
+        "blockedReason": core.view.blocked_reason,
+        "eligibleApproverIds": core.eligible_ids,
+        "canOverride": core.view.can_override,
+        "canDecide": core.view.can_decide,
+    })
+}
+
+/// Full retained `ApprovalView` JSON for one expense record over
+/// the shared [`approval_view_core`]: the value the native receipt
+/// `detail_bundle` embeds verbatim as `"approval"`. No instance
+/// yields the retained empty view (`instance: null`, empty
+/// steps/history, no decider). `steps[].route_snapshot_json` stays
+/// the raw DB text. Legacy initialization writes stay excluded
+/// (see module docs): blocked step-less instances surface their
+/// stored `blocked_reason`.
+#[allow(clippy::too_many_arguments)]
+pub async fn approval_view_value(
+    connection: &mut PgConnection,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    company_id: &str,
+    permissions: &[String],
+    record_id: &str,
+) -> Result<Value, Error> {
+    let core = approval_view_core(
+        connection,
+        user_id,
+        assignment_id,
+        role,
+        company_id,
+        permissions,
+        "expense",
+        record_id,
+    )
+    .await?;
+    let history = approval_history(connection, company_id, record_id).await?;
+    Ok(approval_view_json(&core, &history))
 }
 
 async fn active_person_opt(
@@ -907,6 +1155,40 @@ impl<F: ExpenseFlowPort> ExpenseApprovalPort for PgExpenseApprovalFull<F> {
     }
 }
 
+/// Connection-based view arm for the native R3 expenses receipt
+/// slice: composition (B4) opens its own unit, projects the sealed
+/// actor context to [`ExpenseWorkActor`], and calls [`Self::view_on`]
+/// on that connection. Delegates to [`approval_view_value`]; a
+/// missing connection fails with `EXPENSE_APPROVAL_UNAVAILABLE`,
+/// exactly as the sibling port above.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PgExpenseApprovalView;
+
+impl PgExpenseApprovalView {
+    pub fn view_on<'a>(
+        &'a self,
+        unit: Option<&'a mut PgConnection>,
+        actor: &'a ExpenseWorkActor,
+        id: &'a str,
+    ) -> ExpenseApprovalFuture<'a, Value> {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(Error::from(unavailable()));
+            };
+            approval_view_value(
+                connection,
+                &actor.user_id,
+                &actor.assignment_id,
+                &actor.role,
+                &actor.company_id,
+                &actor.permissions,
+                id,
+            )
+            .await
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -962,6 +1244,158 @@ mod tests {
         let granted = actor(&["workflow.people_manager"]);
         assert!(has_workflow_permission(&granted, "people_manager"));
         assert!(!has_workflow_permission(&granted, "hr_admin"));
+    }
+
+    fn shape_instance(blocked_reason: Option<&str>) -> InstanceRow {
+        InstanceRow {
+            id: "inst-1".into(),
+            company_id: "company".into(),
+            branch_id: Some("branch".into()),
+            department_id: Some("dept".into()),
+            record_type: "expense".into(),
+            record_id: "exp-1".into(),
+            phase: "request".into(),
+            cycle: 1,
+            requester_user_id: "claimant".into(),
+            assignee_user_id: Some("manager".into()),
+            state: "pending".into(),
+            current_step: 0,
+            blocked_reason: blocked_reason.map(str::to_owned),
+            version: 1,
+            created_at: 1,
+        }
+    }
+
+    fn shape_step() -> StepRow {
+        StepRow {
+            id: "step-1".into(),
+            instance_id: "inst-1".into(),
+            ordinal: 0,
+            approver_user_id: "approver".into(),
+            authority: "named".into(),
+            state: "pending".into(),
+            approver_pool_json: None,
+            required_role: None,
+            stage: Some("department_approval".into()),
+            route_snapshot_json: Some("{\"templateVersion\":2}".into()),
+            approver_name: Some("Approver Person".into()),
+        }
+    }
+
+    #[test]
+    fn approval_view_value_none_pins_ts_shape() {
+        let core = ApprovalCore {
+            view: FullApprovalView::NONE,
+            instance: None,
+            steps: Vec::new(),
+            current: None,
+            eligible_ids: Vec::new(),
+        };
+        assert_eq!(
+            approval_view_json(&core, &[]),
+            json!({
+                "instance": null,
+                "steps": [],
+                "history": [],
+                "currentApprover": null,
+                "blockedReason": null,
+                "eligibleApproverIds": [],
+                "canOverride": false,
+                "canDecide": false,
+            })
+        );
+    }
+
+    #[test]
+    fn approval_view_payload_keeps_route_snapshot_raw_and_current_step() {
+        let step = shape_step();
+        let core = ApprovalCore {
+            view: FullApprovalView {
+                can_decide: true,
+                can_override: false,
+                blocked_reason: None,
+                current_approver_id: Some("approver".into()),
+                current_approver_name: Some("Approver Person".into()),
+            },
+            instance: Some(shape_instance(None)),
+            steps: vec![step.clone()],
+            current: Some(step),
+            eligible_ids: vec!["approver".into()],
+        };
+        let history = vec![DecisionRow {
+            id: "dec-1".into(),
+            instance_id: "inst-1".into(),
+            step_id: None,
+            action: "initialize".into(),
+            actor_user_id: "claimant".into(),
+            previous_approver_user_id: None,
+            approver_user_id: None,
+            reason: String::new(),
+            reviewed_version: 1,
+            command_id: "cmd-1".into(),
+            created_at: 10,
+            authority_json: None,
+            actor_name: Some("Claimant Person".into()),
+            previous_approver_name: None,
+            approver_name: None,
+        }];
+        let value = approval_view_json(&core, &history);
+        assert_eq!(value["instance"]["id"], json!("inst-1"));
+        assert_eq!(value["instance"]["record_type"], json!("expense"));
+        assert_eq!(value["instance"]["state"], json!("pending"));
+        assert_eq!(
+            value["steps"][0]["route_snapshot_json"],
+            json!("{\"templateVersion\":2}")
+        );
+        assert!(value["steps"][0]["route_snapshot_json"].is_string());
+        assert_eq!(
+            value["currentApprover"]["approver_user_id"],
+            json!("approver")
+        );
+        assert_eq!(
+            value["currentApprover"]["approver_name"],
+            json!("Approver Person")
+        );
+        assert_eq!(value["canDecide"], json!(true));
+        assert_eq!(value["eligibleApproverIds"], json!(["approver"]));
+        assert_eq!(value["history"][0]["action"], json!("initialize"));
+        assert_eq!(value["history"][0]["actor_name"], json!("Claimant Person"));
+    }
+
+    #[test]
+    fn approval_view_payload_blocked_reason_wins_and_eligible_empty() {
+        let step = shape_step();
+        let core = ApprovalCore {
+            view: FullApprovalView {
+                can_decide: false,
+                can_override: false,
+                blocked_reason: Some("stored block".into()),
+                current_approver_id: Some("approver".into()),
+                current_approver_name: Some("Approver Person".into()),
+            },
+            instance: Some(shape_instance(Some("stored block"))),
+            steps: vec![step.clone()],
+            current: Some(step),
+            eligible_ids: Vec::new(),
+        };
+        let value = approval_view_json(&core, &[]);
+        assert_eq!(value["blockedReason"], json!("stored block"));
+        assert_eq!(value["instance"]["blocked_reason"], json!("stored block"));
+        assert_eq!(value["eligibleApproverIds"], json!([]));
+        assert_eq!(value["canDecide"], json!(false));
+    }
+
+    #[tokio::test]
+    async fn view_on_without_connection_is_unavailable() {
+        let view = PgExpenseApprovalView;
+        let granted = actor(&["workflow.people_manager"]);
+        match view.view_on(None, &granted, "exp-named").await {
+            Err(Error::Business(error)) => {
+                assert_eq!(error.code, "EXPENSE_APPROVAL_UNAVAILABLE");
+                assert!(matches!(error.kind, FailureKind::Unavailable));
+            }
+            other => panic!("expected unavailable, got {other:?}"),
+        }
     }
 
     // -- DB-gated full approvalView coverage ------------------------------
@@ -1150,6 +1584,234 @@ mod tests {
             assert_eq!(
                 missing.first().map(String::as_str),
                 Some("Multiple active engagements need correction before this action.")
+            );
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn approval_view_value_over_postgres_named_self_pool_and_none() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        crate::adapters::expense_approval::fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            sqlx::query(
+                "INSERT INTO approval_decisions(id,instance_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) VALUES ('dec-1','inst-named','initialize','claimant','',1,'cmd-1',10)",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+
+            let granted: Vec<String> = vec!["workflow.people_manager".into()];
+            let named = approval_view_value(
+                &mut transaction,
+                "approver",
+                "assignment-approver",
+                "work_role",
+                "company",
+                &granted,
+                "exp-named",
+            )
+            .await
+            .unwrap();
+            assert_eq!(named["instance"]["id"], json!("inst-named"));
+            assert_eq!(named["instance"]["record_type"], json!("expense"));
+            assert_eq!(
+                named["currentApprover"]["approver_user_id"],
+                json!("approver")
+            );
+            assert_eq!(
+                named["currentApprover"]["approver_name"],
+                json!("Approver Person")
+            );
+            assert_eq!(named["canDecide"], json!(true));
+            assert_eq!(named["blockedReason"], Value::Null);
+            assert_eq!(named["steps"][0]["route_snapshot_json"], json!("{}"));
+            assert!(named["eligibleApproverIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|id| id == "approver"));
+            assert_eq!(named["history"][0]["id"], json!("dec-1"));
+            assert_eq!(named["history"][0]["actor_name"], json!("Claimant Person"));
+
+            // Same actor without the workflow permission: the step
+            // is still current, but the decision is refused.
+            let denied = approval_view_value(
+                &mut transaction,
+                "approver",
+                "assignment-approver",
+                "work_role",
+                "company",
+                &[],
+                "exp-named",
+            )
+            .await
+            .unwrap();
+            assert_eq!(denied["canDecide"], json!(false));
+            assert_eq!(
+                denied["currentApprover"]["approver_user_id"],
+                json!("approver")
+            );
+
+            // Self-approval step: stored step-block reason surfaces
+            // and the eligible set folds to empty.
+            let self_view = approval_view_value(
+                &mut transaction,
+                "approver",
+                "assignment-approver",
+                "work_role",
+                "company",
+                &granted,
+                "exp-self",
+            )
+            .await
+            .unwrap();
+            assert_eq!(self_view["blockedReason"], json!(MSG_SELF));
+            assert_eq!(self_view["canDecide"], json!(false));
+            assert_eq!(self_view["eligibleApproverIds"], json!([]));
+
+            // Pool step decides for a pool member holding the
+            // step's workflow permission.
+            let finance: Vec<String> = vec!["workflow.finance_approver".into()];
+            let pooled = approval_view_value(
+                &mut transaction,
+                "approver",
+                "assignment-approver",
+                "work_role",
+                "company",
+                &finance,
+                "exp-pool",
+            )
+            .await
+            .unwrap();
+            assert_eq!(pooled["canDecide"], json!(true), "pool view: {pooled}");
+            assert_eq!(
+                pooled["currentApprover"]["approver_user_id"],
+                json!("approver")
+            );
+
+            // No instance for the record: the retained empty view.
+            let none = approval_view_value(
+                &mut transaction,
+                "approver",
+                "assignment-approver",
+                "work_role",
+                "company",
+                &granted,
+                "exp-v2draft",
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                none,
+                json!({
+                    "instance": null,
+                    "steps": [],
+                    "history": [],
+                    "currentApprover": null,
+                    "blockedReason": null,
+                    "eligibleApproverIds": [],
+                    "canOverride": false,
+                    "canDecide": false,
+                })
+            );
+
+            // Another company's instance is invisible (isolation).
+            let isolated = approval_view_value(
+                &mut transaction,
+                "approver",
+                "assignment-approver",
+                "work_role",
+                "other-company",
+                &granted,
+                "exp-named",
+            )
+            .await
+            .unwrap();
+            assert_eq!(isolated["instance"], Value::Null);
+            assert_eq!(isolated["steps"], json!([]));
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn view_on_over_postgres_named_denied_self_and_none() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        crate::adapters::expense_approval::fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let view = PgExpenseApprovalView;
+            let granted = actor(&["workflow.people_manager"]);
+
+            let named = view
+                .view_on(Some(&mut transaction), &granted, "exp-named")
+                .await
+                .unwrap();
+            assert_eq!(named["instance"]["id"], json!("inst-named"));
+            assert_eq!(named["instance"]["record_type"], json!("expense"));
+            assert_eq!(
+                named["currentApprover"]["approver_user_id"],
+                json!("approver")
+            );
+            assert_eq!(
+                named["currentApprover"]["approver_name"],
+                json!("Approver Person")
+            );
+            assert_eq!(named["canDecide"], json!(true));
+            assert_eq!(named["blockedReason"], Value::Null);
+            assert_eq!(named["steps"][0]["route_snapshot_json"], json!("{}"));
+            assert!(named["steps"][0]["route_snapshot_json"].is_string());
+            assert!(named["eligibleApproverIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|id| id == "approver"));
+
+            let denied = view
+                .view_on(Some(&mut transaction), &actor(&[]), "exp-named")
+                .await
+                .unwrap();
+            assert_eq!(denied["canDecide"], json!(false));
+            assert_eq!(
+                denied["currentApprover"]["approver_user_id"],
+                json!("approver")
+            );
+
+            let self_view = view
+                .view_on(Some(&mut transaction), &granted, "exp-self")
+                .await
+                .unwrap();
+            assert_eq!(self_view["blockedReason"], json!(MSG_SELF));
+            assert_eq!(self_view["canDecide"], json!(false));
+            assert_eq!(self_view["eligibleApproverIds"], json!([]));
+
+            let none = view
+                .view_on(Some(&mut transaction), &granted, "exp-v2draft")
+                .await
+                .unwrap();
+            assert_eq!(
+                none,
+                json!({
+                    "instance": null,
+                    "steps": [],
+                    "history": [],
+                    "currentApprover": null,
+                    "blockedReason": null,
+                    "eligibleApproverIds": [],
+                    "canOverride": false,
+                    "canDecide": false,
+                })
             );
 
             transaction.rollback().await.unwrap();

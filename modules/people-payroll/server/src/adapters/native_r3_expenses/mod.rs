@@ -32,8 +32,8 @@ pub use domain::{
 };
 pub use http::{ExpensePorts, router, router_with_ports};
 pub use postgres::{
-    MAX_ROWS, PgExpenseAiStatus, PgExpenseOptions, PgExpenseOwnerRead, PgExpensePeople,
-    renumber,
+    MAX_ROWS, PgExpenseAiStatus, PgExpenseDepartment, PgExpenseOptions, PgExpenseOwnerRead,
+    PgExpensePeople, PgExpensePreviewRoute, PgExpensePurchase, PgExpenseStaff, renumber,
 };
 
 #[cfg(test)]

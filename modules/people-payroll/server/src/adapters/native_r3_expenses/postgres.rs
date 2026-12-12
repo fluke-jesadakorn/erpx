@@ -10,13 +10,16 @@
 //! - `[{id}]` → `expenseDetail` bundle (implemented below);
 //! - `[{id}, "ai"]` → `readExpenseAiStatus` (implemented below);
 //! - anything else → 404 `NOT_FOUND` "Expense route not found." (domain).
-//! `POST /expenses/preview` → `previewExpense` (native in application.rs).
+//! `POST /expenses/preview` → `previewExpense` (native in application.rs;
+//! its `staff` / `route` ports are the Pg ports below). Legacy draft
+//! decoration's department blocker is the Pg department port below.
 //! Every `POST /expenses/{...path}` branch is a write and stays with the
 //! retired TypeScript handlers behind `ExpenseCommandPort` / AI request.
 
 use super::application::{
-    AiStatusFacts, ExpenseAiPort, ExpenseCrossPorts, ExpenseOwnerRead, ExpensePeoplePort,
-    ExpenseOptionsPort, OwnerFuture, assemble_ai_status, employment_facts,
+    AiStatusFacts, ExpenseAiPort, ExpenseCrossPorts, ExpenseDepartmentPort, ExpenseOwnerRead,
+    ExpensePeoplePort, ExpenseOptionsPort, ExpensePreviewRoutePort, ExpensePurchasePort,
+    ExpenseStaffPort, OwnerFuture, StaffFacts, assemble_ai_status, employment_facts,
 };
 use super::domain::{
     ExpenseActor, apply_legacy_fields, apply_purchase_presentation, apply_setup_fields,
@@ -25,12 +28,19 @@ use super::domain::{
     receipt_missing_message, ts_permitted_actions, unavailable, valid_id, vbool, vnum, vstr,
 };
 #[allow(unused_imports)]
+use crate::adapters::expense_ports::PgExpenseDepartmentPort;
+use crate::adapters::expense_route::{
+    ExpenseDepartmentPort as RouteExpenseDepartmentPort, ExpensePurchasedAccess, RouteStepFact,
+    SpendingKind, expense_purchased_access, expense_route,
+};
 use crate::adapters::native_read_sql as rd;
+use crate::adapters::staff_facts::{StaffPersonFact, staff_people};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Column as _, PgConnection, Row};
 
@@ -724,6 +734,353 @@ impl ExpensePeoplePort for PgExpensePeople {
     }
 }
 
+/// Retained `activeStaff` link failure (`STAFF_LINK_REQUIRED` 409).
+fn staff_link_error(multiple: bool) -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "STAFF_LINK_REQUIRED",
+        if multiple {
+            "Multiple active engagements need correction before this action."
+        } else {
+            "An active employee or contractor engagement and account are required in this company."
+        },
+    )
+}
+
+/// The one active staff row for a claimant (`activeStaff` exactly-one
+/// rule over the retained `staff_people` roster).
+fn pick_staff<'a>(people: &'a [StaffPersonFact], claimant: &str) -> Result<&'a StaffPersonFact, BusinessError> {
+    let mut rows = people.iter().filter(|person| person.user_id == claimant);
+    match (rows.next(), rows.next()) {
+        (Some(one), None) => Ok(one),
+        (Some(_), Some(_)) => Err(staff_link_error(true)),
+        _ => Err(staff_link_error(false)),
+    }
+}
+
+/// Owner Pg staff port: retained `activeStaff` scope/dates (exactly one
+/// current engagement, else `STAFF_LINK_REQUIRED`) plus the active-level
+/// fact behind the draft setup decoration (`nativeExpenseEmployment`:
+/// engagement dates and the `people_payroll_rd_expense_active_level`
+/// plan over the staff level).
+pub struct PgExpenseStaff {
+    pool: DatabasePool,
+}
+
+impl PgExpenseStaff {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl ExpenseStaffPort for PgExpenseStaff {
+    fn facts<'a>(
+        &'a self,
+        actor: &'a ExpenseActor,
+        claimant: &'a str,
+    ) -> OwnerFuture<'a, StaffFacts> {
+        let checked = check_actor(actor);
+        let actor = actor.clone();
+        let claimant = claimant.to_owned();
+        Box::pin(async move {
+            checked?;
+            let unit = PgUnitOfWork::new(self.pool.clone());
+            business(
+                unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let actor = actor.clone();
+                    let claimant = claimant.clone();
+                    Box::pin(async move {
+                        let people = staff_people(connection, &actor.company_id)
+                            .await
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                        let staff = pick_staff(&people, &claimant)
+                            .map_err(PgTransactionError::Business)?
+                            .clone();
+                        let row = sqlx::query(
+                            "SELECT start_date::text start_date,end_date::text end_date FROM hr_engagements WHERE id=$1 AND company_id=$2",
+                        )
+                        .bind(&staff.engagement_id)
+                        .bind(&actor.company_id)
+                        .fetch_optional(&mut *connection)
+                        .await
+                        .map_err(|_| PgTransactionError::Business(unavailable()))?
+                        .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+                        let level_active = match staff.level_id.as_deref() {
+                            None => false,
+                            Some(level) => {
+                                let statement = rd::read_statement(rd::RD_EXPENSE_ACTIVE_LEVEL)
+                                    .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+                                if statement.bind_count != 2 {
+                                    return Err(PgTransactionError::Business(unavailable()));
+                                }
+                                sqlx::query(sqlx::AssertSqlSafe(renumber(statement.sql)))
+                                    .bind(level)
+                                    .bind(&actor.company_id)
+                                    .fetch_optional(&mut *connection)
+                                    .await
+                                    .map_err(|_| PgTransactionError::Business(unavailable()))?
+                                    .is_some()
+                            }
+                        };
+                        Ok(StaffFacts {
+                            branch_id: staff.branch_id.clone(),
+                            department_id: staff.department_id.clone(),
+                            start_date: Some(
+                                row.try_get("start_date")
+                                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                            ),
+                            end_date: row
+                                .try_get("end_date")
+                                .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                            level_active,
+                        })
+                    })
+                })
+                .await,
+            )
+        })
+    }
+}
+
+/// `encodeURIComponent`, as used by the retained setup path.
+fn encode_uri_component(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*'
+            | b'\'' | b'(' | b')' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Retained `namedRoute` assembly (`records-server` request-preview):
+/// label from stage (or authority) with underscores as spaces, legal
+/// name or "Eligible reviewer", one blocker for a blocked route, and
+/// the actor profile path.
+fn named_route_value(
+    actor_user_id: &str,
+    steps: &[RouteStepFact],
+    names: &BTreeMap<String, String>,
+    blocked_reason: Option<&str>,
+) -> Value {
+    json!({
+        "steps": steps
+            .iter()
+            .map(|step| json!({
+                "label": step.stage.as_deref().unwrap_or(step.authority.as_str()).replace('_', " "),
+                "person": names
+                    .get(&step.user_id)
+                    .cloned()
+                    .unwrap_or_else(|| "Eligible reviewer".to_owned()),
+            }))
+            .collect::<Vec<_>>(),
+        "blockers": blocked_reason
+            .filter(|reason| !reason.is_empty())
+            .map(|reason| vec![json!(reason)])
+            .unwrap_or_default(),
+        "setupPath": format!("/profiles/{}", encode_uri_component(actor_user_id)),
+    })
+}
+
+/// Legal-names statement: the Records request-preview owner read
+/// `people_payroll_rd_records_request_legal_names_any` (company, then
+/// comma-joined step user ids).
+const SQL_LEGAL_NAMES: &str = "SELECT user_id,legal_name FROM hr_people \
+ WHERE company_id=$1 AND merged_into_id IS NULL AND user_id = ANY(string_to_array($2::text,','))";
+
+/// Owner Pg preview-route port: retained `expenseRoute` (modern
+/// spending route over the owner `PgExpenseDepartmentPort`) followed
+/// by the retained `namedRoute` assembly.
+pub struct PgExpensePreviewRoute {
+    pool: DatabasePool,
+}
+
+impl PgExpensePreviewRoute {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl ExpensePreviewRoutePort for PgExpensePreviewRoute {
+    fn route<'a>(
+        &'a self,
+        actor: &'a ExpenseActor,
+        claimant: &'a str,
+        preparers: &'a [String],
+        request_kind: &'a str,
+    ) -> OwnerFuture<'a, Value> {
+        let checked = check_actor(actor);
+        let kind = SpendingKind::parse(request_kind).ok_or_else(invalid);
+        let actor = actor.clone();
+        let claimant = claimant.to_owned();
+        let preparers = preparers.to_vec();
+        Box::pin(async move {
+            checked?;
+            let kind = kind?;
+            let unit = PgUnitOfWork::new(self.pool.clone());
+            business(
+                unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let actor = actor.clone();
+                    let claimant = claimant.clone();
+                    let preparers = preparers.clone();
+                    Box::pin(async move {
+                        let mut department = PgExpenseDepartmentPort;
+                        let route = expense_route(
+                            connection,
+                            &mut department,
+                            &actor.company_id,
+                            &claimant,
+                            &preparers,
+                            false,
+                            kind,
+                            TimestampMillis::new(now_ms()),
+                        )
+                        .await?;
+                        let ids: Vec<String> =
+                            route.steps.iter().map(|step| step.user_id.clone()).collect();
+                        let mut names = BTreeMap::new();
+                        if !ids.is_empty() {
+                            let rows = sqlx::query(AssertSqlSafe(SQL_LEGAL_NAMES))
+                                .bind(&actor.company_id)
+                                .bind(ids.join(","))
+                                .fetch_all(&mut *connection)
+                                .await
+                                .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                            for row in &rows {
+                                names.insert(
+                                    row.try_get::<String, _>("user_id")
+                                        .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                                    row.try_get::<String, _>("legal_name")
+                                        .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                                );
+                            }
+                        }
+                        Ok(named_route_value(
+                            &actor.user_id,
+                            &route.steps,
+                            &names,
+                            route.blocked_reason.as_deref(),
+                        ))
+                    })
+                })
+                .await,
+            )
+        })
+    }
+}
+
+/// Retained department-route facts for one row (`expense-read.ts`):
+/// claimant (else creator) is the requester, preparer (else creator)
+/// is excluded.
+fn dept_facts(row: &Value) -> Result<(String, Vec<String>), BusinessError> {
+    let created = vstr(row, "created_by");
+    let user = vstr(row, "claimant_user_id")
+        .or(created)
+        .ok_or_else(unavailable)?;
+    let excluded = vstr(row, "prepared_by")
+        .or(created)
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    Ok((user.to_owned(), excluded))
+}
+
+/// Owner Pg department port: retained `departmentRoute` blocked
+/// reason for legacy draft/rejected decoration, over the owner
+/// `PgExpenseDepartmentPort` department route.
+pub struct PgExpenseDepartment {
+    pool: DatabasePool,
+}
+
+impl PgExpenseDepartment {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl ExpenseDepartmentPort for PgExpenseDepartment {
+    fn blocked_reason<'a>(
+        &'a self,
+        actor: &'a ExpenseActor,
+        row: &'a Value,
+    ) -> OwnerFuture<'a, Option<String>> {
+        let checked = check_actor(actor);
+        let actor = actor.clone();
+        let facts = dept_facts(row);
+        Box::pin(async move {
+            checked?;
+            let (user, excluded) = facts?;
+            let unit = PgUnitOfWork::new(self.pool.clone());
+            business(
+                unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let actor = actor.clone();
+                    let user = user.clone();
+                    let excluded = excluded.clone();
+                    Box::pin(async move {
+                        let mut department = PgExpenseDepartmentPort;
+                        let route = department
+                            .department_route(connection, &actor.company_id, &user, &excluded)
+                            .await?;
+                        Ok(route.blocked_reason)
+                    })
+                })
+                .await,
+            )
+        })
+    }
+}
+
+/// Retained `people.expenses` purchased access for one company
+/// (`expensePurchaseControls`): enforcement disabled reads `None`
+/// (unrestricted), shadow admits every purpose, and enforced
+/// evaluates the Commercial catalogue over the owner
+/// [`expense_purchased_access`] fact, refusing a denied history
+/// purpose exactly as the retained purchased read did. The port
+/// signature carries no connection, so each call runs its own
+/// short unit over the Holding pool.
+fn purchase_tuple(access: Option<ExpensePurchasedAccess>) -> Option<(bool, bool)> {
+    access.map(|fact| (fact.new_work, fact.settle_existing))
+}
+
+pub struct PgExpensePurchase {
+    pool: DatabasePool,
+}
+
+impl PgExpensePurchase {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl ExpensePurchasePort for PgExpensePurchase {
+    fn access<'a>(
+        &'a self,
+        actor: &'a ExpenseActor,
+    ) -> OwnerFuture<'a, Option<(bool, bool)>> {
+        let checked = check_actor(actor);
+        let actor = actor.clone();
+        Box::pin(async move {
+            checked?;
+            let now = TimestampMillis::new(now_ms());
+            let company = actor.company_id.clone();
+            let unit = PgUnitOfWork::new(self.pool.clone());
+            business(
+                unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let company = company.clone();
+                    Box::pin(async move {
+                        let access =
+                            expense_purchased_access(connection, &company, now).await?;
+                        Ok(purchase_tuple(access))
+                    })
+                })
+                .await,
+            )
+        })
+    }
+}
+
 pub struct PgExpenseOptions {
     pool: DatabasePool,
 }
@@ -967,6 +1324,10 @@ impl ExpenseAiPort for PgExpenseAiStatus {
 pub const MAX_ROWS: usize = 250;
 
 #[cfg(test)]
+#[path = "../../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1031,5 +1392,309 @@ mod tests {
         );
         assert_eq!(input, "{\"raw\":\"{\\\"a\\\":1}\",\"version\":2,\"paymentVersion\":null}");
         assert_eq!(sha256_hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    }
+
+    fn staff_person(user: &str) -> StaffPersonFact {
+        StaffPersonFact {
+            user_id: user.into(),
+            person_id: format!("p-{user}"),
+            legal_name: user.into(),
+            branch_id: Some("b-1".into()),
+            department_id: Some("dept-1".into()),
+            position_id: None,
+            level_id: Some("l-1".into()),
+            level_number: Some(1),
+            manager_person_id: None,
+            engagement_id: format!("e-{user}"),
+            engagement_version: 1,
+        }
+    }
+
+    #[test]
+    fn pick_staff_requires_exactly_one_active_engagement() {
+        let people = vec![staff_person("u-1"), staff_person("u-2")];
+        assert_eq!(pick_staff(&people, "u-2").unwrap().user_id, "u-2");
+        let missing = pick_staff(&people, "ghost").unwrap_err();
+        assert_eq!(missing.code, "STAFF_LINK_REQUIRED");
+        assert_eq!(missing.kind, FailureKind::Conflict);
+        assert_eq!(
+            missing.message,
+            "An active employee or contractor engagement and account are required in this company."
+        );
+        let duplicated = vec![staff_person("u-1"), staff_person("u-1")];
+        let multiple = pick_staff(&duplicated, "u-1").unwrap_err();
+        assert_eq!(multiple.code, "STAFF_LINK_REQUIRED");
+        assert_eq!(
+            multiple.message,
+            "Multiple active engagements need correction before this action."
+        );
+    }
+
+    #[test]
+    fn named_route_assembly_mirrors_retained_preview() {
+        let step = |user: &str, authority: &str, stage: Option<&str>| RouteStepFact {
+            user_id: user.into(),
+            authority: authority.into(),
+            candidate_user_ids: vec![user.into()],
+            required_role: None,
+            stage: stage.map(str::to_owned),
+            snapshot: None,
+        };
+        let steps = vec![
+            step("boss", "department", Some("department_approval")),
+            step("hr", "hr_admin", None),
+        ];
+        let names = BTreeMap::from([("boss".to_owned(), "Boss User".to_owned())]);
+        let wire = named_route_value("u/1 x", &steps, &names, Some("Blocked."));
+        assert_eq!(
+            wire["steps"],
+            json!([
+                {"label": "department approval", "person": "Boss User"},
+                {"label": "hr admin", "person": "Eligible reviewer"},
+            ])
+        );
+        assert_eq!(wire["blockers"], json!(["Blocked."]));
+        assert_eq!(wire["setupPath"], json!("/profiles/u%2F1%20x"));
+        let open = named_route_value("u-1", &steps, &names, None);
+        assert_eq!(open["blockers"], json!([]));
+        assert_eq!(open["setupPath"], json!("/profiles/u-1"));
+        let empty = named_route_value("u-1", &[], &BTreeMap::new(), Some(""));
+        assert_eq!(empty["steps"], json!([]));
+        assert_eq!(empty["blockers"], json!([]));
+    }
+
+    #[test]
+    fn dept_facts_mirror_retained_row_binding() {
+        let full = json!({
+            "claimant_user_id": "claimant",
+            "created_by": "creator",
+            "prepared_by": "preparer",
+        });
+        assert_eq!(dept_facts(&full).unwrap(), ("claimant".into(), vec!["preparer".into()]));
+        let legacy = json!({
+            "claimant_user_id": null,
+            "created_by": "creator",
+            "prepared_by": null,
+        });
+        assert_eq!(dept_facts(&legacy).unwrap(), ("creator".into(), vec!["creator".into()]));
+        let no_preparer = json!({"claimant_user_id": "claimant"});
+        assert_eq!(dept_facts(&no_preparer).unwrap(), ("claimant".into(), Vec::<String>::new()));
+        let missing = dept_facts(&json!({})).unwrap_err();
+        assert_eq!(missing.code, "PEOPLE_PAYROLL_EXPENSES_READ_UNAVAILABLE");
+        assert_eq!(missing.kind, FailureKind::Unavailable);
+    }
+
+    #[test]
+    fn purchase_tuple_maps_only_new_work_and_settle_existing() {
+        assert_eq!(purchase_tuple(None), None);
+        assert_eq!(
+            purchase_tuple(Some(ExpensePurchasedAccess {
+                new_work: true,
+                settle_existing: false,
+                history: true,
+            })),
+            Some((true, false))
+        );
+        assert_eq!(
+            purchase_tuple(Some(ExpensePurchasedAccess {
+                new_work: false,
+                settle_existing: true,
+                history: false,
+            })),
+            Some((false, true))
+        );
+    }
+
+    async fn setup_preview(pool: &DatabasePool) {
+        use erpx_platform_runtime_server::public::postgres::{
+            MigrationTrack, load_migrations, migrate_database,
+        };
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+             ('company','company','main-company','Company','company',NULL),\
+             ('branch','branch','main','Main branch','company','branch'),\
+             ('dept-a','department','dept-a','Department A','company','branch');\
+             INSERT INTO staff_levels(id,company_id,code,name,rank,active,version,created_at,updated_at,level_number) VALUES \
+             ('l1','company','L1','CEO',60,1,1,0,0,1),\
+             ('l2','company','L2','Executive',50,1,1,0,0,2),\
+             ('l3','company','L3','Manager',40,1,1,0,0,3),\
+             ('l4','company','L4','Senior',30,1,1,0,0,4),\
+             ('l6','company','L6','Staff',10,1,1,0,0,6);\
+             INSERT INTO organization_positions(id,company_id,branch_id,department_id,title,level_id,reports_to_position_id,is_ceo,active,version,created_by,created_at,updated_at,requirements,roster_required) VALUES \
+             ('pos-ceo','company','branch','dept-a','Chief Executive','l1',NULL,1,1,1,'system',0,0,'',0),\
+             ('pos-staff','company','branch','dept-a','Specialist','l3',NULL,0,1,1,'system',0,0,'',0);\
+             INSERT INTO spending_approval_templates(company_id,version,exceptions_json,reason,updated_by,updated_at) VALUES \
+             ('company',2,'[]','Template reason','system',0);\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+             ('p-boss','boss-user','company','Boss User','TH','active',1,'system',0,0),\
+             ('p-claim','claimant-user','company','Claimant User','TH','active',1,'system',0,0),\
+             ('p-pre','preparer-user','company','Preparer A','TH','active',1,'system',0,0),\
+             ('p-rev','reviewer-user','company','Reviewer User','TH','active',1,'system',0,0),\
+             ('p-pay','payer-user','company','Payer User','TH','active',1,'system',0,0);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at,level_id,position_id) VALUES \
+             ('e-boss','p-boss','company','branch','dept-a','employee','salaried','active','2020-01-01',NULL,NULL,'Executive','THB',1,'system',0,0,'l1','pos-ceo'),\
+             ('e-claim','p-claim','company','branch','dept-a','employee','salaried','active','2020-01-01',NULL,'p-boss','Claimant','THB',1,'system',0,0,'l4','pos-staff'),\
+             ('e-pre','p-pre','company','branch','dept-a','employee','salaried','active','2020-01-01',NULL,'p-boss','Preparer','THB',1,'system',0,0,'l3','pos-staff'),\
+             ('e-rev','p-rev','company','branch','dept-a','employee','salaried','active','2020-01-01',NULL,'p-boss','Reviewer','THB',1,'system',0,0,'l2','pos-staff'),\
+             ('e-pay','p-pay','company','branch','dept-a','employee','salaried','active','2020-01-01',NULL,'p-boss','Payer','THB',1,'system',0,0,'l6','pos-staff');\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+             ('a-boss','boss-user','holding_owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-claim','claimant-user','employee','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-pre','preparer-user','finance_preparer','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-rev','reviewer-user','finance_approver','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-pay','payer-user','treasury','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             INSERT INTO authority_seats(company_id,kind,scope_id,person_id,effective_at) VALUES \
+             ('company','head','dept-a','p-boss',0),\
+             ('company','ceo','company','p-boss',0) ON CONFLICT (company_id,kind,scope_id) DO UPDATE SET person_id=EXCLUDED.person_id,effective_at=EXCLUDED.effective_at;",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn preview_staff_and_route_ports_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        super::fixture::with_database(2, |pool| async move {
+            setup_preview(&pool).await;
+            let actor = ExpenseActor {
+                company_id: "company".into(),
+                user_id: "claimant-user".into(),
+                assignment_id: "a-claim".into(),
+                branch_id: Some("branch".into()),
+                department_id: Some("dept-a".into()),
+                reviewer_read: false,
+                account_read: false,
+                can_manage_people: false,
+                can_pay: false,
+            };
+            let staff = PgExpenseStaff::new(pool.clone());
+            let facts = staff.facts(&actor, "claimant-user").await.unwrap();
+            assert_eq!(facts.branch_id.as_deref(), Some("branch"));
+            assert_eq!(facts.department_id.as_deref(), Some("dept-a"));
+            assert_eq!(facts.start_date.as_deref(), Some("2020-01-01"));
+            assert_eq!(facts.end_date, None);
+            assert!(facts.level_active);
+            let missing = staff.facts(&actor, "ghost-user").await.unwrap_err();
+            assert_eq!(missing.code, "STAFF_LINK_REQUIRED");
+            assert_eq!(missing.kind, FailureKind::Conflict);
+
+            let route = PgExpensePreviewRoute::new(pool);
+            let preview = route.route(&actor, "claimant-user", &[], "expense").await.unwrap();
+            assert_eq!(
+                preview["steps"],
+                json!([
+                    {"label": "department approval", "person": "Boss User"},
+                    {"label": "accounts review", "person": "Preparer A"},
+                    {"label": "accounts approval", "person": "Reviewer User"},
+                ])
+            );
+            assert_eq!(preview["blockers"], json!([]));
+            assert_eq!(preview["setupPath"], json!("/profiles/claimant-user"));
+            let payment = route.route(&actor, "claimant-user", &[], "payment").await.unwrap();
+            assert_eq!(payment["steps"].as_array().unwrap().len(), 3);
+            let blocked = route.route(&actor, "ghost-user", &[], "expense").await.unwrap();
+            assert_eq!(blocked["steps"], json!([]));
+            assert_eq!(
+                blocked["blockers"],
+                json!(["An active employee or contractor engagement and account are required in this company."])
+            );
+            assert_eq!(blocked["setupPath"], json!("/profiles/claimant-user"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn department_blocker_port_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        super::fixture::with_database(2, |pool| async move {
+            setup_preview(&pool).await;
+            let actor = ExpenseActor {
+                company_id: "company".into(),
+                user_id: "claimant-user".into(),
+                assignment_id: "a-claim".into(),
+                branch_id: Some("branch".into()),
+                department_id: Some("dept-a".into()),
+                reviewer_read: false,
+                account_read: false,
+                can_manage_people: false,
+                can_pay: false,
+            };
+            let department = PgExpenseDepartment::new(pool);
+            // Department head seat resolves for the claimant.
+            let open = json!({
+                "claimant_user_id": "claimant-user",
+                "created_by": "claimant-user",
+                "prepared_by": "preparer-user",
+            });
+            assert_eq!(department.blocked_reason(&actor, &open).await.unwrap(), None);
+            // Legacy row: creator is requester and the excluded preparer.
+            let legacy = json!({"created_by": "claimant-user"});
+            assert_eq!(department.blocked_reason(&actor, &legacy).await.unwrap(), None);
+            // Excluding the head (and CEO seat, same person) blocks.
+            let blocked_row = json!({
+                "claimant_user_id": "claimant-user",
+                "created_by": "claimant-user",
+                "prepared_by": "boss-user",
+            });
+            assert_eq!(
+                department.blocked_reason(&actor, &blocked_row).await.unwrap(),
+                Some("Appoint a higher reporting manager or independent CEO for this request.".into())
+            );
+            let ghost = json!({"claimant_user_id": "ghost-user", "created_by": "ghost-user"});
+            let missing = department.blocked_reason(&actor, &ghost).await.unwrap_err();
+            assert_eq!(missing.code, "STAFF_LINK_REQUIRED");
+            assert_eq!(missing.kind, FailureKind::Conflict);
+            let no_creator = department.blocked_reason(&actor, &json!({})).await.unwrap_err();
+            assert_eq!(no_creator.code, "PEOPLE_PAYROLL_EXPENSES_READ_UNAVAILABLE");
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn purchase_port_disabled_mode_is_unrestricted_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        // The port reads the retained process enforcement mode; this
+        // proof covers the default disabled mode only (shadow and
+        // enforced are pinned owner-side by `expense_route` tests).
+        match std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT").ok().as_deref() {
+            None | Some("disabled") => {}
+            _ => return,
+        }
+        super::fixture::with_database(2, |pool| async move {
+            setup_preview(&pool).await;
+            let actor = ExpenseActor {
+                company_id: "company".into(),
+                user_id: "claimant-user".into(),
+                assignment_id: "a-claim".into(),
+                branch_id: Some("branch".into()),
+                department_id: Some("dept-a".into()),
+                reviewer_read: false,
+                account_read: false,
+                can_manage_people: false,
+                can_pay: false,
+            };
+            let purchase = PgExpensePurchase::new(pool);
+            assert_eq!(purchase.access(&actor).await.unwrap(), None);
+            let bad_actor = ExpenseActor { company_id: String::new(), ..actor.clone() };
+            let invalid = purchase.access(&bad_actor).await.unwrap_err();
+            assert_eq!(invalid.code, "PEOPLE_PAYROLL_EXPENSES_REQUEST_INVALID");
+            assert_eq!(invalid.kind, FailureKind::InvalidInput);
+        })
+        .await;
     }
 }
