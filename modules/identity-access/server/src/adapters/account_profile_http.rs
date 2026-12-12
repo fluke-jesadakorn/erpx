@@ -99,9 +99,7 @@ fn error_response(error: BusinessError) -> Response {
         .into_response()
 }
 
-/// Exact response headers used by the retired TypeScript route.
-fn bounded(body: serde_json::Value) -> Response {
-    let mut response = (StatusCode::OK, Json(body)).into_response();
+fn with_bounded_headers(mut response: Response) -> Response {
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
         (header::REFERRER_POLICY, "no-referrer"),
@@ -112,6 +110,19 @@ fn bounded(body: serde_json::Value) -> Response {
             .insert(name, HeaderValue::from_static(value));
     }
     response
+}
+
+/// Exact response headers used by the retired TypeScript route.
+fn bounded(body: impl serde::Serialize) -> Response {
+    with_bounded_headers((StatusCode::OK, Json(body)).into_response())
+}
+
+/// Serde struct order preserves the retained TypeScript insertion order;
+/// `json!({"data": profile})` would sort the profile keys alphabetically
+/// when converting the struct to a `Value` and break byte parity.
+#[derive(serde::Serialize)]
+struct ProfileEnvelope<'a> {
+    data: &'a AccountProfile,
 }
 
 /// Lead mounts the returned Router in the private service. Targets must be
@@ -189,11 +200,11 @@ async fn current(
                 "Sign in again to read your account.",
             )
         })?;
-        Ok::<_, BusinessError>(serde_json::json!({"data": profile}))
+        Ok::<_, BusinessError>(profile)
     }
     .await;
     match result {
-        Ok(body) => bounded(body),
+        Ok(profile) => bounded(ProfileEnvelope { data: &profile }),
         Err(error) => error_response(error),
     }
 }
@@ -896,17 +907,20 @@ pub fn account_profile_command_router(
 }
 
 fn command_status(kind: FailureKind, code: &str) -> StatusCode {
+    // Public-boundary codes the retained TypeScript handler emitted directly,
+    // and the owner persistence code its deferred failure surfaced as.
+    match code {
+        "JSON_REQUIRED" => return StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "REQUEST_TOO_LARGE" => return StatusCode::PAYLOAD_TOO_LARGE,
+        "ACCOUNT_PREFERENCES_FAILED" => return StatusCode::INTERNAL_SERVER_ERROR,
+        _ => {}
+    }
     match kind {
         FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
         FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
         FailureKind::Forbidden => StatusCode::FORBIDDEN,
         FailureKind::NotFound => StatusCode::NOT_FOUND,
         FailureKind::Conflict => StatusCode::CONFLICT,
-        // A declared deferred failure inside the retired TypeScript transaction
-        // surfaced as an untyped 500, not a transport 503.
-        FailureKind::Unavailable if code == "ACCOUNT_PREFERENCES_FAILED" => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
         FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
@@ -1006,7 +1020,7 @@ async fn profile(
     }
     .await;
     match result {
-        Ok(profile) => bounded(serde_json::json!({"data": profile})),
+        Ok(profile) => bounded(ProfileEnvelope { data: &profile }),
         Err(error) => command_error_response(error),
     }
 }
@@ -1027,7 +1041,7 @@ async fn preferences(
     }
     .await;
     match result {
-        Ok(profile) => bounded(serde_json::json!({"data": profile})),
+        Ok(profile) => bounded(ProfileEnvelope { data: &profile }),
         Err(error) => command_error_response(error),
     }
 }
@@ -1087,38 +1101,49 @@ async fn public_read(State(state): State<Arc<AccountProfilePublicState>>, reques
         port.read(&headers).await
     }.await;
     match result {
-        Ok(profile) => bounded(serde_json::json!({"data": profile})),
-        Err(error) => error_response(error),
+        Ok(profile) => bounded(ProfileEnvelope { data: &profile }),
+        Err(error) => with_bounded_headers(error_response(error)),
     }
 }
 
+/// Byte-identical to the retained TypeScript `accountProfileRequest` PATCH
+/// boundary: exact Origin (403), `application/json` content type (415),
+/// 8192-byte bound (413), JSON syntax (422 INVALID_JSON). A non-object JSON
+/// value still reaches the owner command validation, which rejects it as
+/// INVALID_ACCOUNT_PREFERENCES. The session and `?accountKey` context check
+/// stay with the composition port, which owns the authenticated identity.
 async fn public_save(State(state): State<Arc<AccountProfilePublicState>>, request: Request) -> Response {
     let result = async move {
         let headers = request.headers().clone();
         let (origin, port) = public_target(&state, &headers)?;
-        if unique_header(&headers, header::ORIGIN)?.filter(|value| !value.is_empty()) != Some(origin.as_str()) {
+        let origin_ok = matches!(
+            unique_header(&headers, header::ORIGIN),
+            Ok(Some(value)) if value == origin.as_str()
+        );
+        if !origin_ok {
             return Err(BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use ERPX Account to change your settings."));
         }
-        let content_type = unique_header(&headers, header::CONTENT_TYPE)?
-            .and_then(|value| value.split(';').next())
-            .map(str::trim)
-            .is_some_and(|value| value.eq_ignore_ascii_case("application/json"));
-        if !content_type {
+        let content_type_ok = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("application/json"));
+        if !content_type_ok {
             return Err(BusinessError::invalid("JSON_REQUIRED", "Submit your account settings as JSON."));
         }
-        if request.uri().query().is_some() {
-            return Err(invalid_input(PROFILE_INVALID));
-        }
-        let bytes = to_bytes(request.into_body(), 8192).await.map_err(|_| invalid_input(PROFILE_INVALID))?;
-        let body: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid_input(PROFILE_INVALID))?;
+        let bytes = to_bytes(request.into_body(), 8192).await.map_err(|_| {
+            BusinessError::invalid("REQUEST_TOO_LARGE", "This request is too large.")
+        })?;
+        let body: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| {
+            BusinessError::invalid("INVALID_JSON", "Submit valid account settings.")
+        })?;
         if !body.is_object() {
             return Err(invalid_input(PROFILE_INVALID));
         }
         port.save(&headers, body).await
     }.await;
     match result {
-        Ok(profile) => bounded(serde_json::json!({"data": profile})),
-        Err(error) => command_error_response(error),
+        Ok(profile) => bounded(ProfileEnvelope { data: &profile }),
+        Err(error) => with_bounded_headers(command_error_response(error)),
     }
 }
 
@@ -1510,5 +1535,133 @@ mod tests {
         assert_eq!(recorded[0].0.session_id, "session-1");
         assert!(recorded[0].0.audience.is_none());
         server.abort();
+    }
+
+    // -- public browser ingress parity ---------------------------------------
+    // Exact bytes/codes/headers of the retained TypeScript
+    // `accountProfileRequest` (public/account-preferences.ts).
+
+    struct PublicProbe {
+        saved: Arc<Mutex<Vec<serde_json::Value>>>,
+    }
+
+    impl AccountProfilePublicPort for PublicProbe {
+        fn read<'a>(&'a self, _: &'a HeaderMap) -> std::pin::Pin<Box<dyn Future<Output = Result<AccountProfile, BusinessError>> + Send + 'a>> {
+            Box::pin(std::future::ready(Ok(probe_profile())))
+        }
+        fn save<'a>(&'a self, _: &'a HeaderMap, body: serde_json::Value) -> std::pin::Pin<Box<dyn Future<Output = Result<AccountProfile, BusinessError>> + Send + 'a>> {
+            self.saved.lock().unwrap().push(body);
+            Box::pin(std::future::ready(Ok(probe_profile())))
+        }
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap_or((text.as_ref(), ""));
+        (status, head.to_owned(), body.to_owned())
+    }
+
+    fn assert_bounded_headers(head: &str) {
+        let lower = head.to_ascii_lowercase();
+        assert!(lower.contains("cache-control: private, no-store"), "{head}");
+        assert!(lower.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(lower.contains("x-content-type-options: nosniff"), "{head}");
+    }
+
+    #[tokio::test]
+    async fn public_ingress_matches_retained_handler_bytes_codes_and_headers() {
+        let saved = Arc::new(Mutex::new(Vec::new()));
+        let probe = Arc::new(PublicProbe { saved: saved.clone() });
+        let router = account_profile_public_router(vec![AccountProfilePublicTarget {
+            host: "account.example.test".into(),
+            origin: "https://account.example.test".into(),
+            port: probe,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        let profile = r#"{"data":{"name":"Ada","email":"ada@example.test","preferences":{"language":"en","appearance":"system","version":0}}}"#;
+        let get = http_raw(addr, "GET /api/v1/account/profile HTTP/1.1\r\nHost: account.example.test\r\nConnection: close\r\n\r\n".to_owned()).await;
+        assert_eq!(get.0, 200);
+        assert_eq!(get.2, profile);
+        assert_bounded_headers(&get.1);
+
+        let unknown = http_raw(addr, "GET /api/v1/account/profile HTTP/1.1\r\nHost: other.example.test\r\nConnection: close\r\n\r\n".to_owned()).await;
+        assert_eq!(unknown.0, 404);
+        assert_eq!(unknown.2, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+        assert_bounded_headers(&unknown.1);
+
+        let patch = |extra: &str, body: &str| {
+            format!(
+                "PATCH /api/v1/account/profile HTTP/1.1\r\nHost: account.example.test\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        let origin = "Origin: https://account.example.test\r\n";
+        let forbidden = http_raw(addr, patch("Origin: https://other.example.test\r\nContent-Type: application/json\r\n", "{}")).await;
+        assert_eq!(forbidden.0, 403);
+        assert_eq!(forbidden.2, r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use ERPX Account to change your settings."}}"#);
+        assert_bounded_headers(&forbidden.1);
+
+        let wrong_type = http_raw(addr, patch(&format!("{origin}Content-Type: text/plain\r\n"), "{}")).await;
+        assert_eq!(wrong_type.0, 415);
+        assert_eq!(wrong_type.2, r#"{"error":{"code":"JSON_REQUIRED","message":"Submit your account settings as JSON."}}"#);
+        assert_bounded_headers(&wrong_type.1);
+
+        let case_type = http_raw(addr, patch(&format!("{origin}Content-Type: Application/JSON\r\n"), "{}")).await;
+        assert_eq!(case_type.0, 415);
+        assert_eq!(case_type.2, wrong_type.2);
+
+        let too_large = http_raw(addr, patch(&format!("{origin}Content-Type: application/json\r\n"), &"x".repeat(8193))).await;
+        assert_eq!(too_large.0, 413);
+        assert_eq!(too_large.2, r#"{"error":{"code":"REQUEST_TOO_LARGE","message":"This request is too large."}}"#);
+        assert_bounded_headers(&too_large.1);
+
+        let invalid_json = http_raw(addr, patch(&format!("{origin}Content-Type: application/json\r\n"), "{")).await;
+        assert_eq!(invalid_json.0, 422);
+        assert_eq!(invalid_json.2, r#"{"error":{"code":"INVALID_JSON","message":"Submit valid account settings."}}"#);
+        assert_bounded_headers(&invalid_json.1);
+
+        let body = profile_body().to_string();
+        let ok = http_raw(
+            addr,
+            format!(
+                "PATCH /api/v1/account/profile?accountKey=abc HTTP/1.1\r\nHost: account.example.test\r\n{origin}Content-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+        .await;
+        assert_eq!(ok.0, 200);
+        assert_eq!(ok.2, profile);
+        assert_bounded_headers(&ok.1);
+        assert_eq!(saved.lock().unwrap().len(), 1);
+        server.abort();
+    }
+
+    #[test]
+    fn public_targets_are_exact_and_distinct() {
+        let probe = |saved: Arc<Mutex<Vec<serde_json::Value>>>| AccountProfilePublicTarget {
+            host: "account.example.test".into(),
+            origin: "https://account.example.test".into(),
+            port: Arc::new(PublicProbe { saved }),
+        };
+        let saved = Arc::new(Mutex::new(Vec::new()));
+        assert!(account_profile_public_router(vec![probe(saved.clone())]).is_ok());
+        assert!(account_profile_public_router(vec![probe(saved.clone()), probe(saved.clone())]).is_err());
+        assert!(account_profile_public_router(vec![]).is_err());
     }
 }
