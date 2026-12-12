@@ -176,6 +176,7 @@ pub trait ExpenseDerivativeAuthority: Send + Sync {
     ) -> PgWorkFuture<'a, DerivativeAuthority, BusinessError>;
 }
 
+#[derive(Clone)]
 pub struct PgDocumentDerivativePorts<A> {
     authority: A,
     read_only: bool,

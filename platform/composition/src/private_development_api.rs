@@ -4577,6 +4577,8 @@ async fn assemble_checked(
             }
             None => BTreeMap::new(),
         };
+    #[cfg(not(feature = "files-scan-worker"))]
+    let messaging_files_roots: BTreeMap<HoldingId, std::path::PathBuf> = BTreeMap::new();
     #[cfg(all(feature = "existing-business", feature = "files-scan-worker"))]
     let project_files_stores: BTreeMap<_, _> = messaging_files_roots.iter()
         .filter_map(|(holding, root)| {
@@ -4957,7 +4959,7 @@ async fn assemble_checked(
         > = std::collections::BTreeMap::new();
         let mut work_cursor_targets: Vec<(String, String, String)> = Vec::new();
         let mut executive_evidence_targets = Vec::new();
-        let mut billing_evidence_targets = Vec::new();
+        let mut billing_evidence_transfer_targets = Vec::new();
         let mut billing_evidence_scan_targets = Vec::new();
         let mut rfq_targets = Vec::new();
         let rfq_mode = crate::rfq_bind::rfq_enforcement_mode()
@@ -5941,7 +5943,7 @@ async fn assemble_checked(
                 if let (Some(intake), Some(root)) =
                     (&billing_evidence_intake, &billing_evidence_root)
                 {
-                    billing_evidence_targets.push(
+                    billing_evidence_transfer_targets.push(
                         erpx_billing_server::public::evidence_transfer_http::BillingEvidenceTransferHttpTarget {
                             host: holding.host.clone(),
                             holding_slug: holding.registration.slug.clone(),
@@ -6366,7 +6368,7 @@ async fn assemble_checked(
                     ),
                     Arc::new(SharedClock(clock.clone())),
                 );
-                if let Some(booking_mail) = crate::pms::PmsService::booking_mail_config(
+                if let Some(booking_mail) = crate::pms::PmsService::<SharedClock>::booking_mail_config(
                     format!("https://{}", holding.host),
                 ) {
                     pms_service = pms_service.with_booking_mail_config(booking_mail);
@@ -6652,7 +6654,7 @@ async fn assemble_checked(
                         erpx_planning_server::public::package_obligations::PlanningPackageObligationsTarget {
                             host: holding.host.clone(),
                             holding_slug: holding.registration.slug.clone(),
-                            origin: holding.origin.clone(),
+                            origin: format!("https://{}", holding.host),
                             company_id: company.as_str().to_owned(),
                             backend: std::sync::Arc::new(
                                 erpx_planning_server::public::package_obligations::PgPlanningPackageObligationsBackend::new_with_header_session(
@@ -10382,10 +10384,10 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_EXECUTIVE_EVIDENCE_CONFIGURATION_INVALID")?,
             );
         }
-        if !billing_evidence_targets.is_empty() {
+        if !billing_evidence_transfer_targets.is_empty() {
             router = router.merge(
                 erpx_billing_server::public::evidence_transfer_http::billing_evidence_transfer_router(
-                    billing_evidence_targets,
+                    billing_evidence_transfer_targets,
                 )
                 .map_err(|_| "PRIVATE_API_BILLING_EVIDENCE_CONFIGURATION_INVALID")?,
             );
@@ -10918,11 +10920,12 @@ async fn assemble_checked(
                 .holdings
                 .iter()
                 .enumerate()
-                .map(|(i, h)| (h.registration.holding_id.clone(), pools[i + 1].clone()))
+                .map(|(i, h)| (h.registration.holding_id.as_str().to_owned(), pools[i + 1].clone()))
                 .collect::<Vec<_>>();
-            struct LegalByteStore(Arc<dyn erpx_files_server::public::canonical_original::OriginalByteStore>);
+            struct LegalByteStore(Arc<crate::files_object_store::HoldingOriginalStore>);
             impl erpx_legal_server::public::native_r3_legal_portal::PortalByteStore for LegalByteStore {
                 fn read_verified<'a>(&'a self, key:&'a str, size:usize, checksum:&'a str, limit:usize) -> erpx_legal_server::public::native_r3_legal_portal::PortalFuture<'a, Vec<u8>> {
+                    use erpx_files_server::public::canonical_original::OriginalByteStore as _;
                     Box::pin(async move { self.0.read_verified(key, size, checksum, limit).await })
                 }
             }

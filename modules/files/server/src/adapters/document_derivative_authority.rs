@@ -362,6 +362,7 @@ async fn capture_authority_snapshot(
 
 /// The in-crate expense authority: mirrors the retained TypeScript ports
 /// statement-for-statement on the caller's connection.
+#[derive(Clone)]
 pub struct PgExpenseDerivativeAuthority;
 
 impl ExpenseDerivativeAuthority for PgExpenseDerivativeAuthority {

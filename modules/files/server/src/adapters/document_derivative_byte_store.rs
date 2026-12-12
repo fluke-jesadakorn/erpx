@@ -156,6 +156,7 @@ const DERIVATIVE_CONTENT_TYPE: &str = "image/jpeg";
 /// fields the composition read store and `MinioDestructionConfig` carry;
 /// composition reads the `ERPX_MINIO_*` settings and hands them in here —
 /// this adapter never reads the environment itself.
+#[derive(Clone)]
 pub struct MinioDerivativeConfig {
     pub endpoint: Url,
     pub bucket: String,
