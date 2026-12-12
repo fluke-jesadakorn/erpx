@@ -165,6 +165,7 @@
     "./public/private-attachment-reads": "./src/public/private-attachment-reads.ts",
     "./public/production-command-sources": "./src/public/production-command-sources.ts",
     "./public/profile-media-storage": "./src/public/profile-media-storage.ts",
+    "./public/project-attachment": "./src/public/project-attachment.ts",
     "./public/record-version-receipts": "./src/public/record-version-receipts.ts",
     "./public/records-employee-requests-owned-facts": "./src/public/records-employee-requests-owned-facts.ts",
     "./public/records-evidence-facts": "./src/public/records-evidence-facts.ts",
