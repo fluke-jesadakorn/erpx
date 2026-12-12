@@ -4,24 +4,28 @@
 mod fixture;
 
 use erpx_collaboration_server::public::messaging_file_discard::{
-    DiscardReceipt, MessagingFileDiscardFuture, MessagingFileDiscardPort,
-    MessagingFileWithdrawRequest, discard_file,
+    discard_file, DiscardReceipt, MessagingFileDiscardFuture, MessagingFileDiscardPort,
+    MessagingFileWithdrawRequest,
 };
 use erpx_collaboration_server::public::messaging_http::{
     MessagingFilesBindRequest, MessagingFilesContentRequest, MessagingFilesPort,
+    MessagingFilesUploadRequest,
 };
 use erpx_collaboration_server::public::messaging_native::MessagingActor;
 use erpx_files_server::public::attachment_command::{
-    AttachmentWithdrawAuthority, WithdrawAttachmentRequest, WithdrawTarget, withdraw_attachment,
+    withdraw_attachment, AttachmentWithdrawAuthority, WithdrawAttachmentRequest, WithdrawTarget,
 };
 use erpx_files_server::public::canonical_original::OriginalByteStore;
+use erpx_files_server::public::field_visit_upload::LocalFieldQuarantineWriter;
 use erpx_files_server::public::messaging_files::{
-    MessagingFilesActor, MessagingFilesAudience, MessagingFilesFuture, PgMessagingFiles,
+    messaging_upload_ids, LocalMessagingQuarantineWriter, MessagingFilesActor,
+    MessagingFilesAudience, MessagingFilesFuture, MessagingMalwareScanner, MessagingScanOutcome,
+    PgMessagingFiles,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, PgWorkFuture,
-    TransactionOptions, load_migrations, migrate_database,
+    load_migrations, migrate_database, DatabasePool, MigrationTrack, PgTransactionError,
+    PgUnitOfWork, PgWorkFuture, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{
     BusinessError, Clock, CompanyId, FailureKind, TimestampMillis,
@@ -624,6 +628,259 @@ async fn requires_current_room_membership_and_an_unbound_own_file() {
                 .await
                 .unwrap();
         assert_eq!(state, "draft");
+    })
+    .await;
+}
+
+struct FakeScanner {
+    infected: bool,
+}
+
+impl MessagingMalwareScanner for FakeScanner {
+    fn require_ready<'a>(&'a self, _now: i64) -> MessagingFilesFuture<'a, ()> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    fn scan<'a>(
+        &'a self,
+        _bytes: &'a [u8],
+        _now: i64,
+    ) -> MessagingFilesFuture<'a, MessagingScanOutcome> {
+        Box::pin(async move {
+            Ok(if self.infected {
+                MessagingScanOutcome::Infected {
+                    engine: "fake-clamd".into(),
+                    signature: "Eicar-Test".into(),
+                    definition_updated_at: 1_700_000_000_000,
+                }
+            } else {
+                MessagingScanOutcome::Clean {
+                    engine: "fake-clamd".into(),
+                    definition_updated_at: 1_700_000_000_000,
+                }
+            })
+        })
+    }
+}
+
+const UPLOAD_FILE_ID: &str = "10000000-0000-4000-8000-000000000001";
+const UPLOAD_FILE_ID_2: &str = "10000000-0000-4000-8000-000000000002";
+
+fn upload_port(
+    pool: &DatabasePool,
+    member: bool,
+    infected: bool,
+    root: &std::path::Path,
+) -> PgMessagingFiles<Audience, Store> {
+    let writer = LocalFieldQuarantineWriter::open(root, 2).unwrap();
+    PgMessagingFiles::with_upload_ports(
+        pool.clone(),
+        Arc::new(Audience { member }),
+        Arc::new(Store),
+        Arc::new(LocalMessagingQuarantineWriter::new(Arc::new(writer))),
+        Arc::new(FakeScanner { infected }),
+        Arc::new(FixedClock),
+    )
+}
+
+#[tokio::test]
+async fn uploads_scanned_csv_through_set_reserve_complete_and_source_rows() {
+    fixture::with_database(4, |pool| async move {
+        setup(&pool).await;
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let files = upload_port(&pool, true, false, root.path());
+        let headers = HeaderMap::new();
+        let ids = messaging_upload_ids("company", "owner", UPLOAD_FILE_ID);
+        let receipt = files
+            .upload(MessagingFilesUploadRequest {
+                host: HOST,
+                holding_slug: SLUG,
+                headers: &headers,
+                room_id: "room-1",
+                file_id: UPLOAD_FILE_ID,
+                name: "notes.csv",
+                media_type: "text/csv",
+                body: b"a,b\n1,2",
+            })
+            .await
+            .unwrap();
+        assert_eq!(receipt.id, UPLOAD_FILE_ID);
+        assert_eq!(receipt.attachment_set_id, ids.attachment_set_id);
+        assert_eq!(receipt.attachment_link_id, ids.attachment_link_id);
+        assert_eq!(receipt.source_id, ids.source_id);
+        assert_eq!(receipt.state, "available");
+
+        let file: (String, String, String, String, i64, String, String, String) =
+            sqlx::query_as(
+                "SELECT room_id,created_by,original_name,media_type,bytes,object_key,checksum,\
+                 attachment_source_id FROM messaging_files WHERE id=$1",
+            )
+            .bind(UPLOAD_FILE_ID)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(file.0, "room-1");
+        assert_eq!(file.1, "owner");
+        assert_eq!(file.2, "notes.csv");
+        assert_eq!(file.3, "text/csv");
+        assert_eq!(file.4, 7);
+        assert_eq!(file.5, ids.object_key);
+        assert_eq!(file.6.len(), 64);
+        assert_eq!(file.7, ids.source_id);
+
+        let source: (String, Option<i64>, Option<i64>) = sqlx::query_as(
+            "SELECT source_state,scanned_at,scanner_definition_at FROM attachments WHERE id=$1",
+        )
+        .bind(&ids.source_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(source, ("available".into(), Some(NOW), Some(1_700_000_000_000)));
+        let intent: (String, String) = sqlx::query_as(
+            "SELECT status,purpose FROM upload_intents WHERE id=$1",
+        )
+        .bind(&ids.upload_intent_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(intent, ("ready".into(), "message_attachment".into()));
+        let link: (String, String, Option<String>) = sqlx::query_as(
+            "SELECT state,set_id,attachment_id FROM attachment_links WHERE id=$1",
+        )
+        .bind(&ids.attachment_link_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(
+            link,
+            ("draft".into(), ids.attachment_set_id.clone(), Some(ids.source_id.clone()))
+        );
+        let attempt: (String, Option<i64>, Option<String>) = sqlx::query_as(
+            "SELECT state,scanner_definition_at,result_code FROM attachment_scan_attempts \
+             WHERE attachment_id=$1",
+        )
+        .bind(&ids.source_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(attempt, ("clean".into(), Some(1_700_000_000_000), Some("OK".into())));
+        let ledger: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM attachment_storage_ledger WHERE attachment_id=$1 AND variant='original' AND state='stored'",
+        )
+        .bind(&ids.source_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(ledger, 1);
+        let events: Vec<String> = sqlx::query_scalar(
+            "SELECT action FROM attachment_events WHERE set_id=$1 ORDER BY created_at,action",
+        )
+        .bind(&ids.attachment_set_id)
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert!(events.contains(&"set.created".to_string()));
+        assert!(events.contains(&"file.reserved".to_string()));
+        assert!(events.contains(&"file.quarantined".to_string()));
+        assert!(events.contains(&"scan.available".to_string()));
+
+        // Exact replay returns the same receipt without new rows.
+        let replay = files
+            .upload(MessagingFilesUploadRequest {
+                host: HOST,
+                holding_slug: SLUG,
+                headers: &headers,
+                room_id: "room-1",
+                file_id: UPLOAD_FILE_ID,
+                name: "notes.csv",
+                media_type: "text/csv",
+                body: b"a,b\n1,2",
+            })
+            .await
+            .unwrap();
+        assert_eq!(replay.id, receipt.id);
+        assert_eq!(replay.source_id, receipt.source_id);
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM messaging_files WHERE id=$1")
+            .bind(UPLOAD_FILE_ID)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn upload_fails_closed_without_ports_for_nonmembers_and_when_infected() {
+    fixture::with_database(4, |pool| async move {
+        setup(&pool).await;
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let headers = HeaderMap::new();
+        let request = |file_id: &'static str| MessagingFilesUploadRequest {
+            host: HOST,
+            holding_slug: SLUG,
+            headers: &headers,
+            room_id: "room-1",
+            file_id,
+            name: "notes.csv",
+            media_type: "text/csv",
+            body: b"a,b\n1,2",
+        };
+
+        // No upload ports bound: fail closed before any intake row.
+        let unbound = port(&pool, true);
+        let error = unbound.upload(request(UPLOAD_FILE_ID)).await.unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_SCANNER_UNAVAILABLE");
+
+        // Revoked membership: no room access, no rows.
+        let revoked = upload_port(&pool, false, false, root.path());
+        let error = revoked.upload(request(UPLOAD_FILE_ID)).await.unwrap_err();
+        assert_eq!(error.code, "MESSAGING_FILE_NOT_FOUND");
+
+        // Infected bytes: rejected, and the single unit rolls back every row.
+        let infected = upload_port(&pool, true, true, root.path());
+        let error = infected
+            .upload(request(UPLOAD_FILE_ID_2))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "MESSAGE_FILE_REJECTED");
+        let ids = messaging_upload_ids("company", "owner", UPLOAD_FILE_ID_2);
+        let files: i64 = sqlx::query_scalar("SELECT count(*) FROM messaging_files WHERE id=$1")
+            .bind(UPLOAD_FILE_ID_2)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        let sources: i64 = sqlx::query_scalar("SELECT count(*) FROM attachments WHERE id=$1")
+            .bind(&ids.source_id)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!((files, sources), (0, 0));
+
+        // Signature mismatch is rejected by pure validation.
+        let clean = upload_port(&pool, true, false, root.path());
+        let error = clean
+            .upload(MessagingFilesUploadRequest {
+                host: HOST,
+                holding_slug: SLUG,
+                headers: &headers,
+                room_id: "room-1",
+                file_id: UPLOAD_FILE_ID_2,
+                name: "notes.pdf",
+                media_type: "application/pdf",
+                body: b"a,b\n1,2",
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "FILE_TYPE");
     })
     .await;
 }
