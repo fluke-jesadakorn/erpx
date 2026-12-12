@@ -374,8 +374,12 @@ pub async fn require_platform_destination(
 
 #[cfg(test)]
 mod tests {
-    use super::renew_central_session_expiry;
+    use super::{persistence, renew_central_session_expiry};
+    use crate::domain::account_auth::{
+        SESSION_LIFETIME_MS, SESSION_UPDATE_AGE_MS, renewed_session_expiry,
+    };
     use crate::people_fixture as fixture;
+    use erpx_platform_shared_server::public::FailureKind;
     use erpx_platform_runtime_server::public::postgres::{
         DatabasePool, MigrationTrack, load_migrations, migrate_database,
     };
@@ -383,6 +387,36 @@ mod tests {
 
     const NOW: i64 = 1_700_000_000_000;
     const UPDATE_AGE: i64 = 30 * 60 * 1000;
+
+    // DB-free parity: the shared persistence failure is the exact
+    // 503 envelope every account-session caller maps store errors to.
+    #[test]
+    fn persistence_error_is_exact() {
+        let error = persistence();
+        assert_eq!(error.kind, FailureKind::Unavailable);
+        assert_eq!(error.code, "ACCOUNT_PERSISTENCE_UNAVAILABLE");
+        assert_eq!(
+            error.message,
+            "Account authentication is temporarily unavailable."
+        );
+    }
+
+    // The SQL in proven_accounts/read_session caps bindings at the
+    // literal 43200000 ms (12h) and BA updateAge is 30m; pin the
+    // domain constants this file renews against to those literals.
+    #[test]
+    fn renewal_constants_match_sql_absolute_cap() {
+        assert_eq!(SESSION_LIFETIME_MS, 43_200_000);
+        assert_eq!(SESSION_UPDATE_AGE_MS, 1_800_000);
+        assert_eq!(
+            renewed_session_expiry(NOW, NOW + SESSION_LIFETIME_MS),
+            Some(NOW + SESSION_LIFETIME_MS)
+        );
+        assert_eq!(
+            renewed_session_expiry(NOW, NOW + SESSION_LIFETIME_MS + 3_600_000),
+            Some(NOW + SESSION_LIFETIME_MS)
+        );
+    }
 
     async fn seed_session(pool: &DatabasePool, id: &str, created: i64, updated: i64, expires: i64) {
         sqlx::query(
