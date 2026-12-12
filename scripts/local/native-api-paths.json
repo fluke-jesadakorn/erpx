@@ -879,6 +879,18 @@
       "path": "calendar/appointments"
     },
     {
+      "method": "POST",
+      "path": "calendar"
+    },
+    {
+      "method": "POST",
+      "path": "calendar/tasks"
+    },
+    {
+      "method": "POST",
+      "path": "calendar/shifts"
+    },
+    {
       "method": "GET",
       "path": "billing"
     },
