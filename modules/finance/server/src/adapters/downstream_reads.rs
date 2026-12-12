@@ -395,13 +395,11 @@ fn ensure_period_found(requested: Option<&str>, exists: bool) -> Result<(), Erro
     Ok(())
 }
 
-/// Mirrors `reportDateSchema.parse` followed by the period override in
-/// `statements`: query dates are validated first, then a resolved period
-/// replaces them; an unknown period is a 404.
-fn resolve_dates(
-    query: &StatementsQuery,
-    period: Option<(String, String)>,
-) -> Result<ReportDates, Error> {
+/// `reportDateSchema.parse` for the statements query: calendar-valid
+/// optional dates with start not after end (the schema refine). The
+/// TypeScript `statements` runs this before `reportPeriodDates`, so a
+/// validation failure wins over an unknown period.
+fn validate_statement_query_dates(query: &StatementsQuery) -> Result<(), Error> {
     for value in [&query.start_date, &query.end_date] {
         if let Some(value) = value {
             if !valid_calendar_date(value) {
@@ -409,7 +407,24 @@ fn resolve_dates(
             }
         }
     }
-    if query.period_id.is_some() {
+    if let (Some(start), Some(end)) = (&query.start_date, &query.end_date) {
+        if start > end {
+            return Err(invalid_dates());
+        }
+    }
+    Ok(())
+}
+
+/// Mirrors `reportDateSchema.parse` followed by the period override in
+/// `statements`: query dates are validated first, then a resolved period
+/// replaces them; an unknown period is a 404. An empty period id counts
+/// as omitted, matching the TypeScript `if (periodId)` guard.
+fn resolve_dates(
+    query: &StatementsQuery,
+    period: Option<(String, String)>,
+) -> Result<ReportDates, Error> {
+    validate_statement_query_dates(query)?;
+    if present(&query.period_id).is_some() {
         let (start_date, end_date) = period.ok_or_else(period_not_found)?;
         return Ok(ReportDates {
             start_date: Some(start_date),
@@ -648,13 +663,14 @@ pub async fn read_statements(
     serializable(c).await?;
     valid_company(company)?;
     statements_authorized(facts)?;
-    let period = match &query.period_id {
+    validate_statement_query_dates(query)?;
+    let period = match present(&query.period_id) {
         Some(period_id) => period_dates(c, company, period_id).await?,
         None => None,
     };
     let dates = resolve_dates(query, period)?;
     let charts = chart_ids(c, company).await?;
-    let chart_id = resolve_chart(query.chart_id.as_deref(), &charts)?;
+    let chart_id = resolve_chart(present(&query.chart_id), &charts)?;
     if let Some(chart_id) = &chart_id {
         if !chart_exists(c, company, chart_id).await? {
             return Err(BusinessError::new(
@@ -888,6 +904,44 @@ mod tests {
             err_code(&resolve_dates(&invalid, None).map(|_| ())),
             "FINANCE_STATEMENTS_QUERY_INVALID"
         );
+    }
+
+    #[test]
+    fn statements_dates_refine_rejects_reversed_and_empty_period_is_omitted() {
+        // `reportDateSchema` refine: start after end fails the parse, so it
+        // wins over both the period override and the period 404.
+        let reversed = StatementsQuery {
+            period_id: Some("period-1".into()),
+            start_date: Some("2026-02-01".into()),
+            end_date: Some("2026-01-31".into()),
+            ..StatementsQuery::default()
+        };
+        assert_eq!(
+            err_code(&validate_statement_query_dates(&reversed)),
+            "FINANCE_STATEMENTS_QUERY_INVALID"
+        );
+        assert_eq!(
+            err_code(&resolve_dates(
+                &reversed,
+                Some(("2026-03-01".into(), "2026-03-31".into())),
+            )
+            .map(|_| ())),
+            "FINANCE_STATEMENTS_QUERY_INVALID"
+        );
+        assert_eq!(
+            err_code(&resolve_dates(&reversed, None).map(|_| ())),
+            "FINANCE_STATEMENTS_QUERY_INVALID"
+        );
+        // An empty period id is falsy in the TypeScript `if (periodId)`
+        // guard: no lookup, no override, query dates stand.
+        let empty_period = StatementsQuery {
+            period_id: Some(String::new()),
+            start_date: Some("2026-01-01".into()),
+            ..StatementsQuery::default()
+        };
+        let resolved = resolve_dates(&empty_period, None).unwrap();
+        assert_eq!(resolved.start_date.as_deref(), Some("2026-01-01"));
+        assert_eq!(present(&empty_period.chart_id), None);
     }
 
     fn row(category: &str, debit: i64, credit: i64) -> Value {
