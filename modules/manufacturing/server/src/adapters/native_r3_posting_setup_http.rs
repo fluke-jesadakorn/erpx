@@ -199,7 +199,11 @@ fn target<'a>(
 
 async fn input(request: Request) -> Result<Value, BusinessError> {
     let bytes = to_bytes(request.into_body(), BODY_LIMIT).await.map_err(|_| request_invalid())?;
-    serde_json::from_slice(&bytes).map_err(|_| request_invalid())
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| request_invalid())?;
+    if !value.is_object() {
+        return Err(request_invalid());
+    }
+    Ok(value)
 }
 
 async fn read_setup(
@@ -230,6 +234,9 @@ async fn initialize(
     request: Request,
 ) -> Response {
     let result = async move {
+        if request.uri().query().is_some() {
+            return Err(request_invalid());
+        }
         let (host, origin) = {
             let target = target(&state, request.headers(), &slug)?;
             (target.host.clone(), target.origin.clone())
@@ -292,5 +299,139 @@ mod tests {
         assert!(!valid_origin("http://acme.jesadakorn.com"));
         assert!(!valid_origin("https://acme.jesadakorn.com/evil"));
         assert!(valid_origin("https://acme.jesadakorn.com"));
+    }
+
+    struct Probe;
+
+    impl PostingSetupHttpBackend for Probe {
+        fn read<'a>(&'a self, _: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+            Box::pin(async { Ok(serde_json::json!({"configuration": null, "charts": [], "accounts": []})) })
+        }
+        fn initialize<'a>(
+            &'a self,
+            _: PostingSetupHttpRequest<'a>,
+            input: Value,
+            key: &'a str,
+        ) -> PostingSetupHttpFuture<'a, Value> {
+            Box::pin(async move { Ok(serde_json::json!({"echo": input, "key": key})) })
+        }
+    }
+
+    struct Failing;
+
+    impl PostingSetupHttpBackend for Failing {
+        fn read<'a>(&'a self, _: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+            Box::pin(async {
+                Err(BusinessError::new(FailureKind::Conflict, "TEST_CONFLICT", "Test conflict."))
+            })
+        }
+        fn initialize<'a>(
+            &'a self,
+            _: PostingSetupHttpRequest<'a>,
+            _: Value,
+            _: &'a str,
+        ) -> PostingSetupHttpFuture<'a, Value> {
+            Box::pin(async {
+                Err(BusinessError::new(FailureKind::Conflict, "TEST_CONFLICT", "Test conflict."))
+            })
+        }
+    }
+
+    fn probe_router(backend: Arc<dyn PostingSetupHttpBackend>) -> Router {
+        posting_setup_router(vec![PostingSetupHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        }])
+        .unwrap()
+    }
+
+    async fn call(router: Router, raw: String) -> (u16, String, String) {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { let _ = serve(listener, router).await; });
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        server.abort();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status: u16 = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body, text)
+    }
+
+    const HOST: &str = "Host: acme.example.test\r\n";
+    const PATH: &str = "/api/v1/holdings/acme/production/posting-setup";
+
+    #[tokio::test]
+    async fn get_success_exact_body() {
+        let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, head) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"data":{"accounts":[],"charts":[],"configuration":null}}"#);
+        assert!(head.to_lowercase().contains("cache-control: private, no-store"));
+    }
+
+    #[tokio::test]
+    async fn post_success_exact_body_201() {
+        let payload = "{\"chartId\":\"c1\"}";
+        let raw = format!(
+            "POST {PATH} HTTP/1.1\r\n{HOST}Origin: https://acme.example.test\r\nIdempotency-Key: setup-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+            payload.len()
+        );
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 201);
+        assert_eq!(body, r#"{"data":{"echo":{"chartId":"c1"},"key":"setup-key-1"}}"#);
+    }
+
+    #[tokio::test]
+    async fn post_without_key_exact_error_body() {
+        let payload = "{\"chartId\":\"c1\"}";
+        let raw = format!(
+            "POST {PATH} HTTP/1.1\r\n{HOST}Origin: https://acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+            payload.len()
+        );
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#);
+    }
+
+    #[tokio::test]
+    async fn post_query_and_non_object_and_malformed_bodies_are_422() {
+        let payload = "{\"chartId\":\"c1\"}";
+        let post = |target: &str, body: &str| {
+            format!(
+                "POST {target} HTTP/1.1\r\n{HOST}Origin: https://acme.example.test\r\nIdempotency-Key: setup-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        let expected = r#"{"error":{"code":"MANUFACTURING_POSTING_REQUEST_INVALID","message":"Use one unambiguous Manufacturing posting-setup request."}}"#;
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), post(&format!("{PATH}?x=1"), payload)).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, expected);
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), post(PATH, "[1,2]")).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, expected);
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), post(PATH, "not-json")).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, expected);
+    }
+
+    #[tokio::test]
+    async fn backend_error_exact_body_and_status() {
+        let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, head) = call(probe_router(Arc::new(Failing)), raw).await;
+        assert_eq!(status, 409);
+        assert_eq!(body, r#"{"error":{"code":"TEST_CONFLICT","message":"Test conflict."}}"#);
+        assert!(head.to_lowercase().contains("cache-control: private, no-store"));
     }
 }
