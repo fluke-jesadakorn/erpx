@@ -149,6 +149,24 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
+#[cfg(feature = "existing-business")]
+use crate::http_scope::BusinessScopeSlugs;
+#[cfg(feature = "existing-business")]
+#[cfg(feature = "existing-business")]
+use erpx_identity_access_server::public::{
+    RequestAudience,
+    account_inbound_http::{
+        CapturedHoldingMutation, parse_inbound_account_request, unique_request_header,
+    },
+    work_context::HoldingWorkContextInspector,
+};
+#[cfg(feature = "existing-business")]
+use erpx_organization_server::public::authority_flow_preview::{
+    FlowPreviewActor, PgAuthorityFlowPreviewRead, handle_flow_preview,
+};
+#[cfg(feature = "existing-business")]
+use serde_json::Value;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DatabaseDocument {
@@ -3226,6 +3244,182 @@ fn legal_enrollment_router(state: Arc<LegalEnrollmentState>) -> Router {
         .with_state(state)
 }
 
+/// Native `POST /authority/flows/preview` ingress (N120 owner handler).
+/// Order mirrors the retained TS route: application-origin check, then
+/// WorkContext resolution, then the owner read. Preview is a read-only
+/// simulation: no `Idempotency-Key` is required or read.
+#[cfg(feature = "existing-business")]
+struct AuthorityFlowPreviewTarget {
+    host: String,
+    holding_slug: String,
+    inspector: Arc<HoldingWorkContextInspector>,
+    pool: DatabasePool,
+}
+
+#[cfg(feature = "existing-business")]
+struct AuthorityFlowPreviewState {
+    policy: Arc<AccountPolicy>,
+    scopes: FinanceJournalReadScopeHeaders,
+    targets: BTreeMap<(String, String), AuthorityFlowPreviewTarget>,
+}
+
+#[cfg(feature = "existing-business")]
+fn authority_flow_preview_not_found() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+
+#[cfg(feature = "existing-business")]
+fn authority_flow_preview_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ORGANIZATION_AUTHORITY_READ_UNAVAILABLE",
+        "The native Organization authority read is unavailable.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn authority_flow_preview_business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => authority_flow_preview_unavailable(),
+    }
+}
+
+#[cfg(feature = "existing-business")]
+async fn authority_flow_preview_inner(
+    state: &AuthorityFlowPreviewState,
+    holding_slug: &str,
+    headers: &axum::http::HeaderMap,
+    body: &axum::body::Bytes,
+) -> Result<Value, BusinessError> {
+    let host = headers
+        .get("host")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(authority_flow_preview_not_found)?;
+    let target = state
+        .targets
+        .get(&(host.to_owned(), holding_slug.to_owned()))
+        .ok_or_else(authority_flow_preview_not_found)?;
+    let inbound = parse_inbound_account_request(&state.policy, headers)?;
+    if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+        return Err(authority_flow_preview_not_found());
+    }
+    if unique_request_header(headers, "origin")?
+        .is_some_and(|origin| origin != inbound.expected_origin())
+    {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ORIGIN_FORBIDDEN",
+            "Use the application origin.",
+        ));
+    }
+    let (branch, department) = state.scopes.slugs(headers)?;
+    let mut workspace = CapturedHoldingMutation::capture(headers, branch, department).resolve()?;
+    workspace.mutation = false;
+    let selection = target
+        .inspector
+        .inspect(host, inbound.into_proof(), workspace)
+        .await
+        .map_err(authority_flow_preview_business)?;
+    let actor = FlowPreviewActor {
+        company_id: selection.workspace().company_id.as_str().to_owned(),
+        user_id: selection.assignment().user_id.as_str().to_owned(),
+    };
+    if body.len() > 65536 {
+        return Err(BusinessError::invalid(
+            "VALIDATION_FAILED",
+            "The command exceeds its bounded input.",
+        ));
+    }
+    let value: Value = serde_json::from_slice(body).map_err(|_| {
+        BusinessError::invalid(
+            "VALIDATION_FAILED",
+            "Provide a complete department flow preview request.",
+        )
+    })?;
+    handle_flow_preview(
+        &PgAuthorityFlowPreviewRead::new(target.pool.clone()),
+        &actor,
+        &value,
+    )
+    .await
+}
+
+#[cfg(feature = "existing-business")]
+async fn authority_flow_preview(
+    State(state): State<Arc<AuthorityFlowPreviewState>>,
+    axum::extract::Path(holding_slug): axum::extract::Path<String>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    match authority_flow_preview_inner(&state, &holding_slug, &headers, &body).await {
+        Ok(value) => (
+            [(header::CACHE_CONTROL, "private, no-store")],
+            Json(value),
+        )
+            .into_response(),
+        Err(error) => (
+            StatusCode::from_u16(match error.kind {
+                FailureKind::InvalidInput => 422,
+                FailureKind::Unauthenticated => 401,
+                FailureKind::Forbidden => 403,
+                FailureKind::NotFound => 404,
+                FailureKind::Conflict => 409,
+                FailureKind::Unavailable => 503,
+            })
+            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE),
+            Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+        )
+            .into_response(),
+    }
+}
+
+#[cfg(feature = "existing-business")]
+fn authority_flow_preview_router(
+    policy: Arc<AccountPolicy>,
+    registry: Arc<ConfiguredHoldingRegistry>,
+    scopes: FinanceJournalReadScopeHeaders,
+    targets: Vec<AuthorityFlowPreviewTarget>,
+) -> Result<Router, BusinessError> {
+    policy.validate()?;
+    let invalid = || {
+        BusinessError::invalid(
+            "ORGANIZATION_AUTHORITY_PREVIEW_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        )
+    };
+    let mut configured = BTreeMap::new();
+    for target in targets {
+        let valid = policy
+            .audience(&target.host)
+            .and_then(|audience| registry.expected_for_audience(&audience).ok())
+            .is_some_and(|holding| holding.slug == target.holding_slug);
+        if !valid
+            || configured
+                .insert(
+                    (target.host.clone(), target.holding_slug.clone()),
+                    target,
+                )
+                .is_some()
+        {
+            return Err(invalid());
+        }
+    }
+    if configured.is_empty() {
+        return Err(invalid());
+    }
+    Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/authority/flows/preview",
+            post(authority_flow_preview),
+        )
+        .with_state(Arc::new(AuthorityFlowPreviewState {
+            policy,
+            scopes,
+            targets: configured,
+        })))
+}
+
 /// Company-keyed executor for the native Collaboration owner-write routes.
 /// It opens one serializable Holding transaction per write and builds the owner
 /// statement there; the Company-to-pool binding comes from the same registered
@@ -4383,6 +4577,38 @@ async fn assemble_checked(
         router = router.merge(
             holding_address_router(targets)
                 .map_err(|_| "PRIVATE_API_HOLDING_ADDRESS_CONFIGURATION_INVALID")?,
+        );
+    }
+    #[cfg(feature = "existing-business")]
+    if !config.holdings.is_empty() {
+        let mut targets = Vec::new();
+        for (holding, pool) in config.holdings.iter().zip(pools.iter().skip(1)) {
+            let inspector = Arc::new(
+                HoldingWorkContextInspector::new(
+                    pools[0].clone(),
+                    pool.clone(),
+                    holding.registration.holding_id.clone(),
+                    (*config.policy).clone(),
+                    clock.clone(),
+                    config.holdings_registry.clone(),
+                )
+                .map_err(|_| "PRIVATE_API_AUTHORITY_FLOW_PREVIEW_INVALID")?,
+            );
+            targets.push(AuthorityFlowPreviewTarget {
+                host: holding.host.clone(),
+                holding_slug: holding.registration.slug.clone(),
+                inspector,
+                pool: pool.clone(),
+            });
+        }
+        router = router.merge(
+            authority_flow_preview_router(
+                config.policy.clone(),
+                config.holdings_registry.clone(),
+                FinanceJournalReadScopeHeaders,
+                targets,
+            )
+            .map_err(|_| "PRIVATE_API_AUTHORITY_FLOW_PREVIEW_INVALID")?,
         );
     }
     #[cfg(feature = "existing-business")]
@@ -9742,6 +9968,17 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?,
             );
         }
+        #[cfg(feature = "existing-business")]
+        {
+            // The beta Stripe webhook mounts unconditionally: with no
+            // STRIPE_WEBHOOK_SECRET configured the owner must still answer
+            // 400 INVALID_SIGNATURE instead of falling through to 404.
+            router = router.merge(
+                erpx_billing_server::public::beta_webhook_http::beta_webhook_router(
+                    crate::beta_webhook::beta_webhook_target(pools[0].clone(), clock.clone()),
+                ),
+            );
+        }
         if !commercial_targets.is_empty() {
             router = router.merge(
                 erpx_commercial_server::public::purchases::company_package_router(
@@ -13977,6 +14214,11 @@ async fn assemble_checked(
             .collect(),
         #[cfg(not(feature = "existing-business"))]
         organization_targets: BTreeSet::new(),
+        authority_flow_preview_targets: config
+            .holdings
+            .iter()
+            .map(|h| (h.host.clone(), h.registration.slug.clone()))
+            .collect(),
         account_bootstrap: config.account_bootstrap,
         directory_sign_in: directory_sign_in_mounted,
         directory_source: directory_source_mounted,
@@ -14146,6 +14388,7 @@ struct Boundary {
     inventory_availability_targets: BTreeSet<(String, String)>,
     inventory_stock_targets: BTreeSet<(String, String)>,
     organization_targets: BTreeSet<(String, String)>,
+    authority_flow_preview_targets: BTreeSet<(String, String)>,
     account_bootstrap: bool,
     directory_sign_in: bool,
     directory_source: bool,
@@ -16906,6 +17149,19 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 .contains(&(host.to_owned(), (*slug).to_owned())),
             _ => false,
         };
+    let authority_flow_preview = request.method() == axum::http::Method::POST
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            ["", "api", "v1", "holdings", slug, "authority", "flows", "preview"] => state
+                .authority_flow_preview_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            _ => false,
+        };
     let pms = match request
         .uri()
         .path()
@@ -17883,6 +18139,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || attachment_withdrawal
         || quality
         || quality_work_context
+        || authority_flow_preview
         || pms
         || legal
         || messaging
@@ -17996,6 +18253,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || support_session
             || support_sla
             || support_evidence
+            || authority_flow_preview
             || support_ticket_portal
             || organization_setup
             || workflow_approvals

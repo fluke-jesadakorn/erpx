@@ -840,6 +840,10 @@
       "path": "people/organization/positions/{position_id}/default-pay"
     },
     {
+      "method": "POST",
+      "path": "authority/flows/preview"
+    },
+    {
       "method": "GET",
       "path": "learning"
     },
@@ -1542,6 +1546,11 @@
       "host": "ezze-dev.jesadakorn.com",
       "method": "GET",
       "path": "/api/health"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "POST",
+      "path": "/api/v1/stripe/webhook"
     }
   ],
   "platformPrefixes": [

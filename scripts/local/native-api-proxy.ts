@@ -16,6 +16,12 @@ export function readinessPath(url: string): boolean {
   return url.split("?", 1)[0] === "/api/ready";
 }
 
+/** Stripe deliveries carry no ERPX cookie; the beta webhook is verified by
+ * HMAC in the owner, never by session context. */
+export function isBetaStripeWebhookPath(url: string, method?: string, host?: string): boolean {
+  return method === "POST" && host === "admin.jesadakorn.com" && url.split("?", 1)[0] === "/api/v1/stripe/webhook";
+}
+
 /** The Rust listener accepts readiness only on its loopback authority. */
 export async function proxyOperatorReadiness(
   base: URL,
@@ -290,6 +296,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const apiPath = queryStart === -1 ? url : url.slice(0, queryStart);
   const platformProvision = apiPath === "/api/v1/platform/operations/provision";
   const platformForecast = isPlatformBillingForecastPath(url);
+  const betaWebhook = isBetaStripeWebhookPath(url, req.method, req.headers.host);
   const brandingBrowser = options.brandingBrowser;
   const directHoldingResource = options.directHoldingResource;
   const withdrawal = directHoldingResource === "attachment-link-withdraw";
@@ -359,11 +366,11 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (Buffer.byteLength(req.headers.cookie ?? "") > 8192)
       return nativeApiError(res, 431, "NATIVE_GUIDED_INTAKE_COOKIE_LIMIT", "Use a smaller session cookie.");
   }
-  if ((signedDirectRoute || (!brandingBrowser && !options.directHoldingResource && (requiresSession || routineCommand || workspace))) && !req.headers.cookie)
+  if (!betaWebhook && (signedDirectRoute || (!brandingBrowser && !options.directHoldingResource && (requiresSession || routineCommand || workspace))) && !req.headers.cookie)
     return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
   let context: Record<string, string> = {};
   try {
-    if (signedDirectRoute || (!brandingBrowser && !options.shellPreference && !options.portalTicketAcknowledgement && !options.directHoldingResource))
+    if (!betaWebhook && (signedDirectRoute || (!brandingBrowser && !options.shellPreference && !options.portalTicketAcknowledgement && !options.directHoldingResource)))
       context = await nativeSessionContext(base, req, url, workspace);
   } catch (error) {
     if (signedDirectRoute || requiresSession || routineCommand || workspace) {
@@ -409,7 +416,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: upstreamBase.hostname,
       port: Number(upstreamBase.port || 80),
       method: req.method,
-      path: brandingBrowser || platformForecast || options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: brandingBrowser || betaWebhook || platformForecast || options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(platformProvision ? provisionPreconditions(req.headers) : {}),
         ...(brandingBrowser ? {

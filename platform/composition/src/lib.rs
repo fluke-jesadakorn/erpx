@@ -90,6 +90,8 @@ pub mod asset_retirement_work;
 pub mod assets_read;
 pub mod benefits;
 pub mod billing;
+#[cfg(feature = "existing-business")]
+pub mod beta_webhook;
 #[cfg(feature = "private-field-api")]
 pub mod billing_r3;
 #[cfg(feature = "private-field-api")]
