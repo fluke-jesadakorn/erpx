@@ -67,20 +67,22 @@ describe('finance catch-all payments detail cutover', () => {
     expect(branch).toBeDefined();
     expect(branch).toContain('if(parts[1])return nativeServicePaymentReadback(request,actor,holdingSlug,parts[1]);');
     expect(branch).not.toContain('getPayment');
-    // Third row (1c): the TS getPayment arm and its route import are gone;
-    // the payments list arm stays TS.
+    // Third row (1c) + payments list: the TS getPayment and listPayments
+    // arms and their route imports are gone; gateway pins own both reads.
     expect(route()).not.toContain('getPayment');
-    expect(route()).toContain('listPayments(actor)');
+    expect(route()).not.toContain('listPayments');
   });
 
-  it('pins the mounted Rust routes, gated receipt router and the absent gateway template', () => {
+  it('pins the mounted Rust routes, gated receipt router and the GET-only gateway pin for finance/payments', () => {
     expect(read('platform/composition/src/finance_service_receipt_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/payments/{id}/workspace"');
     expect(read('platform/composition/src/finance_service_receipt_http.rs')).toContain('get(receipt_workspace::<C>)');
     expect(read('platform/composition/src/finance_service_receipt_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/payments/{id}/runtime"');
     expect(read('platform/composition/src/finance_service_receipt_http.rs')).toContain('get(receipt_runtime::<C>)');
     expect(read('platform/composition/src/private_development_api.rs')).toContain('finance_service_receipt_router(');
     expect(read('platform/composition/src/private_development_api.rs')).toContain('finance_field_service_receipt_writes');
-    expect(read('scripts/local/native-api-paths.json')).not.toContain('finance/payments');
+    const gateway = JSON.parse(read('scripts/local/native-api-paths.json')) as { holdingPaths: { method: string; path: string }[] };
+    expect(gateway.holdingPaths).toContainEqual({ method: 'GET', path: 'finance/payments' });
+    expect(gateway.holdingPaths).not.toContainEqual({ method: 'POST', path: 'finance/payments' });
     // Legacy-origin and unlinked payments have no native workspace read yet:
     // the client fails closed on a legacy verdict and the workspace
     // validator requires a settlement invoice.
