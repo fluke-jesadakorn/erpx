@@ -683,6 +683,26 @@
       "path": "finance/statements"
     },
     {
+      "method": "GET",
+      "path": "finance/payments"
+    },
+    {
+      "method": "POST",
+      "path": "finance/payables"
+    },
+    {
+      "method": "POST",
+      "path": "finance/payables/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "finance/payables/{id}/post"
+    },
+    {
+      "method": "POST",
+      "path": "finance/payables/{id}/void"
+    },
+    {
       "method": "POST",
       "path": "billing/plans/change"
     },
