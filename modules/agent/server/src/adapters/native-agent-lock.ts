@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { nativeOwnerWriteEndpoint } from './native-owner-write';
@@ -68,7 +69,9 @@ export function nativeAgentLock(
     );
     let response: Response;
     try {
-      response = await fetch(url, {
+      // nativeRequest carries the exact Holding Host (global fetch forbids
+      // overriding Host) and applies the configured timeout; fail closed.
+      response = await nativeRequest(url, {
         method: 'POST',
         headers: {
           host: new URL(config.origin).host,
@@ -79,10 +82,7 @@ export function nativeAgentLock(
           'idempotency-key': key,
         },
         body: JSON.stringify({ kind, values: bound }),
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(config.timeoutMs),
-      });
+      }, config.timeoutMs);
     } catch {
       return unavailable();
     }

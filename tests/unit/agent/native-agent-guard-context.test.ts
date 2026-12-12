@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
+// The Agent read/lock plan transports post through the platform nativeRequest
+// (node:http, so the exact Holding Host survives); stub it so no socket opens.
+const nativeRequestMock = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: nativeRequestMock.request }));
+
 // Recording fake for the Workflow assertion writer: captures the db/key the
 // Agent guard descriptor plans with and any context forwarded to it, so the
 // caller-unit vs creation-default fallback choice is observable without HTTP.
@@ -98,13 +103,14 @@ const guard = (database: ReturnType<typeof fakeDb>, key = 'orig-key', companyId 
   nativeAgentGuard('ag_guard_private_session', key, 'private-session', VALUES, asDb(database), companyId) as unknown as Guard;
 const actor = { companyId: 'company-1' } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
 
-const fetchBodies: Array<{ kind?: string; values?: unknown[] }> = [];
+const transportBodies: Array<{ kind?: string; values?: unknown[] }> = [];
 const originalConfig = process.env.ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG;
 
 beforeEach(() => {
   workflow.calls.length = 0;
   workflow.state.fail = null;
-  fetchBodies.length = 0;
+  transportBodies.length = 0;
+  nativeRequestMock.request.mockReset();
   process.env.ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG = JSON.stringify({
     privateBaseUrl: 'http://127.0.0.1:3999',
     holdingSlug: 'acme',
@@ -112,9 +118,9 @@ beforeEach(() => {
     origin: 'https://acme.jesadakorn.com',
     timeoutMs: 1_000,
   });
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+  nativeRequestMock.request.mockImplementation(async (_url: URL, init: { body?: string }) => {
     const body = JSON.parse(String(init.body)) as { kind?: string; values?: unknown[] };
-    fetchBodies.push(body);
+    transportBodies.push(body);
     const statement = body.kind === AGENT_LOCK_PRIVATE_SESSION
       ? { sql: LOCK_SQL, values: body.values ?? [] }
       : { sql: GUARD_SQL, values: body.values ?? [] };
@@ -122,7 +128,7 @@ beforeEach(() => {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
-  }));
+  });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -136,7 +142,7 @@ describe('nativeAgentGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard(captured).withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflow.result);
-    expect(fetchBodies).toEqual([{ kind: 'ag_guard_private_session', values: VALUES }]);
+    expect(transportBodies).toEqual([{ kind: 'ag_guard_private_session', values: VALUES }]);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]).toMatchObject({
       id: 'caller-key',
@@ -254,7 +260,7 @@ describe('nativeAgentLock caller context', () => {
     expect(second.prepared).toEqual([LOCK_SQL]);
     expect(first.prepared).toEqual([]);
     expect(captured.prepared).toEqual([]);
-    expect(fetchBodies).toEqual([{ kind: AGENT_LOCK_PRIVATE_SESSION, values: ['session-1'] }]);
+    expect(transportBodies).toEqual([{ kind: AGENT_LOCK_PRIVATE_SESSION, values: ['session-1'] }]);
 
     await nativeAgentLock(AGENT_LOCK_PRIVATE_SESSION, ['session-1'], asDb(captured)).run();
     expect(captured.prepared).toEqual([LOCK_SQL]);

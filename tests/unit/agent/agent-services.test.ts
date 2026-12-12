@@ -1,4 +1,6 @@
 import {afterEach,beforeEach,describe,expect,test,vi} from 'vitest';
+const nativeRequestMock=vi.hoisted(()=>({request:vi.fn()}));
+vi.mock('@erpx/platform-runtime-server/public/native-http',()=>({nativeRequest:nativeRequestMock.request}));
 import {createAiGatewayApplication,type AiGatewayRepository,type AiGatewayReservationRepository} from "@erpx/agent-server/application/gateway";
 import {reservationAllowed,type AiPolicyFacts,type AiGatewayFacts} from "@erpx/agent-server/domain/gateway";
 import {createAgentGovernanceApplication,createAssistantGovernanceGuards,type AgentGovernanceRepository} from "@erpx/agent-server/application/governance";
@@ -128,45 +130,58 @@ describe('native Agent caller-unit read plan',()=>{
  const configure=()=>{process.env[configKey]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:62802',holdingSlug:'acme',holdingId:'h001',origin:'https://acme.jesadakorn.com',timeoutMs:15000});process.env[workflowKey]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:62802',timeoutMs:15000});};
  const nativeReadDb=(rows:Record<string,unknown>[]=[{id:'row-1'}])=>{const calls:{sql:string;values:unknown[]}[]=[];const db={prepare(sql:string){const statement={bind(...values:unknown[]){calls.push({sql,values});return statement;},async all(){return {results:rows,success:true,meta:{changes:0,duration:0}};},async first(){return rows[0]??null;},async run(){return {results:[],success:true,meta:{changes:1,duration:0}};},async raw(){return [];}};return statement;},async batch(statements:{all():Promise<unknown>}[]){return Promise.all(statements.map(statement=>statement.all()));}};return {db:db as never,calls};};
  const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
- beforeEach(configure);
- afterEach(()=>{vi.unstubAllGlobals();if(originalConfig===undefined)delete process.env[configKey];else process.env[configKey]=originalConfig;if(originalWorkflow===undefined)delete process.env[workflowKey];else process.env[workflowKey]=originalWorkflow;});
+ beforeEach(()=>{configure();nativeRequestMock.request.mockReset();});
+ afterEach(()=>{vi.unstubAllGlobals();nativeRequestMock.request.mockReset();if(originalConfig===undefined)delete process.env[configKey];else process.env[configKey]=originalConfig;if(originalWorkflow===undefined)delete process.env[workflowKey];else process.env[workflowKey]=originalWorkflow;});
  test('plans one owner SELECT and executes it on the caller unit with the exact binds',async()=>{
   const sql='SELECT * FROM ai_connections WHERE id=? AND company_id=? AND deleted_at IS NULL';
-  const fetchMock=vi.fn(async()=>reply({data:{kind:'ag_rd_ai_connection',statements:[{sql,values:['conn-1','company-1']}]}}));vi.stubGlobal('fetch',fetchMock);
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:'ag_rd_ai_connection',statements:[{sql,values:['conn-1','company-1']}]}}));
   const {db,calls}=nativeReadDb();
   const result=await nativeAgentReadAll('ag_rd_ai_connection',['conn-1','company-1'],db);
   expect(result.results).toEqual([{id:'row-1'}]);
   expect(calls).toEqual([{sql,values:['conn-1','company-1']}]);
-  const [url,init]=fetchMock.mock.calls[0] as unknown as [URL,RequestInit];
+  const [url,init,timeout]=nativeRequestMock.request.mock.calls[0] as unknown as [URL,{method:string;headers:Record<string,string>;body:string},number];
   expect(String(url)).toContain('/api/v1/holdings/acme/agent/read-plan');
+  expect(timeout).toBe(15000);
+  expect(init.method).toBe('POST');
+  expect(init.headers.host).toBe('acme.jesadakorn.com');
+  expect(init.headers.origin).toBe('https://acme.jesadakorn.com');
+  expect(init.headers['idempotency-key']).toMatch(/^agent-read-[0-9a-f]{32}$/);
   const body=JSON.parse(init.body as string) as {kind:string;values:unknown[]};
   expect(body).toEqual({kind:'ag_rd_ai_connection',values:['conn-1','company-1']});
   expect(JSON.stringify(body)).not.toContain('SELECT');
  });
  test('executes a first read with driver first semantics',async()=>{
   const sql='SELECT * FROM ai_workspace_turns WHERE id=?';
-  vi.stubGlobal('fetch',vi.fn(async()=>reply({data:{kind:'ag_rd_workspace_turn',statements:[{sql,values:['turn-1']}]}})));
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:'ag_rd_workspace_turn',statements:[{sql,values:['turn-1']}]}}));
   const {db,calls}=nativeReadDb([{id:'turn-1',state:'ready'}]);
   expect(await nativeAgentReadFirst('ag_rd_workspace_turn',['turn-1'],db)).toEqual({id:'turn-1',state:'ready'});
   expect(calls).toEqual([{sql,values:['turn-1']}]);
  });
  test('rejects an unexpected kind, SQL shape or bind count before touching the caller unit',async()=>{
-  vi.stubGlobal('fetch',vi.fn(async()=>reply({data:{kind:'ag_rd_workspace_turn',statements:[{sql:'SELECT 1',values:[]}]}})));
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:'ag_rd_workspace_turn',statements:[{sql:'SELECT 1',values:[]}]}}));
   await expect(nativeAgentReadPlan('ag_rd_ai_connection',['conn-1','company-1'])).rejects.toMatchObject({status:503,code:'AGENT_NATIVE_READ_RESPONSE_INVALID'});
-  vi.stubGlobal('fetch',vi.fn(async()=>reply({error:{code:'AGENT_OWNER_WRITE_INVALID',message:'Review the owner write request.'}},422)));
+  nativeRequestMock.request.mockImplementation(async()=>reply({error:{code:'AGENT_OWNER_WRITE_INVALID',message:'Review the owner write request.'}},422));
   await expect(nativeAgentReadPlan('ag_rd_ai_connection',['conn-1','company-1'])).rejects.toMatchObject({status:422,code:'AGENT_OWNER_WRITE_INVALID'});
+  nativeRequestMock.request.mockImplementation(async()=>new Response('Not Found',{status:404,headers:{'content-type':'text/plain'}}));
+  await expect(nativeAgentReadPlan('ag_rd_ai_connection',['conn-1','company-1'])).rejects.toMatchObject({status:404,code:'AGENT_NATIVE_READ_FAILED'});
+  nativeRequestMock.request.mockImplementation(async()=>reply({},503));
+  await expect(nativeAgentReadPlan('ag_rd_ai_connection',['conn-1','company-1'])).rejects.toMatchObject({status:503,code:'AGENT_NATIVE_READ_UNAVAILABLE'});
+  nativeRequestMock.request.mockRejectedValue(new Error('connect refused'));
+  await expect(nativeAgentReadPlan('ag_rd_ai_connection',['conn-1','company-1'])).rejects.toMatchObject({status:503,code:'AGENT_NATIVE_READ_UNAVAILABLE'});
   const {db,calls}=nativeReadDb();expect(calls).toEqual([]);void db;
  });
  test('lazily plans one guard and hands the exact condition to the Workflow assertion on the caller unit',async()=>{
   const guardSql='EXISTS(SELECT 1 FROM ai_private_sessions s JOIN ai_private_session_controls c ON c.session_id=s.id WHERE s.id=? AND s.company_id=? AND s.user_id=? AND s.assignment_id=? AND c.status=\'active\' AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)';
   const assertionSql='INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (EXISTS(SELECT 1 FROM ai_private_sessions s JOIN ai_private_session_controls c ON c.session_id=s.id WHERE s.id=? AND s.company_id=? AND s.user_id=? AND s.assignment_id=? AND c.status=\'active\' AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)) THEN 1 ELSE 0 END)';
-  const fetchMock=vi.fn(async(url:URL)=>{if(String(url).endsWith('/agent/read-plan'))return reply({data:{kind:'ag_guard_private_session',statements:[{sql:guardSql,values:['session-1','company-1','user-1','assignment-1']}]}});return reply({data:{sql:assertionSql,values:['key:guard','private-session','session-1','company-1','user-1','assignment-1']}});});vi.stubGlobal('fetch',fetchMock);
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:'ag_guard_private_session',statements:[{sql:guardSql,values:['session-1','company-1','user-1','assignment-1']}]}}));
+  const fetchMock=vi.fn(async()=>reply({data:{sql:assertionSql,values:['key:guard','private-session','session-1','company-1','user-1','assignment-1']}}));vi.stubGlobal('fetch',fetchMock);
   const {db,calls}=nativeReadDb([]);
   const guard=nativeAgentGuard('ag_guard_private_session','key:guard','private-session',['session-1','company-1','user-1','assignment-1'],db,'company-1') as unknown as {__nativeWrite:boolean;values?:unknown[];run():Promise<unknown>};
   expect(guard.__nativeWrite).toBe(true);expect(guard.values).toBeUndefined();
   await guard.run();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  const assertionCall=fetchMock.mock.calls[1] as unknown as [URL,RequestInit];
+  expect(nativeRequestMock.request).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const assertionCall=fetchMock.mock.calls[0] as unknown as [URL,RequestInit];
   const body=JSON.parse(assertionCall[1].body as string) as {kind:string;values:unknown[]};
   expect(body.kind).toBe('wf_native_command_assertions_3');
   expect(body.values).toEqual(['key:guard','private-session','session-1','company-1','user-1','assignment-1',guardSql]);
@@ -174,7 +189,7 @@ describe('native Agent caller-unit read plan',()=>{
  });
  test('home-name readers run the owner plan on the caller unit with only the company bind',async()=>{
   const sql='SELECT home_ai_name FROM ai_company_settings WHERE company_id=?';
-  const fetchMock=vi.fn(async()=>reply({data:{kind:'ag_rd_home_ai_name',statements:[{sql,values:['company']}]}}));vi.stubGlobal('fetch',fetchMock);
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:'ag_rd_home_ai_name',statements:[{sql,values:['company']}]}}));
   for(const read of [
    (db:never)=>collaborationHomeSources(db).aiName('company'),
    (db:never)=>collaborationTextSources(db).assistantName('company'),
@@ -185,27 +200,46 @@ describe('native Agent caller-unit read plan',()=>{
    await expect(read(db)).resolves.toEqual({home_ai_name:'Guide'});
    expect(calls).toEqual([{sql,values:['company']}]);
   }
-  const body=JSON.parse((fetchMock.mock.calls[0] as unknown as [URL,RequestInit])[1].body as string) as {kind:string;values:unknown[]};
+  const body=JSON.parse((nativeRequestMock.request.mock.calls[0] as unknown as [URL,{body:string}])[1].body) as {kind:string;values:unknown[]};
   expect(body).toEqual({kind:'ag_rd_home_ai_name',values:['company']});
  });
  test('the previous-name witness runs the owner plan on the caller unit',async()=>{
   const sql='SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?';
-  vi.stubGlobal('fetch',vi.fn(async()=>reply({data:{kind:'ag_rd_home_name_history_exists',statements:[{sql,values:['company','Guide']}]}})));
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:'ag_rd_home_name_history_exists',statements:[{sql,values:['company','Guide']}]}}));
   const {db,calls}=nativeReadDb([{one:1}]);
   await expect(collaborationTextSources(db).previousAssistantName('company','Guide')).resolves.toEqual({one:1});
   expect(calls).toEqual([{sql,values:['company','Guide']}]);
  });
  test('the lock descriptor plans lazily and runs the owner statement on the caller unit',async()=>{
   const sql='SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE';
-  const fetchMock=vi.fn(async()=>reply({data:{kind:AGENT_LOCK_PRIVATE_SESSION,statements:[{sql,values:['session-1']}]}}));vi.stubGlobal('fetch',fetchMock);
+  nativeRequestMock.request.mockImplementation(async()=>reply({data:{kind:AGENT_LOCK_PRIVATE_SESSION,statements:[{sql,values:['session-1']}]}}));
   const {db,calls}=nativeReadDb([]);
   const lock=nativeAgentLock(AGENT_LOCK_PRIVATE_SESSION,['session-1'],db) as unknown as {__nativeWrite:boolean;run():Promise<unknown>};
   expect(lock.__nativeWrite).toBe(true);
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(nativeRequestMock.request).not.toHaveBeenCalled();
   await lock.run();
   expect(calls).toEqual([{sql,values:['session-1']}]);
-  const body=JSON.parse((fetchMock.mock.calls[0] as unknown as [URL,RequestInit])[1].body as string) as {kind:string;values:unknown[]};
+  const [lockUrl,lockInit,lockTimeout]=nativeRequestMock.request.mock.calls[0] as unknown as [URL,{headers:Record<string,string>;body:string},number];
+  expect(String(lockUrl)).toContain('/api/v1/holdings/acme/agent/lock-plan');
+  expect(lockTimeout).toBe(15000);
+  expect(lockInit.headers.host).toBe('acme.jesadakorn.com');
+  expect(lockInit.headers['idempotency-key']).toMatch(/^agent-lock-[0-9a-f]{32}$/);
+  const body=JSON.parse(lockInit.body) as {kind:string;values:unknown[]};
   expect(body).toEqual({kind:AGENT_LOCK_PRIVATE_SESSION,values:['session-1']});
+  nativeRequestMock.request.mockImplementation(async()=>new Response('Not Found',{status:404,headers:{'content-type':'text/plain'}}));
+  await expect(lock.run()).rejects.toMatchObject({status:404,code:'AGENT_NATIVE_LOCK_FAILED'});
+  nativeRequestMock.request.mockRejectedValue(new Error('connect refused'));
+  await expect(lock.run()).rejects.toMatchObject({status:503,code:'AGENT_NATIVE_LOCK_UNAVAILABLE'});
+ });
+ test('read and lock transports use nativeRequest, never global fetch for the Host-carrying call',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const base=new URL('../../../modules/agent/server/src/adapters/',import.meta.url);
+  for(const name of ['native-agent-read.ts','native-agent-lock.ts']){
+   const source=await readFile(new URL(name,base),'utf8');
+   expect(source,name).toContain("from '@erpx/platform-runtime-server/public/native-http'");
+   expect(source,name).toContain('nativeRequest(url, {');
+   expect(source,name).not.toMatch(/\bfetch\s*\(/);
+  }
  });
 });
 
