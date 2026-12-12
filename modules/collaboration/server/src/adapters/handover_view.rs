@@ -144,8 +144,11 @@ pub fn handover_kind(queue: &str, status: &str, blocker: Option<&str>) -> &'stat
     }
 }
 
-/// One projected handover row; `nextAction` and `blocker` are omitted
-/// when absent, mirroring `Response.json` dropping `undefined`.
+/// One projected handover row. `nextAction` is omitted when absent,
+/// mirroring `Response.json` dropping `undefined`; `blocker` is always
+/// serialized because both retained snapshot producers (staff-task
+/// `blockedReason`, PMS `taskView`) always set the key, carrying `null`
+/// for unblocked work.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HandoverViewItem {
@@ -156,7 +159,6 @@ pub struct HandoverViewItem {
     pub href: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_action: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub blocker: Option<String>,
     pub kind: String,
     pub planned: bool,
@@ -496,5 +498,132 @@ mod tests {
         assert_eq!(handover_kind("completed", "completed", Some(" x ")), "blocked");
         assert_eq!(handover_kind("completed", "completed", Some("  ")), "completed");
         assert_eq!(handover_kind("todo", "completed", None), "pending");
+    }
+
+    #[test]
+    fn wire_shape_keeps_null_blocker_and_omits_absent_next_action() {
+        // Retained producers always set `blocker` (null when unblocked) and
+        // omit `nextAction` when unset, so the wire carries `"blocker":null`
+        // and no `nextAction` key on plain staff work.
+        let mut blocked = item("blocked-1", "staff_task", "open", 10);
+        blocked.blocker = Some("waiting on parts".into());
+        blocked.next_action = Some("do it".into());
+        let facts = HandoverViewFacts {
+            company_id: "acme:001".into(),
+            user_id: "u-1".into(),
+            now_ms: 1_767_225_600_000,
+            snapshot: vec![item("plain-1", "staff_task", "open", 30), blocked],
+            versions: vec![("plain-1".into(), 2), ("blocked-1".into(), 4)],
+            ..HandoverViewFacts::default()
+        };
+        let view = project(&facts);
+        assert_eq!(
+            serde_json::to_string(&view.items).unwrap(),
+            r#"[{"id":"blocked-1","title":"title-blocked-1","status":"open","updatedAt":10,"href":"/staff_task/blocked-1","nextAction":"do it","blocker":"waiting on parts","kind":"blocked","planned":false,"sourceVersion":4,"sourceKind":"staff_task"},{"id":"plain-1","title":"title-plain-1","status":"open","updatedAt":30,"href":"/staff_task/plain-1","blocker":null,"kind":"pending","planned":false,"sourceVersion":2,"sourceKind":"staff_task"}]"#
+        );
+    }
+
+    #[test]
+    fn projection_caps_at_thirty_and_defaults_to_the_first_three() {
+        let snapshot: Vec<_> = (0..35)
+            .map(|n| item(&format!("t-{n:02}"), "staff_task", "open", 100 - n))
+            .collect();
+        let versions: Vec<_> = snapshot
+            .iter()
+            .map(|row| (row.id.clone(), 1))
+            .collect();
+        let facts = HandoverViewFacts {
+            company_id: "c".into(),
+            user_id: "u".into(),
+            now_ms: 1_767_225_600_000,
+            snapshot,
+            versions,
+            ..HandoverViewFacts::default()
+        };
+        let view = project(&facts);
+        assert_eq!(view.items.len(), 30);
+        assert_eq!(view.default_ids, ["t-00", "t-01", "t-02"]);
+    }
+
+    #[test]
+    fn midnight_and_planned_completed_survive_and_cancelled_drops() {
+        let now_ms = 1_767_225_600_000;
+        let midnight = bangkok_midnight_ms(&bangkok_today(now_ms));
+        let mut done_at_midnight = item("done-now", "staff_task", "completed", midnight);
+        done_at_midnight.queue = "completed".into();
+        let mut done_old_planned = item("done-old", "staff_task", "completed", midnight - 1);
+        done_old_planned.queue = "completed".into();
+        let facts = HandoverViewFacts {
+            company_id: "c".into(),
+            user_id: "u".into(),
+            now_ms,
+            snapshot: vec![
+                done_at_midnight,
+                done_old_planned,
+                item("gone-1", "staff_task", "cancelled", 99),
+            ],
+            planned_ids: vec!["done-old".into()],
+            versions: vec![
+                ("done-now".into(), 1),
+                ("done-old".into(), 2),
+                ("gone-1".into(), 3),
+            ],
+            ..HandoverViewFacts::default()
+        };
+        let view = project(&facts);
+        let ids: Vec<&str> = view.items.iter().map(|i| i.id.as_str()).collect();
+        // Planned sorts first; the at-midnight completion is not dropped.
+        assert_eq!(ids, ["done-old", "done-now"]);
+    }
+
+    #[test]
+    fn sort_ties_keep_the_snapshot_order() {
+        let facts = HandoverViewFacts {
+            company_id: "c".into(),
+            user_id: "u".into(),
+            now_ms: 1_767_225_600_000,
+            snapshot: vec![
+                item("b-1", "staff_task", "open", 50),
+                item("a-1", "staff_task", "open", 50),
+                item("c-1", "staff_task", "open", 50),
+            ],
+            versions: vec![
+                ("b-1".into(), 1),
+                ("a-1".into(), 1),
+                ("c-1".into(), 1),
+            ],
+            ..HandoverViewFacts::default()
+        };
+        let view = project(&facts);
+        let ids: Vec<&str> = view.items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, ["b-1", "a-1", "c-1"]);
+    }
+
+    #[test]
+    fn branch_scope_filters_and_empty_scope_strings_do_not() {
+        let people = vec![HandoverStaffPerson {
+            user_id: "u-2".into(),
+            legal_name: "Two".into(),
+            branch_id: Some("b-2".into()),
+            department_id: Some("d-2".into()),
+        }];
+        let base = HandoverViewFacts {
+            company_id: "c".into(),
+            user_id: "u-1".into(),
+            now_ms: 1_767_225_600_000,
+            staff_people: people.clone(),
+            ..HandoverViewFacts::default()
+        };
+        // Retained `!actor.departmentId` / `!actor.branchId`: an empty
+        // string is unset, a set branch must match exactly.
+        let mut facts = base.clone();
+        facts.department_id = Some(String::new());
+        facts.branch_id = Some("b-1".into());
+        assert!(project(&facts).people.is_empty());
+        facts.branch_id = None;
+        assert_eq!(project(&facts).people.len(), 1);
+        let mut facts = base;
+        facts.branch_id = Some("b-2".into());
+        assert_eq!(project(&facts).people.len(), 1);
     }
 }
