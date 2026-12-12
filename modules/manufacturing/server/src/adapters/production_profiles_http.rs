@@ -386,6 +386,49 @@ mod tests {
         assert_eq!(body, "");
     }
 
+    #[tokio::test]
+    async fn transport_boundaries_have_exact_bodies() {
+        let (port, server) = serve_probe().await;
+        let invalid_body = "{\"error\":{\"code\":\"MANUFACTURING_PRODUCTION_PROFILES_REQUEST_INVALID\",\"message\":\"Use one bounded Manufacturing accounting-profiles read.\"}}";
+        let wrong_slug = raw(
+            port,
+            "GET /api/v1/holdings/other/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let duplicate_company = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let duplicate_host = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let empty_company = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company:\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        server.abort();
+        assert!(wrong_slug.starts_with("HTTP/1.1 404 Not Found\r\n"), "{wrong_slug:?}");
+        assert_eq!(
+            wrong_slug.split("\r\n\r\n").nth(1).unwrap_or(""),
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+        for (label, text) in [
+            ("duplicate_company", duplicate_company),
+            ("duplicate_host", duplicate_host),
+            ("empty_company", empty_company),
+        ] {
+            assert!(
+                text.starts_with("HTTP/1.1 422 Unprocessable Entity\r\n"),
+                "{label}: {text:?}"
+            );
+            assert_eq!(text.split("\r\n\r\n").nth(1).unwrap_or(""), invalid_body, "{label}");
+        }
+    }
+
     #[test]
     fn configuration_requires_exact_distinct_holdings() {
         let probe = Arc::new(Probe);
