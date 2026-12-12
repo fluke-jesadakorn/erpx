@@ -35,14 +35,14 @@ use erpx_commerce_server::public::posting_setup_http::{
 use erpx_finance_server::public::document_history::{
     FinanceCapabilityPurpose, FinanceEnforcementMode, FinancePurchasedAccess,
 };
+use erpx_finance_server::public::embedded_currency_rules;
 use erpx_finance_server::public::finance_setup::lock_finance_setup_sources;
 use erpx_finance_server::public::native_r3_posting_prereq::{
     PostingPrereqPurchasePort, PostingPrereqSession, PostingPrereqSessionPort, PurchaseVerdict,
     SUPPLY_CAPABILITIES,
 };
-use erpx_finance_server::public::embedded_currency_rules;
-use erpx_identity_access_server::public::effective_authority::HoldingWorkAuthorizer;
 use erpx_identity_access_server::public::AccountPolicy;
+use erpx_identity_access_server::public::effective_authority::HoldingWorkAuthorizer;
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
@@ -70,7 +70,8 @@ const CHARTS_SQL: &str = "SELECT c.id,c.name,c.base_currency,c.status,c.version,
 const ACCOUNTS_SQL: &str = "SELECT a.id,a.chart_id,a.code,a.name,a.category,a.currency,a.control_kind,a.status,a.version,to_jsonb(a)::text source FROM finance_accounts a WHERE a.company_id=$1 ORDER BY a.id";
 const RECEIPT_SQL: &str = "SELECT record_id FROM command_receipts WHERE command_id=$1 AND operation=$2 AND actor_id=$3 AND authority_json::jsonb->>'companyId'=$4";
 const COMMERCE_STATE_SQL: &str = "SELECT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=$1) configured, EXISTS(SELECT 1 FROM commerce_orders WHERE company_id=$1) OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=$1) OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=$1 AND (s.quantity_milli<>0 OR s.value_minor<>0)) OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=$1) history";
-const SCALE_SQL: &str = "SELECT scale::bigint FROM company_currency_scales WHERE company_id=$1 AND currency=$2";
+const SCALE_SQL: &str =
+    "SELECT scale::bigint FROM company_currency_scales WHERE company_id=$1 AND currency=$2";
 // TS `finance_rd_approved_sales_defaults` (`?` -> `$1`).
 const APPROVED_DEFAULTS_SQL: &str = "SELECT d.id,d.version,d.status,d.chart_id,d.currency,d.receivable_account_id,d.revenue_account_id,d.tax_account_id,to_jsonb(d)::text source FROM finance_sales_defaults d WHERE d.company_id=$1 ORDER BY d.id";
 // TS `finance_rd_sales_goods_settings_image` (`?` -> `$1,$2,$3`, company bound thrice).
@@ -146,7 +147,11 @@ fn permission_required() -> BusinessError {
 fn sha256_hex(preimage: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(preimage.as_bytes());
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn json_str(value: &str) -> String {
@@ -223,7 +228,10 @@ fn authority_ready(session: &PostingPrereqSession) -> bool {
 /// TS POST authority throw order: permissions, then Company scope
 /// (posting-setup `COMPANY_FINANCE_REQUIRED`, sales-goods
 /// `COMPANY_SCOPE_REQUIRED`). Module enablement runs in-unit beside it.
-fn require_post_authority(session: &PostingPrereqSession, sales_goods: bool) -> Result<(), BusinessError> {
+fn require_post_authority(
+    session: &PostingPrereqSession,
+    sales_goods: bool,
+) -> Result<(), BusinessError> {
     if !session.has_permission("finance.read") || !session.has_permission("finance.write") {
         return Err(permission_required());
     }
@@ -268,7 +276,10 @@ fn access_for<'a>(
         .ok_or_else(|| PgTransactionError::Business(unavailable()))
 }
 
-fn purpose_flag(access: &FinancePurchasedAccess, purpose: FinanceCapabilityPurpose) -> (bool, &str) {
+fn purpose_flag(
+    access: &FinancePurchasedAccess,
+    purpose: FinanceCapabilityPurpose,
+) -> (bool, &str) {
     match purpose {
         FinanceCapabilityPurpose::History => (access.history, &access.codes.history),
         FinanceCapabilityPurpose::NewWork => (access.new_work, &access.codes.new_work),
@@ -369,7 +380,11 @@ fn sources_array(sources: &[String]) -> String {
 }
 
 fn kind_source_json(row: &KindSourceRow) -> String {
-    format!("{{\"kind\":{},\"source\":{}}}", json_str(&row.kind), json_str(&row.source))
+    format!(
+        "{{\"kind\":{},\"source\":{}}}",
+        json_str(&row.kind),
+        json_str(&row.source)
+    )
 }
 
 fn kind_source_array(rows: &[KindSourceRow]) -> String {
@@ -379,7 +394,12 @@ fn kind_source_array(rows: &[KindSourceRow]) -> String {
 
 async fn read_refs(connection: &mut PgConnection, company_id: &str) -> PgResult<Refs> {
     let mut refs = Refs::default();
-    for row in sqlx::query(CHARTS_SQL).bind(company_id).fetch_all(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))? {
+    for row in sqlx::query(CHARTS_SQL)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?
+    {
         refs.charts.push(ChartRow {
             id: text(&row, "id")?,
             name: text(&row, "name")?,
@@ -388,7 +408,12 @@ async fn read_refs(connection: &mut PgConnection, company_id: &str) -> PgResult<
             source: text(&row, "source")?,
         });
     }
-    for row in sqlx::query(ACCOUNTS_SQL).bind(company_id).fetch_all(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))? {
+    for row in sqlx::query(ACCOUNTS_SQL)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?
+    {
         refs.accounts.push(AccountRow {
             id: text(&row, "id")?,
             chart_id: text(&row, "chart_id")?,
@@ -403,34 +428,69 @@ async fn read_refs(connection: &mut PgConnection, company_id: &str) -> PgResult<
     }
     let chart_sources: Vec<String> = refs.charts.iter().map(|r| r.source.clone()).collect();
     let account_sources: Vec<String> = refs.accounts.iter().map(|r| r.source.clone()).collect();
-    refs.image = format!("[{},{}]", sources_array(&chart_sources), sources_array(&account_sources));
+    refs.image = format!(
+        "[{},{}]",
+        sources_array(&chart_sources),
+        sources_array(&account_sources)
+    );
     Ok(refs)
 }
 
-async fn read_commerce_state(connection: &mut PgConnection, company_id: &str) -> PgResult<(bool, bool)> {
-    let row = sqlx::query(COMMERCE_STATE_SQL).bind(company_id).fetch_one(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))?;
+async fn read_commerce_state(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> PgResult<(bool, bool)> {
+    let row = sqlx::query(COMMERCE_STATE_SQL)
+        .bind(company_id)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
     Ok((
-        row.try_get::<bool, _>("configured").map_err(|_| PgTransactionError::Business(unavailable()))?,
-        row.try_get::<bool, _>("history").map_err(|_| PgTransactionError::Business(unavailable()))?,
+        row.try_get::<bool, _>("configured")
+            .map_err(|_| PgTransactionError::Business(unavailable()))?,
+        row.try_get::<bool, _>("history")
+            .map_err(|_| PgTransactionError::Business(unavailable()))?,
     ))
 }
 
-async fn receipt_exists(connection: &mut PgConnection, key: &str, operation: &str, actor_id: &str, company_id: &str) -> PgResult<bool> {
+async fn receipt_exists(
+    connection: &mut PgConnection,
+    key: &str,
+    operation: &str,
+    actor_id: &str,
+    company_id: &str,
+) -> PgResult<bool> {
     let row = sqlx::query_scalar::<_, Option<String>>(RECEIPT_SQL)
-        .bind(key).bind(operation).bind(actor_id).bind(company_id)
-        .fetch_optional(&mut *connection).await
+        .bind(key)
+        .bind(operation)
+        .bind(actor_id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await
         .map_err(|_| PgTransactionError::Business(unavailable()))?;
     Ok(row.is_some_and(|record_id| record_id.is_some()))
 }
 
-async fn read_kind_source(sql: &'static str, connection: &mut PgConnection, company_id: &str, thrice: bool) -> PgResult<Vec<KindSourceRow>> {
+async fn read_kind_source(
+    sql: &'static str,
+    connection: &mut PgConnection,
+    company_id: &str,
+    thrice: bool,
+) -> PgResult<Vec<KindSourceRow>> {
     let mut query = sqlx::query(sql).bind(company_id);
     if thrice {
         query = query.bind(company_id).bind(company_id);
     }
     let mut rows = Vec::new();
-    for row in query.fetch_all(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))? {
-        rows.push(KindSourceRow { kind: text(&row, "kind")?, source: text(&row, "source")? });
+    for row in query
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?
+    {
+        rows.push(KindSourceRow {
+            kind: text(&row, "kind")?,
+            source: text(&row, "source")?,
+        });
     }
     Ok(rows)
 }
@@ -455,14 +515,20 @@ fn row_value(row: &sqlx::postgres::PgRow) -> PgResult<Value> {
 /// `chart_id,currency,receivable_account_id,revenue_account_id,output_tax_account_id`
 /// rendered in that key order, or `null` when no effective row exists.
 fn service_json(effective: &Option<Value>) -> String {
-    let Some(effective) = effective else { return "null".to_owned() };
+    let Some(effective) = effective else {
+        return "null".to_owned();
+    };
     let field = |key: &str| match effective.get(key) {
         Some(Value::String(value)) => json_str(value),
         _ => "null".to_owned(),
     };
     format!(
         "{{\"chart_id\":{},\"currency\":{},\"receivable_account_id\":{},\"revenue_account_id\":{},\"output_tax_account_id\":{}}}",
-        field("chart_id"), field("currency"), field("receivable_account_id"), field("revenue_account_id"), field("output_tax_account_id")
+        field("chart_id"),
+        field("currency"),
+        field("receivable_account_id"),
+        field("revenue_account_id"),
+        field("output_tax_account_id")
     )
 }
 
@@ -477,10 +543,18 @@ struct FinanceState {
     image: String,
 }
 
-async fn read_finance_state(connection: &mut PgConnection, company_id: &str) -> PgResult<FinanceState> {
+async fn read_finance_state(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> PgResult<FinanceState> {
     let refs = read_refs(connection, company_id).await?;
     let mut editions = Vec::new();
-    for row in sqlx::query(APPROVED_DEFAULTS_SQL).bind(company_id).fetch_all(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))? {
+    for row in sqlx::query(APPROVED_DEFAULTS_SQL)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?
+    {
         editions.push(EditionRow {
             id: text(&row, "id")?,
             version: integer(&row, "version")?,
@@ -495,33 +569,62 @@ async fn read_finance_state(connection: &mut PgConnection, company_id: &str) -> 
     }
     // TS `readCommerceSettings1`: settings image, else the approved
     // sales-defaults fallback (`commerce-joined-facts.ts:11`).
-    let mut effective_row = sqlx::query(EFFECTIVE_SQL).bind(company_id).fetch_optional(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))?;
+    let mut effective_row = sqlx::query(EFFECTIVE_SQL)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
     if effective_row.is_none() {
-        effective_row = sqlx::query(SALES_DEFAULTS_SQL).bind(company_id).fetch_optional(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))?;
+        effective_row = sqlx::query(SALES_DEFAULTS_SQL)
+            .bind(company_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(|_| PgTransactionError::Business(unavailable()))?;
     }
     let effective = match effective_row {
         Some(row) => Some(row_value(&row)?),
         None => None,
     };
-    let approved_id = effective.as_ref().and_then(|v| v.get("approved_sales_defaults_id")).and_then(Value::as_str).map(str::to_owned);
-    let defaults = editions.iter().find(|row| approved_id.as_deref() == Some(row.id.as_str()) && row.status == "approved").cloned();
+    let approved_id = effective
+        .as_ref()
+        .and_then(|v| v.get("approved_sales_defaults_id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let defaults = editions
+        .iter()
+        .find(|row| approved_id.as_deref() == Some(row.id.as_str()) && row.status == "approved")
+        .cloned();
     let expected_sales_defaults = defaults.as_ref().map(|d| (d.id.clone(), d.version));
-    let defaults_blocked = defaults.is_none() && editions.iter().any(|row| row.status == "approved");
+    let defaults_blocked =
+        defaults.is_none() && editions.iter().any(|row| row.status == "approved");
     let service = service_json(&effective);
     let money = read_kind_source(SETTINGS_IMAGE_SQL, connection, company_id, true).await?;
     let history = read_kind_source(SALES_HISTORY_SQL, connection, company_id, false).await?;
     let history_invalid = history.iter().any(|row| {
         row.kind == "integrity"
             && serde_json::from_str::<Value>(&row.source).is_ok_and(|parsed| {
-                parsed.as_object().is_some_and(|object| object.values().any(|v| v.as_bool() == Some(true)))
+                parsed
+                    .as_object()
+                    .is_some_and(|object| object.values().any(|v| v.as_bool() == Some(true)))
             })
     });
     let edition_sources: Vec<String> = editions.iter().map(|r| r.source.clone()).collect();
     let image = format!(
         "[{},{},{},{}]",
-        json_str(&refs.image), sources_array(&edition_sources), kind_source_array(&money), kind_source_array(&history)
+        json_str(&refs.image),
+        sources_array(&edition_sources),
+        kind_source_array(&money),
+        kind_source_array(&history)
     );
-    Ok(FinanceState { refs, defaults, expected_sales_defaults, service, history_invalid, defaults_blocked, image })
+    Ok(FinanceState {
+        refs,
+        defaults,
+        expected_sales_defaults,
+        service,
+        history_invalid,
+        defaults_blocked,
+        image,
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -531,29 +634,63 @@ struct DocumentState {
     image: String,
 }
 
-async fn read_document_state(connection: &mut PgConnection, company_id: &str) -> PgResult<DocumentState> {
-    let row = sqlx::query(DOCUMENT_STATE_SQL).bind(company_id).fetch_optional(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))?
-        .ok_or_else(|| PgTransactionError::Business(BusinessError::new(FailureKind::Unavailable, "SALES_GOODS_POSTING_SOURCE_UNAVAILABLE", "The original Sales posting source is unavailable.")))?;
+async fn read_document_state(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> PgResult<DocumentState> {
+    let row = sqlx::query(DOCUMENT_STATE_SQL)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))?
+        .ok_or_else(|| {
+            PgTransactionError::Business(BusinessError::new(
+                FailureKind::Unavailable,
+                "SALES_GOODS_POSTING_SOURCE_UNAVAILABLE",
+                "The original Sales posting source is unavailable.",
+            ))
+        })?;
     Ok(DocumentState {
-        history: row.try_get::<bool, _>("history").map_err(|_| PgTransactionError::Business(unavailable()))?,
-        goods: row.try_get::<bool, _>("goods").map_err(|_| PgTransactionError::Business(unavailable()))?,
+        history: row
+            .try_get::<bool, _>("history")
+            .map_err(|_| PgTransactionError::Business(unavailable()))?,
+        goods: row
+            .try_get::<bool, _>("goods")
+            .map_err(|_| PgTransactionError::Business(unavailable()))?,
         image: text(&row, "image")?,
     })
 }
 
 fn documents_json(documents: &DocumentState) -> String {
-    format!("{{\"history\":{},\"goods\":{},\"image\":{}}}", documents.history, documents.goods, json_str(&documents.image))
+    format!(
+        "{{\"history\":{},\"goods\":{},\"image\":{}}}",
+        documents.history,
+        documents.goods,
+        json_str(&documents.image)
+    )
 }
 
 fn configuration_json(configuration: &Option<Value>) -> String {
-    let Some(configuration) = configuration else { return "null".to_owned() };
+    let Some(configuration) = configuration else {
+        return "null".to_owned();
+    };
     let field = |key: &str| match configuration.get(key) {
         Some(Value::String(value)) => json_str(value),
         _ => "null".to_owned(),
     };
     format!(
         "{{\"chartId\":{},\"currency\":{},\"receivableAccountId\":{},\"payableAccountId\":{},\"revenueAccountId\":{},\"inventoryAccountId\":{},\"clearingAccountId\":{},\"cogsAccountId\":{},\"inputTaxAccountId\":{},\"outputTaxAccountId\":{},\"cashAccountId\":{}}}",
-        field("chartId"), field("currency"), field("receivableAccountId"), field("payableAccountId"), field("revenueAccountId"), field("inventoryAccountId"), field("clearingAccountId"), field("cogsAccountId"), field("inputTaxAccountId"), field("outputTaxAccountId"), field("cashAccountId")
+        field("chartId"),
+        field("currency"),
+        field("receivableAccountId"),
+        field("payableAccountId"),
+        field("revenueAccountId"),
+        field("inventoryAccountId"),
+        field("clearingAccountId"),
+        field("cogsAccountId"),
+        field("inputTaxAccountId"),
+        field("outputTaxAccountId"),
+        field("cashAccountId")
     )
 }
 
@@ -587,11 +724,12 @@ fn posting_context_key(session: &PostingPrereqSession, references_image: &str) -
 /// JSON string whose last element is the whole IAM projection object.
 fn sales_authority_image(session: &PostingPrereqSession) -> String {
     let actor = &session.actor;
-    let iam = if !actor.iam_json.is_empty() && serde_json::from_str::<Value>(&actor.iam_json).is_ok() {
-        actor.iam_json.clone()
-    } else {
-        "null".to_owned()
-    };
+    let iam =
+        if !actor.iam_json.is_empty() && serde_json::from_str::<Value>(&actor.iam_json).is_ok() {
+            actor.iam_json.clone()
+        } else {
+            "null".to_owned()
+        };
     format!(
         "[{},{},{},{},{},{},{},{},{}]",
         json_str(&session.holding_id),
@@ -640,7 +778,11 @@ fn chart_views(refs: &Refs) -> Value {
 }
 
 fn account_views(refs: &Refs) -> Value {
-    let base_currency: BTreeMap<String, String> = refs.charts.iter().map(|c| (c.id.clone(), c.base_currency.clone())).collect();
+    let base_currency: BTreeMap<String, String> = refs
+        .charts
+        .iter()
+        .map(|c| (c.id.clone(), c.base_currency.clone()))
+        .collect();
     Value::Array(
         refs.accounts.iter().filter(|row| row.status == "active").map(|row| {
             // Legacy rows may carry a NULL currency meaning the chart base
@@ -661,14 +803,20 @@ fn sales_goods_unavailable(company_id: &str, reason: &'static str) -> Value {
 
 /// TS `requireFinanceMoneyScale`: ISO scale (definition scale, else the
 /// company-configured scale) must resolve and must be 2.
-async fn require_money_scale(connection: &mut PgConnection, company_id: &str, currency: &str) -> PgResult<()> {
+async fn require_money_scale(
+    connection: &mut PgConnection,
+    company_id: &str,
+    currency: &str,
+) -> PgResult<()> {
     let configured: Option<Option<i64>> = sqlx::query_scalar(SCALE_SQL)
-        .bind(company_id).bind(currency)
-        .fetch_optional(&mut *connection).await
+        .bind(company_id)
+        .bind(currency)
+        .fetch_optional(&mut *connection)
+        .await
         .map_err(|_| PgTransactionError::Business(unavailable()))?;
     let configured = configured.flatten();
-    let rules = embedded_currency_rules()
-        .map_err(|_| PgTransactionError::Business(unavailable()))?;
+    let rules =
+        embedded_currency_rules().map_err(|_| PgTransactionError::Business(unavailable()))?;
     let scale = rules.scale(currency, configured).map_err(|_| {
         PgTransactionError::Business(BusinessError::invalid(
             "CURRENCY_SCALE_REQUIRED",
@@ -691,11 +839,16 @@ async fn validate_references(
     refs: &Refs,
     input: &PostingSetupInput,
 ) -> PgResult<()> {
-    let chart = refs.charts.iter().find(|row| row.id == input.get("chartId").unwrap_or_default() && row.status == "active")
-        .ok_or_else(|| PgTransactionError::Business(BusinessError::invalid(
-            "COMMERCE_POSTING_ACCOUNTS_INVALID",
-            "Choose an active chart belonging to this Company.",
-        )))?;
+    let chart = refs
+        .charts
+        .iter()
+        .find(|row| row.id == input.get("chartId").unwrap_or_default() && row.status == "active")
+        .ok_or_else(|| {
+            PgTransactionError::Business(BusinessError::invalid(
+                "COMMERCE_POSTING_ACCOUNTS_INVALID",
+                "Choose an active chart belonging to this Company.",
+            ))
+        })?;
     let input_currency = input.get("currency").unwrap_or_default();
     for (field, category, control) in ACCOUNT_RULES {
         let wanted = input.get(field).unwrap_or_default();
@@ -705,7 +858,8 @@ async fn validate_references(
                 && account.chart_id == chart.id
                 && account.category == category
                 && account.control_kind == control
-                && (account.currency.as_deref() == Some(input_currency) || account.currency.as_deref() == Some(chart.base_currency.as_str()))
+                && (account.currency.as_deref() == Some(input_currency)
+                    || account.currency.as_deref() == Some(chart.base_currency.as_str()))
         });
         if !valid {
             return Err(PgTransactionError::Business(BusinessError::invalid(
@@ -720,9 +874,24 @@ async fn validate_references(
 }
 
 fn same_mapping(configuration: &Option<Value>, input: &PostingSetupInput) -> bool {
-    let Some(configuration) = configuration else { return false };
-    ["chartId", "currency", "receivableAccountId", "payableAccountId", "revenueAccountId", "inventoryAccountId", "clearingAccountId", "cogsAccountId", "inputTaxAccountId", "outputTaxAccountId", "cashAccountId"]
-        .iter().all(|field| configuration.get(*field).and_then(Value::as_str) == input.get(field))
+    let Some(configuration) = configuration else {
+        return false;
+    };
+    [
+        "chartId",
+        "currency",
+        "receivableAccountId",
+        "payableAccountId",
+        "revenueAccountId",
+        "inventoryAccountId",
+        "clearingAccountId",
+        "cogsAccountId",
+        "inputTaxAccountId",
+        "outputTaxAccountId",
+        "cashAccountId",
+    ]
+    .iter()
+    .all(|field| configuration.get(*field).and_then(Value::as_str) == input.get(field))
 }
 
 async fn resolve_drift(
@@ -731,7 +900,56 @@ async fn resolve_drift(
     holding_slug: &str,
     headers: &HeaderMap,
 ) -> PgResult<PostingPrereqSession> {
-    sessions.resolve(host, holding_slug, headers).await.map_err(PgTransactionError::Business)
+    sessions
+        .resolve(host, holding_slug, headers)
+        .await
+        .map_err(PgTransactionError::Business)
+}
+
+fn emergency_until(session: &PostingPrereqSession) -> String {
+    match serde_json::from_str::<Value>(&session.actor.iam_json) {
+        Ok(parsed) => parsed
+            .get("emergencyUntil")
+            .cloned()
+            .unwrap_or(Value::Null)
+            .to_string(),
+        Err(_) => "null".to_owned(),
+    }
+}
+
+/// Whether `iam_json` parses to an object carrying a `permissions`
+/// array, so the sales-goods image (whole iam verbatim) can cover
+/// permission drift. Empty/invalid iam reads `null` on both sides in
+/// the image, and a bare `{}` carries no permissions at all.
+fn iam_known(session: &PostingPrereqSession) -> bool {
+    serde_json::from_str::<Value>(&session.actor.iam_json)
+        .is_ok_and(|value| value.get("permissions").is_some_and(Value::is_array))
+}
+
+/// Drift-only compare (G5): the pinned posting tuple / sales-goods
+/// image plus the fields those preimages exclude but downstream reads
+/// — posting: `finance.read`/`finance.write` bits and
+/// `emergencyUntil`; sales-goods: `queued_assignment_version`, with a
+/// permissions/person fallback when either iam is not known (above).
+/// Preimages stay byte-identical.
+fn drift_changed(
+    session: &PostingPrereqSession,
+    current: &PostingPrereqSession,
+    sales_goods: bool,
+) -> bool {
+    if sales_goods {
+        sales_authority_image(session) != sales_authority_image(current)
+            || json_opt_i64(session.queued_assignment_version)
+                != json_opt_i64(current.queued_assignment_version)
+            || ((!iam_known(session) || !iam_known(current))
+                && (session.permissions != current.permissions
+                    || session.person_user_ids != current.person_user_ids))
+    } else {
+        posting_authority_tuple(session) != posting_authority_tuple(current)
+            || session.has_permission("finance.read") != current.has_permission("finance.read")
+            || session.has_permission("finance.write") != current.has_permission("finance.write")
+            || emergency_until(session) != emergency_until(current)
+    }
 }
 
 async fn posting_view_unit(
@@ -746,20 +964,56 @@ async fn posting_view_unit(
     lock_finance_setup_sources(connection).await?;
     let company_id = session.actor.company_id.clone();
     assert_modules(connection, &company_id, &["procurement", "finance"]).await?;
-    let accesses = purchases.read_purchased_accesses(connection, FinanceEnforcementMode::Enforced, &company_id, &POSTING_CAPABILITIES).await?;
-    if !every_allowed(&accesses, &POSTING_CAPABILITIES, FinanceCapabilityPurpose::History)? {
+    let accesses = purchases
+        .read_purchased_accesses(
+            connection,
+            FinanceEnforcementMode::Enforced,
+            &company_id,
+            &POSTING_CAPABILITIES,
+        )
+        .await?;
+    if !every_allowed(
+        &accesses,
+        &POSTING_CAPABILITIES,
+        FinanceCapabilityPurpose::History,
+    )? {
         return Ok(posting_unavailable(&company_id, "purchase-required"));
     }
     let configuration = current_mapping(connection, &company_id).await?;
     let refs = read_refs(connection, &company_id).await?;
     let (_, history) = read_commerce_state(connection, &company_id).await?;
-    let new_work = every_allowed(&accesses, &POSTING_CAPABILITIES, FinanceCapabilityPurpose::NewWork)?;
+    let new_work = every_allowed(
+        &accesses,
+        &POSTING_CAPABILITIES,
+        FinanceCapabilityPurpose::NewWork,
+    )?;
     let current = resolve_drift(sessions, &host, &holding_slug, &headers).await?;
-    if posting_authority_tuple(&session) != posting_authority_tuple(&current) {
-        return Err(conflict("COMMERCE_POSTING_CONTEXT_CHANGED", "The selected Finance authority changed during setup discovery.").into());
+    if drift_changed(&session, &current, false) {
+        return Err(conflict(
+            "COMMERCE_POSTING_CONTEXT_CHANGED",
+            "The selected Finance authority changed during setup discovery.",
+        )
+        .into());
     }
-    purchase_verdict(&accesses, &POSTING_CAPABILITIES, FinanceCapabilityPurpose::History)?.require()
-        .map_err(PgTransactionError::Business)?;
+    if !authority_ready(&current) {
+        return Ok(posting_unavailable(
+            &current.actor.company_id,
+            "authority-required",
+        ));
+    }
+    assert_modules(
+        connection,
+        &current.actor.company_id,
+        &["procurement", "finance"],
+    )
+    .await?;
+    purchase_verdict(
+        &accesses,
+        &POSTING_CAPABILITIES,
+        FinanceCapabilityPurpose::History,
+    )?
+    .require()
+    .map_err(PgTransactionError::Business)?;
     let configured = configuration.is_some();
     Ok(serde_json::json!({
         "companyId": company_id,
@@ -767,7 +1021,7 @@ async fn posting_view_unit(
         "configured": configured,
         "version": if configured { 1 } else { 0 },
         "canConfigure": !configured && !history && new_work,
-        "contextKey": posting_context_key(&session, &refs.image),
+        "contextKey": posting_context_key(&current, &refs.image),
         "configuration": configuration,
         "unavailableReason": null,
         "charts": chart_views(&refs),
@@ -787,8 +1041,19 @@ async fn sales_goods_view_unit(
     lock_finance_setup_sources(connection).await?;
     let company_id = session.actor.company_id.clone();
     assert_modules(connection, &company_id, &["sales", "finance"]).await?;
-    let accesses = purchases.read_purchased_accesses(connection, FinanceEnforcementMode::Enforced, &company_id, &SALES_GOODS_CAPABILITIES).await?;
-    if !every_allowed(&accesses, &SALES_GOODS_CAPABILITIES, FinanceCapabilityPurpose::History)? {
+    let accesses = purchases
+        .read_purchased_accesses(
+            connection,
+            FinanceEnforcementMode::Enforced,
+            &company_id,
+            &SALES_GOODS_CAPABILITIES,
+        )
+        .await?;
+    if !every_allowed(
+        &accesses,
+        &SALES_GOODS_CAPABILITIES,
+        FinanceCapabilityPurpose::History,
+    )? {
         return Ok(sales_goods_unavailable(&company_id, "purchase-required"));
     }
     let configuration = current_mapping(connection, &company_id).await?;
@@ -805,19 +1070,39 @@ async fn sales_goods_view_unit(
         None
     };
     let current = resolve_drift(sessions, &host, &holding_slug, &headers).await?;
-    if sales_authority_image(&session) != sales_authority_image(&current) {
-        return Err(conflict("SALES_GOODS_POSTING_CONTEXT_CHANGED", "The selected Finance authority changed during Sales goods setup discovery.").into());
+    if drift_changed(&session, &current, true) {
+        return Err(conflict(
+            "SALES_GOODS_POSTING_CONTEXT_CHANGED",
+            "The selected Finance authority changed during Sales goods setup discovery.",
+        )
+        .into());
     }
-    purchase_verdict(&accesses, &SALES_GOODS_CAPABILITIES, FinanceCapabilityPurpose::History)?.require()
-        .map_err(PgTransactionError::Business)?;
-    let new_work = every_allowed(&accesses, &SALES_GOODS_CAPABILITIES, FinanceCapabilityPurpose::NewWork)?;
+    if !authority_ready(&current) {
+        return Ok(sales_goods_unavailable(
+            &current.actor.company_id,
+            "authority-required",
+        ));
+    }
+    assert_modules(connection, &current.actor.company_id, &["sales", "finance"]).await?;
+    purchase_verdict(
+        &accesses,
+        &SALES_GOODS_CAPABILITIES,
+        FinanceCapabilityPurpose::History,
+    )?
+    .require()
+    .map_err(PgTransactionError::Business)?;
+    let new_work = every_allowed(
+        &accesses,
+        &SALES_GOODS_CAPABILITIES,
+        FinanceCapabilityPurpose::NewWork,
+    )?;
     Ok(serde_json::json!({
         "companyId": company_id,
         "available": true,
         "configured": configured,
         "version": if configured { 1 } else { 0 },
         "canConfigure": !configured && reason.is_none() && new_work,
-        "contextKey": sales_goods_context_key(&session, &finance, &documents, &configuration),
+        "contextKey": sales_goods_context_key(&current, &finance, &documents, &configuration),
         "configuration": configuration,
         "expectedSalesDefaults": match &finance.expected_sales_defaults {
             Some((id, version)) => serde_json::json!({"id": id, "version": version}),
@@ -849,9 +1134,22 @@ async fn init_posting_unit(
     require_post_authority(&session, false).map_err(PgTransactionError::Business)?;
     assert_modules(connection, &company_id, &["procurement", "finance"]).await?;
     let replay = receipt_exists(connection, &key, POSTING_OPERATION, &user_id, &company_id).await?;
-    let accesses = purchases.read_purchased_accesses(connection, FinanceEnforcementMode::Enforced, &company_id, &POSTING_CAPABILITIES).await?;
-    let purpose = if replay { FinanceCapabilityPurpose::History } else { FinanceCapabilityPurpose::NewWork };
-    purchase_verdict(&accesses, &POSTING_CAPABILITIES, purpose)?.require().map_err(PgTransactionError::Business)?;
+    let accesses = purchases
+        .read_purchased_accesses(
+            connection,
+            FinanceEnforcementMode::Enforced,
+            &company_id,
+            &POSTING_CAPABILITIES,
+        )
+        .await?;
+    let purpose = if replay {
+        FinanceCapabilityPurpose::History
+    } else {
+        FinanceCapabilityPurpose::NewWork
+    };
+    purchase_verdict(&accesses, &POSTING_CAPABILITIES, purpose)?
+        .require()
+        .map_err(PgTransactionError::Business)?;
     let mut expected_context = String::new();
     let mut references_image = String::new();
     if !replay {
@@ -867,18 +1165,46 @@ async fn init_posting_unit(
         }
         validate_references(connection, &company_id, &refs, &input).await?;
     }
-    let result = initialize_posting_setup(connection, &company_id, &user_id, &raw, &key, now, &expected_context).await?;
+    let result = initialize_posting_setup(
+        connection,
+        &company_id,
+        &user_id,
+        &raw,
+        &key,
+        now,
+        &expected_context,
+    )
+    .await?;
     let current = resolve_drift(sessions, &host, &holding_slug, &headers).await?;
-    if posting_authority_tuple(&session) != posting_authority_tuple(&current) {
-        return Err(conflict("COMMERCE_POSTING_CONTEXT_CHANGED", "The selected Finance authority changed before configuration completed.").into());
+    if drift_changed(&session, &current, false) {
+        return Err(conflict(
+            "COMMERCE_POSTING_CONTEXT_CHANGED",
+            "The selected Finance authority changed before configuration completed.",
+        )
+        .into());
     }
+    require_post_authority(&current, false).map_err(PgTransactionError::Business)?;
+    assert_modules(
+        connection,
+        &current.actor.company_id,
+        &["procurement", "finance"],
+    )
+    .await?;
     if !same_mapping(&current_mapping(connection, &company_id).await?, &input) {
-        return Err(conflict("COMMERCE_POSTING_SOURCE_CHANGED", "The original Company posting mapping changed before completion.").into());
+        return Err(conflict(
+            "COMMERCE_POSTING_SOURCE_CHANGED",
+            "The original Company posting mapping changed before completion.",
+        )
+        .into());
     }
     if !replay {
         let after = read_refs(connection, &company_id).await?;
         if after.image != references_image {
-            return Err(conflict("COMMERCE_POSTING_SOURCE_CHANGED", "The original accounting references changed before completion.").into());
+            return Err(conflict(
+                "COMMERCE_POSTING_SOURCE_CHANGED",
+                "The original accounting references changed before completion.",
+            )
+            .into());
         }
         let (_, history) = read_commerce_state(connection, &company_id).await?;
         if history {
@@ -889,12 +1215,15 @@ async fn init_posting_unit(
 }
 
 fn approved_default_matches(defaults: &Option<EditionRow>, input: &PostingSetupInput) -> bool {
-    let Some(defaults) = defaults else { return true };
+    let Some(defaults) = defaults else {
+        return true;
+    };
     input.get("chartId") == Some(defaults.chart_id.as_str())
         && input.get("currency") == Some(defaults.currency.as_str())
         && input.get("receivableAccountId") == Some(defaults.receivable_account_id.as_str())
         && input.get("revenueAccountId") == Some(defaults.revenue_account_id.as_str())
-        && (defaults.tax_account_id.is_none() || input.get("outputTaxAccountId") == defaults.tax_account_id.as_deref())
+        && (defaults.tax_account_id.is_none()
+            || input.get("outputTaxAccountId") == defaults.tax_account_id.as_deref())
 }
 
 async fn init_sales_goods_unit(
@@ -915,10 +1244,30 @@ async fn init_sales_goods_unit(
     let user_id = session.actor.user_id.clone();
     require_post_authority(&session, true).map_err(PgTransactionError::Business)?;
     assert_modules(connection, &company_id, &["sales", "finance"]).await?;
-    let replay = receipt_exists(connection, &key, SALES_GOODS_OPERATION, &user_id, &company_id).await?;
-    let accesses = purchases.read_purchased_accesses(connection, FinanceEnforcementMode::Enforced, &company_id, &SALES_GOODS_CAPABILITIES).await?;
-    let purpose = if replay { FinanceCapabilityPurpose::History } else { FinanceCapabilityPurpose::NewWork };
-    purchase_verdict(&accesses, &SALES_GOODS_CAPABILITIES, purpose)?.require().map_err(PgTransactionError::Business)?;
+    let replay = receipt_exists(
+        connection,
+        &key,
+        SALES_GOODS_OPERATION,
+        &user_id,
+        &company_id,
+    )
+    .await?;
+    let accesses = purchases
+        .read_purchased_accesses(
+            connection,
+            FinanceEnforcementMode::Enforced,
+            &company_id,
+            &SALES_GOODS_CAPABILITIES,
+        )
+        .await?;
+    let purpose = if replay {
+        FinanceCapabilityPurpose::History
+    } else {
+        FinanceCapabilityPurpose::NewWork
+    };
+    purchase_verdict(&accesses, &SALES_GOODS_CAPABILITIES, purpose)?
+        .require()
+        .map_err(PgTransactionError::Business)?;
     let configuration = current_mapping(connection, &company_id).await?;
     let finance = read_finance_state(connection, &company_id).await?;
     let documents = read_document_state(connection, &company_id).await?;
@@ -947,14 +1296,40 @@ async fn init_sales_goods_unit(
             return Err(conflict("SALES_GOODS_POSTING_DEFAULTS_CHANGED", "Retain the current independently approved Sales ledger, currency, receivable, revenue and VAT settings.").into());
         }
     }
-    let expected_context = if replay { String::new() } else { computed_context };
-    let result = initialize_sales_goods_posting_setup(connection, &company_id, &user_id, &raw, &key, now, &expected_context).await?;
+    let expected_context = if replay {
+        String::new()
+    } else {
+        computed_context
+    };
+    let result = initialize_sales_goods_posting_setup(
+        connection,
+        &company_id,
+        &user_id,
+        &raw,
+        &key,
+        now,
+        &expected_context,
+    )
+    .await?;
     let current = resolve_drift(sessions, &host, &holding_slug, &headers).await?;
-    if sales_authority_image(&session) != sales_authority_image(&current) {
-        return Err(conflict("SALES_GOODS_POSTING_CONTEXT_CHANGED", "The selected Finance authority changed before Sales goods setup completed.").into());
+    if drift_changed(&session, &current, true) {
+        return Err(conflict(
+            "SALES_GOODS_POSTING_CONTEXT_CHANGED",
+            "The selected Finance authority changed before Sales goods setup completed.",
+        )
+        .into());
     }
-    if !same_mapping(&current_mapping(connection, &company_id).await?, &input.base) {
-        return Err(conflict("SALES_GOODS_POSTING_SOURCE_CHANGED", "The original goods posting mapping changed before completion.").into());
+    require_post_authority(&current, true).map_err(PgTransactionError::Business)?;
+    assert_modules(connection, &current.actor.company_id, &["sales", "finance"]).await?;
+    if !same_mapping(
+        &current_mapping(connection, &company_id).await?,
+        &input.base,
+    ) {
+        return Err(conflict(
+            "SALES_GOODS_POSTING_SOURCE_CHANGED",
+            "The original goods posting mapping changed before completion.",
+        )
+        .into());
     }
     let final_finance = read_finance_state(connection, &company_id).await?;
     let final_documents = read_document_state(connection, &company_id).await?;
@@ -962,7 +1337,11 @@ async fn init_sales_goods_unit(
         || documents.image != final_documents.image
         || (!replay && finance.defaults.is_some() && finance.service != final_finance.service)
     {
-        return Err(conflict("SALES_GOODS_POSTING_SOURCE_CHANGED", "The original reviewed Sales settings or document economics changed before completion.").into());
+        return Err(conflict(
+            "SALES_GOODS_POSTING_SOURCE_CHANGED",
+            "The original reviewed Sales settings or document economics changed before completion.",
+        )
+        .into());
     }
     Ok(result)
 }
@@ -982,26 +1361,48 @@ impl CommercePostingSetupBackend {
         sessions: Arc<dyn PostingPrereqSessionPort>,
         purchases: Arc<dyn PostingPrereqPurchasePort>,
     ) -> Self {
-        Self { pool, clock, sessions, purchases }
+        Self {
+            pool,
+            clock,
+            sessions,
+            purchases,
+        }
     }
 
-    async fn resolve(&self, request: &PostingSetupHttpRequest<'_>) -> Result<PostingPrereqSession, BusinessError> {
-        self.sessions.resolve(request.host, request.holding_slug, request.headers).await
+    async fn resolve(
+        &self,
+        request: &PostingSetupHttpRequest<'_>,
+    ) -> Result<PostingPrereqSession, BusinessError> {
+        self.sessions
+            .resolve(request.host, request.holding_slug, request.headers)
+            .await
     }
 }
 
 fn command_key(request: &PostingSetupHttpRequest<'_>) -> Result<String, BusinessError> {
-    request.key.map(|key| key.as_str().to_owned()).ok_or_else(|| {
-        BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key for this action.")
-    })
+    request
+        .key
+        .map(|key| key.as_str().to_owned())
+        .ok_or_else(|| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Use a valid Idempotency-Key for this action.",
+            )
+        })
 }
 
 impl PostingSetupHttpBackend for CommercePostingSetupBackend {
-    fn get_posting<'a>(&'a self, request: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+    fn get_posting<'a>(
+        &'a self,
+        request: PostingSetupHttpRequest<'a>,
+    ) -> PostingSetupHttpFuture<'a, Value> {
         Box::pin(async move {
             let session = self.resolve(&request).await?;
             if !authority_ready(&session) {
-                return Ok(posting_unavailable(&session.actor.company_id.clone(), "authority-required"));
+                return Ok(posting_unavailable(
+                    &session.actor.company_id.clone(),
+                    "authority-required",
+                ));
             }
             let purchases = self.purchases.clone();
             let sessions = self.sessions.clone();
@@ -1017,7 +1418,16 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
                     let headers = headers.clone();
                     let session = session.clone();
                     Box::pin(async move {
-                        posting_view_unit(connection, &purchases, &sessions, host, holding_slug, headers, session).await
+                        posting_view_unit(
+                            connection,
+                            &purchases,
+                            &sessions,
+                            host,
+                            holding_slug,
+                            headers,
+                            session,
+                        )
+                        .await
                     })
                 })
                 .await
@@ -1025,7 +1435,10 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
         })
     }
 
-    fn init_posting<'a>(&'a self, request: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+    fn init_posting<'a>(
+        &'a self,
+        request: PostingSetupHttpRequest<'a>,
+    ) -> PostingSetupHttpFuture<'a, Value> {
         Box::pin(async move {
             // Parse first, before session/purchase work (TS route precedence).
             let raw = request.body.cloned().unwrap_or(Value::Null);
@@ -1050,7 +1463,20 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
                     let input = input.clone();
                     let key = key.clone();
                     Box::pin(async move {
-                        init_posting_unit(connection, &purchases, &sessions, host, holding_slug, headers, session, raw, input, key, now).await
+                        init_posting_unit(
+                            connection,
+                            &purchases,
+                            &sessions,
+                            host,
+                            holding_slug,
+                            headers,
+                            session,
+                            raw,
+                            input,
+                            key,
+                            now,
+                        )
+                        .await
                     })
                 })
                 .await
@@ -1058,11 +1484,17 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
         })
     }
 
-    fn get_sales_goods<'a>(&'a self, request: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+    fn get_sales_goods<'a>(
+        &'a self,
+        request: PostingSetupHttpRequest<'a>,
+    ) -> PostingSetupHttpFuture<'a, Value> {
         Box::pin(async move {
             let session = self.resolve(&request).await?;
             if !authority_ready(&session) {
-                return Ok(sales_goods_unavailable(&session.actor.company_id.clone(), "authority-required"));
+                return Ok(sales_goods_unavailable(
+                    &session.actor.company_id.clone(),
+                    "authority-required",
+                ));
             }
             let purchases = self.purchases.clone();
             let sessions = self.sessions.clone();
@@ -1078,7 +1510,16 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
                     let headers = headers.clone();
                     let session = session.clone();
                     Box::pin(async move {
-                        sales_goods_view_unit(connection, &purchases, &sessions, host, holding_slug, headers, session).await
+                        sales_goods_view_unit(
+                            connection,
+                            &purchases,
+                            &sessions,
+                            host,
+                            holding_slug,
+                            headers,
+                            session,
+                        )
+                        .await
                     })
                 })
                 .await
@@ -1086,7 +1527,10 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
         })
     }
 
-    fn init_sales_goods<'a>(&'a self, request: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+    fn init_sales_goods<'a>(
+        &'a self,
+        request: PostingSetupHttpRequest<'a>,
+    ) -> PostingSetupHttpFuture<'a, Value> {
         Box::pin(async move {
             // Parse first, before session/purchase work (TS route precedence).
             let raw = request.body.cloned().unwrap_or(Value::Null);
@@ -1111,7 +1555,20 @@ impl PostingSetupHttpBackend for CommercePostingSetupBackend {
                     let input = input.clone();
                     let key = key.clone();
                     Box::pin(async move {
-                        init_sales_goods_unit(connection, &purchases, &sessions, host, holding_slug, headers, session, raw, input, key, now).await
+                        init_sales_goods_unit(
+                            connection,
+                            &purchases,
+                            &sessions,
+                            host,
+                            holding_slug,
+                            headers,
+                            session,
+                            raw,
+                            input,
+                            key,
+                            now,
+                        )
+                        .await
                     })
                 })
                 .await
@@ -1198,9 +1655,8 @@ mod tests {
 
     fn session_with_authority() -> PostingPrereqSession {
         let mut session = session();
-        session.authority = Some(
-            serde_json::json!({"sessionId": "s1", "revision": 2, "assignmentVersion": 1}),
-        );
+        session.authority =
+            Some(serde_json::json!({"sessionId": "s1", "revision": 2, "assignmentVersion": 1}));
         session
     }
 
@@ -1240,9 +1696,7 @@ mod tests {
         assert!(EFFECTIVE_SQL.contains("WHERE s.company_id=$1"));
         // Fallback arm (`finance_rd_commerce_sales_defaults`).
         assert!(SALES_DEFAULTS_SQL.contains("d.tax_account_id output_tax_account_id"));
-        assert!(
-            SALES_DEFAULTS_SQL.contains("ORDER BY d.created_at DESC,d.id LIMIT 1")
-        );
+        assert!(SALES_DEFAULTS_SQL.contains("ORDER BY d.created_at DESC,d.id LIMIT 1"));
         assert!(SALES_DEFAULTS_SQL.contains("WHERE d.company_id=$1 AND d.status='approved'"));
     }
 
@@ -1288,9 +1742,70 @@ mod tests {
     }
 
     #[test]
+    fn drift_compare_covers_fields_excluded_from_preimages() {
+        let base = session();
+        assert!(!drift_changed(&base, &base.clone(), false));
+        assert!(!drift_changed(&base, &base.clone(), true));
+
+        // Posting: tuple excludes permissions/emergencyUntil.
+        let mut no_write = base.clone();
+        no_write.permissions = vec!["finance.read".into()];
+        assert_eq!(
+            posting_authority_tuple(&base),
+            posting_authority_tuple(&no_write)
+        );
+        assert!(drift_changed(&base, &no_write, false));
+        let mut no_read = base.clone();
+        no_read.permissions = vec!["finance.write".into()];
+        assert!(drift_changed(&base, &no_read, false));
+        let mut emergency = base.clone();
+        emergency.actor.iam_json = "{\"emergencyUntil\":123}".into();
+        assert_eq!(
+            posting_authority_tuple(&base),
+            posting_authority_tuple(&emergency)
+        );
+        assert!(drift_changed(&base, &emergency, false));
+        // Unrelated permission added mid-request passes (TS final authority).
+        let mut extra = base.clone();
+        extra.permissions.push("calendar.read".into());
+        assert!(!drift_changed(&base, &extra, false));
+
+        // Sales-goods: image excludes queued_assignment_version.
+        let mut queued = base.clone();
+        queued.queued_assignment_version = Some(4);
+        assert_eq!(sales_authority_image(&base), sales_authority_image(&queued));
+        assert!(drift_changed(&base, &queued, true));
+        // Whole-iam image already covers iam permission flips.
+        let mut iam_flip = base.clone();
+        iam_flip.actor.iam_json =
+            "{\"personUserIds\":[\"u1\"],\"permissions\":[\"finance.read\"]}".into();
+        assert_ne!(
+            sales_authority_image(&base),
+            sales_authority_image(&iam_flip)
+        );
+        assert!(drift_changed(&base, &iam_flip, true));
+        // Valid iam: permissions vec alone is not compared (bind keeps in sync).
+        let mut vec_only = base.clone();
+        vec_only.permissions = vec!["finance.read".into()];
+        assert!(!drift_changed(&base, &vec_only, true));
+        // Empty/bare iam: image cannot cover permissions, fallback compares vecs.
+        for iam in ["", "{}"] {
+            let mut bare = base.clone();
+            bare.actor.iam_json = iam.into();
+            bare.permissions = vec!["finance.read".into()];
+            let mut bare_other = base.clone();
+            bare_other.actor.iam_json = iam.into();
+            assert!(drift_changed(&bare, &bare_other, true), "iam={iam:?}");
+        }
+    }
+
+    #[test]
     fn account_rules_pin_ts_category_control_table() {
         assert_eq!(ACCOUNT_RULES.len(), 9);
-        assert_eq!(ACCOUNT_RULES[0], ("receivableAccountId", "asset", "receivable"));
+        assert_eq!(
+            ACCOUNT_RULES[0],
+            ("receivableAccountId", "asset", "receivable")
+        );
         assert_eq!(ACCOUNT_RULES[8], ("cashAccountId", "asset", "bank"));
     }
 }
