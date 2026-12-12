@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36928,
+    "revision": 36932,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T15:44:51.420Z",
-      "expiresAt": "2026-12-12T16:14:51.420Z",
+      "heartbeatAt": "2026-12-12T15:45:50.334Z",
+      "expiresAt": "2026-12-12T16:15:50.334Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -36854,14 +36854,7 @@
           "owner:collaboration"
         ],
         "status": "blocked",
-        "claim": {
-          "runId": "run-20261212-muse-lead-r4",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T15:11:40.222Z",
-          "heartbeatAt": "2026-12-12T15:44:51.420Z",
-          "expiresAt": "2026-12-12T16:14:51.420Z",
-          "generation": 352
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -36882,15 +36875,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "OC796 checkpoint: TS manageMessaging/guardOwnerVersion/removeMembers/removeChannelMembers still live + TS oracles call it (B1); recorded checks sourceSha=WORKTREE, implementedCommit null, dead crate erpx-server-collaboration (B2). Next: delete TS manage surface, fresh SHA-bound checks, claim->integrating->migrated.",
+        "blocker": "handoff",
+        "nextAction": "Checkpoint: messaging-manage remains B1-blocked (orphans-reuse OC796 evidence in lane report); claim released by lead to unblock calendar packets. Next: re-claim when people-prep boundary (N144 sketch) lands.",
         "handoff": {
-          "runId": "run-20261113-g",
-          "agentId": "worker-collab-messaging",
-          "at": "2026-11-13T04:27:19.455Z",
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T15:45:50.975Z",
           "previousStatus": "blocked",
-          "reason": "released with work preserved",
-          "nextAction": "Producer landed: native messaging.manage room/team command compiles and its crate tests pass. Remaining before migrate: switch POST /messaging/rooms/{id} and /messaging/teams/{id} to the native transport with no TS fallback, delete the TS manageMessaging branch and the guardOwnerVersion/rename/removeMembers/removeChannelMembers writers, and migrate the manage oracles in tests/integration/{collaboration,organization,commercial}. The Files-owned upload port is tracked as migrate.collaboration.messaging-attachment-upload."
+          "reason": "handoff",
+          "nextAction": "Checkpoint: messaging-manage remains B1-blocked (orphans-reuse OC796 evidence in lane report); claim released by lead to unblock calendar packets. Next: re-claim when people-prep boundary (N144 sketch) lands."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -119572,8 +119565,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:11:37.578Z",
-          "heartbeatAt": "2026-12-12T15:44:51.420Z",
-          "expiresAt": "2026-12-12T16:14:51.420Z",
+          "heartbeatAt": "2026-12-12T15:45:50.334Z",
+          "expiresAt": "2026-12-12T16:15:50.334Z",
           "generation": 352
         },
         "baseSha": null,
@@ -288400,8 +288393,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "N141",
           "claimedAt": "2026-12-12T15:42:10.615Z",
-          "heartbeatAt": "2026-12-12T15:44:51.420Z",
-          "expiresAt": "2026-12-12T16:14:51.420Z",
+          "heartbeatAt": "2026-12-12T15:45:50.334Z",
+          "expiresAt": "2026-12-12T16:15:50.334Z",
           "generation": 352
         },
         "checks": [],
@@ -362896,8 +362889,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:40:32.220Z",
-          "heartbeatAt": "2026-12-12T15:44:51.420Z",
-          "expiresAt": "2026-12-12T16:14:51.420Z",
+          "heartbeatAt": "2026-12-12T15:45:50.334Z",
+          "expiresAt": "2026-12-12T16:15:50.334Z",
           "generation": 352
         },
         "baseSha": null,
@@ -362937,11 +362930,18 @@
         "owner": "collaboration",
         "title": "Collaboration calendar announcements read slice",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "muse-lead",
+          "claimedAt": "2026-12-12T15:45:51.626Z",
+          "heartbeatAt": "2026-12-12T15:45:51.626Z",
+          "expiresAt": "2026-12-12T16:15:51.626Z",
+          "generation": 352
+        },
         "baseSha": null,
         "implementedCommit": "2265b4818e0c736f8406e5bedce701ddc7aa3ade",
         "lastPushedSha": "2265b4818e0c736f8406e5bedce701ddc7aa3ade",
@@ -362954,7 +362954,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261212-muse-lead-r3",
           "agentId": "muse-lead",
@@ -362972,7 +362972,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Announcements native: service 2237849322, read dispatch backend 2389c2d8ba, GET template ef100d1646, POST router 7e28e5de68+2265b4818e. Next: integrating claim with fresh retirement delta."
+        "nextAction": "N110 checkpoint: TS GET + announcements POST deleted (mount native_lane_mounts, gateway json:843/919, OC754). Remaining: tasks-write people-preparation boundary A2 (N144 sketch ready: 2-file patch, no new trait) + clearance B3/B4; calendar-api suite needs native retarget. Next: apply N144 sketch, cargo test calendar, then claim->integrating->migrated."
       },
       {
         "id": "migrate.projects.wbs-purchase-gate",
@@ -363607,16 +363607,16 @@
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 17,
+        "ready_for_integration": 16,
         "integrating": 0,
         "migrated": 2863,
-        "blocked": 465,
+        "blocked": 466,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T15:44:51.429Z",
+    "updatedAt": "2026-12-12T15:45:52.333Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
