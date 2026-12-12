@@ -502,3 +502,346 @@ async fn cancel_handler(
     };
     state.cancel(&headers, &holding_slug, &move_id, &body).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    const INPUT: &str = r#"{"positionId":"position-2","expectedVersion":3,"targetKind":"level","targetId":"level-3","effectiveAt":1800003600000,"reason":"Promote the reviewed position","managerAssignments":[]}"#;
+    const VALIDATION: &str = r#"{"error":{"code":"VALIDATION_FAILED","message":"Provide a complete position move request."}}"#;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl PositionMoveHttpBackend for Probe {
+        fn list<'a>(
+            &'a self,
+            request: PositionMoveListHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async move {
+                self.seen
+                    .lock()
+                    .unwrap()
+                    .push(format!("list:{:?}", request.move_id));
+                Ok(json!([{"id": "position-move-key", "status": "scheduled"}]))
+            })
+        }
+
+        fn preview<'a>(
+            &'a self,
+            request: PositionMovePreviewHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async move {
+                self.seen
+                    .lock()
+                    .unwrap()
+                    .push(format!("preview:{}", request.input.position_id));
+                Ok(json!({"ready": true, "previewToken": "preview-token", "expiresAt": 2000}))
+            })
+        }
+
+        fn submit<'a>(
+            &'a self,
+            request: PositionMoveSubmitHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push(format!(
+                    "submit:{}:{}:{}:{}",
+                    request.key, request.input.position_id, request.preview_token, request.expires_at
+                ));
+                Ok(json!({"id": "position-move-key", "version": 1, "status": "scheduled", "effectiveAt": 1800003600000_i64}))
+            })
+        }
+
+        fn cancel<'a>(
+            &'a self,
+            request: CancelPositionMoveHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push(format!(
+                    "cancel:{}:{}:{}",
+                    request.key, request.move_id, request.expected_version
+                ));
+                Ok(json!({"id": "position-move-key", "version": 2, "status": "cancelled"}))
+            })
+        }
+    }
+
+    struct Failing;
+
+    impl PositionMoveHttpBackend for Failing {
+        fn list<'a>(&'a self, _: PositionMoveListHttpRequest<'a>) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "POSITION_MOVE_CHANGED",
+                    "The reviewed organization changed. Preview the entire move again.",
+                ))
+            })
+        }
+
+        fn preview<'a>(
+            &'a self,
+            _: PositionMovePreviewHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "POSITION_MOVE_CHANGED",
+                    "The reviewed organization changed. Preview the entire move again.",
+                ))
+            })
+        }
+
+        fn submit<'a>(
+            &'a self,
+            _: PositionMoveSubmitHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "POSITION_MOVE_CHANGED",
+                    "The reviewed organization changed. Preview the entire move again.",
+                ))
+            })
+        }
+
+        fn cancel<'a>(
+            &'a self,
+            _: CancelPositionMoveHttpRequest<'a>,
+        ) -> PositionMoveHttpFuture<'a> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "POSITION_MOVE_CHANGED",
+                    "The reviewed organization changed. Preview the entire move again.",
+                ))
+            })
+        }
+    }
+
+    fn target(backend: Arc<dyn PositionMoveHttpBackend>) -> PositionMoveHttpTarget {
+        PositionMoveHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        }
+    }
+
+    #[test]
+    fn target_configuration_requires_distinct_exact_https_holdings() {
+        let backend: Arc<dyn PositionMoveHttpBackend> = Arc::new(Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        });
+        assert!(position_moves_router(vec![target(backend.clone())]).is_ok());
+        assert!(position_moves_router(vec![target(backend.clone()), target(backend.clone())]).is_err());
+        assert!(
+            position_moves_router(vec![PositionMoveHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..target(backend.clone())
+            }])
+            .is_err()
+        );
+        assert!(
+            position_moves_router(vec![PositionMoveHttpTarget {
+                holding_slug: "Acme".into(),
+                ..target(backend)
+            }])
+            .is_err()
+        );
+    }
+
+    async fn start(
+        backend: Arc<dyn PositionMoveHttpBackend>,
+    ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let router = position_moves_router(vec![target(backend)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        (addr, server)
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        (status, head.to_lowercase(), body.to_owned())
+    }
+
+    fn post(path: &str, body: &str, key: Option<&str>) -> String {
+        let key_header = key.map_or(String::new(), |value| format!("Idempotency-Key: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\n{key_header}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn actual_router_pins_success_envelopes_and_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = start(Arc::new(Probe { seen: seen.clone() })).await;
+        let base = "/api/v1/holdings/acme/people/organization/position-moves";
+
+        let (status, head, body) = http(
+            addr,
+            format!("GET {base} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert!(head.contains("content-type: application/json"));
+        assert!(head.contains("cache-control: private, no-store"));
+        assert_eq!(body, r#"{"data":[{"id":"position-move-key","status":"scheduled"}]}"#);
+
+        let (status, _, body) = http(
+            addr,
+            format!("GET {base}/position-move-key HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"data":[{"id":"position-move-key","status":"scheduled"}]}"#);
+
+        let (status, _, body) = http(addr, post(&format!("{base}/preview"), INPUT, None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"data":{"expiresAt":2000,"previewToken":"preview-token","ready":true}}"#);
+
+        let submit_body = INPUT.replacen('}', r#","previewToken":"preview-token","expiresAt":2000}"#, 1);
+        let (status, _, body) = http(
+            addr,
+            post(&format!("{base}/submit"), &submit_body, Some("organization-key-0001")),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            r#"{"data":{"effectiveAt":1800003600000,"id":"position-move-key","status":"scheduled","version":1}}"#
+        );
+
+        let (status, _, body) = http(
+            addr,
+            post(
+                &format!("{base}/position-move-key/cancel"),
+                r#"{"expectedVersion":1}"#,
+                Some("organization-key-0002"),
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"data":{"id":"position-move-key","status":"cancelled","version":2}}"#);
+
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            &[
+                "list:None".to_owned(),
+                "list:Some(\"position-move-key\")".to_owned(),
+                "preview:position-2".to_owned(),
+                "submit:organization-key-0001:position-2:preview-token:2000".to_owned(),
+                "cancel:organization-key-0002:position-move-key:1".to_owned(),
+            ]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn actual_router_pins_exact_error_bytes() {
+        let (addr, server) = start(Arc::new(Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        }))
+        .await;
+        let base = "/api/v1/holdings/acme/people/organization/position-moves";
+
+        let (status, _, body) = http(
+            addr,
+            format!("GET {base} HTTP/1.1\r\nHost: unknown.example.test\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+
+        let forbidden = post(&format!("{base}/submit"), INPUT, Some("organization-key-0001"))
+            .replace("https://acme.example.test", "https://other.example.test");
+        let (status, _, body) = http(addr, forbidden).await;
+        assert_eq!(status, 403);
+        assert_eq!(body, r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#);
+
+        let (status, _, body) = http(
+            addr,
+            post(&format!("{base}/preview"), INPUT, Some("organization-key-0001")),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, VALIDATION);
+
+        let (status, _, body) = http(addr, post(&format!("{base}/submit"), INPUT, None)).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#
+        );
+
+        let (status, _, body) = http(
+            addr,
+            post(&format!("{base}/submit"), INPUT, Some("organization-key-0001")),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, VALIDATION);
+
+        let (status, _, body) = http(
+            addr,
+            post(
+                &format!("{base}/position-move-key/cancel"),
+                r#"{"expectedVersion":0}"#,
+                Some("organization-key-0002"),
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, VALIDATION);
+
+        let (status, _, body) = http(addr, post(&format!("{base}/preview"), "{", None)).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, VALIDATION);
+
+        let wrong_type = post(&format!("{base}/submit"), INPUT, Some("organization-key-0001"))
+            .replace("application/json", "text/plain");
+        let (status, _, body) = http(addr, wrong_type).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, VALIDATION);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn actual_router_maps_backend_conflict_exactly() {
+        let (addr, server) = start(Arc::new(Failing)).await;
+        let (status, _, body) = http(
+            addr,
+            post(
+                "/api/v1/holdings/acme/people/organization/position-moves/preview",
+                INPUT,
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(status, 409);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"POSITION_MOVE_CHANGED","message":"The reviewed organization changed. Preview the entire move again."}}"#
+        );
+        server.abort();
+    }
+}
