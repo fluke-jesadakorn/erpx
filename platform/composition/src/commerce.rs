@@ -33,6 +33,10 @@ use erpx_commerce_server::public::sales_delivery::{
     SalesDeliveryStockAppliedAllocation, SalesDeliveryStockAppliedLine, SalesDeliveryStockRequest,
     deliver_sales_order, sales_delivery_wire,
 };
+use erpx_commercial_server::public::{
+    capability_decision::PgCapabilityDecisionReader,
+    purchases::{CapabilityPurpose, PackageEnforcementMode, current_package_catalogue},
+};
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
     account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request},
