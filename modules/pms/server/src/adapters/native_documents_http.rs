@@ -14,7 +14,7 @@ use crate::domain::native_documents::{
     valid_slug,
 };
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
     State, StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
@@ -24,6 +24,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
+
+const QUERY_LIMIT: usize = 4 * 1024;
 
 /// Registered Holding target. Host and slug must both match one config entry.
 pub struct DocumentTarget {
@@ -125,6 +127,64 @@ fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, 
         .transpose()
 }
 
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(value: &str) -> Result<String, BusinessError> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let high = bytes.get(index + 1).copied().and_then(hex_value);
+            let low = bytes.get(index + 2).copied().and_then(hex_value);
+            let (Some(high), Some(low)) = (high, low) else {
+                return Err(invalid_request());
+            };
+            out.push(high * 16 + low);
+            index += 3;
+        } else if bytes[index] == b'+' {
+            out.push(b' ');
+            index += 1;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| invalid_request())
+}
+
+/// One bounded query fact with duplicate-name refusal. Missing, malformed or
+/// duplicated names fail with the same JSON error as an invalid value, so no
+/// extractor rejection body leaks onto the wire.
+fn query_param(request: &Request, name: &str) -> Result<String, BusinessError> {
+    let raw = request.uri().query().ok_or_else(invalid_request)?;
+    if raw.len() > QUERY_LIMIT {
+        return Err(invalid_request());
+    }
+    let mut found = None;
+    for pair in raw.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if percent_decode(key)? != name {
+            continue;
+        }
+        if found.is_some() {
+            return Err(invalid_request());
+        }
+        found = Some(percent_decode(value)?);
+    }
+    found.ok_or_else(invalid_request)
+}
+
 fn reader_map(
     targets: Vec<(DocumentTarget, Arc<dyn DocumentRead>)>,
 ) -> Result<BTreeMap<(String, String), Arc<dyn DocumentRead>>, BusinessError> {
@@ -218,7 +278,6 @@ pub struct PostingParams {
 async fn document(
     State(state): State<Arc<LaneState>>,
     Path(slug): Path<String>,
-    Query(params): Query<DocumentParams>,
     request: Request,
 ) -> Response {
     let result = async move {
@@ -232,12 +291,11 @@ async fn document(
         let company = unique_header(request.headers(), CONTEXT_COMPANY)?
             .filter(|value| valid_id(value))
             .ok_or_else(invalid_request)?;
-        if !valid_id(&params.id) {
+        let id = query_param(&request, "id")?;
+        if !valid_id(&id) {
             return Err(invalid_request());
         }
-        let row = reader
-            .load(company, &DocumentQuery { id: params.id })
-            .await?;
+        let row = reader.load(company, &DocumentQuery { id }).await?;
         let row = row.map(|row| {
             serde_json::json!({
                 "id": row.id,
@@ -261,7 +319,6 @@ async fn document(
 async fn postings(
     State(state): State<Arc<LaneState>>,
     Path(slug): Path<String>,
-    Query(params): Query<PostingParams>,
     request: Request,
 ) -> Response {
     let result = async move {
@@ -275,17 +332,13 @@ async fn postings(
         let company = unique_header(request.headers(), CONTEXT_COMPANY)?
             .filter(|value| valid_id(value))
             .ok_or_else(invalid_request)?;
-        if !valid_id(&params.property) || !valid_id(&params.id) {
+        let property = query_param(&request, "property")?;
+        let id = query_param(&request, "id")?;
+        if !valid_id(&property) || !valid_id(&id) {
             return Err(invalid_request());
         }
         let rows = reader
-            .postings(
-                company,
-                &PostingQuery {
-                    property: params.property,
-                    document: params.id,
-                },
-            )
+            .postings(company, &PostingQuery { property, document: id })
             .await?;
         let rows = rows.map(|rows| {
             rows.into_iter()
@@ -417,13 +470,18 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 200);
-        assert_eq!(body["document"]["id"], "doc-1");
-        assert_eq!(body["document"]["property_id"], "property-1");
-        assert_eq!(body["document"]["guest_account_id"], "guest-1");
-        assert_eq!(body["document"]["kind"], "receipt");
-        assert_eq!(body["document"]["finance_id"], "finance-1");
-        assert_eq!(body["document"]["snapshot_json"], "{\"amount\":100}");
-        assert_eq!(body["document"]["created_at"], 99);
+        assert_eq!(
+            body,
+            serde_json::json!({"document": {
+                "id": "doc-1",
+                "property_id": "property-1",
+                "guest_account_id": "guest-1",
+                "kind": "receipt",
+                "finance_id": "finance-1",
+                "snapshot_json": "{\"amount\":100}",
+                "created_at": 99,
+            }})
+        );
         assert_eq!(
             *seen.lock().unwrap(),
             vec![("company".to_owned(), "doc-1".to_owned())]
@@ -449,9 +507,13 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 200);
-        assert_eq!(body["postings"][0]["journal_id"], "j-1");
-        assert_eq!(body["postings"][1]["journal_id"], "j-2");
-        assert_eq!(body["postings"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            body,
+            serde_json::json!({"postings": [
+                {"journal_id": "j-1"},
+                {"journal_id": "j-2"},
+            ]})
+        );
         assert_eq!(
             *seen.lock().unwrap(),
             vec![("company".to_owned(), "property-1:doc-1".to_owned())]
@@ -468,7 +530,7 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 200);
-        assert!(body["document"].is_null());
+        assert_eq!(body, serde_json::json!({"document": null}));
     }
 
     #[tokio::test]
@@ -481,7 +543,10 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 404);
-        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
     }
 
     #[tokio::test]
@@ -494,8 +559,11 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(
-            body["error"]["code"],
-            "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID"
+            body,
+            serde_json::json!({"error": {
+                "code": "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID",
+                "message": "Use one bounded document read.",
+            }})
         );
         let (status, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
@@ -505,13 +573,204 @@ mod tests {
         server.abort();
         assert_eq!(status, 422);
         assert_eq!(
-            body["error"]["code"],
-            "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID"
+            body,
+            serde_json::json!({"error": {
+                "code": "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID",
+                "message": "Use one bounded document read.",
+            }})
         );
+    }
+
+    #[tokio::test]
+    async fn document_without_finance_id_and_absent_postings_are_exact_nulls() {
+        let mut row = row();
+        row.finance_id = None;
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row), None).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let (status, body) = http(addr, document_request(HOST, "company", "doc-1")).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"document": {
+                "id": "doc-1",
+                "property_id": "property-1",
+                "guest_account_id": "guest-1",
+                "kind": "receipt",
+                "finance_id": null,
+                "snapshot_json": "{\"amount\":100}",
+                "created_at": 99,
+            }})
+        );
+        let (status, body) = http(
+            addr,
+            postings_request(HOST, "company", "property-1", "doc-1"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"postings": null}));
+    }
+
+    #[tokio::test]
+    async fn empty_postings_is_exact_empty_array() {
+        let (port, server) =
+            serve_probe(Arc::new(Mutex::new(Vec::new())), None, Some(vec![])).await;
+        let (status, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            postings_request(HOST, "company", "property-1", "doc-1"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"postings": []}));
+    }
+
+    #[tokio::test]
+    async fn missing_and_duplicate_company_headers_fail_closed() {
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), None).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let rejected = serde_json::json!({"error": {
+            "code": "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID",
+            "message": "Use one bounded document read.",
+        }});
+        let missing = format!(
+            "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n\
+             Host: {HOST}\r\n\
+             Accept: application/json\r\n\
+             Connection: close\r\n\r\n"
+        );
+        let (status, body) = http(addr, missing).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, rejected);
+        let duplicate = format!(
+            "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n\
+             Host: {HOST}\r\n\
+             Accept: application/json\r\n\
+             Connection: close\r\n\
+             x-erpx-context-company: company\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        let (status, body) = http(addr, duplicate).await;
+        server.abort();
+        assert_eq!(status, 422);
+        assert_eq!(body, rejected);
+    }
+
+    #[tokio::test]
+    async fn wrong_slug_fails_closed() {
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), None).await;
+        let raw = format!(
+            "GET /api/v1/holdings/other/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n\
+             Host: {HOST}\r\n\
+             Accept: application/json\r\n\
+             Connection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        let (status, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            raw,
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
+    }
+
+    #[tokio::test]
+    async fn missing_and_duplicate_query_params_fail_closed() {
+        let (port, server) =
+            serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), Some(vec![])).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let rejected = serde_json::json!({"error": {
+            "code": "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID",
+            "message": "Use one bounded document read.",
+        }});
+        let head = format!(
+            "Host: {HOST}\r\nAccept: application/json\r\nConnection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        for raw in [
+            format!("GET /api/v1/holdings/acme/pms/native-documents/document HTTP/1.1\r\n{head}"),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1&id=doc-2 HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/postings?id=doc-1 HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/postings?property=property-1 HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/postings?property=property-1&property=property-1&id=doc-1 HTTP/1.1\r\n{head}"
+            ),
+        ] {
+            let (status, body) = http(addr, raw).await;
+            assert_eq!(status, 422);
+            assert_eq!(body, rejected);
+        }
+        let (status, body) = http(
+            addr,
+            postings_request(HOST, "company", "bad%20id!", "doc-1"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 422);
+        assert_eq!(body, rejected);
+    }
+
+    #[tokio::test]
+    async fn reader_failure_is_exact_503_for_both_routes() {
+        let probe = Arc::new(ProbeDocumentRead::new(
+            |_, _| Box::pin(async { Err::<Option<DocumentRow>, BusinessError>(unavailable_error()) }),
+            |_, _| {
+                Box::pin(async { Err::<Option<Vec<RelatedPosting>>, BusinessError>(unavailable_error()) })
+            },
+        ));
+        let router = router_with_reader(
+            probe,
+            vec![DocumentTarget {
+                host: HOST.to_owned(),
+                holding_slug: "acme".to_owned(),
+            }],
+        )
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let socket = std::net::SocketAddr::from(([127, 0, 0, 1], addr.port()));
+        let expected = serde_json::json!({"error": {
+            "code": "PMS_NATIVE_DOCUMENTS_UNAVAILABLE",
+            "message": "The native PMS document read is unavailable.",
+        }});
+        let (status, body) = http(socket, document_request(HOST, "company", "doc-1")).await;
+        assert_eq!(status, 503);
+        assert_eq!(body, expected);
+        let (status, body) = http(
+            socket,
+            postings_request(HOST, "company", "property-1", "doc-1"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 503);
+        assert_eq!(body, expected);
     }
 
     #[test]
     fn configuration_requires_exact_distinct_targets() {
+        // The composition-facing surface stays reachable through the public
+        // re-export (`crate::public::native_documents`).
+        let _ = crate::public::native_documents::router_for_holdings;
+        let _ = crate::public::native_documents::router_with_reader;
+        let _ = crate::public::native_documents::router_with_readers;
+        let _ = crate::public::native_documents::DocumentTarget {
+            host: HOST.to_owned(),
+            holding_slug: "acme".to_owned(),
+        };
         let reader = Arc::new(ProbeDocumentRead::new(
             |_, _| Box::pin(async { Ok::<Option<DocumentRow>, BusinessError>(None) }),
             |_, _| Box::pin(async { Ok::<Option<Vec<RelatedPosting>>, BusinessError>(None) }),
