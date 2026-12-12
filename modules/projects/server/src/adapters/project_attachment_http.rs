@@ -258,3 +258,354 @@ async fn bind(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use std::sync::Mutex;
+
+    const PATH: &str = "/api/v1/holdings/acme/project-attachments/set-1/bind";
+    const GOOD_HEADERS: [(&str, &str); 4] = [
+        ("host", "acme.example.test"),
+        ("origin", "https://acme.example.test"),
+        ("idempotency-key", "bind-key-0001"),
+        ("content-type", "application/json"),
+    ];
+    const BIND_BODY: &[u8] = br#"{"expectedTargetVersion":4}"#;
+    const NOT_FOUND_BODY: &[u8] = br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const REQUEST_INVALID_BODY: &[u8] =
+        br#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Project file bind request."}}"#;
+    const ORIGIN_FORBIDDEN_BODY: &[u8] =
+        br#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#;
+    const COMMAND_KEY_REQUIRED_BODY: &[u8] =
+        br#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#;
+    const COMMAND_KEY_INVALID_BODY: &[u8] =
+        br#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#;
+    const SET_CHANGED_BODY: &[u8] =
+        br#"{"error":{"code":"ATTACHMENT_SET_CHANGED","message":"The original file binding changed. Refresh before retrying."}}"#;
+
+    #[derive(Clone, Copy)]
+    enum FakeMode {
+        Ok,
+        Conflict,
+    }
+
+    struct Fake {
+        mode: FakeMode,
+        seen: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl ProjectAttachmentBindHttpBackend for Fake {
+        fn bind<'a>(
+            &'a self,
+            request: ProjectAttachmentBindHttpRequest<'a>,
+        ) -> ProjectAttachmentHttpFuture<'a, ProjectAttachmentHttpResponse> {
+            Box::pin(async move {
+                if matches!(self.mode, FakeMode::Conflict) {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "ATTACHMENT_SET_CHANGED",
+                        "The original file binding changed. Refresh before retrying.",
+                    ));
+                }
+                self.seen.lock().unwrap().push(format!(
+                    "{}:{}:{}:{}:{}",
+                    request.host,
+                    request.holding_slug,
+                    request.set_id,
+                    request.expected_version,
+                    request.key
+                ));
+                Ok(ProjectAttachmentHttpResponse {
+                    data: serde_json::json!({
+                        "id": "attachment-1",
+                        "version": 5,
+                        "status": "bound",
+                    }),
+                    context: serde_json::json!({"userId": "user-1"}),
+                })
+            })
+        }
+    }
+
+    fn plain_target() -> ProjectAttachmentHttpTarget {
+        ProjectAttachmentHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(Fake {
+                mode: FakeMode::Ok,
+                seen: Arc::new(Mutex::new(Vec::new())),
+            }),
+        }
+    }
+
+    fn fake_state(
+        mode: FakeMode,
+    ) -> (
+        Arc<Mutex<Vec<String>>>,
+        Arc<ProjectAttachmentHttpState>,
+    ) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let target = ProjectAttachmentHttpTarget {
+            backend: Arc::new(Fake {
+                mode,
+                seen: seen.clone(),
+            }),
+            ..plain_target()
+        };
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            (target.host.clone(), target.holding_slug.clone()),
+            target,
+        );
+        (
+            seen,
+            Arc::new(ProjectAttachmentHttpState { targets }),
+        )
+    }
+
+    fn request(
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> Request {
+        let mut builder = Request::builder().method(method).uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body.to_vec())).unwrap()
+    }
+
+    async fn result(response: Response) -> (StatusCode, Vec<u8>) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, bytes.to_vec())
+    }
+
+    #[test]
+    fn project_attachment_configuration_pins_exact_error() {
+        let expected = BusinessError::invalid(
+            "PROJECTS_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        );
+        assert!(project_attachment_router(vec![plain_target()]).is_ok());
+        assert_eq!(
+            project_attachment_router(vec![plain_target(), plain_target()])
+                .err()
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_attachment_router(vec![ProjectAttachmentHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..plain_target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_attachment_router(vec![ProjectAttachmentHttpTarget {
+                host: String::new(),
+                ..plain_target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_attachment_router(vec![ProjectAttachmentHttpTarget {
+                holding_slug: String::new(),
+                ..plain_target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+    }
+
+    #[tokio::test]
+    async fn project_attachment_bind_success_pins_exact_body() {
+        let (seen, state) = fake_state(FakeMode::Ok);
+        let response = bind(
+            State(state),
+            Path(("acme".to_owned(), "set-1".to_owned())),
+            request("POST", PATH, &GOOD_HEADERS, BIND_BODY),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_TYPE, "application/json"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+        let (_, bytes) = result(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"id":"attachment-1","status":"bound","version":5}}"#
+                as &[u8]
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            ["acme.example.test:acme:set-1:4:bind-key-0001"]
+        );
+    }
+
+    #[tokio::test]
+    async fn project_attachment_bind_backend_error_pins_exact_body() {
+        let (_seen, state) = fake_state(FakeMode::Conflict);
+        let response = bind(
+            State(state),
+            Path(("acme".to_owned(), "set-1".to_owned())),
+            request("POST", PATH, &GOOD_HEADERS, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::CONFLICT);
+        assert_eq!(bytes.as_slice(), SET_CHANGED_BODY);
+    }
+
+    #[tokio::test]
+    async fn project_attachment_bind_transport_rejections_pin_exact_bodies() {
+        let (seen, state) = fake_state(FakeMode::Ok);
+        let slug = || Path(("acme".to_owned(), "set-1".to_owned()));
+
+        let response = bind(
+            State(state.clone()),
+            Path(("other".to_owned(), "set-1".to_owned())),
+            request(
+                "POST",
+                "/api/v1/holdings/other/project-attachments/set-1/bind",
+                &GOOD_HEADERS,
+                BIND_BODY,
+            ),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let query = format!("{PATH}?set=2");
+        let response = bind(
+            State(state.clone()),
+            slug(),
+            request("POST", &query, &GOOD_HEADERS, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let no_key: [(&str, &str); 3] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("content-type", "application/json"),
+        ];
+        let response = bind(
+            State(state.clone()),
+            slug(),
+            request("POST", PATH, &no_key, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), COMMAND_KEY_REQUIRED_BODY);
+
+        let short_key: [(&str, &str); 4] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("idempotency-key", "short"),
+            ("content-type", "application/json"),
+        ];
+        let response = bind(
+            State(state.clone()),
+            slug(),
+            request("POST", PATH, &short_key, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), COMMAND_KEY_INVALID_BODY);
+
+        let wrong_origin: [(&str, &str); 4] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://other.example.test"),
+            ("idempotency-key", "bind-key-0001"),
+            ("content-type", "application/json"),
+        ];
+        let response = bind(
+            State(state.clone()),
+            slug(),
+            request("POST", PATH, &wrong_origin, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_FORBIDDEN_BODY);
+
+        let wrong_content_type: [(&str, &str); 4] = [
+            ("host", "acme.example.test"),
+            ("origin", "https://acme.example.test"),
+            ("idempotency-key", "bind-key-0001"),
+            ("content-type", "text/plain"),
+        ];
+        let response = bind(
+            State(state.clone()),
+            slug(),
+            request("POST", PATH, &wrong_content_type, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        for body in [
+            br#"{"expectedTargetVersion":4,"linkIds":["link-1"]}"#.as_slice(),
+            br#"{"expectedTargetVersion":0}"#.as_slice(),
+            br#"{"expectedTargetVersion":4"#.as_slice(),
+        ] {
+            let response = bind(
+                State(state.clone()),
+                slug(),
+                request("POST", PATH, &GOOD_HEADERS, body),
+            )
+            .await;
+            let (code, bytes) = result(response).await;
+            assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+        }
+
+        let mut padded = BIND_BODY.to_vec();
+        padded.extend(std::iter::repeat_n(b' ', BODY_LIMIT));
+        let response = bind(
+            State(state.clone()),
+            slug(),
+            request("POST", PATH, &GOOD_HEADERS, &padded),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let response = bind(
+            State(state.clone()),
+            Path(("acme".to_owned(), String::new())),
+            request("POST", PATH, &GOOD_HEADERS, BIND_BODY),
+        )
+        .await;
+        let (code, bytes) = result(response).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        assert!(seen.lock().unwrap().is_empty());
+    }
+}
