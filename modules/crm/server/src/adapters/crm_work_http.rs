@@ -28,6 +28,7 @@ use erpx_platform_runtime_server::public::http_support::{
     State, StatusCode, body::to_bytes, header, routing::get, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde::Serialize;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -150,7 +151,7 @@ fn error_response(error: BusinessError) -> Response {
         .into_response()
 }
 
-fn bounded(body: serde_json::Value) -> Response {
+fn bounded(body: impl Serialize) -> Response {
     let mut response = (StatusCode::OK, Json(body)).into_response();
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
@@ -239,7 +240,10 @@ async fn read_work(
                 headers: &headers,
             })
             .await?;
-        serde_json::to_value(&entries).map_err(|_| source_invalid())
+        // Serialise the typed entries directly: routing them through
+        // `serde_json::Value` would sort keys alphabetically and lose
+        // the retained WorkItem field order on the wire.
+        Ok(entries)
     }
     .await;
     match result {
@@ -251,7 +255,8 @@ async fn read_work(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use erpx_platform_runtime_server::public::http_support::Body;
+    use erpx_platform_runtime_server::public::http_support::{Body, serve};
+    use std::sync::Mutex;
 
     fn target(host: &str, slug: &str, origin: &str) -> CrmWorkHttpTarget {
         CrmWorkHttpTarget {
@@ -271,6 +276,10 @@ mod tests {
         )])
         .is_ok());
         assert!(crm_work_http_router(vec![]).is_err());
+        assert_eq!(
+            crm_work_http_router(vec![]).unwrap_err(),
+            configuration_invalid()
+        );
         assert!(crm_work_http_router(vec![
             target("acme.jesadakorn.com", "acme", "https://acme.jesadakorn.com"),
             target("acme.jesadakorn.com", "acme", "https://acme.jesadakorn.com"),
@@ -328,5 +337,280 @@ mod tests {
             Poll::Ready(Err(error)) => assert_eq!(error, source_invalid()),
             other => panic!("denying backend must fail closed, got {other:?}"),
         }
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    struct Seen {
+        host: String,
+        holding_slug: String,
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mode {
+        Success,
+        Empty,
+        Fail,
+    }
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<Seen>>>,
+        mode: Mode,
+    }
+
+    fn lead_entry() -> CrmWorkEntry {
+        CrmWorkEntry {
+            id: "lead-1".into(),
+            kind: "crm_lead",
+            title: "Lead · Deal".into(),
+            detail: "Brief".into(),
+            href: "/crm/lead-1".into(),
+            status: "open".into(),
+            updated_at: 100,
+            queue: "todo",
+            can_act: Some(true),
+            action_kind: None,
+            responsible_queue: "Owner Name".into(),
+            next_action: "Qualify customer needs or record disqualification".into(),
+            due_at: 42,
+            blocker: None,
+            relationships: vec!["assigned"],
+        }
+    }
+
+    fn activity_entry() -> CrmWorkEntry {
+        CrmWorkEntry {
+            id: "act-1".into(),
+            kind: "crm_activity",
+            title: "CRM activity · Call".into(),
+            detail: "Discuss".into(),
+            href: "/crm/lead-1#crm-activities".into(),
+            status: "open".into(),
+            updated_at: 2,
+            queue: "todo",
+            can_act: None,
+            action_kind: None,
+            responsible_queue: "Owner Name".into(),
+            next_action: "Call".into(),
+            due_at: 7,
+            blocker: None,
+            relationships: vec!["assigned"],
+        }
+    }
+
+    impl CrmWorkHttpBackend for Probe {
+        fn work<'a>(
+            &'a self,
+            request: CrmWorkHttpRequest<'a>,
+        ) -> CrmWorkHttpFuture<'a, Vec<CrmWorkEntry>> {
+            self.seen.lock().unwrap().push(Seen {
+                host: request.host.to_owned(),
+                holding_slug: request.holding_slug.to_owned(),
+            });
+            Box::pin(async move {
+                match self.mode {
+                    Mode::Success => Ok(vec![lead_entry(), activity_entry()]),
+                    Mode::Empty => Ok(Vec::new()),
+                    Mode::Fail => Err(source_invalid()),
+                }
+            })
+        }
+    }
+
+    const HOST: &str = "acme.example.test";
+    const PATH: &str = "/api/v1/holdings/acme/crm/work";
+    const EXPECTED: &str = r##"[{"id":"lead-1","type":"crm_lead","title":"Lead · Deal","detail":"Brief","href":"/crm/lead-1","status":"open","updatedAt":100,"queue":"todo","canAct":true,"responsibleQueue":"Owner Name","nextAction":"Qualify customer needs or record disqualification","dueAt":42,"blocker":null,"relationships":["assigned"]},{"id":"act-1","type":"crm_activity","title":"CRM activity · Call","detail":"Discuss","href":"/crm/lead-1#crm-activities","status":"open","updatedAt":2,"queue":"todo","responsibleQueue":"Owner Name","nextAction":"Call","dueAt":7,"blocker":null,"relationships":["assigned"]}]"##;
+    const ERR_MALFORMED: &str =
+        r#"{"error":{"code":"CRM_WORK_REQUEST_INVALID","message":"Use one bounded CRM work read."}}"#;
+    const ERR_NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const ERR_SOURCE: &str =
+        r#"{"error":{"code":"CRM_WORK_SOURCE_INVALID","message":"The CRM work source is not available."}}"#;
+
+    async fn serve_backend(
+        backend: Arc<dyn CrmWorkHttpBackend>,
+    ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let router = crm_work_http_router(vec![CrmWorkHttpTarget {
+            host: HOST.into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        (addr, server)
+    }
+
+    async fn roundtrip(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_lowercase();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, head, body)
+    }
+
+    fn get(path: &str, host: &str, body: Option<&str>) -> String {
+        let mut request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n");
+        if let Some(body) = body {
+            request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+        }
+        request.push_str("Connection: close\r\n\r\n");
+        if let Some(body) = body {
+            request.push_str(body);
+        }
+        request
+    }
+
+    #[tokio::test]
+    async fn success_body_is_exact_bare_work_item_array() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = serve_backend(Arc::new(Probe {
+            seen: seen.clone(),
+            mode: Mode::Success,
+        }))
+        .await;
+        let (status, head, body) = roundtrip(addr, get(PATH, HOST, None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, EXPECTED);
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [Seen {
+                host: HOST.into(),
+                holding_slug: "acme".into()
+            }]
+        );
+        // An empty query (`?`) is no query; the body is identical.
+        let (status, _, body) = roundtrip(addr, get(&format!("{PATH}?"), HOST, None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, EXPECTED);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_exact_for_every_router_branch() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = serve_backend(Arc::new(Probe {
+            seen: seen.clone(),
+            mode: Mode::Success,
+        }))
+        .await;
+        for (label, raw, status, expected) in [
+            (
+                "any query",
+                get(&format!("{PATH}?view=all"), HOST, None),
+                422,
+                ERR_MALFORMED,
+            ),
+            ("non-empty body", get(PATH, HOST, Some("x")), 422, ERR_MALFORMED),
+            (
+                "unknown host",
+                get(PATH, "unknown.example.test", None),
+                404,
+                ERR_NOT_FOUND,
+            ),
+            (
+                "unknown holding",
+                get("/api/v1/holdings/other/crm/work", HOST, None),
+                404,
+                ERR_NOT_FOUND,
+            ),
+        ] {
+            let (got, _, body) = roundtrip(addr, raw).await;
+            assert_eq!(got, status, "{label}");
+            assert_eq!(body, expected, "{label}");
+        }
+        assert!(seen.lock().unwrap().is_empty());
+        server.abort();
+
+        for backend in [
+            Arc::new(Probe {
+                seen: Arc::new(Mutex::new(Vec::new())),
+                mode: Mode::Fail,
+            }) as Arc<dyn CrmWorkHttpBackend>,
+            Arc::new(DenyingCrmWorkHttpBackend),
+        ] {
+            let (addr, server) = serve_backend(backend).await;
+            let (status, _, body) = roundtrip(addr, get(PATH, HOST, None)).await;
+            assert_eq!(status, 503);
+            assert_eq!(body, ERR_SOURCE);
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn wrong_method_is_405_and_empty_queue_is_exact() {
+        let (addr, server) = serve_backend(Arc::new(Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+            mode: Mode::Empty,
+        }))
+        .await;
+        let post = format!(
+            "POST {PATH} HTTP/1.1\r\nHost: {HOST}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, body) = roundtrip(addr, post).await;
+        assert_eq!(status, 405);
+        assert_eq!(body, "");
+        let (status, _, body) = roundtrip(addr, get(PATH, HOST, None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, "[]");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn error_response_maps_every_kind_to_exact_status_and_body() {
+        for (kind, status) in [
+            (FailureKind::InvalidInput, StatusCode::UNPROCESSABLE_ENTITY),
+            (FailureKind::Unauthenticated, StatusCode::UNAUTHORIZED),
+            (FailureKind::Forbidden, StatusCode::FORBIDDEN),
+            (FailureKind::NotFound, StatusCode::NOT_FOUND),
+            (FailureKind::Conflict, StatusCode::CONFLICT),
+            (FailureKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            let response = error_response(BusinessError::new(kind, "X_CODE", "X message."));
+            assert_eq!(response.status(), status);
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            assert_eq!(
+                bytes.as_ref(),
+                &br#"{"error":{"code":"X_CODE","message":"X message."}}"#[..]
+            );
+        }
+    }
+
+    #[test]
+    fn unique_header_rejects_duplicate_and_non_text_host() {
+        let mut duplicate = HeaderMap::new();
+        duplicate.append(header::HOST, HeaderValue::from_static(HOST));
+        duplicate.append(header::HOST, HeaderValue::from_static(HOST));
+        assert_eq!(
+            unique_header(&duplicate, header::HOST)
+                .unwrap_err()
+                .code,
+            "CRM_WORK_REQUEST_INVALID"
+        );
+        let mut non_text = HeaderMap::new();
+        non_text.append(header::HOST, HeaderValue::from_bytes(&[0xff]).unwrap());
+        assert_eq!(
+            unique_header(&non_text, header::HOST).unwrap_err().code,
+            "CRM_WORK_REQUEST_INVALID"
+        );
+        let mut single = HeaderMap::new();
+        single.append(header::HOST, HeaderValue::from_static(HOST));
+        assert_eq!(unique_header(&single, header::HOST).unwrap(), Some(HOST));
     }
 }
