@@ -674,24 +674,24 @@ fn split_href(href: &str) -> (&str, &str, &str) {
 fn workspace_parts(pathname: &str) -> Option<(String, String)> {
     // /^(\/holdings\/[^/]+(?:\/branches\/[^/]+)?(?:\/departments\/[^/]+)?)(?:\/(.*))?$/
     let rest = pathname.strip_prefix("/holdings/")?;
-    let mut segments = rest.splitn(4, '/');
+    let mut segments = rest.split('/');
     let holding = segments.next()?;
     if holding.is_empty() {
         return None;
     }
     let mut base = format!("/holdings/{holding}");
     let mut tail: Vec<&str> = segments.collect();
-    if tail.first().is_some_and(|s| *s == "branches") && tail.len() > 1 && !tail[1].is_empty() {
-        base.push_str("/branches/");
-        base.push_str(tail.remove(1));
-        tail.remove(0);
-        return Some((base, tail.join("/")));
-    }
-    if tail.first().is_some_and(|s| *s == "departments") && tail.len() > 1 && !tail[1].is_empty() {
-        base.push_str("/departments/");
-        base.push_str(tail.remove(1));
-        tail.remove(0);
-        return Some((base, tail.join("/")));
+    // Optional scopes are consumed in regex order: branches, then
+    // departments. A branch-scoped href may carry both scopes, so the
+    // departments stage must still run after branches (and only there).
+    for scope in ["branches", "departments"] {
+        if tail.first().is_some_and(|s| *s == scope) && tail.len() > 1 && !tail[1].is_empty() {
+            base.push('/');
+            base.push_str(scope);
+            base.push('/');
+            base.push_str(tail[1]);
+            tail.drain(..2);
+        }
     }
     Some((base, tail.join("/")))
 }
@@ -1261,7 +1261,7 @@ mod tests {
     use super::*;
     use crate::domain::collaboration_work::ExportRelationRow;
     use erpx_platform_runtime_server::public::http_support::{
-        HeaderValue, Query, StatusCode,
+        HeaderValue, Query, StatusCode, serve,
         body::{Body, to_bytes},
     };
     use serde_json::json;
@@ -2041,6 +2041,375 @@ mod tests {
         assert_eq!(
             value["error"]["code"],
             "NATIVE_COLLABORATION_EXPORT_UNAVAILABLE"
+        );
+    }
+
+    async fn start_router(backend: Arc<FakeBackend>) -> std::net::SocketAddr {
+        let router = collaboration_work_router(vec![make_target(backend)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: String) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn raw_body(resp: &str) -> &str {
+        resp.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn raw_status(resp: &str) -> u16 {
+        resp.lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    fn get_raw(path: &str, host: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    }
+
+    fn post_raw(path: &str, payload: &str, origin: bool, key: bool) -> String {
+        let mut raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n",
+            payload.len()
+        );
+        if origin {
+            raw.push_str("Origin: https://acme.example.test\r\n");
+        }
+        if key {
+            raw.push_str("Idempotency-Key: collaboration-key-0001\r\n");
+        }
+        raw.push_str("Connection: close\r\n\r\n");
+        raw.push_str(payload);
+        raw
+    }
+
+    const ERR_NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const ERR_ORIGIN: &str =
+        r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#;
+    const ERR_KEY: &str = r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"A valid Idempotency-Key is required."}}"#;
+    const ERR_ENTITY: &str = r#"{"error":{"code":"COLLABORATION_INPUT_INVALID","message":"Choose a collaboration command."}}"#;
+    const ERR_REMOVE_ID: &str = r#"{"error":{"code":"COLLABORATION_INPUT_INVALID","message":"Choose a relation to remove."}}"#;
+    const ERR_CARD_ACTION: &str = r#"{"error":{"code":"COLLABORATION_INPUT_INVALID","message":"Choose a card action."}}"#;
+    const ERR_EXPORT_UNAVAILABLE: &str = r#"{"error":{"code":"NATIVE_COLLABORATION_EXPORT_UNAVAILABLE","message":"A native collaboration export is not available."}}"#;
+    const ERR_FIELD_EXPORT: &str = r#"{"error":{"code":"NATIVE_FIELD_EXPORT_UNAVAILABLE","message":"A complete native collaboration export is not available."}}"#;
+    const ERR_FIELD_INVALID: &str = r#"{"error":{"code":"NATIVE_FIELD_COLLABORATION_RESPONSE_INVALID","message":"Field collaboration is unavailable."}}"#;
+    const ERR_INVALID_JSON: &str = r#"{"error":{"code":"INVALID_JSON","message":"Provide a valid collaboration command."}}"#;
+    const ERR_INPUT_INVALID: &str = r#"{"error":{"code":"COLLABORATION_INPUT_INVALID","message":"Provide a valid collaboration value."}}"#;
+
+    #[tokio::test]
+    async fn router_success_bodies_are_byte_exact() {
+        let addr = start_router(Arc::new(FakeBackend::default())).await;
+
+        let resp = raw_http(
+            addr,
+            get_raw("/api/v1/holdings/acme/collaboration", "acme.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        assert!(resp.contains("cache-control: private, no-store"));
+        assert!(resp.contains("referrer-policy: no-referrer"));
+        assert!(resp.contains("x-content-type-options: nosniff"));
+        let expected = json!({"data": {
+            "relations": [{"id": "rel-legacy-1", "source_type": "support_ticket", "source_id": "ticket-1", "target_type": "commerce_order", "target_id": "order-9", "version": 1}],
+            "cards": [{"id": "card-legacy-1", "source_type": "support_ticket", "source_id": "ticket-1", "version": 1}],
+            "people": [{"id": "person-1", "name": "Legacy Name"}],
+            "sourceTypes": ["support_ticket"],
+            "canWrite": true,
+            "canReview": false
+        }});
+        assert_eq!(raw_body(&resp), serde_json::to_string(&expected).unwrap());
+
+        let resp = raw_http(
+            addr,
+            get_raw(
+                "/api/v1/holdings/acme/collaboration/cards/card-1",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        let expected = json!({"data": {"access": {"canWrite": true}, "card": {"id": "card-1", "status": "open"}}});
+        assert_eq!(raw_body(&resp), serde_json::to_string(&expected).unwrap());
+
+        let resp = raw_http(
+            addr,
+            get_raw(
+                "/api/v1/holdings/acme/collaboration/relations/relation-1",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        let expected = json!({"data": {"access": {"canWrite": true}, "relation": {"id": "relation-1", "status": "active"}}});
+        assert_eq!(raw_body(&resp), serde_json::to_string(&expected).unwrap());
+
+        let payload = json!({
+            "entity": "relation",
+            "sourceType": "support_ticket",
+            "sourceId": "ticket-1",
+            "targetType": "support_ticket",
+            "targetId": "ticket-2",
+            "relation": "related",
+            "reason": "Same customer issue"
+        })
+        .to_string();
+        let resp = raw_http(
+            addr,
+            post_raw("/api/v1/holdings/acme/collaboration", &payload, true, true),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        let expected = json!({"data": {"id": "record-relation-key", "version": 1, "status": "active"}});
+        assert_eq!(raw_body(&resp), serde_json::to_string(&expected).unwrap());
+    }
+
+    #[tokio::test]
+    async fn router_merged_workspace_and_field_receipt_are_byte_exact() {
+        let backend = Arc::new(FakeBackend {
+            field_model: Some(valid_field_model()),
+            route_field_commands: true,
+            ..FakeBackend::default()
+        });
+        let addr = start_router(backend).await;
+
+        let resp = raw_http(
+            addr,
+            get_raw("/api/v1/holdings/acme/collaboration", "acme.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        let expected = json!({"data": {
+            "relations": [
+                {"id": "rel-legacy-1", "source_type": "support_ticket", "source_id": "ticket-1", "target_type": "commerce_order", "target_id": "order-9", "version": 1},
+                {"id": "rel-field-1", "source_type": "field_service_order", "source_id": "order-1", "target_type": "support_ticket", "target_id": "ticket-9", "version": 1}
+            ],
+            "cards": [
+                {"id": "card-legacy-1", "source_type": "support_ticket", "source_id": "ticket-1", "version": 1},
+                {"id": "card-field-1", "source_type": "field_service_order", "source_id": "order-1", "source_title": "Fix pump", "source_href": "/services/field-service/order-1/overview", "owner_id": "person-2", "title": "Visit site", "status": "open", "version": 2, "due_at": 123, "owner_eligible": 1}
+            ],
+            "people": [{"id": "person-1", "name": "Native Name"}, {"id": "person-2", "name": "Tech"}],
+            "sourceTypes": ["support_ticket", "field_service_order"],
+            "canWrite": true,
+            "canReview": false,
+            "cardSourceTypes": ["support_ticket", "field_service_order"],
+            "fieldOnlyRelations": false
+        }});
+        assert_eq!(raw_body(&resp), serde_json::to_string(&expected).unwrap());
+
+        let payload = json!({
+            "entity": "relation",
+            "sourceType": "support_ticket",
+            "sourceId": "ticket-1",
+            "targetType": "field_service_order",
+            "targetId": "order-1",
+            "relation": "related",
+            "reason": "Same customer issue"
+        })
+        .to_string();
+        let resp = raw_http(
+            addr,
+            post_raw("/api/v1/holdings/acme/collaboration", &payload, true, true),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        let expected = json!({"data": {"id": "field-receipt-1", "version": 1, "status": "active"}});
+        assert_eq!(raw_body(&resp), serde_json::to_string(&expected).unwrap());
+    }
+
+    #[tokio::test]
+    async fn router_error_bodies_are_byte_exact() {
+        let addr = start_router(Arc::new(FakeBackend::default())).await;
+        let workspace = "/api/v1/holdings/acme/collaboration";
+
+        let resp = raw_http(addr, get_raw(workspace, "other.test")).await;
+        assert_eq!(raw_status(&resp), 404);
+        assert_eq!(raw_body(&resp), ERR_NOT_FOUND);
+
+        let resp = raw_http(
+            addr,
+            get_raw("/api/v1/holdings/other/collaboration", "acme.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 404);
+        assert_eq!(raw_body(&resp), ERR_NOT_FOUND);
+
+        let resp = raw_http(addr, get_raw("/api/v1/holdings/acme/bogus", "acme.example.test")).await;
+        assert_eq!(raw_status(&resp), 404);
+        assert_eq!(raw_body(&resp), "");
+
+        let payload = json!({"entity": "bogus"}).to_string();
+        let resp = raw_http(addr, post_raw(workspace, &payload, false, true)).await;
+        assert_eq!(raw_status(&resp), 403);
+        assert_eq!(raw_body(&resp), ERR_ORIGIN);
+
+        let resp = raw_http(addr, post_raw(workspace, &payload, true, false)).await;
+        assert_eq!(raw_status(&resp), 422);
+        assert_eq!(raw_body(&resp), ERR_KEY);
+
+        let resp = raw_http(addr, post_raw(workspace, &payload, true, true)).await;
+        assert_eq!(raw_status(&resp), 422);
+        assert_eq!(raw_body(&resp), ERR_ENTITY);
+
+        let remove = json!({"entity": "relation", "action": "remove", "reason": "No longer related"}).to_string();
+        let resp = raw_http(addr, post_raw(workspace, &remove, true, true)).await;
+        assert_eq!(raw_status(&resp), 422);
+        assert_eq!(raw_body(&resp), ERR_REMOVE_ID);
+
+        let card = json!({"entity": "card", "id": "card-1", "reason": "Work is complete"}).to_string();
+        let resp = raw_http(addr, post_raw(workspace, &card, true, true)).await;
+        assert_eq!(raw_status(&resp), 422);
+        assert_eq!(raw_body(&resp), ERR_CARD_ACTION);
+
+        let resp = raw_http(addr, post_raw(workspace, "not json", true, true)).await;
+        assert_eq!(raw_status(&resp), 422);
+        assert_eq!(raw_body(&resp), ERR_INVALID_JSON);
+
+        let resp = raw_http(addr, post_raw(workspace, "[]", true, true)).await;
+        assert_eq!(raw_status(&resp), 422);
+        assert_eq!(raw_body(&resp), ERR_INPUT_INVALID);
+
+        let resp = raw_http(
+            addr,
+            post_raw(
+                "/api/v1/holdings/acme/collaboration/cards/card-1",
+                &payload,
+                true,
+                true,
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 405);
+        assert_eq!(raw_body(&resp), "");
+
+        // Unknown formats stay fail-closed (pinned W87 contract), never a
+        // silent workspace fallthrough.
+        let resp = raw_http(
+            addr,
+            get_raw(
+                "/api/v1/holdings/acme/collaboration?format=xml",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 503);
+        assert_eq!(raw_body(&resp), ERR_EXPORT_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn router_field_export_and_invalid_model_errors_are_byte_exact() {
+        let field_addr = start_router(Arc::new(FakeBackend {
+            field_model: Some(valid_field_model()),
+            ..FakeBackend::default()
+        }))
+        .await;
+        let resp = raw_http(
+            field_addr,
+            get_raw(
+                "/api/v1/holdings/acme/collaboration?format=csv",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 503);
+        assert_eq!(raw_body(&resp), ERR_FIELD_EXPORT);
+
+        let mut invalid = valid_field_model();
+        invalid["cardSourceTypes"] = json!(["support_ticket"]);
+        let invalid_addr = start_router(Arc::new(FakeBackend {
+            field_model: Some(invalid),
+            ..FakeBackend::default()
+        }))
+        .await;
+        let resp = raw_http(
+            invalid_addr,
+            get_raw("/api/v1/holdings/acme/collaboration", "acme.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 503);
+        assert_eq!(raw_body(&resp), ERR_FIELD_INVALID);
+    }
+
+    #[tokio::test]
+    async fn router_export_csv_bytes_and_headers_are_exact() {
+        let addr = start_router(Arc::new(FakeBackend::default())).await;
+        let resp = raw_http(
+            addr,
+            get_raw(
+                "/api/v1/holdings/acme/collaboration?format=csv",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200);
+        let relations = vec![ExportRelationRow {
+            id: "rel-1".into(),
+            status: "active".into(),
+            left_kind: "support_ticket".into(),
+            left_id: "ticket-1".into(),
+            left_title: "Login broken".into(),
+            right_kind: "commerce_order".into(),
+            right_id: "order-1".into(),
+            right_title: "Order 1".into(),
+            relation: "related".into(),
+            version: "2".into(),
+            reason: "Same customer".into(),
+        }];
+        let expected = CollaborationExportData::new("collaboration-export-test-1", &relations, &[]);
+        assert_eq!(raw_body(&resp), expected.content.as_str());
+        assert!(resp.contains("content-type: text/csv; charset=utf-8"));
+        assert!(
+            resp.contains("content-disposition: attachment; filename=\"collaboration.csv\"")
+        );
+        assert!(resp.contains("cache-control: private, no-store"));
+        assert!(resp.contains("referrer-policy: no-referrer"));
+        assert!(resp.contains("x-content-type-options: nosniff"));
+        assert!(resp.contains(&format!("x-content-sha256: {}", expected.sha256)));
+        assert_eq!(sha256_hex(raw_body(&resp)), expected.sha256);
+    }
+
+    #[test]
+    fn canonical_links_consume_branch_then_department_scopes() {
+        // TS workspacePathParts regex: (?:/branches/<id>)?(?:/departments/<id>)?
+        // Both scopes may be present; the record stage still applies after them.
+        let linked = canonical_destination_links(&json!({
+            "combinedHref": "/holdings/acme/branches/main/departments/ops/field-service/order-1?view=x#top",
+            "branchHref": "/holdings/acme/branches/main/field-service/order-1",
+            "departmentHref": "/holdings/acme/departments/ops/field-service/order-1",
+            "scopedOnlyHref": "/holdings/acme/branches/main/departments/ops",
+            "danglingScopeHref": "/holdings/acme/branches/main/departments"
+        }));
+        assert_eq!(
+            linked["combinedHref"],
+            "/holdings/acme/branches/main/departments/ops/services/field-service/order-1/overview?view=x#top"
+        );
+        assert_eq!(
+            linked["branchHref"],
+            "/holdings/acme/branches/main/services/field-service/order-1/overview"
+        );
+        assert_eq!(
+            linked["departmentHref"],
+            "/holdings/acme/departments/ops/services/field-service/order-1/overview"
+        );
+        assert_eq!(
+            linked["scopedOnlyHref"],
+            "/holdings/acme/branches/main/departments/ops"
+        );
+        assert_eq!(
+            linked["danglingScopeHref"],
+            "/holdings/acme/branches/main/departments"
         );
     }
 }
