@@ -1267,7 +1267,6 @@
 @source "../../../../modules/finance/ui/src/adapters/server/native-period-close.ts";
 @source "../../../../modules/finance/ui/src/adapters/server/native-revenue-recognition.ts";
 @source "../../../../modules/finance/ui/src/adapters/server/native-sales-defaults.ts";
-@source "../../../../modules/finance/ui/src/adapters/server/native-sales-invoice-create.ts";
 @source "../../../../modules/finance/ui/src/adapters/server/native-sales-invoice-edit.ts";
 @source "../../../../modules/finance/ui/src/adapters/server/native-sales-receipt.ts";
 @source "../../../../modules/finance/ui/src/adapters/server/native-service-customer-receipt.ts";
