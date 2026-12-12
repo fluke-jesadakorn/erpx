@@ -71,7 +71,8 @@ use erpx_pms_server::public::pms_http::{
     PmsHttpPublicDocumentRequest, PmsHttpPublicManageRequest, PmsHttpPublicOffersRequest,
     PmsHttpPublicQuoteRequest, PmsHttpPublicRecoverRequest, PmsHttpReadRequest,
     PmsHttpRefundContextRequest, PmsHttpRefundRequest, PmsHttpResponse,
-    PmsHttpStaffBookingSearchRequest, PmsHttpWorkspaceCommandRequest, PmsHttpWorkspaceRequest,
+    PmsHttpStaffBookingSearchRequest, PmsHttpStripeRefundRequest, PmsHttpWorkspaceCommandRequest,
+    PmsHttpWorkspaceRequest,
     PmsRefundContextSelection, PmsWorkspaceSelection, PmsWorkspaceView,
 };
 use erpx_pms_server::public::refund::{
@@ -113,9 +114,14 @@ use erpx_pms_server::public::stay_room::{
     PmsStayRoomHttpContext, PmsStayRoomHttpFuture, PmsStayRoomHttpResponse, lock_stay_room_sources,
     pms_stay_room,
 };
+use erpx_pms_server::public::stripe_payment::{
+    CounterIntentFacts, CounterPaymentProvider, CounterPaymentRow, CounterPurchaseGuard,
+    CounterRefundFacts, PgPmsCounterPaymentRepository,
+};
 use erpx_pms_server::public::stripe_refund::{
     PgPmsStripeRefundPurchaseGuard, PgPmsStripeRefundRepository, PmsStripeRefundEffectsPoster,
     PmsStripeRefundRepository, StripeRefundApproveFacts, approve_stripe_refund,
+    recover_stripe_refund, request_stripe_refund,
 };
 use erpx_pos_server::public::stripe::StripeMode;
 use erpx_pos_server::public::stripe_provider::{
@@ -403,6 +409,140 @@ impl PmsRefundPurchaseGuard for PmsRefundPurchaseGuardImpl {
         _now: i64,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), BusinessError> {
         Box::pin(async move { Ok(()) })
+    }
+}
+
+/// Counter-Stripe refund purchase guard (TS `requirePmsCounterPurchase` /
+/// `withPmsCounterPurchasedTransaction`, `adapters/counter-purchase-boundary.ts`:
+/// disabled mode returns immediately; enforced mode checks the
+/// `pms.guest-accounts`/`finance.hotel-posting` settle-existing capabilities
+/// and re-asserts the actor permission). No enforced package document or
+/// capability-decision facts are bound for this capability yet, so this
+/// preserves the retained disabled contract exactly like
+/// `PmsRefundPurchaseGuardImpl` above; permission authority is enforced by
+/// the authorizer `WorkAuthorizationRequest` plus the domain actor checks.
+/// A configured enforcement mode must replace it through the Commercial
+/// capability-decision port.
+struct PmsCounterPurchaseGuardImpl;
+
+impl CounterPurchaseGuard for PmsCounterPurchaseGuardImpl {
+    fn require_purchase<'a>(
+        &'a self,
+        _company_id: &'a str,
+        _property_id: Option<&'a str>,
+        _permission: Option<&'a str>,
+        _now: i64,
+    ) -> PmsBoardFuture<'a, (), BusinessError> {
+        Box::pin(async move { Ok(()) })
+    }
+}
+
+/// Verified Stripe provider for counter-Stripe refund recovery over the POS
+/// `StripeApiClient` transport (the same client TS `stripeCall` wraps, with
+/// the per-mode secret pair from `stripe_clients_from_env`). Recovery only
+/// reads the existing provider refund (`GET refunds/{id}`, TS
+/// `recoverPmsStripeRefund`); creation/intent/cancel belong to the
+/// not-yet-wired counter create/process/drain legs and fail closed with
+/// `PMS_REFUND_UNAVAILABLE` — no provider fact is ever minted here. A mode
+/// without a configured client likewise fails closed.
+struct PmsCounterStripeProviderImpl {
+    test: Option<Arc<StripeApiClient>>,
+    live: Option<Arc<StripeApiClient>>,
+}
+
+impl PmsCounterStripeProviderImpl {
+    fn new() -> Self {
+        let (test, live) = stripe_clients_from_env();
+        Self { test, live }
+    }
+
+    fn client(&self, livemode: bool) -> Option<&Arc<StripeApiClient>> {
+        if livemode {
+            self.live.as_ref()
+        } else {
+            self.test.as_ref()
+        }
+    }
+
+    async fn get(&self, row: &CounterPaymentRow, path: String) -> Result<Value, BusinessError> {
+        let client = self.client(row.livemode).ok_or_else(refund_provider_unavailable)?;
+        let request = StripeProviderRequest {
+            mode: if row.livemode {
+                StripeMode::Live
+            } else {
+                StripeMode::Test
+            },
+            method: StripeHttpMethod::Get,
+            path,
+            account_id: Some(row.account_id.clone()),
+            idempotency_key: None,
+            form: vec![],
+        };
+        client.execute(&request).await
+    }
+}
+
+impl CounterPaymentProvider for PmsCounterStripeProviderImpl {
+    fn create_promptpay<'a>(
+        &'a self,
+        _row: &'a CounterPaymentRow,
+    ) -> PmsBoardFuture<'a, CounterIntentFacts, BusinessError> {
+        Box::pin(async { Err(refund_provider_unavailable()) })
+    }
+
+    fn intent<'a>(
+        &'a self,
+        _row: &'a CounterPaymentRow,
+    ) -> PmsBoardFuture<'a, CounterIntentFacts, BusinessError> {
+        Box::pin(async { Err(refund_provider_unavailable()) })
+    }
+
+    fn cancel_intent<'a>(
+        &'a self,
+        _row: &'a CounterPaymentRow,
+    ) -> PmsBoardFuture<'a, (), BusinessError> {
+        Box::pin(async { Err(refund_provider_unavailable()) })
+    }
+
+    fn create_refund<'a>(
+        &'a self,
+        _row: &'a CounterPaymentRow,
+    ) -> PmsBoardFuture<'a, CounterRefundFacts, BusinessError> {
+        Box::pin(async { Err(refund_provider_unavailable()) })
+    }
+
+    fn provider_refund<'a>(
+        &'a self,
+        row: &'a CounterPaymentRow,
+        refund_id: &'a str,
+    ) -> PmsBoardFuture<'a, CounterRefundFacts, BusinessError> {
+        Box::pin(async move {
+            let value = self.get(row, format!("refunds/{refund_id}")).await?;
+            let text = |key: &str| {
+                value
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|field| !field.is_empty())
+                    .map(str::to_owned)
+            };
+            let mut metadata = BTreeMap::new();
+            if let Some(fields) = value.get("metadata").and_then(Value::as_object) {
+                for (key, field) in fields {
+                    if let Some(field) = field.as_str() {
+                        metadata.insert(key.clone(), field.to_owned());
+                    }
+                }
+            }
+            Ok(CounterRefundFacts {
+                id: text("id").unwrap_or_else(|| refund_id.to_owned()),
+                // Absent status stays empty: the domain failed-recovery leg
+                // folds it to `PMS_REFUND_PROVIDER_PENDING`, as TS folds a
+                // missing provider status.
+                status: text("status").unwrap_or_default(),
+                amount: value.get("amount").and_then(Value::as_i64),
+                metadata,
+            })
+        })
     }
 }
 
@@ -4173,6 +4313,156 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
             )
             .await
     }
+    /// Request one counter-Stripe refund (TS `requestPmsStripeRefund`,
+    /// `application/pms-stripe.ts:425`) over PMS-owned rows. Mirrors the
+    /// approval unit shape: the purchased serializable unit is held across
+    /// the reserve + mark (retained `pms_w061` via
+    /// `PgPmsCounterPaymentRepository`), so any failure rolls back the
+    /// guest-account reserve. Permission is `pms.cashier` at the authorizer
+    /// and re-checked on the actor in the owner facade; the purchase guard
+    /// preserves the retained disabled contract (above).
+    pub async fn stripe_refund_request(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        payment_id: String,
+        amount_minor: i64,
+        reason: String,
+    ) -> Result<PmsHttpResponse, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources(
+                host,
+                proof,
+                selection,
+                WorkAuthorizationRequest {
+                    permission: "pms.cashier".into(),
+                    module: Some("pms".into()),
+                    destination: "pms".into(),
+                    api: true,
+                },
+                PmsStripeRefundSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let payment_id = payment_id.clone();
+                    let reason = reason.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(Error::from(scope()));
+                        }
+                        current.require_permission("pms.cashier")?;
+                        let actor = pms_actor(current)?;
+                        let now = clock.now().get();
+                        let guard = PmsCounterPurchaseGuardImpl;
+                        let mut repository = PgPmsCounterPaymentRepository::new(connection);
+                        let result = request_stripe_refund(
+                            &mut repository,
+                            &guard,
+                            &actor,
+                            &payment_id,
+                            amount_minor,
+                            &reason,
+                            now,
+                        )
+                        .await?;
+                        Ok(PmsHttpResponse {
+                            data: serde_json::to_value(&result)
+                                .map_err(|_| Error::from(unavailable()))?,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+    /// Recover one independently approved counter-Stripe refund (TS
+    /// `recoverPmsStripeRefund`, `application/pms-stripe.ts:511`) over
+    /// PMS-owned rows. Permission is `pms.approve` at the authorizer and
+    /// re-checked (with the no-department and reason gates) in the owner
+    /// facade; the IAM linked-person snapshot feeds the independence gate.
+    /// The verified provider refund read (`PmsCounterStripeProviderImpl`)
+    /// runs inside this purchased unit, exactly as the booking-refund
+    /// settle reads its provider inside `execute_with_sources`; a provider
+    /// failure rolls back before any mark. Marks reuse retained
+    /// `pms_w072`/`pms_w073` via `PgPmsCounterPaymentRepository`.
+    pub async fn stripe_refund_recover(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        payment_id: String,
+        reason: String,
+        payer_email: Option<String>,
+    ) -> Result<PmsHttpResponse, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources(
+                host,
+                proof,
+                selection,
+                WorkAuthorizationRequest {
+                    permission: "pms.approve".into(),
+                    module: Some("pms".into()),
+                    destination: "pms".into(),
+                    api: true,
+                },
+                PmsStripeRefundSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let payment_id = payment_id.clone();
+                    let reason = reason.clone();
+                    let payer_email = payer_email.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(Error::from(scope()));
+                        }
+                        current.require_permission("pms.approve")?;
+                        let actor = pms_actor(current)?;
+                        let person_ids: Vec<String> = current
+                            .command_iam_metadata()
+                            .person_user_ids
+                            .iter()
+                            .map(|id| id.as_str().to_owned())
+                            .collect();
+                        let now = clock.now().get();
+                        let guard = PmsCounterPurchaseGuardImpl;
+                        let provider = PmsCounterStripeProviderImpl::new();
+                        let mut repository = PgPmsCounterPaymentRepository::new(connection);
+                        let result = recover_stripe_refund(
+                            &mut repository,
+                            &provider,
+                            &guard,
+                            &actor,
+                            &person_ids,
+                            &payment_id,
+                            &reason,
+                            payer_email.as_deref(),
+                            now,
+                        )
+                        .await?;
+                        Ok(PmsHttpResponse {
+                            data: serde_json::to_value(&result)
+                                .map_err(|_| Error::from(unavailable()))?,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
     /// Apply one native `stay.assign`/`stay.move` command. Context selectors
     /// supplied by transport are compared with the retained Account selection;
     /// they never become authority. The commercial entitlement is the retained
@@ -5174,6 +5464,70 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
                 )
                 .await
                 .map_err(business)
+        })
+    }
+
+    fn stripe_refund<'a>(
+        &'a self,
+        request: PmsHttpStripeRefundRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let (proof, mut selection) = self.context(request.headers)?;
+            selection.mutation = true;
+            // Action dispatch mirrors the retained TS route exactly
+            // (request/approve/recover); the transport parser already
+            // bounded each action's fields. Only a truly unsupported action
+            // keeps the fail-closed `PMS_STRIPE_REFUND_UNAVAILABLE`.
+            match request.action {
+                "request" => {
+                    let amount_minor = request.amount_minor.ok_or_else(|| {
+                        BusinessError::invalid(
+                            "PMS_STRIPE_REFUND_INVALID",
+                            "Use one bounded Stripe refund request.",
+                        )
+                    })?;
+                    self.service
+                        .stripe_refund_request(
+                            request.host,
+                            proof,
+                            selection,
+                            request.payment_id,
+                            amount_minor,
+                            request.reason,
+                        )
+                        .await
+                        .map_err(business)
+                }
+                "approve" => {
+                    self.service
+                        .stripe_refund_approve(
+                            request.host,
+                            proof,
+                            selection,
+                            request.payment_id,
+                        )
+                        .await
+                        .map_err(business)
+                }
+                "recover" => {
+                    self.service
+                        .stripe_refund_recover(
+                            request.host,
+                            proof,
+                            selection,
+                            request.payment_id,
+                            request.reason,
+                            request.payer_email,
+                        )
+                        .await
+                        .map_err(business)
+                }
+                _ => Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "PMS_STRIPE_REFUND_UNAVAILABLE",
+                    "The native Stripe refund is unavailable.",
+                )),
+            }
         })
     }
 

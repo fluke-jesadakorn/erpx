@@ -17,18 +17,23 @@
 //! (see `PmsStripeRefundEffectsPoster`).
 use crate::application::refund::PmsRefundProperty;
 use crate::application::room_board::PmsBoardFuture;
+use crate::application::stripe_payment::{
+    CounterPaymentProvider, CounterPaymentRepository, CounterPurchaseGuard,
+    recover_counter_refund, request_counter_refund,
+};
 use crate::domain::refund::{PmsRefundEffects, conflict, reserve_refund};
-use serde_json::Value;
-use std::collections::BTreeMap;
 use crate::domain::room_board::{PmsBoardActor, PmsRecord, record_not_found};
 use crate::domain::stripe_refund::{
     StripeRefundApproveFacts, StripeRefundApproveResult, StripeRefundPaymentRow,
-    apply_counter_refund_liability, exceeds_balance, payment_not_found, pocket, provider_unavailable,
-    require_accounting, require_approval_permission, require_independent, require_receipt_entry,
-    require_scope, validate,
+    apply_counter_refund_liability, exceeds_balance, payment_not_found, pocket,
+    provider_unavailable, require_accounting, require_approval_permission, require_independent,
+    require_receipt_entry, require_scope, validate,
 };
-use erpx_platform_shared_server::public::BusinessError;
+use crate::domain::stripe_payment::require_cashier;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::Value;
 use sqlx::PgConnection;
+use std::collections::BTreeMap;
 
 /// Counter-refund provider port for the future settle path. Approval never
 /// calls it; composition binds the verified Stripe transport later.
@@ -333,8 +338,7 @@ pub fn plan_sync_allocations(
                 continue;
             };
             for (part_id, amount) in &entry.funding {
-                if (entry.kind == "refund"
-                    || entry.description == "payment.refund_liability")
+                if (entry.kind == "refund" || entry.description == "payment.refund_liability")
                     && entries
                         .iter()
                         .any(|candidate| &candidate.id == part_id && candidate.kind == "deposit")
@@ -597,7 +601,9 @@ where
         .await?
         .ok_or_else(crate::domain::stripe_refund::scope_not_found)?;
     require_scope(actor, &property.company_id, &property.branch_id)?;
-    guard.require_approve(&property_id, Some("pms.approve"), now).await?;
+    guard
+        .require_approve(&property_id, Some("pms.approve"), now)
+        .await?;
     repository.write_context().await?;
     let row = repository
         .locked_payment(&facts.payment_id, &actor.company_id)
@@ -656,7 +662,9 @@ where
         repository.save_account(&account).await?;
         repository.insert_entry(&property.id, &entry).await?;
     }
-    repository.mark_approved(&facts.payment_id, &actor.user_id, now).await?;
+    repository
+        .mark_approved(&facts.payment_id, &actor.user_id, now)
+        .await?;
     Ok(StripeRefundApproveOutcome {
         result: StripeRefundApproveResult {
             id: facts.payment_id.clone(),
@@ -665,6 +673,124 @@ where
         effects,
         allocation_facts,
     })
+}
+
+/// Retained TS counter-refund result for `request`/`recover`:
+/// `{ id, state }` (`requested` / `recovery_approved`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StripeRefundActionResult {
+    pub id: String,
+    pub state: String,
+}
+
+fn refund_input() -> BusinessError {
+    BusinessError::new(
+        FailureKind::InvalidInput,
+        "PMS_REFUND_INPUT",
+        "Enter a valid amount and reason",
+    )
+}
+
+fn finance_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "PMS_FINANCE_REQUIRED",
+        "Use company Finance and enter a recovery reason",
+    )
+}
+
+/// Request one counter-Stripe refund (TS `requestPmsStripeRefund`,
+/// `application/pms-stripe.ts:425`). The canonical port is
+/// [`request_counter_refund`] over [`CounterPaymentRepository`] (composition
+/// binds `PgPmsCounterPaymentRepository`, whose mark reuses retained
+/// `pms_w061`); this facade owns the TS-order pre-guards that run before any
+/// payment read: `pms.cashier` (403 `PMS_CASHIER_REQUIRED`), then a positive
+/// safe amount and a reason trimming to at least 3 scalars (422
+/// `PMS_REFUND_INPUT`). Amount/reason bounds are transport-enforced at
+/// ingress as well; the delegate then re-checks scope, purchase, locked-row
+/// state/email/excess guards (`PMS_NOT_FOUND`, `PMS_REFUND_NOT_AVAILABLE`,
+/// `PMS_OFFLINE_REFUND_REQUIRED`, `PMS_REFUND_EXCEEDS_PAYMENT`) and reserves
+/// the original receipt before the mark.
+pub async fn request_stripe_refund<R, G>(
+    repository: &mut R,
+    guard: &G,
+    actor: &PmsBoardActor,
+    payment_id: &str,
+    amount_minor: i64,
+    reason: &str,
+    now: i64,
+) -> Result<StripeRefundActionResult, R::Error>
+where
+    R: CounterPaymentRepository,
+    G: CounterPurchaseGuard,
+{
+    require_cashier(actor)?;
+    if amount_minor <= 0 || reason.trim().chars().count() < 3 {
+        return Err(R::Error::from(refund_input()));
+    }
+    let (id, state) = request_counter_refund(
+        repository,
+        guard,
+        actor,
+        payment_id,
+        amount_minor,
+        reason,
+        now,
+    )
+    .await?;
+    Ok(StripeRefundActionResult { id, state })
+}
+
+/// Recover one independently approved counter-Stripe refund (TS
+/// `recoverPmsStripeRefund`, `application/pms-stripe.ts:511`). The canonical
+/// port is [`recover_counter_refund`] over [`CounterPaymentRepository`] plus
+/// the verified provider read; this facade owns the TS-order pre-guard that
+/// runs before the found read: `pms.approve`, no department workspace and a
+/// reason trimming to at least 3 scalars, else 403 `PMS_FINANCE_REQUIRED`.
+/// `payer_email` shape validation is transport-owned (bounded, no
+/// whitespace/control at ingress, mirroring the TS zod email/254 cap); the
+/// delegate then re-checks eligibility/independence
+/// (`PMS_REFUND_RECOVERY_UNAVAILABLE`), purchase, the failed-provider leg
+/// (`PMS_REFUND_PROVIDER_MISSING`/`PMS_REFUND_PROVIDER_PENDING`), scope and
+/// the locked-row unchanged check (`PMS_REFUND_CHANGED`), and writes the
+/// retained `pms_w072`/`pms_w073` marks.
+#[allow(clippy::too_many_arguments)]
+pub async fn recover_stripe_refund<R, P, G>(
+    repository: &mut R,
+    provider: &P,
+    guard: &G,
+    actor: &PmsBoardActor,
+    person_ids: &[String],
+    id: &str,
+    reason: &str,
+    payer_email: Option<&str>,
+    now: i64,
+) -> Result<StripeRefundActionResult, R::Error>
+where
+    R: CounterPaymentRepository,
+    P: CounterPaymentProvider,
+    G: CounterPurchaseGuard,
+{
+    if !actor.has("pms.approve")
+        || actor.department_id.is_some()
+        || reason.trim().chars().count() < 3
+    {
+        return Err(R::Error::from(finance_required()));
+    }
+    let (id, state) = recover_counter_refund(
+        repository,
+        provider,
+        guard,
+        actor,
+        person_ids,
+        id,
+        reason,
+        payer_email,
+        now,
+    )
+    .await?;
+    Ok(StripeRefundActionResult { id, state })
 }
 
 #[cfg(test)]
@@ -698,13 +824,20 @@ mod tests {
     impl PmsStripeRefundRepository for Fake {
         type Error = BusinessError;
 
-        fn approval_property<'a>(&'a mut self, _payment_id: &'a str, _company_id: &'a str) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+        fn approval_property<'a>(
+            &'a mut self,
+            _payment_id: &'a str,
+            _company_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
             self.reads += 1;
             let property_id = self.property.as_ref().map(|property| property.id.clone());
             Box::pin(async move { Ok(property_id) })
         }
 
-        fn property<'a>(&'a mut self, _property_id: &'a str) -> PmsBoardFuture<'a, Option<PmsRefundProperty>, Self::Error> {
+        fn property<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsRefundProperty>, Self::Error> {
             let property = self.property.clone();
             Box::pin(async move { Ok(property) })
         }
@@ -713,37 +846,66 @@ mod tests {
             Box::pin(async { Ok(()) })
         }
 
-        fn locked_payment<'a>(&'a mut self, _payment_id: &'a str, _company_id: &'a str) -> PmsBoardFuture<'a, Option<StripeRefundPaymentRow>, Self::Error> {
+        fn locked_payment<'a>(
+            &'a mut self,
+            _payment_id: &'a str,
+            _company_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<StripeRefundPaymentRow>, Self::Error> {
             let row = self.row.clone();
             Box::pin(async move { Ok(row) })
         }
 
-        fn remaining_receipt<'a>(&'a mut self, _property_id: &'a str, _guest_account_id: &'a str, _pocket: &'a str, _entry_id: &'a str) -> PmsBoardFuture<'a, i64, Self::Error> {
+        fn remaining_receipt<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+            _guest_account_id: &'a str,
+            _pocket: &'a str,
+            _entry_id: &'a str,
+        ) -> PmsBoardFuture<'a, i64, Self::Error> {
             let remaining = self.remaining;
             Box::pin(async move { Ok(remaining) })
         }
 
-        fn account<'a>(&'a mut self, _property_id: &'a str, _account_id: &'a str) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
+        fn account<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+            _account_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
             let account = self.account.clone();
             Box::pin(async move { Ok(account) })
         }
 
-        fn save_account<'a>(&'a mut self, _account: &'a PmsRecord) -> PmsBoardFuture<'a, (), Self::Error> {
+        fn save_account<'a>(
+            &'a mut self,
+            _account: &'a PmsRecord,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
             self.saves += 1;
             Box::pin(async { Ok(()) })
         }
 
-        fn insert_entry<'a>(&'a mut self, _property_id: &'a str, _entry: &'a PmsRecord) -> PmsBoardFuture<'a, (), Self::Error> {
+        fn insert_entry<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+            _entry: &'a PmsRecord,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
             self.entries += 1;
             Box::pin(async { Ok(()) })
         }
 
-        fn mark_approved<'a>(&'a mut self, _payment_id: &'a str, _approver_user_id: &'a str, _now: i64) -> PmsBoardFuture<'a, (), Self::Error> {
+        fn mark_approved<'a>(
+            &'a mut self,
+            _payment_id: &'a str,
+            _approver_user_id: &'a str,
+            _now: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
             self.approved = true;
             Box::pin(async { Ok(()) })
         }
 
-        fn allocation_facts<'a>(&'a mut self, _property_id: &'a str) -> PmsBoardFuture<'a, PmsRefundAllocationFacts, Self::Error> {
+        fn allocation_facts<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+        ) -> PmsBoardFuture<'a, PmsRefundAllocationFacts, Self::Error> {
             Box::pin(async { Ok(PmsRefundAllocationFacts::default()) })
         }
     }
@@ -803,13 +965,18 @@ mod tests {
     }
 
     fn facts() -> StripeRefundApproveFacts {
-        StripeRefundApproveFacts { company_id: "company".into(), payment_id: "payment-1".into() }
+        StripeRefundApproveFacts {
+            company_id: "company".into(),
+            payment_id: "payment-1".into(),
+        }
     }
 
     #[tokio::test]
     async fn happy_path_posts_liability_and_marks_approved() {
         let mut repo = fake(r#"{"onlineAccounting":{"approvedBy":"finance"}}"#);
-        let outcome = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20).await.unwrap();
+        let outcome = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20)
+            .await
+            .unwrap();
         assert_eq!(outcome.result.state, "approved");
         assert!(repo.approved && repo.saves == 1 && repo.entries == 1);
         assert_eq!(outcome.effects.postings.len(), 2);
@@ -817,10 +984,19 @@ mod tests {
         // The tail facts carry the mutated account and liability entry.
         assert_eq!(outcome.allocation_facts.guests.len(), 1);
         assert_eq!(outcome.allocation_facts.guests[0].id, "guest-1");
-        assert_eq!(outcome.allocation_facts.guests[0].advance_holds, vec![("entry-1".to_owned(), 0)]);
+        assert_eq!(
+            outcome.allocation_facts.guests[0].advance_holds,
+            vec![("entry-1".to_owned(), 0)]
+        );
         assert_eq!(outcome.allocation_facts.entries.len(), 1);
-        assert_eq!(outcome.allocation_facts.entries[0].description, "payment.refund_liability");
-        assert_eq!(outcome.allocation_facts.entries[0].funding, vec![("entry-1".to_owned(), 1000)]);
+        assert_eq!(
+            outcome.allocation_facts.entries[0].description,
+            "payment.refund_liability"
+        );
+        assert_eq!(
+            outcome.allocation_facts.entries[0].funding,
+            vec![("entry-1".to_owned(), 1000)]
+        );
     }
 
     #[tokio::test]
@@ -828,12 +1004,16 @@ mod tests {
         let mut repo = fake(r#"{"onlineAccounting":{"approvedBy":"finance"}}"#);
         let mut denied_actor = actor();
         denied_actor.permissions.clear();
-        let error = approve_stripe_refund(&mut repo, &AllowGuard, &denied_actor, &[], &facts(), 20).await.unwrap_err();
+        let error = approve_stripe_refund(&mut repo, &AllowGuard, &denied_actor, &[], &facts(), 20)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "PMS_APPROVAL_REQUIRED");
         assert_eq!(repo.reads, 0);
 
         let mut repo = fake("{}");
-        let error = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20).await.unwrap_err();
+        let error = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "PMS_REFUND_ACCOUNTING_REQUIRED");
         assert!(!repo.approved && repo.saves == 0 && repo.entries == 0);
     }
@@ -841,12 +1021,23 @@ mod tests {
     #[tokio::test]
     async fn self_approval_and_missing_payment_keep_retained_codes() {
         let mut repo = fake(r#"{"onlineAccounting":{"approvedBy":"finance"}}"#);
-        let error = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &["cashier".into()], &facts(), 20).await.unwrap_err();
+        let error = approve_stripe_refund(
+            &mut repo,
+            &AllowGuard,
+            &actor(),
+            &["cashier".into()],
+            &facts(),
+            20,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(error.code, "PMS_INDEPENDENT_REFUND_APPROVAL");
 
         let mut repo = fake(r#"{"onlineAccounting":{"approvedBy":"finance"}}"#);
         repo.property = None;
-        let error = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20).await.unwrap_err();
+        let error = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "PMS_PAYMENT_NOT_FOUND");
     }
 
@@ -854,9 +1045,15 @@ mod tests {
     async fn unavailable_provider_and_mail_fail_closed() {
         let row = fake("{}").row.unwrap();
         let provider = UnavailableStripeRefundProvider;
-        assert_eq!(provider.create_refund(&row).await.unwrap_err().code, "PMS_REFUND_UNAVAILABLE");
+        assert_eq!(
+            provider.create_refund(&row).await.unwrap_err().code,
+            "PMS_REFUND_UNAVAILABLE"
+        );
         let mail = UnavailableStripeRefundMail;
-        assert_eq!(mail.queue_refund(&row, 1).await.unwrap_err().code, "PMS_REFUND_UNAVAILABLE");
+        assert_eq!(
+            mail.queue_refund(&row, 1).await.unwrap_err().code,
+            "PMS_REFUND_UNAVAILABLE"
+        );
     }
 
     #[tokio::test]
@@ -868,9 +1065,13 @@ mod tests {
         unavailable_effects_outcome(&PmsRefundEffects::default()).unwrap();
         // The w197 happy-path liability effects must fail closed, not drop.
         let mut repo = fake(r#"{"onlineAccounting":{"approvedBy":"finance"}}"#);
-        let outcome = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20).await.unwrap();
+        let outcome = approve_stripe_refund(&mut repo, &AllowGuard, &actor(), &[], &facts(), 20)
+            .await
+            .unwrap();
         assert_eq!(
-            unavailable_effects_outcome(&outcome.effects).unwrap_err().code,
+            unavailable_effects_outcome(&outcome.effects)
+                .unwrap_err()
+                .code,
             "PMS_REFUND_UNAVAILABLE"
         );
     }
@@ -938,7 +1139,11 @@ mod tests {
             },
         );
         // No posting/document: the TS tail never runs.
-        assert!(plan_sync_allocations(&facts, false, &data).unwrap().is_empty());
+        assert!(
+            plan_sync_allocations(&facts, false, &data)
+                .unwrap()
+                .is_empty()
+        );
         let plans = plan_sync_allocations(&facts, true, &data).unwrap();
         assert_eq!(plans.len(), 1);
         assert_eq!(plans[0].guest_account_id, "guest-1");
@@ -953,5 +1158,599 @@ mod tests {
         data.get_mut("guest-1").unwrap().receipts[0].total = 6000;
         let error = plan_sync_allocations(&facts, true, &data).unwrap_err();
         assert_eq!(error.code, "PMS_ALLOCATION_TRACE");
+    }
+
+    // --- request/recover facade (TS `requestPmsStripeRefund` :425,
+    // `recoverPmsStripeRefund` :511) over the counter-payment port ---
+
+    use crate::application::stripe_payment::{AllowCounterPurchaseGuard, CounterPropertyFacts};
+    use crate::domain::stripe_payment::{
+        CounterIntentFacts, CounterPaymentRow, CounterRefundFacts,
+    };
+
+    fn counter_actor(user_id: &str, permission: &str) -> PmsBoardActor {
+        PmsBoardActor {
+            user_id: user_id.into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            permissions: vec![permission.into()],
+            modules: vec!["pms".into()],
+            expires_at: i64::MAX,
+        }
+    }
+
+    fn counter_row(refund_state: Option<&str>) -> CounterPaymentRow {
+        CounterPaymentRow {
+            id: "pay-1".into(),
+            request_hash: "h".into(),
+            property_id: "prop".into(),
+            guest_account_id: "guest".into(),
+            company_id: "company".into(),
+            account_id: "acct".into(),
+            livemode: false,
+            kind: "receipt".into(),
+            amount_minor: 2500,
+            payer_email: Some("g@x.test".into()),
+            provider_id: Some("pi_1".into()),
+            qr_data: None,
+            state: "succeeded".into(),
+            expires_at: 10_000,
+            entry_id: Some("entry-1".into()),
+            refund_state: refund_state.map(str::to_owned),
+            refund_amount_minor: Some(1000),
+            refund_reason: Some("Guest asked".into()),
+            refund_requested_by: Some("cashier".into()),
+            refund_id: Some("re_1".into()),
+            clearing_account: "edc".into(),
+            provider_succeeded_at: Some(5),
+            refund_reserved: false,
+            refund_liability_posted: false,
+            refund_generation: 1,
+            refund_approved_by: None,
+            refund_reason_text: None,
+            created_by: "cashier".into(),
+            created_at: 1,
+        }
+    }
+
+    fn counter_property() -> CounterPropertyFacts {
+        CounterPropertyFacts {
+            id: "prop".into(),
+            company_id: "company".into(),
+            branch_id: "branch".into(),
+            state: "open".into(),
+            currency: "THB".into(),
+            business_date: "2026-12-11".into(),
+            version: 1,
+            online_approved: true,
+            tax_bps: 700,
+            advance_tax: true,
+            edc_account: "edc".into(),
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeCounter {
+        row: Option<CounterPaymentRow>,
+        property: Option<CounterPropertyFacts>,
+        account: Option<PmsRecord>,
+        remaining: i64,
+        reads: usize,
+        saved: Option<PmsRecord>,
+        marked: Option<(i64, String, String, i64)>,
+        recovered_failed: bool,
+        recover_note: Option<(Option<String>, String, i64)>,
+    }
+
+    impl CounterPaymentRepository for FakeCounter {
+        type Error = BusinessError;
+        fn by_key<'a>(
+            &'a mut self,
+            _k: &'a str,
+        ) -> PmsBoardFuture<'a, Option<(String, String)>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn property<'a>(
+            &'a mut self,
+            _p: &'a str,
+        ) -> PmsBoardFuture<'a, Option<CounterPropertyFacts>, Self::Error> {
+            self.reads += 1;
+            let v = self.property.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn guest_state<'a>(
+            &'a mut self,
+            _p: &'a str,
+            _g: &'a str,
+        ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn pos_connection<'a>(
+            &'a mut self,
+            _c: &'a str,
+        ) -> PmsBoardFuture<'a, Option<(String, bool)>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn pos_clearing<'a>(
+            &'a mut self,
+            _c: &'a str,
+        ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn insert_payment<'a>(
+            &'a mut self,
+            _r: &'a CounterPaymentRow,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn by_id<'a>(
+            &'a mut self,
+            _id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<CounterPaymentRow>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn by_id_company<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _c: &'a str,
+        ) -> PmsBoardFuture<'a, Option<CounterPaymentRow>, Self::Error> {
+            self.reads += 1;
+            let v = self.row.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn bind_qr<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _p: &'a str,
+            _q: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn mark_received<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _a: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn mark_succeeded_at<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _a: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn property_of<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _c: &'a str,
+        ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+            self.reads += 1;
+            Box::pin(async move { Ok(Some("prop".into())) })
+        }
+        fn locked<'a>(
+            &'a mut self,
+            _id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<CounterPaymentRow>, Self::Error> {
+            let v = self.row.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn locked_company<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _c: &'a str,
+        ) -> PmsBoardFuture<'a, Option<CounterPaymentRow>, Self::Error> {
+            self.reads += 1;
+            let v = self.row.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn write_context<'a>(&'a mut self) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { Ok(()) })
+        }
+        fn account<'a>(
+            &'a mut self,
+            _p: &'a str,
+            _a: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
+            let v = self.account.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn save_account<'a>(
+            &'a mut self,
+            a: &'a PmsRecord,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.saved = Some(a.clone());
+            Box::pin(async { Ok(()) })
+        }
+        fn insert_entry<'a>(
+            &'a mut self,
+            _p: &'a str,
+            _e: &'a PmsRecord,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn bump_property<'a>(
+            &'a mut self,
+            _p: &'a str,
+            _v: i64,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn mark_unallocated<'a>(
+            &'a mut self,
+            _e: &'a str,
+            _r: i64,
+            _a: i64,
+            _n: i64,
+            _id: &'a str,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn mark_succeeded<'a>(
+            &'a mut self,
+            _e: &'a str,
+            _r: i64,
+            _n: i64,
+            _id: &'a str,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn mark_cancelled_requested<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn mark_cancelled<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn pending_ids<'a>(
+            &'a mut self,
+            _u: i64,
+            _e: i64,
+        ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn refund_queue_ids<'a>(&'a mut self) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn clear_error<'a>(&'a mut self, _id: &'a str) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn set_error<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _m: &'a str,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn remaining_receipt<'a>(
+            &'a mut self,
+            _p: &'a str,
+            _g: &'a str,
+            _pk: &'a str,
+            _e: &'a str,
+        ) -> PmsBoardFuture<'a, i64, Self::Error> {
+            let v = self.remaining;
+            Box::pin(async move { Ok(v) })
+        }
+        fn request_refund_mark<'a>(
+            &'a mut self,
+            _id: &'a str,
+            a: i64,
+            r: &'a str,
+            u: &'a str,
+            n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.marked = Some((a, r.to_owned(), u.to_owned(), n));
+            Box::pin(async { Ok(()) })
+        }
+        fn insert_refund_attempt<'a>(
+            &'a mut self,
+            _r: &'a CounterPaymentRow,
+            _rf: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn bind_refund<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _rf: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn fail_attempt<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _g: i64,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn fail_refund<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn processing_refund<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _s: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn processing_attempt<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _g: i64,
+            _s: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn succeed_attempt<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _g: i64,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn succeed_refund<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn recover_failed<'a>(
+            &'a mut self,
+            _id: &'a str,
+            _n: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.recovered_failed = true;
+            Box::pin(async { Ok(()) })
+        }
+        fn recover_mark<'a>(
+            &'a mut self,
+            _id: &'a str,
+            e: Option<&'a str>,
+            n: &'a str,
+            nw: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.recover_note = Some((e.map(str::to_owned), n.to_owned(), nw));
+            Box::pin(async { Ok(()) })
+        }
+        fn finance_rows<'a>(
+            &'a mut self,
+            _c: &'a str,
+        ) -> PmsBoardFuture<'a, Vec<crate::application::stripe_payment::CounterFinanceRow>, Self::Error>
+        {
+            Box::pin(async { unreachable!("unused") })
+        }
+    }
+
+    struct FakeCounterProvider {
+        refund_status: &'static str,
+    }
+
+    impl CounterPaymentProvider for FakeCounterProvider {
+        fn create_promptpay<'a>(
+            &'a self,
+            _r: &'a CounterPaymentRow,
+        ) -> PmsBoardFuture<'a, CounterIntentFacts, BusinessError> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn intent<'a>(
+            &'a self,
+            _r: &'a CounterPaymentRow,
+        ) -> PmsBoardFuture<'a, CounterIntentFacts, BusinessError> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn cancel_intent<'a>(
+            &'a self,
+            _r: &'a CounterPaymentRow,
+        ) -> PmsBoardFuture<'a, (), BusinessError> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn create_refund<'a>(
+            &'a self,
+            _r: &'a CounterPaymentRow,
+        ) -> PmsBoardFuture<'a, CounterRefundFacts, BusinessError> {
+            Box::pin(async { unreachable!("unused") })
+        }
+        fn provider_refund<'a>(
+            &'a self,
+            r: &'a CounterPaymentRow,
+            refund_id: &'a str,
+        ) -> PmsBoardFuture<'a, CounterRefundFacts, BusinessError> {
+            let status = self.refund_status;
+            let amount = r.refund_amount_minor;
+            let id = refund_id.to_owned();
+            Box::pin(async move {
+                Ok(CounterRefundFacts {
+                    id,
+                    status: status.into(),
+                    amount,
+                    metadata: BTreeMap::new(),
+                })
+            })
+        }
+    }
+
+    fn counter_fake(refund_state: Option<&str>) -> FakeCounter {
+        FakeCounter {
+            row: Some(counter_row(refund_state)),
+            property: Some(counter_property()),
+            account: Some(PmsRecord {
+                id: "guest".into(),
+                kind: "guest_account".into(),
+                version: 1,
+                updated_at: 0,
+                data: json!({"state":"open","due":0,"advance":2500,"advanceTax":175,"deposit":0,"refundReserved":0,"depositRefundReserved":0,"refundHolds":[]}),
+            }),
+            remaining: 2500,
+            ..FakeCounter::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn request_facade_pre_guards_precede_reads() {
+        // No cashier permission: TS 403 before any payment read.
+        let mut repo = counter_fake(None);
+        let error = request_stripe_refund(
+            &mut repo,
+            &AllowCounterPurchaseGuard,
+            &counter_actor("mgr", "pms.approve"),
+            "pay-1",
+            1000,
+            "Guest asked",
+            20,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_CASHIER_REQUIRED");
+        assert_eq!(repo.reads, 0);
+        // Invalid amount / short reason: TS 422 before any payment read.
+        for (amount, reason) in [(0, "Guest asked"), (1000, "  ab  ")] {
+            let mut repo = counter_fake(None);
+            let error = request_stripe_refund(
+                &mut repo,
+                &AllowCounterPurchaseGuard,
+                &counter_actor("cashier", "pms.cashier"),
+                "pay-1",
+                amount,
+                reason,
+                20,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.code, "PMS_REFUND_INPUT");
+            assert_eq!(repo.reads, 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn request_facade_reserves_then_marks() {
+        let mut repo = counter_fake(None);
+        let result = request_stripe_refund(
+            &mut repo,
+            &AllowCounterPurchaseGuard,
+            &counter_actor("cashier", "pms.cashier"),
+            "pay-1",
+            1000,
+            "Guest asked",
+            20,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.id, "pay-1");
+        assert_eq!(result.state, "requested");
+        assert_eq!(repo.saved.unwrap().data["refundReserved"], 1000);
+        assert_eq!(
+            repo.marked,
+            Some((1000, "Guest asked".into(), "cashier".into(), 20))
+        );
+    }
+
+    #[tokio::test]
+    async fn recover_facade_pre_guards_precede_reads() {
+        let mut repo = counter_fake(Some("failed"));
+        let error = recover_stripe_refund(
+            &mut repo,
+            &FakeCounterProvider {
+                refund_status: "failed",
+            },
+            &AllowCounterPurchaseGuard,
+            &counter_actor("cashier", "pms.cashier"),
+            &[],
+            "pay-1",
+            "Recover it",
+            None,
+            20,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_FINANCE_REQUIRED");
+        assert_eq!(repo.reads, 0);
+
+        let mut repo = counter_fake(Some("failed"));
+        let error = recover_stripe_refund(
+            &mut repo,
+            &FakeCounterProvider {
+                refund_status: "failed",
+            },
+            &AllowCounterPurchaseGuard,
+            &counter_actor("mgr", "pms.approve"),
+            &[],
+            "pay-1",
+            " x ",
+            None,
+            20,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_FINANCE_REQUIRED");
+        assert_eq!(repo.reads, 0);
+    }
+
+    #[tokio::test]
+    async fn recover_facade_recovers_failed_after_provider_check() {
+        let mut repo = counter_fake(Some("failed"));
+        let result = recover_stripe_refund(
+            &mut repo,
+            &FakeCounterProvider {
+                refund_status: "failed",
+            },
+            &AllowCounterPurchaseGuard,
+            &counter_actor("mgr", "pms.approve"),
+            &[],
+            "pay-1",
+            "Recover it",
+            Some("g@x.test"),
+            20,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.state, "recovery_approved");
+        assert!(repo.recovered_failed);
+        let (email, note, _now) = repo.recover_note.unwrap();
+        assert_eq!(email.as_deref(), Some("g@x.test"));
+        assert!(note.starts_with("Recovery approved by mgr: Recover it"));
+    }
+
+    #[tokio::test]
+    async fn recover_facade_rejects_pending_provider_refund() {
+        let mut repo = counter_fake(Some("failed"));
+        let error = recover_stripe_refund(
+            &mut repo,
+            &FakeCounterProvider {
+                refund_status: "processing",
+            },
+            &AllowCounterPurchaseGuard,
+            &counter_actor("mgr", "pms.approve"),
+            &[],
+            "pay-1",
+            "Recover it",
+            None,
+            20,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_PROVIDER_PENDING");
+        assert!(!repo.recovered_failed && repo.recover_note.is_none());
     }
 }
