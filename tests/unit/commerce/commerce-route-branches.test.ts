@@ -32,7 +32,7 @@ const stillOwned = [
   'nativeCommerceSalesDelivery',
   // POST fulfilment, invoice, settlement and return writes (TS functions).
   'invoiceFulfillment', 'settleInvoice', 'requestCommerceReturn',
-  'decideCommerceReturn', 'completeCommerceReturn', 'saveMaster',
+  'decideCommerceReturn', 'completeCommerceReturn', 
   // POST native delegates owned by other modules. The Next branch is their
   // only browser transport, so it stays until a gateway arm replaces it.
   "nativePricing(actor,'create'",
