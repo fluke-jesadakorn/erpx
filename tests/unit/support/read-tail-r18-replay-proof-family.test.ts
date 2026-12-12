@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -7,7 +7,7 @@ vi.mock('server-only', () => ({}));
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
 const shared = src('adapters/ticket-portal-sources.ts');
-const portal = src('adapters/ticket-portal.ts');
+const rustPortal = src('adapters/ticket_portal.rs');
 const bridge = src('adapters/native-support-read.ts');
 const registry = src('adapters/native_support_read_sql.rs');
 
@@ -49,11 +49,11 @@ describe('Support read-tail r18 replay-proof family', () => {
     test('the TypeScript renderer is deleted and both proofs route natively', () => {
         expect(shared).not.toContain('portalReplayProofSql');
         expect(shared).not.toContain('JOIN command_receipts receipt ON receipt.command_id=');
-        expect(portal).not.toContain('portalReplayProofSql');
-        expect(portal).not.toMatch(/database\.prepare\(.*command_receipts/);
-        expect(portal).toContain("nativeSupportReadFirst('support_rd_ticket_portal_decision_replay',[key,bindingId,actor.companyId,actor.userId,action,JSON.stringify(result)],database)");
-        expect(portal).toContain("nativeSupportReadFirst('support_rd_ticket_portal_response_replay',[key,bindingId,actor.companyId,actor.userId,JSON.stringify(result)],database)");
-        expect(portal).toContain("if(!ok)throw ticketPortalChanged();");
+        expect(existsSync(resolve(srcRoot, 'adapters/ticket-portal.ts'))).toBe(false);
+        expect(rustPortal).not.toContain('portalReplayProofSql');
+        expect(rustPortal).toContain('pub async fn decision_replay_proof(');
+        expect(rustPortal).toContain('pub async fn response_replay_proof(');
+        expect(rustPortal).toContain('"SUPPORT_PORTAL_SOURCE_CHANGED"');
     });
 
     test('retirement:ts-statements drops from the r47 AFTER=27 to 26', () => {

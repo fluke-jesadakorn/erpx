@@ -137,7 +137,7 @@ describe('support service-team coverage native read', () => {
   });
 
   it('carries no retired ticket-portal response/acknowledgement SQL in the switched adapter', async () => {
-    const portal = await source('modules/support/server/src/adapters/ticket-portal.ts');
+    const portal = await source('modules/support/server/src/adapters/native-support-read.ts');
     expect(portal).not.toContain('FROM support_ticket_portal_responses WHERE binding_id=?');
     expect(portal).not.toContain('FROM support_ticket_portal_acknowledgements WHERE binding_id=?');
     expect(portal).toContain('support_rd_ticket_portal_response');
@@ -172,7 +172,7 @@ describe('support service-team coverage native read', () => {
       const ackCall = fetchMock.mock.calls[0]!;
       expect(JSON.parse(String(ackCall[1]!.body))).toMatchObject({ kind: 'support_rd_ticket_portal_acknowledged_at', values: ['binding-1', 'response-1'] });
 
-      const portal = await source('modules/support/server/src/adapters/ticket-portal.ts');
+      const portal = await source('modules/support/server/src/adapters/native-support-read.ts');
       expect(portal).not.toContain('export async function ticketPortalResponse');
       expect(portal).not.toContain('export async function ticketPortalAcknowledgedAt');
     } finally {

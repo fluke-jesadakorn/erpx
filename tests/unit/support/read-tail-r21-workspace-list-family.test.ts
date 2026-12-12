@@ -57,7 +57,7 @@ describe('Support read-tail r21 workspace list family', () => {
         expect(src('adapters/service-access.ts')).toContain('support_rd_service_team_snapshot');
         expect(src('adapters/service-access.ts')).toContain('support_rd_service_scope_department');
         expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
-        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
         expect(incidents).not.toContain('incidentWorkspace');
         expect(incidents).not.toContain('incidentDetail');

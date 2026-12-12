@@ -60,7 +60,7 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_unit');
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
-        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
         expect(src('adapters/support-incidents.ts')).not.toContain('read_incident_workspace');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');

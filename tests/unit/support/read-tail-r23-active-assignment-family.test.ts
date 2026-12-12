@@ -86,7 +86,7 @@ describe('Support read-tail r23 active-assignment family', () => {
         expect(access).toContain('support_rd_service_scope_branch');
         expect(access).toContain('support_rd_service_team_snapshot');
         expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
-        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
         expect(src('adapters/support-incidents.ts')).not.toContain('read_incident_workspace');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');

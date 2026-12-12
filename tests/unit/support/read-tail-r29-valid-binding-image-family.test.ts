@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 
@@ -95,16 +95,16 @@ describe('Support read-tail r29 valid-binding + image family', () => {
     });
 
     test('the staff and customer tails are native reads', () => {
-        const staff = src('adapters/ticket-portal.ts');
         const customer = src('adapters/ticket-portal-customer.ts');
-        expect(staff).toContain('support_rd_ticket_portal_binding');
-        expect(staff).toContain('support_rd_ticket_portal_workspace');
+        expect(existsSync(resolve(srcRoot, 'adapters/ticket-portal.ts'))).toBe(false);
+        expect(registry).toContain('pub const RD_TICKET_PORTAL_BINDING: &str = "support_rd_ticket_portal_binding";');
+        expect(registry).toContain('pub const RD_TICKET_PORTAL_WORKSPACE: &str = "support_rd_ticket_portal_workspace";');
         expect(customer).toContain('support_rd_ticket_portal_customer_binding');
         expect(customer).toContain('support_rd_ticket_portal_customer_binding_prod');
         expect(customer).toContain('support_rd_ticket_portal_customer_binding_eng');
         expect(customer).not.toContain('portalValidBindingRead');
-        expect(staff).not.toContain('portalValidBindingRead');
-        expect(staff).not.toContain('portalValidBindingSelect');
+        expect(registry).not.toContain('portalValidBindingRead');
+        expect(registry).not.toContain('portalValidBindingSelect');
         expect(customer).not.toContain('portalValidBindingSelect');
         expect(src('adapters/ticket-portal-sources.ts')).not.toContain('supportTicketPortalValidBindings');
     });
@@ -143,7 +143,7 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(unit).toContain('support_lock_ticket_portal_company');
         expect(unit).toContain('assertProductionModuleEnabled(');
         const sources = src('adapters/ticket-portal-sources.ts');
-        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
         expect(sources).toContain('support_rd_ticket_portal_image_full');
     });
