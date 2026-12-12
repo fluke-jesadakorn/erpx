@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36613,
+    "revision": 36618,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r1",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T06:40:05.685Z",
-      "heartbeatAt": "2026-12-12T06:48:18.774Z",
-      "expiresAt": "2026-12-12T07:18:18.774Z",
+      "heartbeatAt": "2026-12-12T07:01:00.844Z",
+      "expiresAt": "2026-12-12T07:31:00.844Z",
       "generation": 349,
       "tokenHash": "2f237e47c65fa3e29ecad411dbf4c672b3d102d8b9a43170c89c8912dd2663d7"
     },
@@ -18484,8 +18484,8 @@
           "runId": "run-20261212-muse-lead-r1",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T06:40:21.916Z",
-          "heartbeatAt": "2026-12-12T06:48:18.774Z",
-          "expiresAt": "2026-12-12T07:18:18.774Z",
+          "heartbeatAt": "2026-12-12T07:01:00.844Z",
+          "expiresAt": "2026-12-12T07:31:00.844Z",
           "generation": 349
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -18555,7 +18555,7 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Media commands already mounted via media_r3 (duplicate mount reverted); composition cargo check currently fails 16 errors outside media block (legal portal types, derivative ports) - diagnose after W4/W5 lanes settle; derivatives wave pushed b88b6741a9",
+        "nextAction": "Composition compiles (8f059b3e0b); strict audit 0 (2051ad8aee,9e00ae4ad5,32a0ad268e); next: leave backend registration (W18), IAM templates+caller repoint, media shared handlers, catch-all remainders",
         "handoff": {
           "runId": "run-20261211-g5-lead-r15",
           "agentId": "g5-lead",
@@ -362204,22 +362204,31 @@
         "resources": [
           "owner:files"
         ],
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "claim": {
           "runId": "run-20261212-muse-lead-r1",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T06:50:58.250Z",
-          "heartbeatAt": "2026-12-12T06:50:58.250Z",
-          "expiresAt": "2026-12-12T07:20:58.250Z",
+          "heartbeatAt": "2026-12-12T07:01:00.844Z",
+          "expiresAt": "2026-12-12T07:31:00.844Z",
           "generation": 349
         },
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "c377015a2ed4df18fbaa02c28536ad1b90f471e5",
+        "lastPushedSha": "8f059b3e0b539c3f7437f5c632a746d8b6fe5004",
+        "checks": [
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "c377015a2ed4df18fbaa02c28536ad1b90f471e5",
+            "before": 718,
+            "after": 717,
+            "note": "Shared workplace derivatives bridge handler deleted (OC9); app stubs retired a58c7152f8. C3 architecture/turbo snapshot regeneration blocked on pre-existing broken generators - follow-up."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Execute OC9 lane: delete shared handler + C1/C2/C3 co-edits, verify zero remaining references, lead gates and commit",
+        "nextAction": "Follow-up: regenerate architecture snapshots/turbo after benefits-native-read generator breakage fixed; then mark migrated",
         "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -362235,8 +362244,8 @@
       "migratedPackets": 2853,
       "statusCounts": {
         "pending": 5,
-        "in_progress": 2,
-        "ready_for_integration": 1,
+        "in_progress": 1,
+        "ready_for_integration": 2,
         "integrating": 0,
         "migrated": 2853,
         "blocked": 475,
@@ -362245,7 +362254,7 @@
       }
     },
     "lastCoordinatorGeneration": 349,
-    "updatedAt": "2026-12-12T06:50:58.854Z",
+    "updatedAt": "2026-12-12T07:01:00.852Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
