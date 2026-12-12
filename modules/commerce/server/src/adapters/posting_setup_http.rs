@@ -485,4 +485,77 @@ mod tests {
             .is_err()
         );
     }
+
+    #[tokio::test]
+    async fn raw_bytes_and_transport_edges_exact() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen: seen.clone(), fail: None }).await;
+        let raw_body = |text: &str| text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        let (status, _, text) = http(addr, get(POSTING, "acme.example.test", None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            raw_body(&text),
+            serde_json::to_string(&serde_json::json!({"data":{"companyId":"acme","configured":false,"version":0,"configuration":null}})).unwrap()
+        );
+        let (status, _, text) = http(
+            addr,
+            get(POSTING, "acme.example.test", Some("https://evil.example.test")),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            raw_body(&text),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}"#
+        );
+        let malformed = r#"{"error":{"code":"COMMERCE_POSTING_SETUP_REQUEST_INVALID","message":"Use one bounded posting setup request."}}"#;
+        let (status, _, text) = http(
+            addr,
+            get(
+                "/api/v1/holdings/other/commerce/posting-setup",
+                "acme.example.test",
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            raw_body(&text),
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+        let duplicate_origin = format!(
+            "POST {POSTING} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nOrigin: {ORIGIN}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: setup-key-0001\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{BODY}",
+            BODY.len()
+        );
+        let (status, _, text) = http(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), malformed);
+        let duplicate_key = format!(
+            "POST {POSTING} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: setup-key-0001\r\nIdempotency-Key: setup-key-0001\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{BODY}",
+            BODY.len()
+        );
+        let (status, _, text) = http(addr, duplicate_key).await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), malformed);
+        let (status, _, text) = http(
+            addr,
+            post(
+                &format!("{POSTING}?x=1"),
+                Some(ORIGIN),
+                Some("setup-key-0001"),
+                BODY,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), malformed);
+        let oversized = format!("{{\"pad\":\"{}\"}}", "x".repeat(BODY_LIMIT));
+        let (status, _, text) = http(
+            addr,
+            post(POSTING, Some(ORIGIN), Some("setup-key-0001"), &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), malformed);
+        assert!(seen.lock().unwrap().len() == 1);
+    }
 }
