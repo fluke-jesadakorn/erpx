@@ -84,6 +84,9 @@ describe('holdings iam catch-all branch pin', () => {
       'modules/identity-access/server/src/adapters/people_access_http.rs',
     );
     expect(relationships).toContain(
+      '"/api/v1/holdings/{holding_slug}/iam/people-relationships"',
+    );
+    expect(relationships).toContain(
       '"/api/v1/holdings/{holding_slug}/iam/people-relationships/preview"',
     );
     expect(relationships).toContain(
@@ -137,6 +140,7 @@ describe('holdings iam catch-all branch pin', () => {
       'iam/user-management/preview',
       'iam/user-management/save',
       'iam/user-management/reviews/{id}/decide',
+      'iam/people-relationships',
       'iam/people-relationships/preview',
       'iam/people-relationships/apply',
       'iam/people-access/preview',

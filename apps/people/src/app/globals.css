@@ -1465,7 +1465,6 @@
 @source "../../../../modules/identity-access/server/src/public/member-directory.ts";
 @source "../../../../modules/identity-access/server/src/public/native-iam-assignments.ts";
 @source "../../../../modules/identity-access/server/src/public/native-identity-write.ts";
-@source "../../../../modules/identity-access/server/src/public/native-people-relationships.ts";
 @source "../../../../modules/identity-access/server/src/public/native-position-gpo.ts";
 @source "../../../../modules/identity-access/server/src/public/native-session-list.ts";
 @source "../../../../modules/identity-access/server/src/public/native-user-management.ts";

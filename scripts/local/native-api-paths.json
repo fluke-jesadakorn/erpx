@@ -984,6 +984,10 @@
       "path": "iam/user-management/reviews/{id}/decide"
     },
     {
+      "method": "GET",
+      "path": "iam/people-relationships"
+    },
+    {
       "method": "POST",
       "path": "iam/people-relationships/preview"
     },
