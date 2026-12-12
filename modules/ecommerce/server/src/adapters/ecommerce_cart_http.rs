@@ -20,7 +20,7 @@ use crate::domain::cart::{
     ValidatedCheckoutAction, ValidatedFulfillmentLink, max_links, max_return_lines,
     quantity_milli, valid_checkout_action_common, valid_date, valid_link_id,
 };
-use crate::domain::command::{request_invalid, valid_text};
+use crate::domain::command::{js_trim, request_invalid, valid_text};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, Path, Request, Response, Router, State, body::to_bytes, post, serde_json,
 };
@@ -621,21 +621,21 @@ fn validate_return_lines(value: &Value) -> Result<(), BusinessError> {
         {
             return Err(request_invalid());
         }
-        if let Some(condition) = object.get("condition").and_then(Value::as_str)
-            && !matches!(condition, "unopened" | "damaged" | "unknown")
-        {
-            return Err(request_invalid());
+        match object.get("condition") {
+            Some(Value::String(condition))
+                if matches!(condition.as_str(), "unopened" | "damaged" | "unknown") => {}
+            Some(_) => return Err(request_invalid()),
+            None => {}
         }
-        if let Some(note) = object.get("conditionNote").and_then(Value::as_str)
-            && note.chars().count() > 500
-        {
-            return Err(request_invalid());
+        match object.get("conditionNote") {
+            Some(Value::String(note)) if js_trim(note).chars().count() <= 500 => {}
+            Some(_) => return Err(request_invalid()),
+            None => {}
         }
-        if let Some(due) = object.get("qualityDueDate").and_then(Value::as_str)
-            && !due.is_empty()
-            && !valid_date(due)
-        {
-            return Err(request_invalid());
+        match object.get("qualityDueDate") {
+            Some(Value::String(due)) if due.is_empty() || valid_date(due) => {}
+            Some(_) => return Err(request_invalid()),
+            None => {}
         }
         if let Some(allocations) = object.get("allocations") {
             let entries = allocations.as_array().ok_or_else(request_invalid)?;
@@ -742,7 +742,13 @@ fn parse_checkout_action(
             }
             let date = text(&object, "date")?;
             let return_status = text(&object, "returnStatus")?;
-            if !valid_date(date) || !valid_text(return_status, 40) {
+            let fulfillment_version = version(&object, "fulfillmentVersion")?;
+            if !valid_date(date)
+                || !valid_text(return_status, 40)
+                || fulfillment_version < 1
+                || !valid_link_id(text(&object, "fulfillmentId")?)
+                || !valid_link_id(text(&object, "commerceReturnId")?)
+            {
                 return Err(request_invalid());
             }
             validate_return_lines(object.get("lines").ok_or_else(request_invalid)?)?;
@@ -751,7 +757,7 @@ fn parse_checkout_action(
                 expected_version,
                 reason,
                 fulfillment_id: text(&object, "fulfillmentId")?.to_owned(),
-                fulfillment_version: version(&object, "fulfillmentVersion")?,
+                fulfillment_version,
                 date: date.to_owned(),
                 commerce_return_id: text(&object, "commerceReturnId")?.to_owned(),
                 return_status: return_status.to_owned(),
@@ -1105,5 +1111,97 @@ mod tests {
         let backend = Arc::new(Probe::default());
         assert!(ecommerce_cart_router(vec![target(backend.clone())]).is_ok());
         assert!(ecommerce_cart_router(vec![target(backend.clone()), target(backend)]).is_err());
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), BODY_LIMIT + 1).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    #[test]
+    fn exact_success_and_error_bytes() {
+        sqlx::test_block_on(async {
+            let state = EcommerceCartHttpState::new(vec![target(Arc::new(Probe::default()))]).unwrap();
+            let cart_body = br#"{"channelId":"channel-1","partyId":"party-1","warehouseId":"warehouse-1","currency":"usd"}"#;
+
+            let (status, body) = body_text(state.create_cart(&headers(), "acme", None, cart_body).await).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                body,
+                r#"{"context":{"userId":"user"},"data":{"id":"x-1","status":"open","version":2}}"#
+            );
+
+            let (status, body) = body_text(state.abandon_cart(&headers(), "acme", "cart-1", None, br#"{"expectedVersion":2,"reason":"Customer left"}"#).await).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                body,
+                r#"{"context":{"userId":"user"},"data":{"id":"x-1","status":"open","version":2}}"#
+            );
+
+            let (status, body) = body_text(state.create_cart(&headers(), "unknown", None, cart_body).await).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+
+            let mut bad_origin = headers();
+            bad_origin.insert("origin", HeaderValue::from_static("https://evil.example.test"));
+            let (status, body) = body_text(state.create_cart(&bad_origin, "acme", None, cart_body).await).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            assert_eq!(
+                body,
+                r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+            );
+
+            let mut no_key = headers();
+            no_key.remove("idempotency-key");
+            let (status, body) = body_text(state.create_cart(&no_key, "acme", None, cart_body).await).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(
+                body,
+                r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#
+            );
+
+            let (status, body) = body_text(
+                state
+                    .create_cart(&headers(), "acme", None, br#"{"channelId":"channel-1","partyId":"party-1","warehouseId":"warehouse-1","currency":"US"}"#)
+                    .await,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(
+                body,
+                r#"{"error":{"code":"ECOMMERCE_REQUEST_INVALID","message":"Use one bounded Ecommerce request."}}"#
+            );
+
+            for body in [
+                br#"{"action":"request-return","expectedVersion":3,"reason":"Item damaged","fulfillmentId":"fulfillment-1","fulfillmentVersion":2,"date":"2026-01-10","commerceReturnId":"return-1","returnStatus":"requested","lines":[{"lineId":"line-1","quantity":"1.000","condition":123}]}"#.to_vec(),
+                br#"{"action":"request-return","expectedVersion":3,"reason":"Item damaged","fulfillmentId":"fulfillment-1","fulfillmentVersion":0,"date":"2026-01-10","commerceReturnId":"return-1","returnStatus":"requested","lines":[{"lineId":"line-1","quantity":"1.000"}]}"#.to_vec(),
+                br#"{"action":"request-return","expectedVersion":3,"reason":"Item damaged","fulfillmentId":"","fulfillmentVersion":2,"date":"2026-01-10","commerceReturnId":"return-1","returnStatus":"requested","lines":[{"lineId":"line-1","quantity":"1.000"}]}"#.to_vec(),
+            ] {
+                let (status, body) = body_text(
+                    state
+                        .checkout_action(&headers(), "acme", "ecommerce-checkout-cart-1", None, &body)
+                        .await,
+                )
+                .await;
+                assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+                assert_eq!(
+                    body,
+                    r#"{"error":{"code":"ECOMMERCE_REQUEST_INVALID","message":"Use one bounded Ecommerce request."}}"#
+                );
+            }
+
+            let bad = Arc::new(Probe {
+                bad: true,
+                ..Probe::default()
+            });
+            let state = EcommerceCartHttpState::new(vec![target(bad)]).unwrap();
+            let (status, body) = body_text(state.create_cart(&headers(), "acme", None, cart_body).await).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(
+                body,
+                r#"{"error":{"code":"ECOMMERCE_SOURCE_INVALID","message":"The Ecommerce cart/checkout receipt could not be read back."}}"#
+            );
+        });
     }
 }
