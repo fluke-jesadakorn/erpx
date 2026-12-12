@@ -1,18 +1,18 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "856b0a9e9266172af9cc042bf4295132f6f1f98c",
- "generatedAt": "2026-12-12T12:33:59Z",
+ "sourceSha": "0523d6e3e18cd5fda4339529c0cd5980e30829c8",
+ "generatedAt": "2026-12-12T14:59:33Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 248,
-  "retired": 65,
-  "remaining": 183,
+  "retired": 88,
+  "remaining": 160,
   "deleteReady": 1,
-  "catchAlls": 46,
-  "R3-ts-read": 155,
-  "R2-native-exec": 7,
-  "R5-provider": 22,
+  "catchAlls": 42,
+  "R3-ts-read": 137,
+  "R2-native-exec": 5,
+  "R5-provider": 19,
   "R4-transport": 0,
   "R1-native": 0
  },
@@ -825,7 +825,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "cdc7a1e9a0e154e5e812e14f800bb0a855af7f2e",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1004,7 +1006,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "b010da9c2e8438e890690b655c2b8deab45e9bd3",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1034,7 +1038,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "b010da9c2e8438e890690b655c2b8deab45e9bd3",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1064,7 +1070,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "b010da9c2e8438e890690b655c2b8deab45e9bd3",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1094,7 +1102,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "b010da9c2e8438e890690b655c2b8deab45e9bd3",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1124,7 +1134,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "b010da9c2e8438e890690b655c2b8deab45e9bd3",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1155,7 +1167,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "b010da9c2e8438e890690b655c2b8deab45e9bd3",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L02",
@@ -1281,7 +1295,9 @@
     "add gateway entry and cutover test, then delete handler and app re-exports"
    ],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
+   "deletedAt": "2026-12-04"
   },
   {
    "lane": "L02",
@@ -1416,7 +1432,9 @@
     "Add gateway entry, then delete handler and both app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "fc828db9a14198edff583f70da05bd685c4c7e95",
+   "deletedAt": "2026-12-11"
   },
   {
    "lane": "L03",
@@ -1504,7 +1522,9 @@
     "Add gateway entry, update callers, delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "4553ec0c85e120e92cf9cfb3fea914908578ff95",
+   "deletedAt": "2026-12-11"
   },
   {
    "lane": "L03",
@@ -1581,7 +1601,9 @@
     "Delete catch-all only after every subpath and method is native"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "e43a004de8905515328432e627fb6c01f635a40f",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L03",
@@ -1610,7 +1632,9 @@
     "Only then delete handler and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "991c1a6d937c9f4e272df271081d310de541b869",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L03",
@@ -1639,7 +1663,9 @@
     "Delete handler and app re-exports after parity"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "991c1a6d937c9f4e272df271081d310de541b869",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L03",
@@ -1748,7 +1774,9 @@
     "Add gateway entry, move callers, then delete catch-all and app re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "14dafda46d2280f5d8c7269d00abc8c77d3cc768",
+   "deletedAt": "2026-12-11"
   },
   {
    "lane": "L03",
@@ -2080,7 +2108,9 @@
     "Delete handler and app re-exports after parity"
    ],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "4e8ec690f82df5c17ef827b059ef9fa5011aa640",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L03",
@@ -3119,7 +3149,9 @@
     "Provide native provider-context route with session/cookie parity before deletion"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "bf9d5956d337aa456007584ee1ac389532ac5062",
+   "deletedAt": "2026-12-04"
   },
   {
    "lane": "L05",
@@ -4118,7 +4150,9 @@
     "Implement native target period read and authority check before deletion"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "91abab292b0ebdb703183219d689565fff422839",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L05",
@@ -4999,7 +5033,9 @@
     "wire /messaging/* to native and delete catch-all/re-exports"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "d52a3f4b0ee8be4f1271cff54e6ca7459dce11d0",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L06",
@@ -7936,7 +7972,9 @@
     "Delete the handler, app re-exports and TS commandPorts adapter"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "a952d694aa54d2f9304196f68c1d081623842181",
+   "deletedAt": "2026-12-04"
   },
   {
    "lane": "L12",
@@ -10811,7 +10849,9 @@
     "delete dead server adapter/helper only after no other consumer references it"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "34cd65478f03299d65800576af776415d92df5bd",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L14",
@@ -10909,7 +10949,9 @@
     "delete dead server adapter/helper only after no other consumer references it"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "840852797bc7dafdbdb67853eb8a7f3f8b5d618f",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L14",
@@ -12597,7 +12639,9 @@
     "Delete the TS handler, web-push TS writers that become dead, 17 app re-exports and update push-client.ts/push-settings.tsx."
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "6fede2ff576ceecd0bdbe143cff4679d142fff54",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L16",
@@ -12640,7 +12684,9 @@
     "Add gateway entry/parity test, delete TS handler, 15 app re-exports and update push-client.ts."
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired",
+   "deletedIn": "6fede2ff576ceecd0bdbe143cff4679d142fff54",
+   "deletedAt": "2026-12-12"
   },
   {
    "lane": "L16",
