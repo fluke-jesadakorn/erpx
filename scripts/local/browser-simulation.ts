@@ -673,7 +673,7 @@ if(mode==='prepare'||diagnostic){
    database:{url:databases[`H00${i+1}_DB`],browser:true},
    readDatabase:{url:databases[`H00${i+1}_READ_DB`],browser:true}}));
   template.control={url:databases.CONTROL_DB,browser:true};
-  template.financeJournalReads=[];template.posCompanies=[];template.crmCompanies=[];template.operationsCompanies=[];template.commerceCompanies=[];template.assetsCompanies=[];template.platformAdministrationCompanies=[];template.maintenanceCompanies=[];
+  template.financeJournalReads=[{holdingId:'h001',companyId:'acme-co'}];template.posCompanies=[];template.crmCompanies=[];template.operationsCompanies=[];template.commerceCompanies=[];template.assetsCompanies=[];template.platformAdministrationCompanies=[];template.maintenanceCompanies=[];
   template.fieldServiceReads=[{holdingId:'h001',companyId:'acme-co'}];
   // The native browser runtime requires exactly three declared Holdings. The
   // module profiles seed h001/h002; add the internal Executable realm binding
