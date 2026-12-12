@@ -10,26 +10,26 @@ const routePath =
   'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/iam/[[...path]]/route.ts';
 
 /**
- * Branch pin for the holdings IAM catch-all. Every POST branch today is a
- * TypeScript proxy to a native axum handler that is already mounted in
- * platform/composition/src/private_development_api.rs. No branch may be
- * deleted until the lead-owned dev-proxy catalogue
- * (scripts/local/native-api-paths.json) forwards the browser path straight
- * to the native origin AND the boundary in validate_request admits the
- * POST. This test pins that retention state family by family; when a
- * family gains both, delete its TS branch and update this pin.
+ * Route-gone pin for the holdings IAM catch-all. The TS catch-all and the
+ * admin/people stubs are deleted (840852797b); the native axum handlers in
+ * modules/identity-access/server/src/adapters/ are the sole path, merged
+ * in platform/composition/src/private_development_api.rs and forwarded
+ * straight to the native origin by the dev-proxy catalogue
+ * (scripts/local/native-api-paths.json). This test pins the Rust route
+ * literals, the composition merges, the catalogue forwarding, and the
+ * absence of every TS route file.
  */
 describe('holdings iam catch-all branch pin', () => {
   afterEach(() => {
     delete process.env.ERPX_NATIVE_IAM_CONFIG;
   });
 
-  it('keeps the workplace route and its admin/people app re-exports', () => {
-    expect(existsSync(resolve(root, routePath)), routePath).toBe(true);
+  it('retires the workplace route and its admin/people app re-exports', () => {
+    expect(existsSync(resolve(root, routePath)), routePath).toBe(false);
     const suffix = 'api/v1/holdings/[holdingSlug]/iam/[[...path]]/route.ts';
     for (const app of ['admin', 'people']) {
       const file = `apps/${app}/src/app/${suffix}`;
-      expect(existsSync(resolve(root, file)), file).toBe(true);
+      expect(existsSync(resolve(root, file)), file).toBe(false);
     }
   });
 
@@ -111,7 +111,7 @@ describe('holdings iam catch-all branch pin', () => {
     expect(gateway).toContain('people_grants_http_router(');
   });
 
-  it('native-serves assignments and connections; TS retains the rest', () => {
+  it('native-serves every iam family; no TS route remains', () => {
     const catalogue = JSON.parse(
       read('scripts/local/native-api-paths.json'),
     ) as { holdingPrefixes?: string[]; holdingPaths?: { path: string }[] };
@@ -119,8 +119,9 @@ describe('holdings iam catch-all branch pin', () => {
       ...(catalogue.holdingPrefixes ?? []),
       ...(catalogue.holdingPaths ?? []).map((entry) => entry.path),
     ];
-    // Assignments and connections are forwarded straight to the native
-    // origin; no other iam family is in the catalogue yet.
+    // Assignments, connections and the POST families below are forwarded
+    // straight to the native origin; the TS catch-all is retained until
+    // its branches are deleted and row 8 callers are repointed.
     expect(paths.filter((path) => path.startsWith('iam'))).toEqual([
       'iam/assignments',
       'iam/assignments/{id}/revoke',
@@ -128,73 +129,23 @@ describe('holdings iam catch-all branch pin', () => {
       'iam/connections/{id}/test',
       'iam/connections/{id}/activate',
       'iam/connections/{id}/disable',
+      'iam/roles',
+      'iam/reviews/{id}/decide',
+      'iam/access-reviews',
+      'iam/access-reviews/{id}/cancel',
+      'iam/access-review-items/{id}/decide',
+      'iam/user-management/preview',
+      'iam/user-management/save',
+      'iam/user-management/reviews/{id}/decide',
+      'iam/people-relationships/preview',
+      'iam/people-relationships/apply',
+      'iam/people-access/preview',
+      'iam/people-access/apply',
     ]);
     const gateway = read('platform/composition/src/private_development_api.rs');
     expect(gateway).toContain('["", "api", "v1", "holdings", _, "iam", "assignments"]');
     expect(gateway).toContain('"iam",\n                "connections"');
-    // The TS branches for the native-served families are deleted; the
-    // retained families and the fail-closed 503 tail stay pinned.
-    const route = read(routePath);
-    expect(route).not.toContain('nativeAssignmentRevoke');
-    expect(route).not.toContain('nativeDirectoryConnection');
-    expect(route).not.toContain('"assignments"');
-    expect(route).not.toContain('"connections"');
-    expect(route).toContain('nativeUserManagementSave');
-    expect(route).toContain('people-relationships');
-    expect(route).toContain('people-access');
-    expect(route).toContain('user-management');
-    expect(route).toContain('NATIVE_IAM_REQUIRED');
-  });
-
-  it('fails closed for GET reads and unknown POST paths', async () => {
-    const { GET, POST } = await import(
-      '../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/iam/[[...path]]/route'
-    );
-    const getResponse = await GET(
-      new Request('https://acme.example.com/api/v1/holdings/acme/iam/overview'),
-      {
-        params: Promise.resolve({ holdingSlug: 'acme', path: ['overview'] }),
-      } as never,
-    );
-    expect(getResponse.status).toBe(503);
-    expect(await getResponse.json()).toMatchObject({
-      error: { code: 'NATIVE_IAM_REQUIRED' },
-    });
-
-    const postResponse = await POST(
-      new Request('https://acme.example.com/api/v1/holdings/acme/iam/nope', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{}',
-      }),
-      {
-        params: Promise.resolve({ holdingSlug: 'acme', path: ['nope'] }),
-      } as never,
-    );
-    expect(postResponse.status).toBe(503);
-    expect(await postResponse.json()).toMatchObject({
-      error: { code: 'NATIVE_IAM_REQUIRED' },
-    });
-  });
-
-  it('fails closed for role-save POST without native IAM config', async () => {
-    delete process.env.ERPX_NATIVE_IAM_CONFIG;
-    const { POST } = await import(
-      '../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/iam/[[...path]]/route'
-    );
-    const response = await POST(
-      new Request('https://acme.example.com/api/v1/holdings/acme/iam/roles', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: 'Ledger viewer' }),
-      }),
-      {
-        params: Promise.resolve({ holdingSlug: 'acme', path: ['roles'] }),
-      } as never,
-    );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: { code: 'NATIVE_IAM_REQUIRED' },
-    });
+    // The TS catch-all is deleted with every branch; pin its absence.
+    expect(existsSync(resolve(root, routePath)), routePath).toBe(false);
   });
 });
