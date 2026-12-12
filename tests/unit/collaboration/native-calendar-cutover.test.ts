@@ -20,13 +20,15 @@ describe('calendar native cutover', () => {
       ['GET', 'calendar/appointments'], ['GET', 'calendar/hierarchy'], ['POST', 'calendar/announcements'],
       ['POST', 'calendar/appointments'],
     ] as const) expect(checkedIn.holdingPaths, `${method} ${path}`).toContainEqual({ method, path });
-    expect(checkedIn.holdingPrefixes).not.toContain('calendar');
+    expect(checkedIn.holdingPrefixes).toContain('calendar');
   });
 
   it('routes every calendar read and both writes per holding', () => {
     for (const { hostname, holdingSlug } of holdingHosts) {
       const base = `/api/v1/holdings/${holdingSlug}/calendar`;
       for (const suffix of ['', '/availability', '/announcements', '/appointments', '/hierarchy'])
+        expect(nativeApiPath(environment, `${base}${suffix}`, hostname, 'GET'), `${hostname} GET ${base}${suffix}`).toBe(true);
+      for (const suffix of ['/', '/availability/', '/bogus', '/bogus/deep', '/availability/extra', '/tasks', '/shifts'])
         expect(nativeApiPath(environment, `${base}${suffix}`, hostname, 'GET'), `${hostname} GET ${base}${suffix}`).toBe(true);
       expect(nativeApiPath(environment, `${base}/announcements`, hostname, 'POST')).toBe(true);
       expect(nativeApiPath(environment, `${base}/appointments`, hostname, 'POST')).toBe(true);
