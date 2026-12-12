@@ -314,7 +314,8 @@ async fn command_body(request: Request) -> Result<(HeaderMap, String, Value), Re
     };
     let key = match unique_header(&headers, HeaderName::from_static("idempotency-key")) {
         Ok(Some(key)) if valid_key(key) => key.to_owned(),
-        _ => return Err(error_response(key_required())),
+        Ok(_) => return Err(error_response(key_required())),
+        Err(error) => return Err(error_response(error)),
     };
     match unique_header(&headers, header::CONTENT_TYPE) {
         Ok(Some(value)) if value.starts_with("application/json") => {}
@@ -423,5 +424,236 @@ mod tests {
         assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(percent_decode("a+b%20c").unwrap(), "a b c");
         assert!(percent_decode("%zz").is_err());
+    }
+
+    struct OkProbe;
+    impl IamConsoleHttpBackend for OkProbe {
+        fn execute<'a>(
+            &'a self,
+            request: IamConsoleHttpRequest<'a>,
+        ) -> IamConsoleHttpFuture<'a, IamConsoleHttpResponse> {
+            Box::pin(async move {
+                if matches!(request.command, IamConsoleHttpCommand::MatrixExport { .. }) {
+                    return Ok(IamConsoleHttpResponse::csv("\"User\"\r\n\"u1\"".into()));
+                }
+                Ok(IamConsoleHttpResponse {
+                    data: serde_json::json!({"ok": true}),
+                    context: serde_json::json!({"userId": "actor"}),
+                    csv: None,
+                })
+            })
+        }
+    }
+
+    struct ErrProbe;
+    impl IamConsoleHttpBackend for ErrProbe {
+        fn execute<'a>(
+            &'a self,
+            _request: IamConsoleHttpRequest<'a>,
+        ) -> IamConsoleHttpFuture<'a, IamConsoleHttpResponse> {
+            Box::pin(async move {
+                Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "PERMISSION_REQUIRED",
+                    "Your selected role does not grant this permission.",
+                ))
+            })
+        }
+    }
+
+    async fn serve_probe() -> std::net::SocketAddr {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let router = iam_console_http_router(vec![
+            IamConsoleHttpTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: Arc::new(OkProbe),
+            },
+            IamConsoleHttpTarget {
+                host: "denied.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://denied.example.test".into(),
+                backend: Arc::new(ErrProbe),
+            },
+        ])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn raw(addr: std::net::SocketAddr, request: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned();
+        (status, text, body)
+    }
+
+    fn get(host: &str, path: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    }
+
+    fn post(host: &str, path: &str, key: Option<&str>, body: &str) -> String {
+        let key = key.map(|value| format!("Idempotency-Key: {value}\r\n")).unwrap_or_default();
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: https://{host}\r\nContent-Type: application/json\r\n{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn error_body(code: &str, message: &str) -> Value {
+        serde_json::json!({"error": {"code": code, "message": message}})
+    }
+
+    #[tokio::test]
+    async fn success_bodies_are_exact_for_reads_commands_and_csv() {
+        let addr = serve_probe().await;
+        let success = serde_json::json!({"data": {"ok": true}, "context": {"userId": "actor"}});
+
+        let (status, _, body) =
+            raw(addr, get("acme.example.test", "/api/v1/holdings/acme/iam/overview")).await;
+        assert_eq!(status, 200);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), success);
+
+        let (status, text, body) = raw(
+            addr,
+            get("acme.example.test", "/api/v1/holdings/acme/iam/matrix/export?assignment=a1"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert!(text.contains("text/csv; charset=utf-8"), "{text}");
+        assert_eq!(body, "\"User\"\r\n\"u1\"");
+
+        let (status, _, body) = raw(
+            addr,
+            post(
+                "acme.example.test",
+                "/api/v1/holdings/acme/iam/assignments",
+                Some("console-key-1"),
+                "{}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), success);
+
+        let (status, _, body) = raw(
+            addr,
+            post(
+                "acme.example.test",
+                "/api/v1/holdings/acme/iam/reviews/rev-1/evidence",
+                Some("console-key-1"),
+                "{}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), success);
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_exact_for_every_transport_branch() {
+        let addr = serve_probe().await;
+        let malformed = error_body("IAM_CONSOLE_INPUT_INVALID", "Invalid IAM console request.");
+
+        let (status, _, body) = raw(
+            addr,
+            "GET /api/v1/holdings/acme/iam/overview HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://other.example.test\r\nConnection: close\r\n\r\n".to_owned(),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            error_body("ORIGIN_FORBIDDEN", "Use the application origin.")
+        );
+
+        let (status, _, body) =
+            raw(addr, get("acme.example.test", "/api/v1/holdings/other/iam/overview")).await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            error_body("NOT_FOUND", "Not found.")
+        );
+
+        let (status, _, body) =
+            raw(addr, get("denied.example.test", "/api/v1/holdings/acme/iam/overview")).await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            error_body(
+                "PERMISSION_REQUIRED",
+                "Your selected role does not grant this permission."
+            )
+        );
+
+        let (status, _, body) = raw(
+            addr,
+            get("acme.example.test", "/api/v1/holdings/acme/iam/matrix/export"),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            error_body("EXPORT_SELECTION_REQUIRED", "Select one to twelve assignments.")
+        );
+
+        let (status, _, body) = raw(
+            addr,
+            get("acme.example.test", "/api/v1/holdings/acme/iam/audit?search=a&search=b"),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), malformed);
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_exact_for_command_key_and_body_branches() {
+        let addr = serve_probe().await;
+        let malformed = error_body("IAM_CONSOLE_INPUT_INVALID", "Invalid IAM console request.");
+        let key_required = error_body("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.");
+        let path = "/api/v1/holdings/acme/iam/assignments";
+
+        let (status, _, body) =
+            raw(addr, post("acme.example.test", path, None, "{}")).await;
+        assert_eq!(status, 422);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), key_required);
+
+        let (status, _, body) =
+            raw(addr, post("acme.example.test", path, Some("short"), "{}")).await;
+        assert_eq!(status, 422);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), key_required);
+
+        let duplicate = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: console-key-1\r\nIdempotency-Key: console-key-2\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        );
+        let (status, _, body) = raw(addr, duplicate).await;
+        assert_eq!(status, 422);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), malformed);
+
+        let (status, _, body) =
+            raw(addr, post("acme.example.test", path, Some("console-key-1"), "[1,2]")).await;
+        assert_eq!(status, 422);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), malformed);
+
+        let wrong_type = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Type: text/plain\r\nIdempotency-Key: console-key-1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        );
+        let (status, _, body) = raw(addr, wrong_type).await;
+        assert_eq!(status, 422);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), malformed);
     }
 }
