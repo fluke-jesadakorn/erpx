@@ -410,6 +410,16 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        data: Value,
+    }
+
+    impl Fake {
+        fn ok() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                data: json!({"ok": true}),
+            }
+        }
     }
 
     impl BillingAdminCommandHttpBackend for Fake {
@@ -437,7 +447,7 @@ mod tests {
                     .unwrap()
                     .push(format!("{}:{}", request.holding_slug, label));
                 Ok(BillingAdminCommandHttpResponse {
-                    data: json!({"ok": true}),
+                    data: self.data.clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
@@ -445,9 +455,7 @@ mod tests {
     }
 
     fn state() -> (BillingAdminCommandHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake {
-            seen: Mutex::new(Vec::new()),
-        });
+        let fake = Arc::new(Fake::ok());
         let state = BillingAdminCommandHttpState::new(vec![BillingAdminCommandHttpTarget {
             host: "holding.erpxbrowser.test:3102".into(),
             holding_slug: "acme".into(),
@@ -475,6 +483,66 @@ mod tests {
         tokio::runtime::Runtime::new().unwrap().block_on(future)
     }
 
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const REQUEST_INVALID: (&str, &str) = (
+        "BILLING_REQUEST_INVALID",
+        "Use one bounded Billing request.",
+    );
+    const COMMAND_KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_ADMIN_SOURCE_INVALID",
+        "The native Billing admin response is unavailable.",
+    );
+    const PLAN_REQUIRED: (&str, &str) = ("PLAN_REQUIRED", "Choose the plan and new Support price.");
+    const INFRASTRUCTURE_SUPPORT_ZERO: (&str, &str) = (
+        "INFRASTRUCTURE_SUPPORT_ZERO",
+        "Infrastructure Only must have zero Support.",
+    );
+    const TARGET_ASSIGNMENT_REQUIRED: (&str, &str) = (
+        "TARGET_ASSIGNMENT_REQUIRED",
+        "Choose a target month and mode.",
+    );
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_ADMIN_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+    const SUCCESS: &str = r#"{"context":{"companyId":"acme-co"},"data":{"ok":true}}"#;
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 64 * 1024)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
+    fn assert_success(response: Response) {
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, SUCCESS);
+    }
+
     const REVISE: &[u8] = br#"{"version":2,"reason":"Raise standard support price","planId":"standard","supportSatang":9900,"planRevision":3}"#;
     const ASSIGN: &[u8] = br#"{"version":2,"reason":"Assign shadow target price","targetMonth":"2027-01","targetMode":"shadow"}"#;
 
@@ -487,7 +555,7 @@ mod tests {
             None,
             REVISE,
         ));
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_success(response);
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["acme:revise:standard:9900:3"]
@@ -503,30 +571,60 @@ mod tests {
             None,
             ASSIGN,
         ));
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_success(response);
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["acme:assign:2027-01:shadow:"]
         );
+
+        // A charset parameter and a 180-char key are the exact accepted edges.
+        let mut bounded = headers(Some("http://127.0.0.1:3102"), Some(&"k".repeat(180)));
+        bounded.insert(
+            "content-type",
+            "application/json; charset=utf-8".parse().unwrap(),
+        );
+        assert_success(block_on(
+            state.assign_target(&bounded, "acme", None, ASSIGN),
+        ));
     }
 
     #[test]
     fn rejects_wrong_origin_holding_key_and_body() {
-        let (state, _) = state();
-        for (origin, slug, key, body) in [
-            (Some("https://evil.test"), "acme", Some("billing:revise:1"), REVISE),
-            (Some("http://127.0.0.1:3102"), "other", Some("billing:revise:1"), REVISE),
-            (Some("http://127.0.0.1:3102"), "acme", None, REVISE),
-            (
-                Some("http://127.0.0.1:3102"),
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:revise:1");
+
+        assert_error(
+            block_on(state.revise_plan(
+                &headers(Some("https://evil.test"), key),
                 "acme",
-                Some("billing:revise:1"),
+                None,
+                REVISE,
+            )),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        assert_error(
+            block_on(state.revise_plan(&headers(origin, key), "other", None, REVISE)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_error(
+            block_on(state.revise_plan(&headers(origin, None), "acme", None, REVISE)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers(origin, key),
+                "acme",
+                None,
                 br#"{"version":2,"reason":"Raise standard support price","planId":"standard","supportSatang":9900,"planRevision":3,"extra":true}"#,
-            ),
-        ] {
-            let response = block_on(state.revise_plan(&headers(origin, key), slug, None, body));
-            assert!(response.status().is_client_error(), "{origin:?} {slug} {key:?}");
-        }
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -539,7 +637,7 @@ mod tests {
             None,
             infra,
         ));
-        assert_eq!(r.status(), StatusCode::CONFLICT);
+        assert_error(r, StatusCode::CONFLICT, INFRASTRUCTURE_SUPPORT_ZERO);
         let bad = br#"{"version":2,"reason":"Assign shadow target price","targetMonth":"2027-13","targetMode":"shadow"}"#;
         let r = block_on(state.assign_target(
             &headers(Some("http://127.0.0.1:3102"), Some("billing:assign:2")),
@@ -547,6 +645,328 @@ mod tests {
             None,
             bad,
         ));
-        assert!(r.status().is_client_error());
+        assert_error(r, StatusCode::CONFLICT, TARGET_ASSIGNMENT_REQUIRED);
+    }
+
+    #[test]
+    fn revise_rejects_domain_edges_exact() {
+        let (state, fake) = state();
+        let headers = headers(Some("http://127.0.0.1:3102"), Some("billing:revise:3"));
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+
+        assert_error(
+            block_on(state.revise_plan(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Raise standard support price"}"#,
+            )),
+            StatusCode::CONFLICT,
+            PLAN_REQUIRED,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Raise standard support price","planId":"enterprise","supportSatang":9900,"planRevision":3}"#,
+            )),
+            StatusCode::CONFLICT,
+            PLAN_REQUIRED,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":-1,"reason":"Raise standard support price","planId":"standard","supportSatang":9900,"planRevision":3}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Raise standard support price","planId":"standard","supportSatang":-5,"planRevision":3}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Raise standard support price","planId":"standard","supportSatang":9900,"planRevision":0}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+
+        // Infrastructure at zero Support is the exact accepted revision.
+        assert_success(block_on(state.revise_plan(
+            &headers,
+            "acme",
+            None,
+            br#"{"version":2,"reason":"Keep infrastructure at zero","planId":"infrastructure","supportSatang":0,"planRevision":1}"#,
+        )));
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["acme:revise:infrastructure:0:1"]
+        );
+    }
+
+    #[test]
+    fn assign_rejects_domain_edges_exact() {
+        let (state, fake) = state();
+        let headers = headers(Some("http://127.0.0.1:3102"), Some("billing:assign:3"));
+
+        assert_error(
+            block_on(state.assign_target(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Assign live target price","targetMonth":"2027-01","targetMode":"live"}"#,
+            )),
+            StatusCode::CONFLICT,
+            TARGET_ASSIGNMENT_REQUIRED,
+        );
+        assert_error(
+            block_on(state.assign_target(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Assign shadow target price","targetMonth":"2027-01","targetMode":"shadow","priceId":""}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.assign_target(
+                &headers,
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Assign shadow target price","targetMode":"shadow"}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_transport_edges_exact() {
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:revise:4");
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+
+        assert_error(
+            block_on(state.revise_plan(&headers(origin, key), "acme", Some("x=1"), REVISE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut plain = headers(origin, key);
+        plain.insert("content-type", "text/plain".parse().unwrap());
+        assert_error(
+            block_on(state.revise_plan(&plain, "acme", None, REVISE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_content_type = headers(origin, key);
+        no_content_type.remove("content-type");
+        assert_error(
+            block_on(state.revise_plan(&no_content_type, "acme", None, REVISE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_host = headers(origin, key);
+        no_host.remove("host");
+        assert_error(
+            block_on(state.revise_plan(&no_host, "acme", None, REVISE)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+
+        let mut duplicate_key = headers(origin, key);
+        duplicate_key.append(
+            header::HeaderName::from_static("idempotency-key"),
+            HeaderValue::from_static("billing:revise:5"),
+        );
+        assert_error(
+            block_on(state.revise_plan(&duplicate_key, "acme", None, REVISE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_host = headers(origin, key);
+        duplicate_host.append(
+            header::HeaderName::from_static("host"),
+            HeaderValue::from_static("other.erpxbrowser.test:3102"),
+        );
+        assert_error(
+            block_on(state.revise_plan(&duplicate_host, "acme", None, REVISE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        assert_error(
+            block_on(state.revise_plan(&headers(origin, Some("abc:1")), "acme", None, REVISE)),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers(origin, Some(&"k".repeat(181))),
+                "acme",
+                None,
+                REVISE,
+            )),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers(origin, Some("billing revise 1")),
+                "acme",
+                None,
+                REVISE,
+            )),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
+            block_on(state.revise_plan(
+                &headers(origin, key),
+                "acme",
+                None,
+                &vec![b' '; BODY_LIMIT + 1],
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.revise_plan(&headers(origin, key), "acme", None, b"{not json")),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn source_invalid_exact() {
+        let fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            data: json!({"ok": false}),
+        });
+        let state = BillingAdminCommandHttpState::new(vec![BillingAdminCommandHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend: fake.clone(),
+        }])
+        .unwrap();
+        assert_error(
+            block_on(state.revise_plan(
+                &headers(Some("http://127.0.0.1:3102"), Some("billing:revise:6")),
+                "acme",
+                None,
+                REVISE,
+            )),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+    }
+
+    #[test]
+    fn configuration_invalid_exact() {
+        let fake = Arc::new(Fake::ok());
+        let target = || BillingAdminCommandHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend: fake.clone(),
+        };
+        let duplicate = BillingAdminCommandHttpState::new(vec![target(), target()])
+            .err()
+            .unwrap();
+        assert_eq!(duplicate.code, CONFIGURATION_INVALID.0);
+        assert_eq!(duplicate.message, CONFIGURATION_INVALID.1);
+        let mut bad_origin = target();
+        bad_origin.origin = "https://evil.test/path".into();
+        let invalid = BillingAdminCommandHttpState::new(vec![bad_origin])
+            .err()
+            .unwrap();
+        assert_eq!(invalid.code, CONFIGURATION_INVALID.0);
+        assert_eq!(invalid.message, CONFIGURATION_INVALID.1);
+        assert!(billing_admin_command_router(vec![target()]).is_ok());
+        let router_error = billing_admin_command_router(vec![target(), target()]).unwrap_err();
+        assert_eq!(router_error.code, CONFIGURATION_INVALID.0);
+    }
+
+    #[tokio::test]
+    async fn handlers_serve_exact_success_and_query_rejection() {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+
+        let (state, fake) = state();
+        let state = Arc::new(state);
+
+        fn request(uri: &str, body: &[u8]) -> Request {
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("host", "holding.erpxbrowser.test:3102")
+                .header("origin", "http://127.0.0.1:3102")
+                .header("idempotency-key", "billing:handler:1")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_vec()))
+                .unwrap()
+        }
+
+        async fn assert_success_async(response: Response) {
+            assert_secured(&response);
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+            assert_eq!(String::from_utf8(bytes.to_vec()).unwrap(), SUCCESS);
+        }
+
+        let response = revise_handler(
+            State(state.clone()),
+            Path("acme".into()),
+            request("/api/v1/holdings/acme/billing/plans/revise", REVISE),
+        )
+        .await;
+        assert_success_async(response).await;
+        let response = assign_handler(
+            State(state.clone()),
+            Path("acme".into()),
+            request("/api/v1/holdings/acme/billing/target/assign", ASSIGN),
+        )
+        .await;
+        assert_success_async(response).await;
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["acme:revise:standard:9900:3", "acme:assign:2027-01:shadow:"]
+        );
+
+        let response = revise_handler(
+            State(state),
+            Path("acme".into()),
+            request("/api/v1/holdings/acme/billing/plans/revise?x=1", REVISE),
+        )
+        .await;
+        assert_secured(&response);
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        assert_eq!(
+            String::from_utf8(bytes.to_vec()).unwrap(),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1)
+        );
     }
 }
