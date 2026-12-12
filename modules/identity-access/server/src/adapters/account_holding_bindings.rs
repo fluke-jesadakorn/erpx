@@ -87,16 +87,36 @@ impl ConfiguredHoldingRegistry {
         &self,
         holding: &HoldingId,
     ) -> Result<RequestAudience, BusinessError> {
-        self.entries
+        // Product audiences share the exact Holding entry, so BTreeMap order
+        // alone can return a product key (for example "admin") instead of
+        // the Holding audience a Holding host/session presents. Prefer the
+        // Holding audience; the product fallback keeps the lookup total.
+        let found = self
+            .entries
             .iter()
-            .find(|(_, entry)| &entry.holding_id == holding)
+            .find(|(audience, entry)| {
+                &entry.holding_id == holding && is_holding_audience(audience, holding)
+            })
+            .or_else(|| {
+                self.entries
+                    .iter()
+                    .find(|(_, entry)| &entry.holding_id == holding)
+            });
+        found
             .map(|(audience, _)| RequestAudience::Holding {
                 audience: audience.clone(),
             })
             .ok_or_else(unavailable)
     }
     pub fn configured(&self) -> impl Iterator<Item = &ConfiguredAccountHolding> {
-        self.entries.values()
+        // Product audiences share the exact Holding entry; yield each
+        // configured Holding once, never once per audience.
+        let mut seen = BTreeSet::new();
+        self.entries
+            .values()
+            .filter(move |entry| seen.insert(entry.holding_id.clone()))
+            .collect::<Vec<_>>()
+            .into_iter()
     }
     pub fn expected_for_audience(
         &self,
@@ -254,6 +274,15 @@ async fn transaction(c: &mut PgConnection) -> Result<Transaction, Error> {
         postmaster: r.try_get("s")?,
     })
 }
+fn is_holding_audience(audience: &str, holding: &HoldingId) -> bool {
+    // Holding audiences are `holding:{environment}:{holding_id}:{host}` per
+    // AccountPolicy::validate; product audiences carry no colon separator.
+    let mut parts = audience.splitn(4, ':');
+    parts.next() == Some("holding")
+        && parts.next().is_some()
+        && parts.next() == Some(holding.as_str())
+        && parts.next().is_some()
+}
 fn invalid() -> BusinessError {
     BusinessError::invalid(
         "INVALID_ACCOUNT_HOLDING_REGISTRY",
@@ -274,4 +303,137 @@ fn changed() -> Error {
         "The current Holding binding changed.",
     )
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::account_auth::{HoldingOrigin, ProductOrigin};
+
+    fn holding(id: &str, slug: &str, suffix: &str) -> ConfiguredAccountHolding {
+        ConfiguredAccountHolding {
+            holding_id: HoldingId::new(id).unwrap(),
+            slug: slug.into(),
+            write_binding: format!("HOLDING_{suffix}_DB"),
+            read_binding: format!("HOLDING_{suffix}_READ_DB"),
+            files_binding: format!("HOLDING_{suffix}_FILES"),
+        }
+    }
+    fn policy(products: Vec<ProductOrigin>) -> AccountPolicy {
+        AccountPolicy {
+            account_origin: "https://account.example.test".into(),
+            account_host: "account.example.test".into(),
+            environment: "development".into(),
+            require_email_verification: true,
+            holdings: vec![
+                HoldingOrigin {
+                    origin: "https://acme.example.test".into(),
+                    host: "acme.example.test".into(),
+                    audience: "holding:development:h001:acme.example.test".into(),
+                },
+                HoldingOrigin {
+                    origin: "https://northstar.example.test".into(),
+                    host: "northstar.example.test".into(),
+                    audience: "holding:development:h002:northstar.example.test".into(),
+                },
+            ],
+            products,
+        }
+    }
+    fn admin_product(holding_id: &str) -> ProductOrigin {
+        ProductOrigin {
+            origin: "https://admin.example.test".into(),
+            host: "admin.example.test".into(),
+            audience: "admin".into(),
+            holding_id: HoldingId::new(holding_id).unwrap(),
+        }
+    }
+    fn registry(products: Vec<ProductOrigin>) -> ConfiguredHoldingRegistry {
+        ConfiguredHoldingRegistry::new(
+            &policy(products),
+            vec![holding("h001", "acme", "H001"), holding("h002", "northstar", "H002")],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn account_holding_audience_prefers_holding_audience_over_product_key() {
+        // "admin" sorts before every "holding:..." audience in the map.
+        let registry = registry(vec![admin_product("h001")]);
+        assert_eq!(
+            registry
+                .audience_for_holding(&HoldingId::new("h001").unwrap())
+                .unwrap(),
+            RequestAudience::Holding {
+                audience: "holding:development:h001:acme.example.test".into(),
+            }
+        );
+        assert_eq!(
+            registry
+                .audience_for_holding(&HoldingId::new("h999").unwrap())
+                .unwrap_err()
+                .code,
+            "HOLDING_BINDING_UNAVAILABLE"
+        );
+    }
+
+    #[test]
+    fn account_holding_configured_yields_each_holding_once_despite_products() {
+        let registry = registry(vec![admin_product("h001")]);
+        let slugs: Vec<&str> = registry.configured().map(|entry| entry.slug.as_str()).collect();
+        assert_eq!(slugs, ["acme", "northstar"]);
+        // The product audience still resolves to the exact shared entry.
+        let shared = registry
+            .expected_for_audience(&RequestAudience::Holding {
+                audience: "admin".into(),
+            })
+            .unwrap();
+        assert_eq!(shared.holding_id.as_str(), "h001");
+        assert_eq!(shared.write_binding, "HOLDING_H001_DB");
+        assert_eq!(
+            registry
+                .expected_for_audience(&RequestAudience::Account)
+                .unwrap_err()
+                .code,
+            "HOLDING_BINDING_UNAVAILABLE"
+        );
+    }
+
+    #[test]
+    fn account_holding_registry_rejects_inexact_configuration() {
+        let configured = || vec![holding("h001", "acme", "H001"), holding("h002", "northstar", "H002")];
+        let cases: Vec<Vec<ConfiguredAccountHolding>> = vec![
+            // Count mismatch against the policy holdings.
+            vec![holding("h001", "acme", "H001")],
+            // Duplicate slug.
+            vec![holding("h001", "acme", "H001"), holding("h002", "acme", "H002")],
+            // Slug outside the exact lowercase shape.
+            vec![holding("h001", "acme_x", "H001"), holding("h002", "northstar", "H002")],
+            // Binding key reused across kinds and holdings.
+            {
+                let mut entries = configured();
+                entries[1].read_binding = entries[0].write_binding.clone();
+                entries
+            },
+            // Holding identity absent from the policy audiences.
+            vec![holding("h001", "acme", "H001"), holding("h999", "northstar", "H002")],
+        ];
+        for entries in cases {
+            assert_eq!(
+                ConfiguredHoldingRegistry::new(&policy(vec![]), entries)
+                    .map(|_| ())
+                    .unwrap_err()
+                    .code,
+                "INVALID_ACCOUNT_HOLDING_REGISTRY"
+            );
+        }
+        // A product bound to an unconfigured Holding is also inexact.
+        assert_eq!(
+            ConfiguredHoldingRegistry::new(&policy(vec![admin_product("h999")]), configured())
+                .map(|_| ())
+                .unwrap_err()
+                .code,
+            "INVALID_ACCOUNT_HOLDING_REGISTRY"
+        );
+    }
 }
