@@ -17,9 +17,9 @@
 //! assembled in composition), so `mount` fails closed until a backend is
 //! registered; backends are reused by `Arc`, never rebuilt here.
 //!
-//! Gaps deliberately not mounted: the media-publications GET/POST root
-//! (`mount_publications` stays behind the OC326 gate until the dispatcher's
-//! named family-port and actor-enrichment gaps close), assistant POST,
+//! The media-publications GET/POST root is mounted by `mount_publications`
+//! below (real actor enrichment and real ports for every publishable
+//! family; see its doc). Gaps deliberately not mounted: assistant POST,
 //! assistant/intake and calendar GET/POST (no owner port for the
 //! provider/quota/turn writes or the calendar aggregate/command).
 
@@ -273,20 +273,28 @@ pub fn mount(
 /// Deliberately independent of `mount`: that entry also owns the assistant
 /// GET and fails closed until assistant backends are registered.
 ///
-/// The real per-Holding construction (OC326 wiring, OC304 §6 shape) is
-/// built behind `attachment_dispatcher_ports_available()`, which stays
-/// `false` while the aggregate's named gaps are open
-/// (`GAP-STAFF-DISPATCHER-FAMILY-PORTS` and
-/// `GAP-PUBLICATION-ACTOR-ENRICHMENT` in `attachment_dispatcher_ports`):
-/// the slice stays unmounted, boot never fails on it, and the TS route
-/// keeps serving — mirroring profile-media in `mount`. When both gaps
-/// close, flipping the gate mounts the routers built below unchanged:
-/// environment `Arc::new(|k| std::env::var(k).ok())` cloned per Holding,
+/// Per-Holding construction (OC326 wiring, OC304 §6 shape) mirrors the
+/// profile-media block in `mount`: environment
+/// `Arc::new(|k| std::env::var(k).ok())` cloned per Holding,
 /// `PublicationActorEnrichment` + `StaffAttachmentDispatcherPorts` from
-/// the aggregate, `permission_ids()` from `media_publication_manage`, a
-/// per-Holding `MinioPublicationFileStore::from_env` (never the shared
+/// `attachment_dispatcher_ports`, `permission_ids()` from
+/// `media_publication_manage`, a per-Holding
+/// `MinioPublicationFileStore::from_env` (never the shared
 /// `_for_holdings` store), then `media_publications_router`.
-#[allow(unreachable_code)]
+///
+/// Enabled (OC326 gate removed after B-lite): enrichment is a real
+/// identity/organization read, and every `publication: true` target
+/// family (brand, product incl. the POS product-image pre-claim,
+/// marketing campaign/asset, ecommerce listing, PMS) has a real port
+/// in the aggregate. The 44 remaining stub families are all
+/// non-publishable and unreachable from the publish probe: it rejects
+/// non-publication targets before dispatch, and each dispatcher
+/// section gates on its target kind before touching its port.
+/// Fail-closed is otherwise preserved: any per-Holding MinIO,
+/// holding-id or router construction failure leaves the whole slice
+/// unmounted (boot never fails on it, TS keeps serving), mirroring
+/// profile-media in `mount`. POST create authorization is the
+/// separate D-post lead decision (no probe on create yet).
 pub fn mount_publications(
     router: Router,
     config: &DevelopmentApiConfiguration,
@@ -297,9 +305,6 @@ pub fn mount_publications(
     }
     let specs = holdings(config);
     validate_holdings(&specs)?;
-    if !attachment_dispatcher_ports_available() {
-        return Ok(router);
-    }
     let environment: PublicationEnvironment = Arc::new(|k: &str| std::env::var(k).ok());
     let mut publications = Router::new();
     let mut ready = true;
@@ -349,14 +354,6 @@ pub fn mount_publications(
         publications = Router::new();
     }
     Ok(router.merge(publications))
-}
-
-/// OC326 gate: stays `false` while the aggregate's named gaps are open
-/// (`GAP-STAFF-DISPATCHER-FAMILY-PORTS`, `GAP-PUBLICATION-ACTOR-ENRICHMENT`);
-/// becomes `true` only when both close with real per-family ports and a
-/// real dispatch-actor source.
-fn attachment_dispatcher_ports_available() -> bool {
-    false
 }
 
 #[cfg(test)]

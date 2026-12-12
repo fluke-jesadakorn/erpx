@@ -36,8 +36,9 @@
 //! assignment refuses with the retained 404; every decode or source
 //! failure refuses unavailable — never an empty grant. `email`
 //! stays empty for staff actors (generic-bind precedent).
-//! `media_r3::mount_publications` stays soft-disabled until the
-//! lead flips its gate (the remaining stubbed families above).
+//! `media_r3::mount_publications` mounts this aggregate (OC326 gate
+//! flipped after B-lite); the remaining stubbed families above are
+//! non-publishable and unreachable from the publish probe.
 
 #[cfg(feature = "existing-business")]
 use crate::media_publication_manage::PublicationDispatchActorPort;

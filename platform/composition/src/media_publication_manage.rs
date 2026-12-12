@@ -9,13 +9,12 @@
 //! Placement differs from OC168 §3, which put this adapter in the files
 //! crate (`DispatcherPublicationManagePort<E, P>` there): this lane may
 //! only add this composition file, so the generic shape is kept here and
-//! the lead decides whether it stays or moves. Two composition facts
-//! still gate construction (OC168 B1/B2): no `AttachmentDispatcherPorts`
-//! aggregate exists in composition yet, and the enrichment port needs a
-//! real dispatch-actor source keyed by the bridge `PublicationActor`
-//! (sealed work context preferred, identity read otherwise). Until both
-//! land, `mount_publications` must stay soft-disabled — never mount a
-//! placeholder allow/deny port.
+//! the lead decides whether it stays or moves. The OC168 B1/B2
+//! composition facts have since landed: `StaffAttachmentDispatcherPorts`
+//! is the real aggregate and `PublicationActorEnrichment` is a real
+//! identity read keyed by the bridge `PublicationActor`, so
+//! `mount_publications` is enabled — a placeholder allow/deny port
+//! must still never be mounted.
 
 #[cfg(feature = "existing-business")]
 use erpx_files_server::public::attachment_create_set::ATTACHMENT_POLICY_REGISTRY;
