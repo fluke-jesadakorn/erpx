@@ -14,7 +14,9 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, get, header, post, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, HoldingId, RecordId};
+use erpx_platform_shared_server::public::{
+    BusinessError, CommandKey, FailureKind, HoldingId, RecordId,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
@@ -339,11 +341,15 @@ impl BillingHttpState {
         let platform_customer = match query {
             None => None,
             Some(query) if holding_slug == "erpx" => {
-                let id = query.strip_prefix("holdingId=").ok_or_else(request_invalid)?;
+                let id = query
+                    .strip_prefix("holdingId=")
+                    .ok_or_else(request_invalid)?;
                 if id.is_empty()
                     || id.len() > 64
                     || !id.bytes().all(|byte| {
-                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-')
+                        byte.is_ascii_lowercase()
+                            || byte.is_ascii_digit()
+                            || matches!(byte, b'_' | b'-')
                     })
                 {
                     return Err(request_invalid());
@@ -571,4 +577,766 @@ pub fn billing_router(targets: Vec<BillingHttpTarget>) -> Result<Router, Busines
             post(complete_handler),
         )
         .with_state(state))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct Fake {
+        seen: Mutex<Vec<String>>,
+        workspace_data: Value,
+        workspace_error: Option<BusinessError>,
+        command_data: Value,
+        command_error: Option<BusinessError>,
+    }
+
+    fn workspace_data() -> Value {
+        json!({
+            "sandbox": true,
+            "now": 123,
+            "account": null,
+            "enrollment": null,
+            "plans": [],
+            "periods": [],
+            "costs": [],
+            "invoices": [],
+            "audit": [],
+            "jobs": [],
+            "legacy": null
+        })
+    }
+
+    impl Fake {
+        fn ok() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                workspace_data: workspace_data(),
+                workspace_error: None,
+                command_data: json!({"ok": true}),
+                command_error: None,
+            }
+        }
+    }
+
+    impl BillingHttpBackend for Fake {
+        fn workspace<'a>(
+            &'a self,
+            request: BillingWorkspaceHttpRequest<'a>,
+        ) -> BillingHttpFuture<'a, BillingHttpResponse> {
+            Box::pin(async move {
+                let customer = request
+                    .platform_customer
+                    .map(|holding| format!("|{}", holding.as_str()))
+                    .unwrap_or_default();
+                self.seen.lock().unwrap().push(format!(
+                    "workspace|{}|{}{customer}",
+                    request.host, request.holding_slug
+                ));
+                if let Some(error) = self.workspace_error.clone() {
+                    return Err(error);
+                }
+                Ok(BillingHttpResponse {
+                    data: self.workspace_data.clone(),
+                    context: json!({"userId": "admin"}),
+                })
+            })
+        }
+
+        fn command<'a>(
+            &'a self,
+            request: BillingCommandHttpRequest<'a>,
+        ) -> BillingHttpFuture<'a, BillingHttpResponse> {
+            Box::pin(async move {
+                let (action, note) = match &request.command {
+                    BillingCostCommand::Record(command) => ("cost", command.note.as_str()),
+                    BillingCostCommand::Delete(_) => ("delete-cost", ""),
+                    BillingCostCommand::Complete(_) => ("complete-costs", ""),
+                };
+                self.seen.lock().unwrap().push(format!(
+                    "command|{}|{}|{}|{}|{}",
+                    request.host,
+                    request.holding_slug,
+                    action,
+                    request.command.key().as_str(),
+                    note
+                ));
+                if let Some(error) = self.command_error.clone() {
+                    return Err(error);
+                }
+                Ok(BillingHttpResponse {
+                    data: self.command_data.clone(),
+                    context: json!({"userId": "admin"}),
+                })
+            })
+        }
+    }
+
+    const HOST: &str = "acme.example.test";
+    const ORIGIN: &str = "https://acme.example.test";
+    const KEY: &str = "billing-command-0001";
+
+    fn target(backend: Arc<Fake>) -> BillingHttpTarget {
+        BillingHttpTarget {
+            host: HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ORIGIN.into(),
+            backend,
+        }
+    }
+
+    fn state() -> (BillingHttpState, Arc<Fake>) {
+        let fake = Arc::new(Fake::ok());
+        (
+            BillingHttpState::new(vec![target(fake.clone())]).unwrap(),
+            fake,
+        )
+    }
+
+    fn headers(overrides: &[(&'static str, &str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("host", HeaderValue::from_static(HOST));
+        headers.insert("content-type", HeaderValue::from_static("application/json"));
+        headers.insert("idempotency-key", HeaderValue::from_static(KEY));
+        headers.insert("origin", HeaderValue::from_static(ORIGIN));
+        for (name, value) in overrides {
+            if value.is_empty() {
+                headers.remove(*name);
+            } else {
+                headers.insert(*name, value.parse().unwrap());
+            }
+        }
+        headers
+    }
+
+    fn block_on<F: Future>(future: F) -> F::Output {
+        tokio::runtime::Runtime::new().unwrap().block_on(future)
+    }
+
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const COMMAND_KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const REQUEST_INVALID: (&str, &str) = (
+        "BILLING_REQUEST_INVALID",
+        "Use one bounded Billing request.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_SOURCE_INVALID",
+        "The current Billing source is invalid.",
+    );
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+    const INVALID_COST: (&str, &str) = ("INVALID_COST", "Only adjustments may be negative.");
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 64 * 1024)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
+    const WORKSPACE_OK: &str = r#"{"context":{"userId":"admin"},"data":{"account":null,"audit":[],"costs":[],"enrollment":null,"invoices":[],"jobs":[],"legacy":null,"now":123,"periods":[],"plans":[],"sandbox":true}}"#;
+    const COMMAND_OK: &str = r#"{"context":{"userId":"admin"},"data":{"ok":true}}"#;
+    const RECORD_BODY: &[u8] = br#"{"version":4,"reason":"Reviewed actual cost","periodId":"period-10","category":"hosting","amountSatang":12500,"serviceStart":1778000000000,"serviceEnd":1780000000000,"note":"Provider hosting","simulated":false,"evidenceId":"evidence-1"}"#;
+    const DELETE_BODY: &[u8] =
+        br#"{"version":4,"reason":"Remove incorrect cost","costId":"cost-1"}"#;
+    const COMPLETE_BODY: &[u8] =
+        br#"{"version":4,"reason":"Reviewed the whole month","periodId":"period-10","complete":true}"#;
+
+    #[test]
+    fn workspace_returns_exact_envelope_and_forwards_target() {
+        let (state, fake) = state();
+        let response = block_on(state.workspace(&headers(&[]), "acme", None));
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, WORKSPACE_OK);
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["workspace|acme.example.test|acme"]
+        );
+    }
+
+    #[test]
+    fn workspace_platform_selector_is_exact() {
+        let fake = Arc::new(Fake::ok());
+        let state = BillingHttpState::new(vec![
+            target(fake.clone()),
+            BillingHttpTarget {
+                host: "admin.example.test".into(),
+                holding_slug: "erpx".into(),
+                origin: "https://admin.example.test".into(),
+                backend: fake.clone(),
+            },
+        ])
+        .unwrap();
+        let admin = headers(&[
+            ("host", "admin.example.test"),
+            ("origin", "https://admin.example.test"),
+        ]);
+        let response = block_on(state.workspace(&admin, "erpx", Some("holdingId=h001")));
+        assert_eq!(body_of(response).1, WORKSPACE_OK);
+        for query in [
+            "holdingId=",
+            "holdingId=h001&holdingId=h002",
+            "holdingId=h001&other=1",
+            "lookUp=h001",
+            "holdingId=H001",
+        ] {
+            assert_error(
+                block_on(state.workspace(&admin, "erpx", Some(query))),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            );
+        }
+        // A Holding host never carries the platform customer selector.
+        assert_error(
+            block_on(state.workspace(&headers(&[]), "acme", Some("holdingId=h002"))),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["workspace|admin.example.test|erpx|h001"]
+        );
+    }
+
+    #[test]
+    fn workspace_rejects_unknown_targets_origins_and_bad_backend_data_exact() {
+        let (state, fake) = state();
+        assert_error(
+            block_on(state.workspace(&headers(&[("host", "evil.example.test")]), "acme", None)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_error(
+            block_on(state.workspace(&headers(&[]), "other", None)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_error(
+            block_on(state.workspace(
+                &headers(&[("origin", "https://evil.example.test")]),
+                "acme",
+                None,
+            )),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        let mut duplicated = headers(&[]);
+        duplicated.append("origin", HeaderValue::from_static(ORIGIN));
+        assert_error(
+            block_on(state.workspace(&duplicated, "acme", None)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+
+        let mut bad = Fake::ok();
+        bad.workspace_data = json!({});
+        let state = BillingHttpState::new(vec![target(Arc::new(bad))]).unwrap();
+        assert_error(
+            block_on(state.workspace(&headers(&[]), "acme", None)),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+
+        let mut bad = Fake::ok();
+        bad.workspace_data = json!({
+            "sandbox": false, "now": 1, "account": null, "enrollment": null,
+            "plans": [], "periods": [], "costs": [], "invoices": [],
+            "audit": [], "jobs": [], "legacy": null
+        });
+        let state = BillingHttpState::new(vec![target(Arc::new(bad))]).unwrap();
+        assert_error(
+            block_on(state.workspace(&headers(&[]), "acme", None)),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+
+        let mut conflict = Fake::ok();
+        conflict.workspace_error = Some(BusinessError::new(
+            FailureKind::Conflict,
+            "VERSION_CONFLICT",
+            "Billing changed. Refresh and review again.",
+        ));
+        let state = BillingHttpState::new(vec![target(Arc::new(conflict))]).unwrap();
+        assert_error(
+            block_on(state.workspace(&headers(&[]), "acme", None)),
+            StatusCode::CONFLICT,
+            (
+                "VERSION_CONFLICT",
+                "Billing changed. Refresh and review again.",
+            ),
+        );
+    }
+
+    #[test]
+    fn record_cost_exact_success_and_transport_edges() {
+        let (state, fake) = state();
+        let response = block_on(state.record_cost(&headers(&[]), "acme", None, RECORD_BODY));
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, COMMAND_OK);
+
+        // A charset parameter and the 180-char key ceiling are accepted edges,
+        // matching the retained TS Idempotency-Key bounds.
+        let mut bounded = headers(&[("idempotency-key", &"k".repeat(180))]);
+        bounded.insert(
+            "content-type",
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+        let response = block_on(state.record_cost(&bounded, "acme", None, RECORD_BODY));
+        assert_eq!(body_of(response).1, COMMAND_OK);
+        let long_key = "k".repeat(180);
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            [
+                format!("command|acme.example.test|acme|cost|{KEY}|Provider hosting"),
+                format!("command|acme.example.test|acme|cost|{long_key}|Provider hosting"),
+            ]
+        );
+
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+        for key in ["", "short12", "billing access 1"] {
+            let value = if key.is_empty() { "" } else { key };
+            assert_error(
+                block_on(state.record_cost(
+                    &headers(&[("idempotency-key", value)]),
+                    "acme",
+                    None,
+                    RECORD_BODY,
+                )),
+                invalid,
+                COMMAND_KEY_REQUIRED,
+            );
+        }
+        assert_error(
+            block_on(state.record_cost(
+                &headers(&[("idempotency-key", &"k".repeat(181))]),
+                "acme",
+                None,
+                RECORD_BODY,
+            )),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+        let mut duplicated = headers(&[]);
+        duplicated.append("idempotency-key", HeaderValue::from_static(KEY));
+        assert_error(
+            block_on(state.record_cost(&duplicated, "acme", None, RECORD_BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.record_cost(
+                &headers(&[("content-type", "text/plain")]),
+                "acme",
+                None,
+                RECORD_BODY,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.record_cost(
+                &headers(&[("content-type", "")]),
+                "acme",
+                None,
+                RECORD_BODY,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.record_cost(&headers(&[]), "acme", Some("x=1"), RECORD_BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        for body in [
+            br#"{"version":4,"reason":"Reviewed actual cost","periodId":"period-10","category":"hosting","amountSatang":12500,"serviceStart":1778000000000,"serviceEnd":1780000000000,"note":"Provider","evidenceId":"evidence-1","extra":1}"#
+                .as_slice(),
+            br#"{"version":4,"reason":"Reviewed actual cost","periodId":"period-10","category":"hosting","amountSatang":12500,"serviceStart":1778000000000,"serviceEnd":1780000000000,"evidenceId":"evidence-1"}"#
+                .as_slice(),
+            br#"not json"#.as_slice(),
+        ] {
+            assert_error(
+                block_on(state.record_cost(&headers(&[]), "acme", None, body)),
+                invalid,
+                REQUEST_INVALID,
+            );
+        }
+        let oversized = vec![b'x'; BODY_LIMIT + 1];
+        assert_error(
+            block_on(state.record_cost(&headers(&[]), "acme", None, &oversized)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.record_cost(
+                &headers(&[]),
+                "acme",
+                None,
+                br#"{"version":4,"reason":"Reviewed actual cost","periodId":"period-10","category":"hosting","amountSatang":-1,"serviceStart":1778000000000,"serviceEnd":1780000000000,"note":"Provider","evidenceId":"evidence-1"}"#,
+            )),
+            StatusCode::CONFLICT,
+            INVALID_COST,
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn delete_and_complete_use_exact_bodies() {
+        let (state, fake) = state();
+        for (response, _) in [
+            (
+                block_on(state.delete_cost(&headers(&[]), "acme", None, DELETE_BODY)),
+                (),
+            ),
+            (
+                block_on(state.complete_costs(&headers(&[]), "acme", None, COMPLETE_BODY)),
+                (),
+            ),
+        ] {
+            assert_secured(&response);
+            let (status, body) = body_of(response);
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body, COMMAND_OK);
+        }
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            [
+                format!("command|acme.example.test|acme|delete-cost|{KEY}|"),
+                format!("command|acme.example.test|acme|complete-costs|{KEY}|"),
+            ]
+        );
+
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+        assert_error(
+            block_on(state.delete_cost(
+                &headers(&[]),
+                "acme",
+                None,
+                br#"{"version":4,"reason":"Remove incorrect cost","costId":"cost-1","extra":1}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.complete_costs(
+                &headers(&[]),
+                "acme",
+                None,
+                br#"{"version":4,"reason":"Reviewed the whole month","periodId":"period-10"}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 2);
+
+        let mut bad = Fake::ok();
+        bad.command_data = json!({"ok": false});
+        let state = BillingHttpState::new(vec![target(Arc::new(bad))]).unwrap();
+        assert_error(
+            block_on(state.delete_cost(&headers(&[]), "acme", None, DELETE_BODY)),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+
+        let mut conflict = Fake::ok();
+        conflict.command_error = Some(BusinessError::new(
+            FailureKind::Conflict,
+            "VERSION_CONFLICT",
+            "Billing changed. Refresh and review again.",
+        ));
+        let state = BillingHttpState::new(vec![target(Arc::new(conflict))]).unwrap();
+        assert_error(
+            block_on(state.complete_costs(&headers(&[]), "acme", None, COMPLETE_BODY)),
+            StatusCode::CONFLICT,
+            (
+                "VERSION_CONFLICT",
+                "Billing changed. Refresh and review again.",
+            ),
+        );
+    }
+
+    #[test]
+    fn invalid_configuration_is_exact() {
+        let backend = || Arc::new(Fake::ok()) as Arc<dyn BillingHttpBackend>;
+        let valid = || BillingHttpTarget {
+            host: HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ORIGIN.into(),
+            backend: backend(),
+        };
+        assert!(billing_router(vec![valid()]).is_ok());
+        let mut cases = vec![
+            BillingHttpTarget {
+                host: "".into(),
+                ..valid()
+            },
+            BillingHttpTarget {
+                holding_slug: "ACME".into(),
+                ..valid()
+            },
+            BillingHttpTarget {
+                holding_slug: "a".repeat(129),
+                ..valid()
+            },
+            BillingHttpTarget {
+                holding_slug: "".into(),
+                ..valid()
+            },
+            BillingHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..valid()
+            },
+            BillingHttpTarget {
+                origin: "https://acme.example.test/path".into(),
+                ..valid()
+            },
+            BillingHttpTarget {
+                origin: "https://acme.example.test:8443".into(),
+                ..valid()
+            },
+            BillingHttpTarget {
+                origin: "".into(),
+                ..valid()
+            },
+        ];
+        cases.push(valid());
+        // The last case duplicates the first valid target's key.
+        let mut last = cases.pop().unwrap();
+        let duplicate_pair = vec![valid(), std::mem::replace(&mut last, valid())];
+        for targets in cases
+            .into_iter()
+            .map(|one| vec![one])
+            .chain([duplicate_pair])
+        {
+            let error = billing_router(targets).unwrap_err();
+            assert_eq!((error.code, error.message), CONFIGURATION_INVALID);
+        }
+    }
+
+    const WORKSPACE_ROUTE: &str = "/api/v1/holdings/acme/billing";
+    const RECORD_ROUTE: &str = "/api/v1/holdings/acme/billing/costs/record";
+    const DELETE_ROUTE: &str = "/api/v1/holdings/acme/billing/costs/delete";
+    const COMPLETE_ROUTE: &str = "/api/v1/holdings/acme/billing/costs/complete";
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let router = billing_router(vec![target(fake)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    fn raw_post(
+        path: &str,
+        host: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        body: &str,
+    ) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        let key = key.map_or_else(String::new, |value| format!("Idempotency-Key: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn router_serves_core_routes_and_rejects_edges_exact() {
+        let fake = Arc::new(Fake::ok());
+        let addr = serve_router(fake.clone()).await;
+        let record = std::str::from_utf8(RECORD_BODY).unwrap();
+        let delete = std::str::from_utf8(DELETE_BODY).unwrap();
+        let complete = std::str::from_utf8(COMPLETE_BODY).unwrap();
+
+        let (status, head, text) =
+            http_raw(addr, raw_get(WORKSPACE_ROUTE, HOST, Some(ORIGIN))).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, WORKSPACE_OK);
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
+
+        // House convention across the billing routers: absent Origin is
+        // served, present Origin must be exact.
+        let (status, _, text) = http_raw(addr, raw_get(WORKSPACE_ROUTE, HOST, None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, WORKSPACE_OK);
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(WORKSPACE_ROUTE, HOST, Some("https://evil.test")),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let (status, _, text) =
+            http_raw(addr, raw_get(WORKSPACE_ROUTE, "evil.example.test", None)).await;
+        assert_eq!(status, 404);
+        assert_eq!(text, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+
+        for (route, body) in [
+            (RECORD_ROUTE, record),
+            (DELETE_ROUTE, delete),
+            (COMPLETE_ROUTE, complete),
+        ] {
+            let (status, _, text) =
+                http_raw(addr, raw_post(route, HOST, Some(ORIGIN), Some(KEY), body)).await;
+            assert_eq!(status, 200, "{route}");
+            assert_eq!(text, COMMAND_OK, "{route}");
+        }
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                RECORD_ROUTE,
+                HOST,
+                Some("https://evil.test"),
+                Some(KEY),
+                record,
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(RECORD_ROUTE, HOST, Some(ORIGIN), None, record),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            text,
+            exact_error(COMMAND_KEY_REQUIRED.0, COMMAND_KEY_REQUIRED.1)
+        );
+
+        let duplicate_origin = format!(
+            "POST {RECORD_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nContent-Type: application/json\r\nOrigin: {ORIGIN}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: {KEY}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{record}",
+            record.len()
+        );
+        let (status, _, text) = http_raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let oversized = "x".repeat(BODY_LIMIT + 1);
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(RECORD_ROUTE, HOST, Some(ORIGIN), Some(KEY), &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let (status, _, text) = http_raw(addr, raw_get(RECORD_ROUTE, HOST, None)).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(WORKSPACE_ROUTE, HOST, Some(ORIGIN), Some(KEY), record),
+        )
+        .await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/billing/unknown",
+                HOST,
+                Some(ORIGIN),
+                Some(KEY),
+                record,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/billing/costs/record/",
+                HOST,
+                Some(ORIGIN),
+                Some(KEY),
+                record,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
+
+        let expected: Vec<String> = vec![
+            "workspace|acme.example.test|acme".into(),
+            "workspace|acme.example.test|acme".into(),
+            format!("command|acme.example.test|acme|cost|{KEY}|Provider hosting"),
+            format!("command|acme.example.test|acme|delete-cost|{KEY}|"),
+            format!("command|acme.example.test|acme|complete-costs|{KEY}|"),
+        ];
+        assert_eq!(fake.seen.lock().unwrap().as_slice(), expected.as_slice());
+    }
 }
