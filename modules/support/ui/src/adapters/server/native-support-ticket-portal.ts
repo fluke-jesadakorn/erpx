@@ -2,9 +2,9 @@ import 'server-only';
 import {Agent,request} from 'node:http';
 import {Readable} from 'node:stream';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import type {supportTicketPortalWorkspace} from '@erpx/support-server/public/ticket-portal';
+import type {SupportTicketPortalWorkspace} from '@erpx/support-server/domain/ticket-portal';
 
-export type NativeSupportTicketPortalWorkspace = Awaited<ReturnType<typeof supportTicketPortalWorkspace>>;
+export type NativeSupportTicketPortalWorkspace = SupportTicketPortalWorkspace;
 export type NativeSupportTicketPortalPrepare = {id:string;status:'draft';version:1};
 export type NativeSupportTicketPortalDecision = {id:string;status:'approved'|'rejected'|'revoked';version:number};
 export type NativeSupportTicketPortalResponse = {id:string;bindingId:string;version:number;status:'published';message:string;publishedAt:number};

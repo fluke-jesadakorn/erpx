@@ -8,10 +8,10 @@ import {nativeSupportReadFirst} from '@erpx/support-server/adapters/native-suppo
 import {supportTicketPortalPreviewSource,supportTicketPortalFileAccessImage} from '@erpx/files-server/public/support-ticket-portal-files';
 import {bufferedAttachmentRead} from '@erpx/files-server/public/private-attachment-reads';
 import {supportTicketPortalImage} from '@erpx/support-server/adapters/ticket-portal-sources';
-import {type TicketPortalRow} from '@erpx/support-server/adapters/ticket-portal';
 import {ticketPortalCapability,ticketPortalChanged,ticketPortalDigest,withSupportTicketPortalUnit} from '@erpx/support-server/adapters/ticket-portal-unit';
 import { supportTicketPortalFileAccess } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 type CustomerActor=Pick<CustomerPortalSessionActor,'userId'|'email'|'holdingId'>;
+type TicketPortalRow={id:string;company_id:string;ticket_id:string;ticket_version:number;customer_name:string;email:string;subject:string;summary:string;expires_at:number;status:'draft'|'approved'|'rejected'|'revoked';version:number;prepared_by:string;source_identity:unknown};
 const normalized=(actor:CustomerActor)=>({...actor,email:actor.email.toLowerCase()});
 const identityKey=(actor:CustomerActor)=>ticketPortalDigest({userId:actor.userId,email:actor.email.toLowerCase(),holdingId:actor.holdingId??null});
 const missing=()=>new ApiError(404,'SUPPORT_PORTAL_NOT_FOUND','This verified customer ticket is unavailable.');

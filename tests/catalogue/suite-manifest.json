@@ -158875,6 +158875,7 @@
         "support"
       ],
       "files": [
+        "tests/unit/support/native-support-ticket-portal-transport.test.ts",
         "tests/unit/support/native-support-transport.test.ts"
       ],
       "fixture": "none",
