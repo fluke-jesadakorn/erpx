@@ -1,14 +1,14 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
- "generatedAt": "2026-12-02T21:00:00.000Z",
+ "sourceSha": "856b0a9e9266172af9cc042bf4295132f6f1f98c",
+ "generatedAt": "2026-12-12T12:33:59Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 248,
-  "retired": 64,
-  "remaining": 184,
-  "deleteReady": 0,
+  "retired": 65,
+  "remaining": 183,
+  "deleteReady": 1,
   "catchAlls": 46,
   "R3-ts-read": 155,
   "R2-native-exec": 7,
@@ -2207,8 +2207,10 @@
    ],
    "class": "R3-ts-read",
    "catchAll": false,
-   "deleteReady": false,
-   "rust": [],
+   "deleteReady": true,
+   "rust": [
+      "native_r3_attestation.rs post(attest) via attestation_r3::mount (native_lane_mounts.rs)"
+  ],
    "consumers": [
     "apps/recruit/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts",
     "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts",
@@ -2228,12 +2230,10 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts"
    ],
-   "blockers": [
-    "No gateway entry found in tracked config: ERPX_DEV_NATIVE_PATHS has no entry for this public path; native routes exist only on the private loopback service.",
-    "No Rust route or owner capability exists for sanitization attestation (delivery bundle files.field.sanitization-attestation is retained/non-Field).",
-    "TS owner service still executes SQL and native-plan writes via holdingResources(write)."
-   ],
-   "gatewayEntries": [],
+   "blockers": [],
+   "gatewayEntries": [
+      {"method": "POST", "path": "attachment-sets/{setId}/sanitization-attestation"}
+  ],
    "deletionPlan": [
     "delete handler file",
     "delete all app re-export route files",
@@ -2241,7 +2241,7 @@
     "add gateway entry and native-route parity test before removal"
    ],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L04",
