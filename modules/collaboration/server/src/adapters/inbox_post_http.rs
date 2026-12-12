@@ -616,4 +616,93 @@ mod tests {
             json!({"error":{"code":"BROADCAST_FORBIDDEN","message":"Your role cannot broadcast notices."}})
         );
     }
+
+    #[tokio::test]
+    async fn malformed_and_nonobject_bodies_exact_errors() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend.clone()));
+        // Unparseable JSON fails at the bounded ingress before validation.
+        let (status, value) = body(
+            send_notice(
+                State(state.clone()),
+                Path("acme".into()),
+                post_request("{not json", Some("key-0008")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"INVALID_JSON","message":"Provide a valid collaboration command."}})
+        );
+        // A JSON array is not a command object.
+        let (status, value) = body(
+            change_state(
+                State(state),
+                Path(("acme".into(), "d-1".into())),
+                post_request("[]", Some("key-0008")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"COLLABORATION_INPUT_INVALID","message":"Provide a valid collaboration value."}})
+        );
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn duplicate_key_missing_host_and_state_cache_exact() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend.clone()));
+        let payload = r#"{"title":"t","body":"b","recipients":["u"]}"#;
+        // Two Idempotency-Key values are ambiguous and fail closed.
+        let mut request = post_request(payload, Some("key-0009"));
+        request.headers_mut().append(
+            header::HeaderName::from_static("idempotency-key"),
+            HeaderValue::from_static("key-0010"),
+        );
+        let (status, value) = body(
+            send_notice(State(state.clone()), Path("acme".into()), request).await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"COLLABORATION_REQUEST_INVALID","message":"Use one unambiguous request header value."}})
+        );
+        // Without a Host the holding cannot resolve: retained 404 envelope.
+        let mut request = post_request(payload, Some("key-0009"));
+        request.headers_mut().remove(header::HOST);
+        let (status, value) = body(
+            send_notice(State(state.clone()), Path("acme".into()), request).await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"NOT_FOUND","message":"Not found."}})
+        );
+        assert!(backend.writes.lock().unwrap().is_empty());
+        // State success carries the same private cache header as notices.
+        let response = change_state(
+            State(state),
+            Path(("acme".into(), "d-1".into())),
+            post_request(r#"{"archived":true}"#, Some("key-0011")),
+        )
+        .await;
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL].to_str().unwrap(),
+            "private, no-store"
+        );
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            value,
+            json!({"data":{"id":"d-1","readAt":5,"archivedAt":null}})
+        );
+    }
 }
