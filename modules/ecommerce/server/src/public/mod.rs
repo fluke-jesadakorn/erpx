@@ -14,4 +14,5 @@ pub mod native_detail_links;
 pub mod native_review_record;
 pub mod ecommerce_read_tail_r3;
 pub mod ecommerce_read_tail_r32;
+pub mod ecommerce_read_tail_r33;
 pub mod native_listing_detail;
