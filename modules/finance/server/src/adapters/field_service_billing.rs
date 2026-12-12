@@ -18,6 +18,34 @@ type Error = PgTransactionError<BusinessError>;
 type Unit = (String, i32, String, String);
 const SAFE: i64 = 9_007_199_254_740_991;
 
+fn invoice_id(owner_key: &str) -> String {
+    format!("field-invoice-{owner_key}")
+}
+fn release_id(owner_key: &str) -> String {
+    format!("field-billing-{owner_key}")
+}
+fn invoice_number(order_id: &str) -> String {
+    format!("FS-{order_id}")
+}
+fn fx_rate_id(rate_id: &str) -> Option<String> {
+    (rate_id != "USD").then(|| rate_id.to_owned())
+}
+fn carries_release(amount_minor: i64) -> bool {
+    amount_minor > 0
+}
+fn safe_value(value: i64) -> bool {
+    (0..=SAFE).contains(&value)
+}
+fn money_digits_overflow(usd_units: &str) -> bool {
+    usd_units.trim_start_matches('-').len() > 38
+}
+fn finance_setup_required() -> BusinessError {
+    BusinessError::invalid(
+        "FIELD_SERVICE_FINANCE_SETUP_REQUIRED",
+        "Configure an active receivable control account and revenue account in Finance before releasing field service billing.",
+    )
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BillingInvoiceInput {
     pub company_id: CompanyId,
@@ -188,7 +216,7 @@ impl PreparedBillingInvoice {
         let expected_invoice_money = expected_money(c, &self, true).await?;
         let expected_invoice = expected_invoice(c, &self).await?;
         sqlx::query("INSERT INTO money_transaction_snapshots(company_id,source_type,source_id,amount_kind,transaction_date,currency,currency_scale,amount_units,usd_units,fx_rate_id,used_latest_fallback,captured_at) VALUES($1,'field_service_billing_release',$2,'invoice_total',$3::date,$4,2,$5::numeric,$6::numeric,$7,$8,$9)").bind(self.input.company_id.as_str()).bind(&self.evidence.release_id).bind(&self.input.invoice_date).bind(&self.input.currency).bind(&self.evidence.amount_units).bind(&self.evidence.usd_units).bind(&self.evidence.fx_rate_id).bind(self.evidence.used_latest_fallback).bind(self.money_at).execute(&mut *c).await?;
-        sqlx::query("INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,debit_account_id,credit_account_id,source_type,source_id,status,created_by,created_at,updated_at) VALUES($1,$2,$3,'receivable',$4,$5,$6,$7,$8,0,$8,$8,$9,$10,'field_service',$11,'draft',$12,$13,$13)").bind(&self.evidence.invoice_id).bind(self.input.company_id.as_str()).bind(&self.input.customer_id).bind(format!("FS-{}",self.input.order_id)).bind(&self.input.invoice_date).bind(&self.input.due_date).bind(&self.input.currency).bind(self.input.amount_minor).bind(&self.accounts.debit).bind(&self.accounts.credit).bind(&self.input.order_id).bind(self.input.actor_id.as_str()).bind(self.input.created_at.get()).execute(&mut *c).await?;
+        sqlx::query("INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,debit_account_id,credit_account_id,source_type,source_id,status,created_by,created_at,updated_at) VALUES($1,$2,$3,'receivable',$4,$5,$6,$7,$8,0,$8,$8,$9,$10,'field_service',$11,'draft',$12,$13,$13)").bind(&self.evidence.invoice_id).bind(self.input.company_id.as_str()).bind(&self.input.customer_id).bind(invoice_number(&self.input.order_id)).bind(&self.input.invoice_date).bind(&self.input.due_date).bind(&self.input.currency).bind(self.input.amount_minor).bind(&self.accounts.debit).bind(&self.accounts.credit).bind(&self.input.order_id).bind(self.input.actor_id.as_str()).bind(self.input.created_at.get()).execute(&mut *c).await?;
         sqlx::query("INSERT INTO money_transaction_snapshots(company_id,source_type,source_id,amount_kind,transaction_date,currency,currency_scale,amount_units,usd_units,fx_rate_id,used_latest_fallback,captured_at,carried_source_type,carried_source_id,carried_amount_kind) SELECT company_id,'finance_invoice',$1,'draft:v1',transaction_date,currency,currency_scale,amount_units,usd_units,fx_rate_id,used_latest_fallback,captured_at,CASE WHEN amount_units>0 THEN source_type END,CASE WHEN amount_units>0 THEN source_id END,CASE WHEN amount_units>0 THEN amount_kind END FROM money_transaction_snapshots WHERE company_id=$2 AND source_type='field_service_billing_release' AND source_id=$3 AND amount_kind='invoice_total'").bind(&self.evidence.invoice_id).bind(self.input.company_id.as_str()).bind(&self.evidence.release_id).execute(&mut *c).await?;
         let retained = RetainedBillingInvoice {
             plan: self,
@@ -265,10 +293,10 @@ pub async fn prepare_billing_invoice<S: PgBillingOwnerSource>(
     let unit = unit(c).await?;
     owner.require_before(c).await?;
     let input = owner.input().clone();
-    if !(0..=SAFE).contains(&input.amount_minor) || !(0..=SAFE).contains(&input.created_at.get()) {
+    if !safe_value(input.amount_minor) || !safe_value(input.created_at.get()) {
         return Err(changed());
     }
-    let accounts=accounts(c,&input).await?.ok_or_else(||BusinessError::invalid("FIELD_SERVICE_FINANCE_SETUP_REQUIRED","Configure an active receivable control account and revenue account in Finance before releasing field service billing."))?;
+    let accounts=accounts(c,&input).await?.ok_or_else(finance_setup_required)?;
     let scale:Option<i64>=sqlx::query_scalar("SELECT scale::bigint FROM company_currency_scales WHERE company_id=$1 AND currency=$2 FOR SHARE").bind(input.company_id.as_str()).bind(&input.currency).fetch_optional(&mut *c).await?;
     let missing_scale = || {
         BusinessError::invalid(
@@ -331,7 +359,7 @@ pub async fn prepare_billing_invoice<S: PgBillingOwnerSource>(
         )
     })?
     .to_string();
-    if usd.len() > 38 {
+    if money_digits_overflow(&usd) {
         return Err(BusinessError::invalid(
             "MONEY_OVERFLOW",
             "Money evidence exceeds its numeric bounds.",
@@ -339,16 +367,16 @@ pub async fn prepare_billing_invoice<S: PgBillingOwnerSource>(
         .into());
     }
     let money_at = clock.now().get();
-    if !(0..=SAFE).contains(&money_at) {
+    if !safe_value(money_at) {
         return Err(changed());
     }
     let evidence = BillingInvoiceEvidence {
-        invoice_id: format!("field-invoice-{}", input.owner_key.as_str()),
-        release_id: format!("field-billing-{}", input.owner_key.as_str()),
+        invoice_id: invoice_id(input.owner_key.as_str()),
+        release_id: release_id(input.owner_key.as_str()),
         currency: input.currency.clone(),
         amount_units: input.amount_minor.to_string(),
         usd_units: usd,
-        fx_rate_id: (rate.rate.id != "USD").then_some(rate.rate.id),
+        fx_rate_id: fx_rate_id(&rate.rate.id),
         used_latest_fallback: rate.used_latest_fallback,
     };
     let plan = PreparedBillingInvoice {
@@ -378,12 +406,92 @@ async fn expected_money(
         "field_service_billing_release"
     };
     let kind = if invoice { "draft:v1" } else { "invoice_total" };
-    let carried = invoice && p.input.amount_minor > 0;
+    let carried = invoice && carries_release(p.input.amount_minor);
     Ok(sqlx::query_scalar("SELECT encode(sha256(convert_to(jsonb_build_object('company_id',$1::text,'source_type',$2::text,'source_id',$3::text,'amount_kind',$4::text,'transaction_date',$5::date,'currency',$6::text,'currency_scale',2,'amount_units',$7::numeric,'usd_units',$8::numeric,'fx_rate_id',$9::text,'used_latest_fallback',$10::boolean,'captured_at',$11::bigint,'original_source_type',NULL,'original_source_id',NULL,'original_amount_kind',NULL,'carried_source_type',CASE WHEN $12::boolean THEN 'field_service_billing_release'::text END,'carried_source_id',CASE WHEN $12::boolean THEN $13::text END,'carried_amount_kind',CASE WHEN $12::boolean THEN 'invoice_total'::text END,'carried_allocation_offset_units',NULL)::text,'UTF8')),'hex')").bind(p.input.company_id.as_str()).bind(source).bind(id).bind(kind).bind(&p.input.invoice_date).bind(&p.input.currency).bind(&p.evidence.amount_units).bind(&p.evidence.usd_units).bind(&p.evidence.fx_rate_id).bind(p.evidence.used_latest_fallback).bind(p.money_at).bind(carried).bind(&p.evidence.release_id).fetch_one(c).await?)
 }
 async fn expected_invoice(
     c: &mut PgConnection,
     p: &PreparedBillingInvoice,
 ) -> Result<String, Error> {
-    Ok(sqlx::query_scalar("SELECT encode(sha256(convert_to(jsonb_build_object('id',$1::text,'company_id',$2::text,'party_id',$3::text,'kind','receivable','invoice_number',$4::text,'invoice_date',$5::text,'due_date',$6::text,'currency',$7::text,'subtotal_minor',$8::bigint,'tax_minor',0,'total_minor',$8::bigint,'outstanding_minor',$8::bigint,'tax_code',NULL,'debit_account_id',$9::text,'credit_account_id',$10::text,'source_type','field_service','source_version',NULL,'source_id',$11::text,'status','draft','journal_id',NULL,'version',1,'created_by',$12::text,'approved_by',NULL,'posted_at',NULL,'created_at',$13::bigint,'updated_at',$13::bigint,'tax_account_id',NULL,'fx_rate_micros',1000000,'base_total_minor',0,'base_outstanding_minor',0,'line_mode','historical_header','line_revision',1)::text,'UTF8')),'hex')").bind(&p.evidence.invoice_id).bind(p.input.company_id.as_str()).bind(&p.input.customer_id).bind(format!("FS-{}",p.input.order_id)).bind(&p.input.invoice_date).bind(&p.input.due_date).bind(&p.input.currency).bind(p.input.amount_minor).bind(&p.accounts.debit).bind(&p.accounts.credit).bind(&p.input.order_id).bind(p.input.actor_id.as_str()).bind(p.input.created_at.get()).fetch_one(c).await?)
+    Ok(sqlx::query_scalar("SELECT encode(sha256(convert_to(jsonb_build_object('id',$1::text,'company_id',$2::text,'party_id',$3::text,'kind','receivable','invoice_number',$4::text,'invoice_date',$5::text,'due_date',$6::text,'currency',$7::text,'subtotal_minor',$8::bigint,'tax_minor',0,'total_minor',$8::bigint,'outstanding_minor',$8::bigint,'tax_code',NULL,'debit_account_id',$9::text,'credit_account_id',$10::text,'source_type','field_service','source_version',NULL,'source_id',$11::text,'status','draft','journal_id',NULL,'version',1,'created_by',$12::text,'approved_by',NULL,'posted_at',NULL,'created_at',$13::bigint,'updated_at',$13::bigint,'tax_account_id',NULL,'fx_rate_micros',1000000,'base_total_minor',0,'base_outstanding_minor',0,'line_mode','historical_header','line_revision',1)::text,'UTF8')),'hex')").bind(&p.evidence.invoice_id).bind(p.input.company_id.as_str()).bind(&p.input.customer_id).bind(invoice_number(&p.input.order_id)).bind(&p.input.invoice_date).bind(&p.input.due_date).bind(&p.input.currency).bind(p.input.amount_minor).bind(&p.accounts.debit).bind(&p.accounts.credit).bind(&p.input.order_id).bind(p.input.actor_id.as_str()).bind(p.input.created_at.get()).fetch_one(c).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        SAFE, carries_release, changed, finance_setup_required, fx_rate_id, invoice_id,
+        invoice_number, money_digits_overflow, release_id, safe_value,
+    };
+    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use erpx_platform_shared_server::public::FailureKind;
+
+    /// Retained `prepareFieldServiceInvoice`: ids and invoice number are
+    /// derived from the owner key and order id only.
+    #[test]
+    fn ids_and_invoice_number_match_retained_ts() {
+        assert_eq!(invoice_id("billing-1"), "field-invoice-billing-1");
+        assert_eq!(release_id("billing-1"), "field-billing-billing-1");
+        assert_eq!(invoice_number("order-9"), "FS-order-9");
+    }
+
+    /// Retained `snapshotMoney`: the synthetic USD rate is stored as a
+    /// null `fx_rate_id`; any manual rate id is retained verbatim.
+    #[test]
+    fn fx_rate_id_is_null_only_for_synthetic_usd() {
+        assert_eq!(fx_rate_id("USD"), None);
+        assert_eq!(fx_rate_id("fx-123"), Some("fx-123".to_owned()));
+    }
+
+    /// Retained copy insert: the carried release link is present only
+    /// when `amount_units > 0`; a zero billing carries no link.
+    #[test]
+    fn carried_link_only_for_positive_amounts() {
+        assert!(carries_release(1));
+        assert!(!carries_release(0));
+        assert!(!carries_release(-1));
+    }
+
+    /// Amount, creation and capture times must stay inside the exact
+    /// JS safe-integer range the retained TypeScript numbers could hold.
+    #[test]
+    fn safe_bounds_match_js_safe_integer() {
+        assert!(safe_value(0));
+        assert!(safe_value(SAFE));
+        assert!(!safe_value(-1));
+        assert!(!safe_value(SAFE + 1));
+    }
+
+    /// Retained money identity allows `^-?\d{1,38}$`: the sign is not a
+    /// digit, so overflow counts digits only.
+    #[test]
+    fn money_overflow_counts_digits_like_retained_regex() {
+        assert!(!money_digits_overflow("0"));
+        assert!(!money_digits_overflow(&"9".repeat(38)));
+        assert!(money_digits_overflow(&"9".repeat(39)));
+        assert!(!money_digits_overflow(&format!("-{}", "9".repeat(38))));
+        assert!(money_digits_overflow(&format!("-{}", "9".repeat(39))));
+    }
+
+    /// Retained setup refusal is a 422 with this exact code and message;
+    /// any later source drift is the billing conflict.
+    #[test]
+    fn refusals_match_retained_codes() {
+        let setup = finance_setup_required();
+        assert_eq!(setup.kind, FailureKind::InvalidInput);
+        assert_eq!(setup.code, "FIELD_SERVICE_FINANCE_SETUP_REQUIRED");
+        assert_eq!(
+            setup.message,
+            "Configure an active receivable control account and revenue account in Finance before releasing field service billing."
+        );
+        let drift = match changed() {
+            PgTransactionError::Business(inner) => inner,
+            PgTransactionError::Persistence(_) => panic!("business refusal expected"),
+        };
+        assert_eq!(drift.kind, FailureKind::Conflict);
+        assert_eq!(drift.code, "FIELD_SERVICE_BILLING_FINANCE_CHANGED");
+        assert_eq!(
+            drift.message,
+            "The original Service billing Finance source changed."
+        );
+    }
 }
