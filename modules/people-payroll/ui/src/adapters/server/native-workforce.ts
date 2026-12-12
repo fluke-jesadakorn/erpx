@@ -83,12 +83,31 @@ function forwarded(incoming: Pick<Headers, 'get'>, config: NativeWorkforceConfig
   return headers;
 }
 
-export function createNativeWorkforceClient(config: NativeWorkforceConfiguration) {
-  return async function command(
+export type NativeWorkforceClient = {
+  (
     incoming: Pick<Headers, 'get'>,
     actor: NativeWorkforcePageContext,
     holdingSlug: string,
     personId: string | null,
+    body: string,
+    key: string,
+  ): Promise<unknown>;
+  status(
+    incoming: Pick<Headers, 'get'>,
+    actor: NativeWorkforcePageContext,
+    holdingSlug: string,
+    personId: string,
+    body: string,
+    key: string,
+  ): Promise<unknown>;
+};
+
+export function createNativeWorkforceClient(config: NativeWorkforceConfiguration): NativeWorkforceClient {
+  async function send(
+    incoming: Pick<Headers, 'get'>,
+    actor: NativeWorkforcePageContext,
+    holdingSlug: string,
+    suffix: string,
     body: string,
     key: string,
   ): Promise<unknown> {
@@ -100,7 +119,7 @@ export function createNativeWorkforceClient(config: NativeWorkforceConfiguration
     });
     if (!target || target.holdingSlug !== holdingSlug || target.holdingId !== actor.holdingId)
       throw new NativeWorkforceError('NOT_FOUND', 404);
-    const url = `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}/people/directory${personId ? `/${encodeURIComponent(personId)}` : ''}`;
+    const url = `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}/people/directory${suffix}`;
     let response: Response;
     try {
       response = await fetch(url, {
@@ -121,7 +140,29 @@ export function createNativeWorkforceClient(config: NativeWorkforceConfiguration
     if (!record(payload) || !record(payload.data) || !record(payload.context))
       throw new NativeWorkforceError('NATIVE_PEOPLE_PAYROLL_RESPONSE_INVALID', 502);
     return payload.data;
-  };
+  }
+  return Object.assign(
+    async (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeWorkforcePageContext,
+      holdingSlug: string,
+      personId: string | null,
+      body: string,
+      key: string,
+    ): Promise<unknown> =>
+      send(incoming, actor, holdingSlug, personId ? `/${encodeURIComponent(personId)}` : '', body, key),
+    {
+      status: async (
+        incoming: Pick<Headers, 'get'>,
+        actor: NativeWorkforcePageContext,
+        holdingSlug: string,
+        personId: string,
+        body: string,
+        key: string,
+      ): Promise<unknown> =>
+        send(incoming, actor, holdingSlug, `/${encodeURIComponent(personId)}/status`, body, key),
+    },
+  );
 }
 
 export function nativeWorkforceFailure(error: unknown): { status: number; code: string; message: string } | null {

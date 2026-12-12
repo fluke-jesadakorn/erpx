@@ -13,7 +13,7 @@ use erpx_identity_access_server::public::{
     work_context::HoldingWorkspaceRequest,
 };
 use erpx_people_payroll_server::public::workforce::{
-    PgWorkforceCommand, WorkforceCommandActor, save_person,
+    PgWorkforceCommand, WorkforceCommandActor, save_person, set_person_status,
 };
 use erpx_people_payroll_server::public::workforce_http::{
     WorkforceHttpBackend, WorkforceHttpFuture, WorkforceHttpKind, WorkforceHttpRequest,
@@ -209,26 +209,53 @@ impl<C: Clock + Send + Sync + 'static> WorkforceService<C> {
                         }
                         let actor = actor(current).map_err(PgTransactionError::Business)?;
                         let now = clock.now();
-                        let (person_id, raw) = match kind {
-                            WorkforceHttpKind::Create => (None, body),
-                            WorkforceHttpKind::Update { person_id } => (Some(person_id), body),
-                        };
                         let mut repository = PgWorkforceCommand::new(connection, &actor);
                         let mut placement = OrganizationStaffPlacementPort;
                         let mut account_link = IdentityAccountLinkPort::new(control);
-                        let result = save_person(
-                            &actor,
-                            person_id.as_deref(),
-                            &raw,
-                            &key,
-                            &mut repository,
-                            &mut placement,
-                            &mut account_link,
-                            TimestampMillis::new(now.get()),
-                        )
-                        .await?;
-                        let data = serde_json::to_value(result)
-                            .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                        let data = match kind {
+                            WorkforceHttpKind::Create => serde_json::to_value(
+                                save_person(
+                                    &actor,
+                                    None,
+                                    &body,
+                                    &key,
+                                    &mut repository,
+                                    &mut placement,
+                                    &mut account_link,
+                                    TimestampMillis::new(now.get()),
+                                )
+                                .await?,
+                            )
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                            WorkforceHttpKind::Update { person_id } => serde_json::to_value(
+                                save_person(
+                                    &actor,
+                                    Some(&person_id),
+                                    &body,
+                                    &key,
+                                    &mut repository,
+                                    &mut placement,
+                                    &mut account_link,
+                                    TimestampMillis::new(now.get()),
+                                )
+                                .await?,
+                            )
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                            WorkforceHttpKind::Status { person_id } => serde_json::to_value(
+                                set_person_status(
+                                    &actor,
+                                    &person_id,
+                                    &body,
+                                    &key,
+                                    &mut repository,
+                                    &mut placement,
+                                    &mut account_link,
+                                    TimestampMillis::new(now.get()),
+                                )
+                                .await?,
+                            )
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                        };
                         Ok(WorkforceHttpResponse {
                             data,
                             context: serde_json::json!({
