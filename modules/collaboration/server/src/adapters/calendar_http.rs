@@ -637,16 +637,32 @@ pub async fn read_hierarchy(
     respond(state, slug, kind, headers).await
 }
 
-/// Every other GET subpath (any depth) keeps the retained 404 envelope;
-/// unregistered Holdings fail closed first, as on every sibling router.
+/// Catch-all GET delegate: known single-segment subpaths dispatch to the
+/// same sibling handlers as the explicit routes registered above (which
+/// keeps trailing-slash and matcher-fallthrough requests on the real
+/// calendar read dispatch instead of a placeholder 404), while every
+/// other subpath at any depth fails closed with the retained 404
+/// envelope, exactly like the TypeScript `[...path]` GET handler.
+/// Unregistered Holdings fail closed first, as on every sibling router.
 pub async fn read_unknown(
     State(state): State<Arc<CalendarHttpState>>,
-    Path((slug, _rest)): Path<(String, String)>,
+    Path((slug, rest)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    match target(&state, request.headers(), &slug) {
-        Ok(_) => error_response(calendar_not_found()),
-        Err(error) => error_response(error),
+    if let Err(error) = target(&state, request.headers(), &slug) {
+        return error_response(error);
+    }
+    let segments: Vec<&str> = rest
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    match segments.as_slice() {
+        [] => read_data(State(state), Path(slug), request).await,
+        ["availability"] => read_availability(State(state), Path(slug), request).await,
+        ["announcements"] => read_announcements(State(state), Path(slug), request).await,
+        ["appointments"] => read_appointments(State(state), Path(slug), request).await,
+        ["hierarchy"] => read_hierarchy(State(state), Path(slug), request).await,
+        _ => error_response(calendar_not_found()),
     }
 }
 
@@ -694,7 +710,8 @@ mod tests {
             &'a self,
             request: CalendarHttpReadRequest<'a>,
         ) -> CalendarHttpFuture<'a, CalendarHttpReadReply> {
-            self.kinds.lock().unwrap().push(request.kind.clone());
+            let kind = request.kind.clone();
+            self.kinds.lock().unwrap().push(kind.clone());
             let failure = self.failure.clone();
             let reply = self.reply.clone();
             Box::pin(async move {
@@ -703,7 +720,24 @@ mod tests {
                 }
                 Ok(match reply {
                     Some(reply) => reply,
-                    None => CalendarHttpReadReply::Data(json!({"items": []})),
+                    None => match kind {
+                        CalendarReadKind::Availability { .. } => {
+                            CalendarHttpReadReply::Availability(
+                                json!({"intervals": [], "from": 0, "to": 86400000}),
+                            )
+                        }
+                        CalendarReadKind::Hierarchy { .. } => {
+                            CalendarHttpReadReply::Hierarchy(json!({"nodes": []}))
+                        }
+                        CalendarReadKind::PublishedAnnouncements => {
+                            CalendarHttpReadReply::PublishedAnnouncements(
+                                json!({"items": [], "sources": []}),
+                            )
+                        }
+                        CalendarReadKind::Data(_) => {
+                            CalendarHttpReadReply::Data(json!({"items": []}))
+                        }
+                    },
                 })
             })
         }
@@ -1045,5 +1079,107 @@ mod tests {
         let (status, value) = body(response).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(value["error"]["code"], "CALENDAR_HTTP_RESPONSE_INVALID");
+    }
+
+    #[tokio::test]
+    async fn catchall_delegates_known_subpaths_and_fails_closed_on_unknown() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend.clone()));
+        // Known single-segment subpaths (and the bare trailing-slash
+        // form) reach the backend through the sibling handlers.
+        for (rest, uri) in [
+            (
+                "",
+                "https://acme.example.test/api/v1/holdings/acme/calendar/",
+            ),
+            (
+                "availability",
+                "https://acme.example.test/api/v1/holdings/acme/calendar/availability?userId=u1&from=0&to=86400000",
+            ),
+            (
+                "announcements",
+                "https://acme.example.test/api/v1/holdings/acme/calendar/announcements?published=true",
+            ),
+            (
+                "appointments",
+                "https://acme.example.test/api/v1/holdings/acme/calendar/appointments",
+            ),
+            (
+                "hierarchy",
+                "https://acme.example.test/api/v1/holdings/acme/calendar/hierarchy?cursor=5&limit=10",
+            ),
+        ] {
+            let response = read_unknown(
+                State(state.clone()),
+                Path(("acme".into(), rest.into())),
+                get(uri),
+            )
+            .await;
+            assert_eq!(body(response).await.0, StatusCode::OK, "{uri}");
+        }
+        {
+            let kinds = backend.kinds.lock().unwrap();
+            assert!(matches!(kinds[0], CalendarReadKind::Data(_)), "{kinds:?}");
+            assert_eq!(
+                kinds[1],
+                CalendarReadKind::Availability {
+                    user_ids: vec!["u1".into()],
+                    from: 0,
+                    to: 86_400_000,
+                }
+            );
+            assert_eq!(kinds[2], CalendarReadKind::PublishedAnnouncements);
+            let CalendarReadKind::Data(input) = &kinds[3] else {
+                panic!("expected appointments Data kind");
+            };
+            assert_eq!(input.layers, vec!["appointments".to_owned()]);
+            assert_eq!(
+                kinds[4],
+                CalendarReadKind::Hierarchy {
+                    cursor: 5,
+                    search: String::new(),
+                    limit: 10,
+                }
+            );
+        }
+        // Unknown, deeper, and POST-only subpaths fail closed with the
+        // retained 404 and never reach the backend.
+        for rest in [
+            "bogus",
+            "bogus/deep",
+            "availability/extra",
+            "tasks",
+            "shifts",
+        ] {
+            let called = backend.kinds.lock().unwrap().len();
+            let uri = format!("https://acme.example.test/api/v1/holdings/acme/calendar/{rest}");
+            let response = read_unknown(
+                State(state.clone()),
+                Path(("acme".into(), rest.into())),
+                get(&uri),
+            )
+            .await;
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{rest}");
+            assert_eq!(value["error"]["code"], "NOT_FOUND", "{rest}");
+            assert_eq!(
+                value["error"]["message"], "Calendar resource not found.",
+                "{rest}"
+            );
+            assert_eq!(backend.kinds.lock().unwrap().len(), called, "{rest}");
+        }
+        // Unregistered holdings fail closed before any delegation.
+        let called = backend.kinds.lock().unwrap().len();
+        let response = read_unknown(
+            State(state),
+            Path(("other".into(), "availability".into())),
+            get("https://acme.example.test/api/v1/holdings/other/calendar/availability?userId=u1&from=0&to=86400000"),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        assert_eq!(value["error"]["message"], "Not found.");
+        assert_eq!(backend.kinds.lock().unwrap().len(), called);
     }
 }

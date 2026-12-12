@@ -2,9 +2,10 @@
 //! `CalendarPostBackend` for the announcement (Slice 1),
 //! appointment-invitation (Slice 2), appointment-lifecycle
 //! (Slice 3) and preparation-task / roster-shift (Slice 4) POST
-//! routers. Slice 4 task kinds dispatch direct in disabled mode
-//! and fail closed unavailable in enforced modes until the
-//! people-preparation purchase boundary binds; `shift.reschedule`
+//! routers. Slice 4 `task.plan`/`task.complete` dispatch direct
+//! in people-disabled mode and run the people-preparation
+//! purchase boundary in non-disabled people modes;
+//! `task.reschedule` runs plain in all modes; `shift.reschedule`
 //! runs the roster purchase boundary in non-disabled people modes.
 //!
 //! Composition supplies the actor port and the Holding pool; this adapter
@@ -56,10 +57,13 @@ use crate::adapters::calendar_write_pg::{
     require_roster_assignment_authority, role_manage_allowed, role_publish_allowed,
     set_constraints_immediate,
 };
+use crate::adapters::calendar_task_ports::{
+    preparation_permission, preparation_source_on, preparation_task_on, require_people_current_on,
+};
 use crate::adapters::push_session_backend::SystemPushClock;
 use crate::application::calendar::{
-    CalendarActor, CalendarService, CalendarTaskPorts, bangkok_today, command_unavailable,
-    data_unavailable, descendants,
+    CalendarActor, CalendarService, CalendarTaskPorts, bangkok_today, data_unavailable,
+    descendants,
 };
 use crate::domain::calendar_command::{
     CalendarCommandKind, CalendarCommandReceipt, ChangeScope,
@@ -157,6 +161,16 @@ fn transaction_required() -> BusinessError {
         FailureKind::Unavailable,
         "CALENDAR_TRANSACTION_REQUIRED",
         "Calendar requires its complete owned Holding transaction.",
+    )
+}
+
+/// Retained `PEOPLE_TRANSACTION_REQUIRED` from the TS people
+/// purchase transaction guard (`people-purchases.ts:79`).
+fn people_transaction_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "PEOPLE_TRANSACTION_REQUIRED",
+        "People requires its owned Holding transaction.",
     )
 }
 
@@ -4212,6 +4226,150 @@ async fn run_roster_boundary(
     Ok(result)
 }
 
+/// The retained people-preparation purchase transaction
+/// (`withPeoplePreparationTransaction` for `calendar.task.plan` /
+/// `calendar.task.complete`, purpose `settle-existing`): Company
+/// purchase fence, the preparation-task read, permission
+/// derivation, the replay probe for the `history` purpose, the
+/// source-before read, the purchased-capability check
+/// (`people.lifecycle` when the task carries a lifecycle case,
+/// else `foundation.identity`), the Company purchase-command
+/// boundary, the current-authority read, the dispatch, the
+/// source-after compare, deferred constraints settled, then the
+/// final current/source recheck before boundary completion. The
+/// retained guard-write batch inside `current()` and the finance
+/// deferred-effects flush have no native writers; both are
+/// read-equivalent here (the constraints step precedes the
+/// recheck), exactly as in [`run_roster_boundary`]. Unbound task
+/// ports keep the clearance branches fail-closed inside the
+/// dispatch; the boundary never admits a write they would refuse.
+#[allow(clippy::too_many_arguments)]
+async fn run_people_preparation_boundary(
+    connection: &mut PgConnection,
+    actor: &CalendarActor,
+    kind: &CalendarCommandKind,
+    key: &str,
+    holding: &HoldingId,
+    mode: PackageEnforcementMode,
+    clock: Arc<dyn Clock + Send + Sync>,
+    task_ports: Option<&Arc<dyn CalendarTaskPorts>>,
+) -> Result<CalendarCommandReceipt, TxError> {
+    let company = CompanyId::new(actor.company_id.clone())
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
+    erpx_commercial_server::public::purchase_command_boundary::lock_company_purchase_read_sources(
+        connection, &company,
+    )
+    .await?;
+    let action_complete = matches!(kind, CalendarCommandKind::TaskComplete { .. });
+    let record_id = kind.record_id(key);
+    let task_row = preparation_task_on(connection, &record_id, company.as_str())
+        .await
+        .map_err(TxError::from)?
+        .ok_or_else(|| {
+            PgTransactionError::Business(BusinessError::new(
+                FailureKind::NotFound,
+                "PEOPLE_SOURCE_NOT_FOUND",
+                "The original preparation task was not found in this Company.",
+            ))
+        })?;
+    let permission = preparation_permission(actor, action_complete, &task_row);
+    let replay = command_receipt_prior(
+        connection,
+        key,
+        &kind.operation(),
+        &actor.user_id,
+        company.as_str(),
+    )
+    .await?;
+    let purpose = if replay {
+        CapabilityPurpose::History
+    } else {
+        CapabilityPurpose::SettleExisting
+    };
+    let expected = preparation_source_on(connection, &record_id, action_complete)
+        .await
+        .map_err(TxError::from)?;
+    let expected = match expected {
+        Some(source) if source.company_id == company.as_str() => source,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "PEOPLE_SOURCE_NOT_FOUND",
+                "The People source was not found in this Company.",
+            )
+            .into());
+        }
+    };
+    let capability = if task_row.case_id.is_some() {
+        "people.lifecycle"
+    } else {
+        "foundation.identity"
+    };
+    let catalogue = current_package_catalogue().map_err(TxError::from)?;
+    {
+        let mut reader =
+            PgCapabilityDecisionReader::new(company.clone(), &mut *connection, &catalogue);
+        reader
+            .require(
+                capability,
+                purpose,
+                mode,
+                TimestampMillis::new(clock.now().get()),
+            )
+            .await?;
+    }
+    let mut boundary = PurchaseCommandBoundary::new(
+        mode,
+        format!("people-preparation-purchase:{key}"),
+        PurchaseCommandScope {
+            company_id: company.clone(),
+            capability: capability.into(),
+            purpose,
+        },
+    )
+    .map_err(TxError::from)?
+    .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+    boundary.begin(connection, holding, &catalogue).await?;
+    require_people_current_on(connection, actor, permission)
+        .await
+        .map_err(TxError::from)?;
+    let result = {
+        let mut service = CalendarService::new(connection, actor.clone(), clock.clone());
+        if let Some(ports) = task_ports {
+            service = service.with_task_ports(ports.clone());
+        }
+        service.write_task(kind, key).await?
+    };
+    let after = preparation_source_on(connection, &record_id, action_complete)
+        .await
+        .map_err(TxError::from)?;
+    if after.as_ref() != Some(&expected) {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "PEOPLE_SOURCE_CHANGED",
+            "The People source or Company changed.",
+        )
+        .into());
+    }
+    set_constraints_immediate(connection).await?;
+    require_people_current_on(connection, actor, permission)
+        .await
+        .map_err(TxError::from)?;
+    let after = preparation_source_on(connection, &record_id, action_complete)
+        .await
+        .map_err(TxError::from)?;
+    if after.as_ref() != Some(&expected) {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "PEOPLE_SOURCE_CHANGED",
+            "The original People owner identity changed.",
+        )
+        .into());
+    }
+    boundary.complete(connection, holding, &catalogue).await?;
+    Ok(result)
+}
+
 impl CalendarPostBackend for CalendarBackend {
     fn write<'a>(
         &'a self,
@@ -4221,25 +4379,45 @@ impl CalendarPostBackend for CalendarBackend {
             let actor = self
                 .resolve_actor(request.headers, request.host, request.holding_slug)
                 .await?;
-            // Roster writes resolve people mode (the TS roster
-            // purchase transaction reads it independently of apps
-            // mode); every other kind resolves apps mode.
-            let roster_kind = matches!(
+            // Roster and people-preparation writes resolve people
+            // mode (their TS purchase transactions read it
+            // independently of apps mode); every other kind
+            // (including plain `task.reschedule`) resolves apps mode.
+            let people_kind = matches!(
                 &request.kind,
                 CalendarCommandKind::ShiftReschedule { .. }
+                    | CalendarCommandKind::TaskPlan { .. }
+                    | CalendarCommandKind::TaskComplete { .. }
             );
-            let mode = if roster_kind {
+            let mode = if people_kind {
                 self.resolve_roster_mode()?
             } else {
                 self.resolve_purchase_mode()?
             };
             let holding = self.holding_id.clone();
-            if mode != PackageEnforcementMode::Disabled && holding.is_none() {
-                return Err(if roster_kind {
-                    roster_transaction_required()
-                } else {
-                    transaction_required()
-                });
+            // `task.reschedule` runs a plain transaction in every
+            // mode (retained TS), so it needs no bound Holding; the
+            // people-preparation kinds use the people transaction
+            // guard, roster its own, and everything else the
+            // calendar guard.
+            let plain_task = matches!(
+                &request.kind,
+                CalendarCommandKind::TaskReschedule { .. }
+            );
+            if mode != PackageEnforcementMode::Disabled && holding.is_none() && !plain_task {
+                return Err(
+                    if matches!(
+                        &request.kind,
+                        CalendarCommandKind::TaskPlan { .. }
+                            | CalendarCommandKind::TaskComplete { .. }
+                    ) {
+                        people_transaction_required()
+                    } else if people_kind {
+                        roster_transaction_required()
+                    } else {
+                        transaction_required()
+                    },
+                );
             }
             let pool = self.require_pool()?;
             let clock = self.clock.clone();
@@ -4255,27 +4433,14 @@ impl CalendarPostBackend for CalendarBackend {
                     let holding = holding.clone();
                     let task_ports = task_ports.clone();
                     Box::pin(async move {
-                        // Slice 4 task kinds never enter a purchase
-                        // boundary below: retained TS wraps
-                        // task.plan/task.complete in the
-                        // people-preparation purchase transaction.
-                        // Until that boundary binds (composition
-                        // follow-up), non-disabled (apps) modes fail
-                        // closed unavailable; disabled mode runs the
-                        // plain transaction exactly as retained.
-                        // shift.reschedule instead runs the roster
-                        // purchase boundary in non-disabled (people)
-                        // modes, mirroring the retained roster
-                        // purchase transaction.
-                        let task_kinds = matches!(
-                            kind,
-                            CalendarCommandKind::TaskPlan { .. }
-                                | CalendarCommandKind::TaskComplete { .. }
-                                | CalendarCommandKind::TaskReschedule { .. }
-                        );
-                        if task_kinds && mode != PackageEnforcementMode::Disabled {
-                            return Err(PgTransactionError::Business(command_unavailable()));
-                        }
+                        // A2 landed: task.plan/task.complete run
+                        // the people-preparation purchase boundary
+                        // in non-disabled (people) modes below;
+                        // task.reschedule runs plain in all modes,
+                        // exactly as retained. shift.reschedule
+                        // runs the roster purchase boundary in
+                        // non-disabled (people) modes, mirroring
+                        // the retained roster purchase transaction.
                         match mode {
                             // Retained disabled mode: the whole
                             // boundary short-circuits to a plain
@@ -4286,9 +4451,11 @@ impl CalendarPostBackend for CalendarBackend {
                                 if let Some(ports) = &task_ports {
                                     service = service.with_task_ports(ports.clone());
                                 }
-                                // Slice 4 dispatches direct (see the
-                                // pre-branch above); every other kind
-                                // keeps its manual-family dispatch.
+                                // Slice 4 kinds dispatch direct in
+                                // disabled mode (people-disabled for
+                                // plan/complete, apps-disabled for
+                                // reschedule); every other kind keeps
+                                // its manual-family dispatch.
                                 match &kind {
                                     CalendarCommandKind::TaskPlan { .. }
                                     | CalendarCommandKind::TaskComplete { .. }
@@ -4323,37 +4490,74 @@ impl CalendarPostBackend for CalendarBackend {
                                         .map_err(TxError::from),
                                 }
                             }
-                            _ => match holding {
-                                Some(holding) => match &kind {
-                                    CalendarCommandKind::ShiftReschedule { .. } => {
-                                        run_roster_boundary(
-                                            connection,
-                                            &actor,
-                                            &kind,
-                                            &key,
-                                            &holding,
-                                            mode,
-                                            clock,
-                                            task_ports.as_ref(),
-                                        )
-                                        .await
+                            _ => match &kind {
+                                // Retained plain transaction in
+                                // every mode: no purchase boundary
+                                // and no bound Holding required.
+                                CalendarCommandKind::TaskReschedule { .. } => {
+                                    let mut service =
+                                        CalendarService::new(connection, actor, clock);
+                                    if let Some(ports) = &task_ports {
+                                        service = service.with_task_ports(ports.clone());
                                     }
-                                    _ => {
-                                        run_manual_boundary(
-                                            connection, &actor, &kind, &key, &holding, mode, clock,
-                                        )
+                                    service
+                                        .write_task(&kind, &key)
                                         .await
-                                    }
+                                        .map_err(TxError::from)
+                                }
+                                _ => match holding {
+                                    Some(holding) => match &kind {
+                                        CalendarCommandKind::ShiftReschedule { .. } => {
+                                            run_roster_boundary(
+                                                connection,
+                                                &actor,
+                                                &kind,
+                                                &key,
+                                                &holding,
+                                                mode,
+                                                clock,
+                                                task_ports.as_ref(),
+                                            )
+                                            .await
+                                        }
+                                        CalendarCommandKind::TaskPlan { .. }
+                                        | CalendarCommandKind::TaskComplete { .. } => {
+                                            run_people_preparation_boundary(
+                                                connection,
+                                                &actor,
+                                                &kind,
+                                                &key,
+                                                &holding,
+                                                mode,
+                                                clock,
+                                                task_ports.as_ref(),
+                                            )
+                                            .await
+                                        }
+                                        _ => {
+                                            run_manual_boundary(
+                                                connection, &actor, &kind, &key, &holding, mode,
+                                                clock,
+                                            )
+                                            .await
+                                        }
+                                    },
+                                    None => Err((if matches!(
+                                        &kind,
+                                        CalendarCommandKind::TaskPlan { .. }
+                                            | CalendarCommandKind::TaskComplete { .. }
+                                    ) {
+                                        people_transaction_required()
+                                    } else if matches!(
+                                        &kind,
+                                        CalendarCommandKind::ShiftReschedule { .. }
+                                    ) {
+                                        roster_transaction_required()
+                                    } else {
+                                        transaction_required()
+                                    })
+                                    .into()),
                                 },
-                                None => Err((if matches!(
-                                    &kind,
-                                    CalendarCommandKind::ShiftReschedule { .. }
-                                ) {
-                                    roster_transaction_required()
-                                } else {
-                                    transaction_required()
-                                })
-                                .into()),
                             },
                         }
                     })
@@ -4736,6 +4940,88 @@ mod tests {
             .expect("write must fail");
         assert_eq!(error.code, "ROSTER_TRANSACTION_REQUIRED");
         assert_eq!(error.kind, FailureKind::Unavailable);
+        let error = backend(actors)
+            .with_enforcement_mode(PackageEnforcementMode::Disabled)
+            .write(write_request(&headers, kind))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "CALENDAR_DATA_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn task_plan_write_fails_closed_without_pool_or_holding_before_any_row() {
+        use crate::domain::calendar_command::parse_calendar_command;
+        use serde_json::json;
+        let plan = parse_calendar_command(&json!({
+            "action":"task.plan","id":"task-1","expectedVersion":2,
+            "dueDate":null,"assigneeId":null,"responsibility":"HR review"
+        }))
+        .unwrap();
+        let complete = parse_calendar_command(&json!({
+            "action":"task.complete","id":"task-1","expectedVersion":5
+        }))
+        .unwrap();
+        let actors: Arc<dyn CalendarActorPort> = Arc::new(FixedActors {
+            actor: Ok(actor("company-1")),
+            holding_company: Some("company-1".into()),
+        });
+        let headers = HeaderMap::default();
+        // Fail-closed backend: unavailable before pool use.
+        let error = CalendarBackend::fail_closed()
+            .write(write_request(&headers, plan.clone()))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "CALENDAR_DATA_UNAVAILABLE");
+        // Pinned non-disabled (people) mode without a bound Holding
+        // fails closed with the retained people transaction code,
+        // before pool use, for both preparation kinds.
+        for kind in [plan.clone(), complete] {
+            let error = backend(actors.clone())
+                .with_enforcement_mode(PackageEnforcementMode::Enforced)
+                .write(write_request(&headers, kind))
+                .await
+                .err()
+                .expect("write must fail");
+            assert_eq!(error.code, "PEOPLE_TRANSACTION_REQUIRED");
+            assert_eq!(error.kind, FailureKind::Unavailable);
+        }
+        // People-disabled mode with a resolved actor but no pool
+        // still fails closed at the pool gate, never dispatching.
+        let error = backend(actors)
+            .with_enforcement_mode(PackageEnforcementMode::Disabled)
+            .write(write_request(&headers, plan))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "CALENDAR_DATA_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn task_reschedule_write_is_plain_without_pool_or_holding_before_any_row() {
+        use crate::domain::calendar_command::parse_calendar_command;
+        use serde_json::json;
+        let kind = parse_calendar_command(&json!({
+            "action":"task.reschedule","id":"task-1","expectedVersion":3,
+            "dueDate":"2027-01-05"
+        }))
+        .unwrap();
+        let actors: Arc<dyn CalendarActorPort> = Arc::new(FixedActors {
+            actor: Ok(actor("company-1")),
+            holding_company: Some("company-1".into()),
+        });
+        let headers = HeaderMap::default();
+        // Plain in every mode: pinned enforced mode without a
+        // bound Holding still reaches the pool gate (never a
+        // transaction-required gate), and fails there unavailable.
+        let error = backend(actors.clone())
+            .with_enforcement_mode(PackageEnforcementMode::Enforced)
+            .write(write_request(&headers, kind.clone()))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "CALENDAR_DATA_UNAVAILABLE");
         let error = backend(actors)
             .with_enforcement_mode(PackageEnforcementMode::Disabled)
             .write(write_request(&headers, kind))

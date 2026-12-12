@@ -25,7 +25,7 @@ use erpx_identity_access_server::public::control_read_plan::{PC_RETIREMENT_CLEAR
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row};
 use std::sync::Arc;
 
 /// Retained `clearancePermissions[kind]` (people-payroll
@@ -263,6 +263,208 @@ async fn expense_flow_access(
             "NOT_FOUND",
             "Source document not found.",
         ))
+    }
+}
+
+/// The retained preparation-task row (`people_payroll_rd_people_
+/// preparation_task`, native_read_sql.rs verbatim): the clearance
+/// kind, privileged flag and lifecycle case the people-preparation
+/// purchase boundary keys its capability and permission on.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PreparationTaskRow {
+    pub case_id: Option<String>,
+    pub clearance_type: Option<String>,
+    pub privileged: bool,
+}
+
+const PREPARATION_TASK_SQL: &str = "SELECT case_id,clearance_type,privileged FROM people_preparation_tasks WHERE id=$1 AND company_id=$2";
+
+/// Read the preparation task for this Company, or `None` outside it.
+pub(crate) async fn preparation_task_on(
+    connection: &mut PgConnection,
+    id: &str,
+    company_id: &str,
+) -> Result<Option<PreparationTaskRow>, BusinessError> {
+    let row = sqlx::query(PREPARATION_TASK_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| command_unavailable())?;
+    row.map(|row| {
+        Ok(PreparationTaskRow {
+            case_id: row.try_get("case_id").map_err(|_| command_unavailable())?,
+            clearance_type: row
+                .try_get("clearance_type")
+                .map_err(|_| command_unavailable())?,
+            privileged: row.try_get("privileged").map_err(|_| command_unavailable())?,
+        })
+    })
+    .transpose()
+}
+
+/// The retained preparation source image (`people_payroll_rd_people_
+/// preparation_source[_complete]`, native_read_sql.rs verbatim):
+/// compared before and after the dispatch so a source mutated
+/// mid-command fails closed. `assignee_id` rides only the complete
+/// variant; it is `None` for the plan variant.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PreparationSource {
+    pub id: String,
+    pub company_id: String,
+    pub person_id: Option<String>,
+    pub engagement_id: Option<String>,
+    pub case_id: Option<String>,
+    pub position_id: Option<String>,
+    pub kind: String,
+    pub clearance_type: Option<String>,
+    pub privileged: bool,
+    pub assignee_id: Option<String>,
+}
+
+const PREPARATION_SOURCE_SQL: &str = "SELECT t.id,t.company_id,c.person_id,c.engagement_id,t.case_id,t.position_id,t.kind,t.clearance_type,t.privileged FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id WHERE t.id=$1";
+const PREPARATION_SOURCE_COMPLETE_SQL: &str = "SELECT t.id,t.company_id,c.person_id,c.engagement_id,t.case_id,t.position_id,t.kind,t.clearance_type,t.privileged,t.assignee_id FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id WHERE t.id=$1";
+
+/// Read the preparation source by id only (the Company is compared
+/// by the caller, exactly as retained), or `None` when absent.
+pub(crate) async fn preparation_source_on(
+    connection: &mut PgConnection,
+    id: &str,
+    complete: bool,
+) -> Result<Option<PreparationSource>, BusinessError> {
+    let sql = if complete {
+        PREPARATION_SOURCE_COMPLETE_SQL
+    } else {
+        PREPARATION_SOURCE_SQL
+    };
+    let row = sqlx::query(sql)
+        .bind(id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| command_unavailable())?;
+    row.map(|row| {
+        Ok(PreparationSource {
+            id: row.try_get("id").map_err(|_| command_unavailable())?,
+            company_id: row
+                .try_get("company_id")
+                .map_err(|_| command_unavailable())?,
+            person_id: row
+                .try_get("person_id")
+                .map_err(|_| command_unavailable())?,
+            engagement_id: row
+                .try_get("engagement_id")
+                .map_err(|_| command_unavailable())?,
+            case_id: row.try_get("case_id").map_err(|_| command_unavailable())?,
+            position_id: row
+                .try_get("position_id")
+                .map_err(|_| command_unavailable())?,
+            kind: row.try_get("kind").map_err(|_| command_unavailable())?,
+            clearance_type: row
+                .try_get("clearance_type")
+                .map_err(|_| command_unavailable())?,
+            privileged: row
+                .try_get("privileged")
+                .map_err(|_| command_unavailable())?,
+            assignee_id: if complete {
+                row.try_get("assignee_id").map_err(|_| command_unavailable())?
+            } else {
+                None
+            },
+        })
+    })
+    .transpose()
+}
+
+/// Retained `people_payroll_rd_people_current_allowed` (verbatim,
+/// `?`->$n): the selected assignment is current in the scope frame.
+const PEOPLE_CURRENT_ALLOWED_SQL: &str = "SELECT EXISTS(SELECT 1 FROM assignments a WHERE a.id=$1 AND a.user_id=$2 AND a.role=$3 AND a.company_id=people_owner_scope.company_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active') AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=people_owner_scope.branch_id OR a.scope_kind='department' AND a.scope_node_id=people_owner_scope.department_id)) allowed FROM (SELECT $4::text company_id,$5::text branch_id,$6::text department_id) people_owner_scope";
+
+/// The permission variant: retained `assignmentReadSql(
+/// "people_owner_scope", permission)` inside the
+/// `people_payroll_rd_people_current_allowed_frag` wrapper, with the
+/// permission param-bound (`ROLE_ALLOWS_SQL` precedent,
+/// calendar_write_pg.rs; the permission is a closed internal set).
+const PEOPLE_CURRENT_ALLOWED_FRAG_SQL: &str = "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=$1 AND g.user_id=$2 AND g.role=$3 AND g.company_id=people_owner_scope.company_id AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(g.role,g.company_id,$7) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_owner_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_owner_scope.department_id)) allowed FROM (SELECT $4::text company_id,$5::text branch_id,$6::text department_id) people_owner_scope";
+
+/// Retained `current()` read half (`people-purchases.ts:34-38`):
+/// the snapshot permission (when one is derived) plus the live
+/// assignment EXISTS over binds `[assignment_id, user_id, role,
+/// company_id, branch_id, department_id]` (NULLs fail closed to a
+/// miss). A snapshot or live miss is the same 403
+/// `PEOPLE_ACCESS_CHANGED`. The retained guard-write batch has no
+/// native writer and stays read-equivalent-skipped (OC761).
+pub(crate) async fn require_people_current_on(
+    connection: &mut PgConnection,
+    actor: &CalendarActor,
+    permission: Option<&str>,
+) -> Result<(), BusinessError> {
+    if permission.is_some_and(|permission| !actor.has_permission(permission)) {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "PEOPLE_ACCESS_CHANGED",
+            "Choose a current authorized People work role.",
+        ));
+    }
+    let query = if let Some(permission) = permission {
+        sqlx::query_scalar::<_, bool>(PEOPLE_CURRENT_ALLOWED_FRAG_SQL)
+            .bind(actor.assignment_id.as_deref())
+            .bind(&actor.user_id)
+            .bind(actor.role.as_deref())
+            .bind(&actor.company_id)
+            .bind(actor.branch_id.as_deref())
+            .bind(actor.department_id.as_deref())
+            .bind(permission)
+    } else {
+        sqlx::query_scalar::<_, bool>(PEOPLE_CURRENT_ALLOWED_SQL)
+            .bind(actor.assignment_id.as_deref())
+            .bind(&actor.user_id)
+            .bind(actor.role.as_deref())
+            .bind(&actor.company_id)
+            .bind(actor.branch_id.as_deref())
+            .bind(actor.department_id.as_deref())
+    };
+    let allowed = query
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| command_unavailable())?
+        .unwrap_or(false);
+    if allowed {
+        Ok(())
+    } else {
+        Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "PEOPLE_ACCESS_CHANGED",
+            "Choose a current authorized People work role.",
+        ))
+    }
+}
+
+/// Retained permission derivation (`people-purchases.ts:111`, `&&`
+/// binds tighter than `||`): a clearance kind resolves through
+/// `clearance_permission` (plan + `people.manage` shortcuts to
+/// `people.manage`); a kindless task resolves by the privileged
+/// flag and the organization/directory snapshot permissions.
+pub(crate) fn preparation_permission(
+    actor: &CalendarActor,
+    action_complete: bool,
+    row: &PreparationTaskRow,
+) -> Option<&'static str> {
+    if let Some(kind) = row.clearance_type.as_deref() {
+        if !action_complete && actor.has_permission("people.manage") {
+            Some("people.manage")
+        } else {
+            clearance_permission(kind)
+        }
+    } else if row.privileged
+        || (!action_complete && !actor.has_permission("organization.manage"))
+    {
+        Some("iam.directory.manage")
+    } else if !action_complete {
+        Some("organization.manage")
+    } else if actor.has_permission("iam.directory.manage") {
+        Some("iam.directory.manage")
+    } else {
+        None
     }
 }
 
@@ -662,6 +864,83 @@ mod tests {
         // A header actor (empty snapshot, no fallback roles for these
         // permissions) completes nothing.
         assert!(!can_complete_clearance("hr", Some("owner-1"), &actor(&[])));
+    }
+
+    #[test]
+    fn preparation_permission_matches_retained_derivation() {
+        let row = |kind: Option<&str>, privileged: bool| PreparationTaskRow {
+            case_id: None,
+            clearance_type: kind.map(str::to_owned),
+            privileged,
+        };
+        let people_manage = actor(&["people.manage"]);
+        let organization = actor(&["organization.manage"]);
+        let directory = actor(&["iam.directory.manage"]);
+        let none = actor(&["unrelated.permission"]);
+        // Clearance kinds: plan + people.manage shortcuts; complete
+        // always resolves through the retained kind map.
+        assert_eq!(
+            preparation_permission(&people_manage, false, &row(Some("directory"), false)),
+            Some("people.manage")
+        );
+        assert_eq!(
+            preparation_permission(&people_manage, true, &row(Some("directory"), false)),
+            Some("iam.directory.manage")
+        );
+        assert_eq!(
+            preparation_permission(&none, false, &row(Some("hr"), false)),
+            Some("people.manage")
+        );
+        assert_eq!(
+            preparation_permission(&none, true, &row(Some("payroll"), false)),
+            Some("payroll.prepare")
+        );
+        assert_eq!(
+            preparation_permission(&none, false, &row(Some("finance"), true)),
+            Some("finance.write")
+        );
+        // Unmapped kinds need no permission (plan still shortcuts).
+        assert_eq!(
+            preparation_permission(&people_manage, false, &row(Some("handover"), false)),
+            Some("people.manage")
+        );
+        assert_eq!(
+            preparation_permission(&none, true, &row(Some("handover"), false)),
+            None
+        );
+        assert_eq!(
+            preparation_permission(&none, false, &row(Some("equipment"), false)),
+            None
+        );
+        // Kindless tasks: privileged wins; plan without
+        // organization.manage takes the directory permission; plan
+        // with it takes organization.manage; complete takes the
+        // directory permission only when held.
+        assert_eq!(
+            preparation_permission(&organization, false, &row(None, true)),
+            Some("iam.directory.manage")
+        );
+        assert_eq!(
+            preparation_permission(&none, false, &row(None, true)),
+            Some("iam.directory.manage")
+        );
+        assert_eq!(
+            preparation_permission(&none, false, &row(None, false)),
+            Some("iam.directory.manage")
+        );
+        assert_eq!(
+            preparation_permission(&organization, false, &row(None, false)),
+            Some("organization.manage")
+        );
+        assert_eq!(
+            preparation_permission(&directory, true, &row(None, false)),
+            Some("iam.directory.manage")
+        );
+        assert_eq!(preparation_permission(&none, true, &row(None, false)), None);
+        assert_eq!(
+            preparation_permission(&none, true, &row(None, true)),
+            Some("iam.directory.manage")
+        );
     }
 
     #[test]
