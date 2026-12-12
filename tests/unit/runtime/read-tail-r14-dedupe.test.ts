@@ -41,11 +41,7 @@ const wrap = [
 ];
 const rendered = pre.map((_, i) => wrap[i](executiveGenerationJobsSql(columns[i], suffixes[i])));
 
-const callers = [
-  ['executive/generation.ts', 5],
-] as const;
-
-describe('Runtime read-tail r14 executive_generation_jobs generation.ts five reads', () => {
+describe('Runtime read-tail r14 executive_generation_jobs', () => {
   test('canonical helper renders byte-identical SQL for every family member and stays read-only', () => {
     for (let i = 0; i < pre.length; i++) expect(rendered[i]).toBe(pre[i]);
     for (const sql of rendered) readOnly(sql);
@@ -57,15 +53,6 @@ describe('Runtime read-tail r14 executive_generation_jobs generation.ts five rea
     expect(shared).not.toMatch(/SELECT |INSERT |DELETE |UPDATE /);
     const family = shared.slice(shared.indexOf('export const executiveGenerationJobsSql'));
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-
-    let uses = 0;
-    for (const [name, count] of callers) {
-      const text = src(name);
-      for (const literal of pre) expect(text, `${name} :: ${literal}`).not.toContain(literal);
-      expect(text.match(/executiveGenerationJobsSql\(/g) ?? []).toHaveLength(count);
-      uses += count;
-    }
-    expect(uses).toBe(5);
   });
 
   test('control-plane lock and migration SQL is untouched', () => {

@@ -10,10 +10,9 @@ import { env, applyMigrations } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
 import { seedCrmQualifiedLead } from "../../support/helpers/crm-qualify-seed";
 import { createReport, reportView, reportLibrary, reportData, saveReport, saveShare, revokeShare, saveSchema, recipientPreviewContexts, previewShare, ownershipCandidates, transferReportOwnership } from "@erpx/platform-runtime-server/public/executive/reports";
-import { queueGeneration, drainExecutiveGeneration, generationHistory, cancelGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
 import { canAuthor, currentAuthority } from "@erpx/platform-runtime-server/public/executive/access";
 import { metricCatalog, metricCatalogFor, queryMetric as ownerQueryMetric } from "@erpx/platform-runtime-server/public/executive/metrics";
-import { defaultFilters, definitionSchema, emptyDefinition, filtersForMonth, generateSchema, metricIds, monthBounds, sharePreviewSchema, shareSchema, transferOwnershipSchema } from "@erpx/platform-shared-ui/lib/executive/canvas";
+import { defaultFilters, definitionSchema, emptyDefinition, filtersForMonth, metricIds, monthBounds, sharePreviewSchema, shareSchema, transferOwnershipSchema } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import { executiveCoverage } from "@erpx/platform-shared-ui/lib/executive/coverage";
 import { readExecutiveEvidence, readFinanceEvidence, searchExecutiveEvidence, searchFinanceEvidence } from "@erpx/platform-runtime-server/public/executive/evidence";
 import {saveMaster} from '@erpx/commerce-server/public/commerce';
@@ -34,7 +33,6 @@ async function queryMetric(db:SqlDatabase,actor:WorkContext,id:MetricId,filters:
  }
  return result;
 }
-const aiEnv={AI_BASE_URL:"https://opencode.ai/zen/go/v1",AI_MODEL:"muse-spark-1.3-contributor",AI_API_KEY:"synthetic-key"};
 // Owner rows the native Assets register command persists; the TypeScript writer
 // is retired and the native Rust suites own command behavior.
 async function seedAsset(actor:{companyId:string;userId:string},input:{branchId:string;departmentId?:string|null;code:string;name:string;category:string;currency?:string;costMinor?:number;acquiredDate:string;warrantyEnd?:string|null}){
@@ -660,7 +658,6 @@ it("allows a bounded published live view without granting source-module access",
   expect((await reportData(db,f.claimant,id,{...month,from:"2000-01-01"})).metrics.headcount.error).toBeUndefined();
   expect((await reportData(db,f.claimant,id,{...month,currency:"USD"})).metrics.headcount.error).toBeUndefined();
   await expect(saveReport(db,f.claimant,id,saveSchema.parse({expectedVersion:2,definition:emptyDefinition(),filters:defaultFilters()}),key())).rejects.toMatchObject({code:"REPORT_READ_ONLY"});
-  expect(await generationHistory(db,f.claimant,id)).toEqual([]);
 });
 it("uses recipient source access instead of the publisher's authority by default",async()=>{
   const id=await report();await saveShare(db,f.owner,id,shareSchema.parse({recipientId:f.claimant.userId,mode:"recipient",widgetIds:["people"],expiresAt:null,filters:defaultFilters()}),key());
@@ -685,7 +682,6 @@ it("transfers ownership to an active Executive and atomically revokes the existi
   expect((await ownershipCandidates(db,f.owner,id)).people).toEqual([]);
   await db.prepare("UPDATE hr_engagements SET level_id=? WHERE person_id=?").bind(`org-level-${f.company}-2`,`person-${f.claimant.userId}`).run();
   const assignmentId=await f.grant(f.claimant,"executive_author");
-  const job=await queueGeneration(db,f.owner,aiEnv,id,generateSchema.parse({question:"Create a current report proposal"}),key());
   const share=await saveShare(db,f.owner,id,shareSchema.parse({recipientId:f.reviewer.userId,mode:"distribution",widgetIds:["people"],expiresAt:null,filters:defaultFilters()}),key());
   const savedShare=await db.prepare("SELECT id,version FROM executive_report_shares WHERE id=?").bind(share.id).first<{id:string;version:number}>();
   const preview=await ownershipCandidates(db,f.owner,id),candidate=preview.people.find(person=>person.id===f.claimant.userId)!;
@@ -698,7 +694,6 @@ it("transfers ownership to an active Executive and atomically revokes the existi
   expect(result).toMatchObject({id,ownerId:f.claimant.userId,version:version+1,revokedShares:2});
   expect(await db.prepare("SELECT owner_id,version FROM executive_reports WHERE id=?").bind(id).first()).toEqual({owner_id:f.claimant.userId,version:version+1});
   expect(required((await db.prepare("SELECT count(*)::int count FROM executive_report_shares WHERE report_id=? AND revoked_at IS NOT NULL").bind(id).first<{count:number}>())).count).toBe(2);
-  expect(required((await db.prepare("SELECT state FROM executive_generation_jobs WHERE id=?").bind(job.id).first<{state:string}>())).state).toBe("cancelled");
   await expect(reportView(db,f.owner,id)).rejects.toMatchObject({code:"REPORT_NOT_FOUND"});
   const audit=await db.prepare("SELECT action,record_version FROM audit_events WHERE command_id=?").bind(transferKey).first<{action:string;record_version:number}>();
   expect(audit).toMatchObject({action:"executive.report.transfer",record_version:version+1});
@@ -722,16 +717,6 @@ it("does not grant staff editor rights or publish a person's private work metric
   const id=await report("my-tasks");
   await expect(saveShare(db,f.owner,id,shareSchema.parse({recipientId:f.claimant.userId,mode:"recipient",role:"editor",widgetIds:["people"],expiresAt:null,filters:defaultFilters()}),key())).rejects.toMatchObject({code:"EDITOR_INELIGIBLE"});
   await expect(saveShare(db,f.owner,id,shareSchema.parse({recipientId:f.claimant.userId,mode:"distribution",widgetIds:["people"],expiresAt:null,filters:defaultFilters()}),key())).rejects.toMatchObject({code:"PERSONAL_METRIC"});
-});
-it("durably generates an English proposal once without changing the report",async()=>{
-  const id=await report(),k=key(),input=generateSchema.parse({question:"สร้างรายงานผู้บริหาร"});
-  await queueGeneration(db,f.owner,aiEnv,id,input,k);await queueGeneration(db,f.owner,aiEnv,id,input,k);
-  const generate=vi.fn(async()=>({result:{message:"Review this design.",definition:emptyDefinition("Executive view"),followUps:[]},inputTokens:12,outputTokens:12}));
-  await drainExecutiveGeneration(db,aiEnv,generate);expect(generate).toHaveBeenCalledTimes(1);expect(generate.mock.calls[0]).toBeDefined();
-  expect((await generationHistory(db,f.owner,id))[0].state).toBe("ready");expect((await reportView(db,f.owner,id)).version).toBe(2);
-});
-it("cancelled jobs never call the provider",async()=>{
-  const id=await report(),k=key();await queueGeneration(db,f.owner,aiEnv,id,generateSchema.parse({question:"Create a report"}),k);await cancelGeneration(db,f.owner,id,k,key());const generate=vi.fn();await drainExecutiveGeneration(db,aiEnv,generate);expect(generate).not.toHaveBeenCalled();
 });
 it("reconciles money by currency, period and posting state without list truncation",async()=>{
   const party=key(),now=Date.now();
@@ -1981,17 +1966,6 @@ it("does not let a distribution recipient expand filters or retain an expired gr
   expect(after.metrics.headcount.revision).toBe(before.metrics.headcount.revision);
   await db.prepare("UPDATE executive_report_shares SET expires_at=? WHERE id=?").bind(Date.now()-1000,s.id).run();
   await expect(reportView(db,f.claimant,id)).rejects.toMatchObject({code:"REPORT_NOT_FOUND"});
-});
-it("discards a provider result if access is revoked during generation",async()=>{
-  const id=await report(),k=key();await queueGeneration(db,f.owner,aiEnv,id,generateSchema.parse({question:"Prepare this report"}),k);
-  await drainExecutiveGeneration(db,aiEnv,async()=>{await db.prepare("UPDATE assignments SET revoked_at=? WHERE id=?").bind(Date.now(),f.owner.assignmentId).run();return {result:{message:"Review the design.",definition:emptyDefinition(),followUps:[]},inputTokens:1,outputTokens:1};});
-  expect(required((await db.prepare("SELECT state FROM executive_generation_jobs WHERE id=?").bind(k).first<{state:string}>()))?.state).toBe("failed");
-  expect(required((await db.prepare("SELECT version FROM executive_reports WHERE id=?").bind(id).first<{version:number}>()))?.version).toBe(2);
-});
-it("fails an interrupted lease without silently issuing another paid inference",async()=>{
-  const id=await report(),k=key();await queueGeneration(db,f.owner,aiEnv,id,generateSchema.parse({question:"Prepare this report"}),k);
-  await db.prepare("UPDATE executive_generation_jobs SET state='running',lease_until=? WHERE id=?").bind(Date.now()-1000,k).run();
-  const generate=vi.fn();await drainExecutiveGeneration(db,aiEnv,generate);expect(generate).not.toHaveBeenCalled();expect((await generationHistory(db,f.owner,id))[0].state).toBe("failed");
 });
 it("allows repeated bounded editor changes without advancing other recipients",async()=>{
   const editor=await f.member("executive-editor","holding_owner");
