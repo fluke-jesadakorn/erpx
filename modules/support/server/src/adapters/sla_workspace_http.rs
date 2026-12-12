@@ -98,12 +98,17 @@ async fn workspace(
 mod tests {
     use super::*;
     use crate::adapters::support_http::block_on;
-    use erpx_platform_runtime_server::public::http_support::body::Body;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use erpx_platform_runtime_server::public::http_support::body::{Body, to_bytes};
+    use erpx_platform_shared_server::public::FailureKind;
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     #[derive(Default)]
     struct Backend {
         calls: AtomicUsize,
+        error: Mutex<Option<BusinessError>>,
     }
 
     impl SlaWorkspaceHttpBackend for Backend {
@@ -112,7 +117,13 @@ mod tests {
             _request: SlaWorkspaceHttpRequest<'a>,
         ) -> SupportHttpFuture<'a, Value> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async { Ok(serde_json::json!({"alerts":[],"items":[],"canManage":true})) })
+            let error = self.error.lock().unwrap().clone();
+            Box::pin(async move {
+                match error {
+                    Some(error) => Err(error),
+                    None => Ok(serde_json::json!({"alerts":[],"items":[],"canManage":true})),
+                }
+            })
         }
     }
 
@@ -138,6 +149,15 @@ mod tests {
             .unwrap()
     }
 
+    fn assert_exact_body(response: Response, expected: Value) {
+        let bytes = block_on(to_bytes(response.into_body(), 65_536)).unwrap();
+        assert_eq!(bytes, serde_json::to_vec(&expected).unwrap());
+    }
+
+    fn error_body(code: &str, message: &str) -> Value {
+        serde_json::json!({"error": {"code": code, "message": message}})
+    }
+
     #[test]
     fn sla_workspace_is_a_no_selector_read() {
         let backend = Arc::new(Backend::default());
@@ -159,6 +179,93 @@ mod tests {
     }
 
     #[test]
+    fn success_body_and_headers_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        let response = block_on(workspace(
+            State(state),
+            Path("acme".into()),
+            get("/support/sla"),
+        ));
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.headers().get("cache-control").unwrap(),
+            "private, no-store"
+        );
+        assert_eq!(response.headers().get("referrer-policy").unwrap(), "no-referrer");
+        assert_eq!(
+            response.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
+        assert_exact_body(
+            response,
+            serde_json::json!({"data": {"alerts": [], "items": [], "canManage": true}}),
+        );
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn query_and_unknown_target_error_bodies_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        let response = block_on(workspace(
+            State(state.clone()),
+            Path("acme".into()),
+            get("/support/sla?ticketId=ticket-1"),
+        ));
+        assert_eq!(response.status(), 422);
+        assert_exact_body(
+            response,
+            error_body("VALIDATION_FAILED", "Provide a valid Support request."),
+        );
+        let response = block_on(workspace(
+            State(state),
+            Path("other".into()),
+            get("/support/sla"),
+        ));
+        assert_eq!(response.status(), 404);
+        assert_exact_body(response, error_body("NOT_FOUND", "Not found."));
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn backend_error_bodies_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        for (kind, status, code, message) in [
+            (
+                FailureKind::Forbidden,
+                403,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ),
+            (
+                FailureKind::Unauthenticated,
+                401,
+                "UNAUTHENTICATED",
+                "Sign in again.",
+            ),
+            (
+                FailureKind::Unavailable,
+                503,
+                "SUPPORT_SLA_UNAVAILABLE",
+                "The Support SLA workspace is unavailable.",
+            ),
+        ] {
+            *backend.error.lock().unwrap() =
+                Some(BusinessError::new(kind, code, message));
+            let response = block_on(workspace(
+                State(state.clone()),
+                Path("acme".into()),
+                get("/support/sla"),
+            ));
+            assert_eq!(response.status(), status, "{code}");
+            assert_exact_body(response, error_body(code, message));
+        }
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
     fn target_config_is_distinct_and_authoritative() {
         let target = SlaWorkspaceHttpTarget {
             host: "acme.example.test".into(),
@@ -173,6 +280,28 @@ mod tests {
             origin: "http://acme.example.test".into(),
             backend: Arc::new(Backend::default()),
         };
-        assert!(sla_workspace_http_router(vec![bad]).is_err());
+        let error = match sla_workspace_http_router(vec![bad]) {
+            Ok(_) => panic!("http origin accepted"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, "SUPPORT_SLA_HTTP_CONFIGURATION_INVALID");
+        let backend = Arc::new(Backend::default());
+        let first = SlaWorkspaceHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: backend.clone(),
+        };
+        let second = SlaWorkspaceHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        };
+        let error = match sla_workspace_http_router(vec![first, second]) {
+            Ok(_) => panic!("duplicate target accepted"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, "SUPPORT_SLA_HTTP_CONFIGURATION_INVALID");
     }
 }
