@@ -276,7 +276,7 @@ describe('portable Rust migration work coordination', () => {
     await expect(owner.store.update('migrate.files', { ...base, checks: [passed, routes] })).rejects.toThrow('RETIREMENT_KPI_REQUIRED');
   });
 
-  it.each(['retirement:ssr-entrypoints', 'retirement:ts-entrypoints'])('accepts named %s removals only for cutover packets', async (command) => {
+  it.each(['retirement:ssr-entrypoints', 'retirement:ts-entrypoints'])('accepts named %s removals for cutover and migrate packets', async (command) => {
     const base = { runId: 'lead-1', status: 'migrated' as const, nextAction: 'Next', implementedCommit: candidate, pushedSha: pushed };
     const entrypoints = { command, before: 1, after: 0, result: 'passed', sourceSha: candidate,
       removedEntrypoints: ['modules/identity-access/server/src/adapters/account-access.ts#inspectInvitation'] };
@@ -287,8 +287,7 @@ describe('portable Rust migration work coordination', () => {
       await claim(f.store, id);
       await expect(f.store.update(id, { ...base, checks: [passed, { ...entrypoints, removedEntrypoints: [] }] })).rejects.toThrow('RETIREMENT_KPI_REQUIRED');
       const update = f.store.update(id, { ...base, checks: [passed, entrypoints] });
-      if (id === 'cutover.account.ssr') await expect(update).resolves.toMatchObject({ status: 'migrated' });
-      else await expect(update).rejects.toThrow('RETIREMENT_KPI_REQUIRED');
+      await expect(update).resolves.toMatchObject({ status: 'migrated' });
     }
   });
 

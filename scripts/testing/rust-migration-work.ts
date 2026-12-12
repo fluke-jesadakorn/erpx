@@ -42,6 +42,8 @@ const entrypointRetirementCheck = (check: Record<string, unknown>) =>
   && new Set(check.removedEntrypoints).size === check.removedEntrypoints.length;
 const retirementCheck = (check: Record<string, unknown>) =>
   ownerRetirementCheck(check) || routeRetirementCheck(check) || entrypointRetirementCheck(check);
+const migrateRetirementCheck = (check: Record<string, unknown>) =>
+  ownerRetirementCheck(check) || entrypointRetirementCheck(check);
 const retireTask = (task: MigrationTask) => task.id.startsWith('retire.');
 const retirementCoversOwner = (id: string, owner: string) => id === `retire.${owner}` || id.startsWith(`retire.${owner}.`);
 function latestSourceChecks(task: MigrationTask): Map<string, Record<string, unknown>> {
@@ -390,7 +392,7 @@ export class MigrationWorkStore {
         const latest = latestSourceChecks(task);
         if (!task.implementedCommit || !task.lastPushedSha || !latest.size || [...latest.values()].some(check => check.result !== 'passed')) fail('MIGRATION_EVIDENCE_REQUIRED');
         if (['migration', 'integration'].includes(task.kind)) {
-          const allowedRetirement = retireTask(task) || !task.id.startsWith('cutover.') ? ownerRetirementCheck : retirementCheck;
+          const allowedRetirement = retireTask(task) ? ownerRetirementCheck : task.id.startsWith('cutover.') ? retirementCheck : task.id.startsWith('migrate.') ? migrateRetirementCheck : ownerRetirementCheck;
           const retirement = [...latest.values()].filter(allowedRetirement).at(-1);
           if (!retirement || retirement.result !== 'passed' || !Number.isInteger(retirement.before) || !Number.isInteger(retirement.after) || !(Number(retirement.after) < Number(retirement.before))) fail('RETIREMENT_KPI_REQUIRED');
           if (task.retainedLegacy.some(entry => !object(entry) || typeof entry.removalTaskId !== 'string' || !entry.removalTaskId.trim() || typeof entry.removalCondition !== 'string' || !entry.removalCondition.trim())) fail('RETAINED_LEGACY_REMOVAL_TASK_REQUIRED');
