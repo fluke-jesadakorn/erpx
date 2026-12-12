@@ -20,10 +20,10 @@ use crate::domain::messaging_people::Person;
 use crate::domain::messaging_teams::{Receipt as TeamReceipt, TeamSnapshot};
 use erpx_commercial_server::public::capability_decision::PurchasedAccess;
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderValue, Path, Query, Request, Response, Router, State,
-    body::Body,
+    HeaderMap, HeaderName, HeaderValue, Path, Query, Request, Response, Router, State,
+    body::{Body, to_bytes},
     header,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,17 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 const DEFAULT_PAGE: usize = 50;
 const PREVIEW_VARIANT: &str = "preview";
+/// Retained TypeScript intake bound for one message file.
+const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
+const UPLOAD_MEDIA_TYPES: [&str; 7] = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "application/pdf",
+    "text/csv",
+];
 
 pub type MessagingHttpFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -175,6 +186,42 @@ pub struct MessagingFilesContentRequest<'a> {
     pub variant: &'a str,
 }
 
+/// One PUT file upload. The backend owns session, Company, conversation
+/// guard, purchase admission, replay/commit and the serializable owner unit;
+/// the Files port owns set/reserve/byte storage/scan/source facts. The
+/// router transports only bounded metadata and bytes.
+pub struct MessagingFileUploadRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub room_id: &'a str,
+    pub file_id: &'a str,
+    pub name: &'a str,
+    pub media_type: &'a str,
+    pub body: &'a [u8],
+}
+
+pub struct MessagingFilesUploadRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub room_id: &'a str,
+    pub file_id: &'a str,
+    pub name: &'a str,
+    pub media_type: &'a str,
+    pub body: &'a [u8],
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagingFileUploadReceipt {
+    pub id: String,
+    pub attachment_set_id: String,
+    pub attachment_link_id: String,
+    pub source_id: String,
+    pub state: String,
+}
+
 /// Unsent-file discard command. The backend owns the session, Company,
 /// conversation guard, purchase admission, Files owner port and one
 /// serializable transaction; the router transports only bounded facts.
@@ -194,6 +241,14 @@ pub struct MessagingFileDiscardReceipt {
     pub state: &'static str,
 }
 
+fn upload_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "MESSAGING_UPLOAD_PORT_UNAVAILABLE",
+        "The native Messaging file upload port is unavailable.",
+    )
+}
+
 /// Files owner port. Composition implements quarantine/scan/audience checks;
 /// the collaboration router only transports the requested binding.
 pub trait MessagingFilesPort: Send + Sync {
@@ -205,6 +260,15 @@ pub trait MessagingFilesPort: Send + Sync {
         &'a self,
         request: MessagingFilesContentRequest<'a>,
     ) -> MessagingHttpFuture<'a, MessagingFileContent>;
+    /// Store quarantined bytes for one reserved messaging file. The Files
+    /// owner has no messaging-room intake yet, so the default fails closed
+    /// rather than inventing storage in the collaboration router.
+    fn upload<'a>(
+        &'a self,
+        _request: MessagingFilesUploadRequest<'a>,
+    ) -> MessagingHttpFuture<'a, MessagingFileUploadReceipt> {
+        Box::pin(async move { Err(upload_unavailable()) })
+    }
 }
 
 pub enum MessagingAttachmentKind<'a> {
@@ -252,6 +316,16 @@ pub trait MessagingHttpBackend: Send + Sync {
         &'a self,
         request: MessagingFileDiscardRequest<'a>,
     ) -> MessagingHttpFuture<'a, MessagingFileDiscardReceipt>;
+
+    /// PUT file upload. The default fails closed until composition binds the
+    /// serializable upload unit and the Files intake port.
+    fn upload<'a>(
+        &'a self,
+        _request: MessagingFileUploadRequest<'a>,
+        _files: &'a dyn MessagingFilesPort,
+    ) -> MessagingHttpFuture<'a, MessagingFileUploadReceipt> {
+        Box::pin(async move { Err(upload_unavailable()) })
+    }
 
     /// Native people picker. The owner SQL reader is bound by composition;
     /// the default fails closed rather than returning an invented rowset.
@@ -379,6 +453,10 @@ pub fn messaging_router(targets: Vec<MessagingHttpTarget>) -> Result<Router, Bus
         .route(
             "/api/v1/holdings/{holding_slug}/messaging/rooms/{room_id}/attachments",
             post(bind_attachment),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/messaging/rooms/{room_id}/files/{file_id}",
+            put(upload_file),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/messaging/files/{file_id}",
@@ -903,6 +981,124 @@ fn attachment_ids(raw: &Value) -> Result<Vec<String>, BusinessError> {
         .collect()
 }
 
+fn metadata_invalid(message: &'static str) -> BusinessError {
+    BusinessError::invalid("MESSAGING_INPUT_INVALID", message)
+}
+
+fn valid_upload_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && [8usize, 13, 18, 23].iter().all(|&at| bytes[at] == b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(at, byte)| byte.is_ascii_hexdigit() || [8usize, 13, 18, 23].contains(&at))
+}
+
+/// Strict `decodeURIComponent` semantics for the `x-file-name` header:
+/// percent escapes must be well formed and decode to UTF-8; `+` is literal.
+fn percent_decode(value: &str) -> Result<String, BusinessError> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return Err(metadata_invalid("Name the file before uploading."));
+            }
+            let hex = |at: usize| {
+                (bytes[at] as char)
+                    .to_digit(16)
+                    .ok_or_else(|| metadata_invalid("Name the file before uploading."))
+            };
+            decoded.push((hex(index + 1)? * 16 + hex(index + 2)?) as u8);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| metadata_invalid("Name the file before uploading."))
+}
+
+fn upload_metadata(headers: &HeaderMap, file_id: &str) -> Result<(String, &'static str), BusinessError> {
+    if !valid_upload_id(file_id) {
+        return Err(metadata_invalid("Choose a valid file upload."));
+    }
+    let encoded = unique_header(headers, HeaderName::from_static("x-file-name"))?.unwrap_or_default();
+    let name = percent_decode(encoded)?.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 255 {
+        return Err(metadata_invalid("Name the file before uploading."));
+    }
+    let declared_type = unique_header(headers, header::CONTENT_TYPE)?.unwrap_or_default();
+    let media_type = UPLOAD_MEDIA_TYPES
+        .iter()
+        .find(|candidate| **candidate == declared_type)
+        .copied()
+        .ok_or_else(|| metadata_invalid("Choose a supported file type."))?;
+    Ok((name, media_type))
+}
+
+fn declared_size(headers: &HeaderMap) -> Result<Option<u64>, BusinessError> {
+    match unique_header(headers, header::CONTENT_LENGTH)? {
+        Some(raw) => Ok(raw.parse::<u64>().ok()),
+        None => Ok(None),
+    }
+}
+
+fn file_size() -> BusinessError {
+    BusinessError::invalid("FILE_SIZE", "Files must be at most 10 MB.")
+}
+
+/// Native replacement for the retained TypeScript PUT branch
+/// (`PUT rooms/{room_id}/files/{file_id}`): identity and media type come from
+/// the path and headers, bytes are bounded at 10 MB, then the backend and
+/// Files ports own session, guard, storage, scan and binding. No
+/// Idempotency-Key is read: the retained branch derives `chat-upload-{id}`.
+pub async fn upload_file(
+    State(state): State<Arc<MessagingHttpState>>,
+    Path((slug, room_id, file_id)): Path<(String, String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?.clone();
+        check_origin(&target, &headers)?;
+        let (name, media_type) = upload_metadata(&headers, &file_id)?;
+        if declared_size(&headers)?.is_some_and(|size| size > MAX_FILE_BYTES as u64) {
+            return Err(file_size());
+        }
+        let files = target.files.as_deref().ok_or_else(files_unavailable)?;
+        let body = to_bytes(request.into_body(), MAX_FILE_BYTES)
+            .await
+            .map_err(|_| file_size())?;
+        if body.is_empty() {
+            return Err(BusinessError::invalid("FILE_REQUIRED", "Select a file."));
+        }
+        target
+            .backend
+            .upload(
+                MessagingFileUploadRequest {
+                    host: &target.host,
+                    holding_slug: &target.holding_slug,
+                    headers: &headers,
+                    room_id: &room_id,
+                    file_id: &file_id,
+                    name: &name,
+                    media_type,
+                    body: &body,
+                },
+                files,
+            )
+            .await
+    }
+    .await;
+    match result {
+        Ok(receipt) => bounded(receipt),
+        Err(error) => error_response(error),
+    }
+}
+
 pub async fn discard_file(
     State(state): State<Arc<MessagingHttpState>>,
     Path((slug, file_id)): Path<(String, String)>,
@@ -1041,6 +1237,7 @@ mod tests {
         commands: Mutex<Vec<(String, String, String)>>,
         attachments: Mutex<Vec<String>>,
         discards: Mutex<Vec<(String, String)>>,
+        uploads: Mutex<Vec<String>>,
     }
 
     impl MessagingHttpBackend for FakeBackend {
@@ -1208,9 +1405,49 @@ mod tests {
                 })
             })
         }
+
+        fn upload<'a>(
+            &'a self,
+            request: MessagingFileUploadRequest<'a>,
+            files: &'a dyn MessagingFilesPort,
+        ) -> MessagingHttpFuture<'a, MessagingFileUploadReceipt> {
+            self.uploads.lock().unwrap().push(format!(
+                "{}|{}|{}|{}|{}",
+                request.room_id,
+                request.file_id,
+                request.name,
+                request.media_type,
+                request.body.len()
+            ));
+            let host = request.host.to_owned();
+            let holding_slug = request.holding_slug.to_owned();
+            let headers = request.headers.clone();
+            let room_id = request.room_id.to_owned();
+            let file_id = request.file_id.to_owned();
+            let name = request.name.to_owned();
+            let media_type = request.media_type.to_owned();
+            let body = request.body.to_vec();
+            Box::pin(async move {
+                files
+                    .upload(MessagingFilesUploadRequest {
+                        host: &host,
+                        holding_slug: &holding_slug,
+                        headers: &headers,
+                        room_id: &room_id,
+                        file_id: &file_id,
+                        name: &name,
+                        media_type: &media_type,
+                        body: &body,
+                    })
+                    .await
+            })
+        }
     }
 
-    struct FakeFiles;
+    #[derive(Default)]
+    struct FakeFiles {
+        uploads: Mutex<Vec<String>>,
+    }
     impl MessagingFilesPort for FakeFiles {
         fn bind<'a>(
             &'a self,
@@ -1236,6 +1473,27 @@ mod tests {
                 })
             })
         }
+        fn upload<'a>(
+            &'a self,
+            request: MessagingFilesUploadRequest<'a>,
+        ) -> MessagingHttpFuture<'a, MessagingFileUploadReceipt> {
+            self.uploads.lock().unwrap().push(format!(
+                "{}|{}|{}",
+                request.name,
+                request.media_type,
+                String::from_utf8_lossy(request.body)
+            ));
+            let id = request.file_id.to_owned();
+            Box::pin(async move {
+                Ok(MessagingFileUploadReceipt {
+                    id,
+                    attachment_set_id: "set-1".into(),
+                    attachment_link_id: "link-1".into(),
+                    source_id: "source-1".into(),
+                    state: "available".into(),
+                })
+            })
+        }
     }
 
     fn room_view() -> RoomView {
@@ -1258,12 +1516,22 @@ mod tests {
     }
 
     fn make_target(backend: Arc<FakeBackend>, files: bool) -> MessagingHttpTarget {
+        make_target_with_files(
+            backend,
+            files.then(|| Arc::new(FakeFiles::default()) as Arc<dyn MessagingFilesPort>),
+        )
+    }
+
+    fn make_target_with_files(
+        backend: Arc<FakeBackend>,
+        files: Option<Arc<dyn MessagingFilesPort>>,
+    ) -> MessagingHttpTarget {
         MessagingHttpTarget {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),
             origin: "https://acme.example.test".into(),
             backend,
-            files: files.then(|| Arc::new(FakeFiles) as Arc<dyn MessagingFilesPort>),
+            files,
         }
     }
 
@@ -1285,6 +1553,31 @@ mod tests {
             builder = builder.header("idempotency-key", key);
         }
         builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    fn put_request(
+        body: &[u8],
+        origin: Option<&str>,
+        name: Option<&str>,
+        media_type: Option<&str>,
+        content_length: Option<&str>,
+    ) -> Request {
+        let mut builder = Request::builder()
+            .method("PUT")
+            .header("host", "acme.example.test");
+        if let Some(origin) = origin {
+            builder = builder.header("origin", origin);
+        }
+        if let Some(name) = name {
+            builder = builder.header("x-file-name", name);
+        }
+        if let Some(media_type) = media_type {
+            builder = builder.header("content-type", media_type);
+        }
+        if let Some(content_length) = content_length {
+            builder = builder.header("content-length", content_length);
+        }
+        builder.body(Body::from(body.to_vec())).unwrap()
     }
 
     fn get_request() -> Request {
@@ -1526,5 +1819,169 @@ mod tests {
             backend.attachments.lock().unwrap().as_slice(),
             ["file-1:preview"]
         );
+    }
+
+    const UPLOAD_ID: &str = "10000000-0000-4000-8000-000000000001";
+
+    #[tokio::test]
+    async fn file_upload_delegates_bytes_and_metadata_to_the_files_port() {
+        let backend = Arc::new(FakeBackend::default());
+        let files = Arc::new(FakeFiles::default());
+        let state = http_state(make_target_with_files(
+            backend.clone(),
+            Some(files.clone() as Arc<dyn MessagingFilesPort>),
+        ));
+        let response = upload_file(
+            State(state),
+            Path(("acme".into(), "room-1".into(), UPLOAD_ID.into())),
+            put_request(
+                b"a,b\n1,2",
+                Some("https://acme.example.test"),
+                Some("my%20notes.csv"),
+                Some("text/csv"),
+                Some("7"),
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["id"], UPLOAD_ID);
+        assert_eq!(value["data"]["attachmentSetId"], "set-1");
+        assert_eq!(value["data"]["attachmentLinkId"], "link-1");
+        assert_eq!(value["data"]["sourceId"], "source-1");
+        assert_eq!(value["data"]["state"], "available");
+        assert_eq!(
+            backend.uploads.lock().unwrap().as_slice(),
+            [format!("room-1|{UPLOAD_ID}|my notes.csv|text/csv|7")]
+        );
+        assert_eq!(
+            files.uploads.lock().unwrap().as_slice(),
+            ["my notes.csv|text/csv|a,b\n1,2"]
+        );
+    }
+
+    #[tokio::test]
+    async fn file_upload_rejects_origin_metadata_and_size_before_the_ports() {
+        let backend = Arc::new(FakeBackend::default());
+        let files = Arc::new(FakeFiles::default());
+        let state = http_state(make_target_with_files(
+            backend.clone(),
+            Some(files.clone() as Arc<dyn MessagingFilesPort>),
+        ));
+        let path = || ("acme".into(), "room-1".into(), UPLOAD_ID.into());
+
+        let response = upload_file(
+            State(state.clone()),
+            Path(path()),
+            put_request(
+                b"a,b",
+                Some("https://evil.test"),
+                Some("notes.csv"),
+                Some("text/csv"),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::FORBIDDEN);
+
+        let response = upload_file(
+            State(state.clone()),
+            Path(path()),
+            put_request(
+                b"a,b",
+                Some("https://acme.example.test"),
+                Some("%20%20"),
+                Some("text/csv"),
+                None,
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "MESSAGING_INPUT_INVALID");
+
+        let response = upload_file(
+            State(state.clone()),
+            Path(path()),
+            put_request(
+                b"a,b",
+                Some("https://acme.example.test"),
+                Some("notes.csv"),
+                Some("application/json"),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+        let response = upload_file(
+            State(state.clone()),
+            Path(("acme".into(), "room-1".into(), "file-1".into())),
+            put_request(
+                b"a,b",
+                Some("https://acme.example.test"),
+                Some("notes.csv"),
+                Some("text/csv"),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+        let response = upload_file(
+            State(state.clone()),
+            Path(path()),
+            put_request(
+                b"a,b",
+                Some("https://acme.example.test"),
+                Some("notes.csv"),
+                Some("text/csv"),
+                Some("10485761"),
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "FILE_SIZE");
+
+        let response = upload_file(
+            State(state),
+            Path(path()),
+            put_request(
+                b"",
+                Some("https://acme.example.test"),
+                Some("notes.csv"),
+                Some("text/csv"),
+                None,
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "FILE_REQUIRED");
+
+        assert!(backend.uploads.lock().unwrap().is_empty());
+        assert!(files.uploads.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn file_upload_fails_closed_without_a_files_port() {
+        let backend = Arc::new(FakeBackend::default());
+        let response = upload_file(
+            State(http_state(make_target(backend.clone(), false))),
+            Path(("acme".into(), "room-1".into(), UPLOAD_ID.into())),
+            put_request(
+                b"a,b\n1,2",
+                Some("https://acme.example.test"),
+                Some("notes.csv"),
+                Some("text/csv"),
+                None,
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["error"]["code"], "FILES_PORT_UNAVAILABLE");
+        assert!(backend.uploads.lock().unwrap().is_empty());
     }
 }

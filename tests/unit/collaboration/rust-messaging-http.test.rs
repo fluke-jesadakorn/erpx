@@ -9,7 +9,7 @@ use erpx_collaboration_server::public::messaging_http::{
     MessagingHttpReadRequest, MessagingHttpReceipt, MessagingHttpState, MessagingHttpTarget,
     MessagingMembersData, MessagingOverviewData, MessagingReadKind, bind_attachment,
     create_channel, create_room, create_team, discard_file, read_file, read_history,
-    read_overview, read_team_members, send_message,
+    read_overview, read_team_members, send_message, upload_file,
 };
 use erpx_collaboration_server::public::messaging_native::{
     MessageRow, Receipt as RoomReceipt, RoomView,
@@ -467,4 +467,31 @@ async fn attachments_fail_closed_without_files_and_serve_content_with_files() {
         probe.attachments.lock().unwrap().as_slice(),
         ["bind|room-1|1", "content|file-1|preview"]
     );
+}
+
+#[tokio::test]
+async fn file_upload_fails_closed_until_a_backend_binds_the_upload_unit() {
+    let probe = Arc::new(Probe::default());
+    let request = Request::builder()
+        .method("PUT")
+        .header("host", "acme.example.test")
+        .header("origin", "https://acme.example.test")
+        .header("x-file-name", "notes.csv")
+        .header("content-type", "text/csv")
+        .body(Body::from("a,b\n1,2"))
+        .unwrap();
+    let response = upload_file(
+        State(state(probe.clone(), true)),
+        Path((
+            "acme".into(),
+            "room-1".into(),
+            "10000000-0000-4000-8000-000000000001".into(),
+        )),
+        request,
+    )
+    .await;
+    let (status, value) = reply(response).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(value["error"]["code"], "MESSAGING_UPLOAD_PORT_UNAVAILABLE");
+    assert!(probe.attachments.lock().unwrap().is_empty());
 }
