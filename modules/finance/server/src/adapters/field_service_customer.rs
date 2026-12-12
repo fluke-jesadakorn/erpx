@@ -224,3 +224,88 @@ async fn physical_customer_image(
 ) -> Result<Option<String>, Error> {
     Ok(sqlx::query_scalar("SELECT encode(sha256(convert_to(jsonb_build_array(p.id,p.company_id,p.kind,p.status,p.currency)::text,'UTF8')),'hex') FROM finance_parties p WHERE p.id=$1 AND p.company_id=$2 AND p.kind='customer' FOR SHARE OF p").bind(id).bind(company.as_str()).fetch_optional(c).await?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Retained TS `fieldServiceCustomerSourceRows` is exactly
+    // `SELECT id,company_id,kind,status,currency FROM finance_parties`;
+    // `require_current` re-reads those five facts and compares the whole
+    // struct, so equality must discriminate every field and nothing else.
+    fn facts() -> FieldServiceCustomerFacts {
+        FieldServiceCustomerFacts {
+            company_id: CompanyId::new("company-1").expect("company id"),
+            id: RecordId::new("customer-1").expect("record id"),
+            kind: "customer".into(),
+            status: "active".into(),
+            currency: "THB".into(),
+        }
+    }
+
+    #[test]
+    fn field_service_customer_facts_equality_covers_every_retained_column() {
+        let base = facts();
+        assert!(base == base.clone());
+        let mut other = base.clone();
+        other.company_id = CompanyId::new("company-2").expect("company id");
+        assert!(base != other);
+        let mut other = base.clone();
+        other.id = RecordId::new("customer-2").expect("record id");
+        assert!(base != other);
+        let mut other = base.clone();
+        other.kind = "supplier".into();
+        assert!(base != other);
+        let mut other = base.clone();
+        other.status = "inactive".into();
+        assert!(base != other);
+        let mut other = base.clone();
+        other.currency = "USD".into();
+        assert!(base != other);
+    }
+
+    // `invalid()` is the fence/oversize gate (no transaction, non-serializable
+    // unit, or kind/status/currency over the octet caps in `read`): a plain
+    // persistence envelope with no SQL state, hence never retryable.
+    #[test]
+    fn field_service_customer_invalid_error_is_exact() {
+        match invalid() {
+            Error::Persistence(error) => {
+                assert_eq!(error.code, "FINANCE_FIELD_SERVICE_CUSTOMER_INVALID");
+                assert_eq!(error.sql_state(), None);
+                assert!(!error.retryable());
+                assert_eq!(error.to_string(), "FINANCE_FIELD_SERVICE_CUSTOMER_INVALID");
+            }
+            Error::Business(_) => panic!("invalid must be a persistence error"),
+        }
+    }
+
+    // `changed()` is the `require_current` mismatch outcome for all three
+    // current-customer witnesses (plain, agreement, physical).
+    #[test]
+    fn field_service_customer_changed_error_is_exact() {
+        match changed() {
+            Error::Business(error) => {
+                assert_eq!(error.kind, FailureKind::Conflict);
+                assert_eq!(error.code, "FINANCE_FIELD_SERVICE_CUSTOMER_CHANGED");
+                assert_eq!(
+                    error.message,
+                    "The original Service customer reference changed."
+                );
+            }
+            Error::Persistence(_) => panic!("changed must be a business error"),
+        }
+    }
+
+    // Retained TS attachment image (`imageByTailSql('source',
+    // 'finance_parties', 'source.id=? AND source.company_id=?')`) has no
+    // kind/status filter; the Rust witness is the complete row text and
+    // composition compares it by exact string equality.
+    #[test]
+    fn field_service_customer_attachment_source_equality_is_exact_image() {
+        let image = FieldServiceCustomerAttachmentSource("{\"id\":\"c1\"}".into());
+        assert!(image == FieldServiceCustomerAttachmentSource("{\"id\":\"c1\"}".into()));
+        assert!(image != FieldServiceCustomerAttachmentSource("{\"id\":\"c2\"}".into()));
+        assert!(image != FieldServiceCustomerAttachmentSource(String::new()));
+    }
+}
