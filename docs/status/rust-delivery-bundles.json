@@ -10000,17 +10000,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36857,
+    "revision": 36858,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261212-muse-lead-r3",
+      "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
-      "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T13:39:19.023Z",
-      "expiresAt": "2026-12-12T14:09:19.023Z",
-      "generation": 351,
-      "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
+      "startedAt": "2026-12-12T14:55:35.394Z",
+      "heartbeatAt": "2026-12-12T14:55:35.394Z",
+      "expiresAt": "2026-12-12T15:25:35.395Z",
+      "generation": 352,
+      "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T19:30:00Z",
@@ -363587,8 +363587,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T13:39:39.956Z",
+    "lastCoordinatorGeneration": 352,
+    "updatedAt": "2026-12-12T14:55:35.411Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -363624,10 +363624,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261212-muse-lead-r2",
-      "runId": "run-20261212-muse-lead-r3",
-      "at": "2026-12-12T08:55:01.259Z",
-      "reason": "lease expired during long lane session; same coordinator resuming after WIP review",
+      "previousRunId": "run-20261212-muse-lead-r3",
+      "runId": "run-20261212-muse-lead-r4",
+      "at": "2026-12-12T14:55:35.398Z",
+      "reason": "r3 lease expired 2026-12-12T14:09Z; lead resumes coordination in same session; dirty-WT audit lanes OC767-774 running; zero active tasks",
       "wipReviewed": true,
       "previousRunStopped": true
     },
