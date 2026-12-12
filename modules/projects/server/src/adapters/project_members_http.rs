@@ -225,6 +225,8 @@ async fn read_members(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_runtime_server::public::http_support::{body::to_bytes, serve};
+    use std::sync::Mutex;
 
     struct Empty;
     impl ProjectMemberHttpBackend for Empty {
@@ -291,5 +293,291 @@ mod tests {
                 .unwrap(),
             "private, no-store"
         );
+    }
+
+    fn row(user_id: &str) -> ProjectMemberRow {
+        ProjectMemberRow {
+            user_id: user_id.into(),
+        }
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn success_bodies_are_byte_exact() {
+        let response = bounded(vec![row("owner"), row("member")]);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "private, no-store"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::REFERRER_POLICY)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "no-referrer"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "nosniff"
+        );
+        assert_eq!(
+            body_text(response).await,
+            r#"{"data":[{"user_id":"owner"},{"user_id":"member"}]}"#
+        );
+        let response = bounded(Vec::new());
+        assert_eq!(body_text(response).await, r#"{"data":[]}"#);
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_byte_exact() {
+        let response = error_response(missing());
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let response = error_response(request_invalid());
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Projects member request."}}"#
+        );
+
+        let response = error_response(BusinessError::new(
+            FailureKind::Unavailable,
+            "PROJECT_MEMBERS_UNAVAILABLE",
+            "The current project member roster could not be read.",
+        ));
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PROJECT_MEMBERS_UNAVAILABLE","message":"The current project member roster could not be read."}}"#
+        );
+    }
+
+    #[test]
+    fn every_failure_kind_has_its_retained_status() {
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(status(FailureKind::Unauthenticated), StatusCode::UNAUTHORIZED);
+        assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
+        assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
+        assert_eq!(status(FailureKind::Conflict), StatusCode::CONFLICT);
+        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn origin_ports_are_exact() {
+        assert!(valid_origin("https://acme.jesadakorn.com:443"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:65536"));
+        assert!(!valid_origin("HTTPS://acme.jesadakorn.com"));
+    }
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: bool,
+    }
+
+    impl ProjectMemberHttpBackend for Probe {
+        fn read<'a>(
+            &'a self,
+            request: ProjectMemberHttpRequest<'a>,
+        ) -> ProjectMemberHttpFuture<'a, Vec<ProjectMemberRow>> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push(format!(
+                    "{}|{}|{}|{}|{}",
+                    request.company,
+                    request.user,
+                    request.project_id,
+                    request.host,
+                    request.holding_slug
+                ));
+                if self.fail {
+                    return Err(BusinessError::new(
+                        FailureKind::Unavailable,
+                        "PROJECT_MEMBERS_UNAVAILABLE",
+                        "The current project member roster could not be read.",
+                    ));
+                }
+                if request.project_id == "project-empty" {
+                    return Ok(Vec::new());
+                }
+                Ok(vec![row("owner"), row("member")])
+            })
+        }
+    }
+
+    fn probe_target(host: &str, slug: &str, backend: Arc<Probe>) -> ProjectMemberHttpTarget {
+        ProjectMemberHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: format!("https://{host}"),
+            backend,
+        }
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: &str) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        let mut parts = text.splitn(2, "\r\n\r\n");
+        let head = parts.next().unwrap_or_default().to_ascii_lowercase();
+        let body = parts.next().unwrap_or_default().to_owned();
+        let status = head
+            .split_whitespace()
+            .nth(1)
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        (status, head, body)
+    }
+
+    const CONTEXT: &str = "x-erpx-context-company: company-1\r\nx-erpx-context-user: user-1\r\n";
+
+    #[tokio::test]
+    async fn router_serves_exact_roster_and_rejections() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let ok = Arc::new(Probe {
+            seen: seen.clone(),
+            fail: false,
+        });
+        let failing = Arc::new(Probe {
+            seen: seen.clone(),
+            fail: true,
+        });
+        let router = project_members_router(vec![
+            probe_target("acme.jesadakorn.com", "acme", ok),
+            probe_target("fail.jesadakorn.com", "fail", failing),
+        ])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let get = |path: &str, host: &str, context: &str| {
+            format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{context}Connection: close\r\n\r\n")
+        };
+        let members = "/api/v1/holdings/acme/projects/project-1/members";
+        let invalid_body = r#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Projects member request."}}"#;
+
+        let (code, head, body) =
+            raw_http(addr, &get(members, "acme.jesadakorn.com", CONTEXT)).await;
+        assert_eq!(code, 200);
+        assert_eq!(
+            body,
+            r#"{"data":[{"user_id":"owner"},{"user_id":"member"}]}"#
+        );
+        assert!(head.contains("cache-control: private, no-store"));
+        assert!(head.contains("referrer-policy: no-referrer"));
+        assert!(head.contains("x-content-type-options: nosniff"));
+        assert!(head.contains("content-type: application/json"));
+
+        let (code, _, body) = raw_http(
+            addr,
+            &get(
+                "/api/v1/holdings/acme/projects/project-empty/members",
+                "acme.jesadakorn.com",
+                CONTEXT,
+            ),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(body, r#"{"data":[]}"#);
+
+        let (code, _, body) = raw_http(
+            addr,
+            &get(&format!("{members}?view=all"), "acme.jesadakorn.com", CONTEXT),
+        )
+        .await;
+        assert_eq!(code, 422);
+        assert_eq!(body, invalid_body);
+
+        let (code, _, body) = raw_http(
+            addr,
+            &get(
+                members,
+                "acme.jesadakorn.com",
+                "x-erpx-context-company: company-1\r\n",
+            ),
+        )
+        .await;
+        assert_eq!(code, 422);
+        assert_eq!(body, invalid_body);
+
+        let (code, _, body) = raw_http(
+            addr,
+            &get(
+                members,
+                "acme.jesadakorn.com",
+                "x-erpx-context-company: company-1\r\nx-erpx-context-company: company-1\r\nx-erpx-context-user: user-1\r\n",
+            ),
+        )
+        .await;
+        assert_eq!(code, 422);
+        assert_eq!(body, invalid_body);
+
+        let (code, _, body) = raw_http(
+            addr,
+            &get(
+                "/api/v1/holdings/missing/projects/project-1/members",
+                "acme.jesadakorn.com",
+                CONTEXT,
+            ),
+        )
+        .await;
+        assert_eq!(code, 404);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let (code, _, body) = raw_http(
+            addr,
+            &get(
+                "/api/v1/holdings/fail/projects/project-1/members",
+                "fail.jesadakorn.com",
+                CONTEXT,
+            ),
+        )
+        .await;
+        assert_eq!(code, 503);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"PROJECT_MEMBERS_UNAVAILABLE","message":"The current project member roster could not be read."}}"#
+        );
+
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![
+                "company-1|user-1|project-1|acme.jesadakorn.com|acme".to_owned(),
+                "company-1|user-1|project-empty|acme.jesadakorn.com|acme".to_owned(),
+                "company-1|user-1|project-1|fail.jesadakorn.com|fail".to_owned(),
+            ]
+        );
+        server.abort();
     }
 }
