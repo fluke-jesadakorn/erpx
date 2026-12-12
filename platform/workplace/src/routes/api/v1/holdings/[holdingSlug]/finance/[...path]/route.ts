@@ -5,7 +5,7 @@ import {nativeFinanceBankCommand} from '@erpx/finance-ui/lib/native-finance-bank
 import {nativeFinanceBankHttpGet} from '@erpx/finance-ui/lib/native-finance-bank-read';
 import {NativeFinanceReadError} from '@erpx/finance-ui/public/server';
 import {isNativeServicePaymentRequest,nativeServicePaymentCommand} from '@erpx/finance-ui/public/server';
-import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalBatch, nativeJournalEdit, nativeJournalEditReadback, nativeJournalCreate, nativeJournalCreateReadback, nativeJournalPost, nativeJournalPostReadback, nativeJournalReverse, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillDetail, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeChartAccounts, nativeOpeningBalance, nativeRevenueRecognition, nativeDueDraftSchedule, nativeDueDraftDecide } from "@erpx/finance-ui/public/server";
+import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalEditReadback, nativeJournalCreateReadback, nativeJournalPostReadback, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillDetail, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeChartAccounts, nativeOpeningBalance, nativeRevenueRecognition, nativeDueDraftSchedule, nativeDueDraftDecide } from "@erpx/finance-ui/public/server";
 import {expensePostingPrerequisites,createExpensePostingChart,createExpensePostingAccount,createExpensePostingPeriod,confirmExpensePostingRate,expensePostingPrerequisiteConfirmation,expensePostingChartSchema,expensePostingAccountSchema,expensePostingPeriodSchema,expensePostingRateSchema,expensePostingPrerequisiteConfirmationSchema} from '@erpx/finance-server/public/expense-posting-prerequisites';
 import {expensePostingSetup,initializeExpensePostingSetup,expensePostingSetupSchema} from '@erpx/commerce-server/public/expense-posting-setup';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
@@ -260,26 +260,7 @@ export async function POST(request: Request, context: FinanceRouteContext) {
     const origin=request.headers.get("origin");if(origin&&origin!==requestPublicOrigin(request))throw new ApiError(403,"ORIGIN_FORBIDDEN","Use the application origin.");
     const { holdingSlug, path } = await context.params;
     const parts = segments(path);
-    if (parts.length === 3 && parts[0] === "journals" && parts[2] === "edit") {
-      const response = await nativeJournalEdit(request, holdingSlug, parts[1]);
-      if (response) return response;
-      throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance manual-draft edit service is unavailable.");
-    }
-    if (parts.length === 1 && parts[0] === "journals") {
-      const response = await nativeJournalCreate(request, holdingSlug);
-      if (response) return response;
-      throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-create service is unavailable.");
-    }
-    if (parts.length === 3 && parts[0] === "journals" && parts[2] === "reverse") {
-      const response = await nativeJournalReverse(request, holdingSlug, parts[1]);
-      if (response) return response;
-      throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-reversal service is unavailable.");
-    }
-    if (parts.length === 3 && parts[0] === "journals" && parts[2] === "post") {
-      const response = await nativeJournalPost(request, holdingSlug, parts[1]);
-      if (response) return response;
-      throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-post service is unavailable.");
-    }
+    // Journal write arms deleted (N188): gateway pins own POST finance/journals* (finance-field-write mounts).
     if (parts.length === 3 && parts[0] === "invoices" && parts[2] === "post") {
       const response = await nativeServiceInvoicePost(request, holdingSlug, parts[1]);
       if (response) return response;
@@ -323,10 +304,9 @@ export async function POST(request: Request, context: FinanceRouteContext) {
       if(native)return native;
       throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance opening-balance service is unavailable.");
     }
-    const rawBatch=parts[0]==="journals"&&parts.length===2&&parts[1]==="batch-post"?request.clone():null;
     const rawPayment=isNativeServicePaymentRequest(parts)?request.clone():null;
     const rawBank=parts[0]==="bank"?request.clone():null;
-    const input = await body(request).catch(error=>{void rawBatch?.body?.cancel().catch(()=>undefined);void rawPayment?.body?.cancel().catch(()=>undefined);void rawBank?.body?.cancel().catch(()=>undefined);throw error;});
+    const input = await body(request).catch(error=>{void rawPayment?.body?.cancel().catch(()=>undefined);void rawBank?.body?.cancel().catch(()=>undefined);throw error;});
     if(rawBank){try{const native=await nativeFinanceBankCommand(rawBank,actor,holdingSlug,parts,input);if(native)return native;
       if(parts[0]==="bank"&&parts[1]==="statements"&&parts[2]==="import"){
         if(typeof input==="object"&&input!==null&&typeof (input as Record<string,unknown>).settlementPaymentId==="string")throw new ApiError(422,"SERVICE_PAYMENT_BANK_SOURCE_INVALID","Import one exact bank receipt for the released Service payment's account, currency, date and amount.");
@@ -466,8 +446,6 @@ export async function POST(request: Request, context: FinanceRouteContext) {
     if(parts[0]==="refund-instructions"&&parts.length===3&&parts[2]==="confirm")return Response.json(canonicalDestinationLinks({data:await confirmRefundInstruction(actor,parts[1],refundConfirmationSchema.parse(input),needCommand(request))}));
     if(parts[0]==="refund-instructions"&&parts.length===3&&parts[2]==="exception")return Response.json(canonicalDestinationLinks({data:await recordRefundException(actor,parts[1],refundExceptionSchema.parse(input),needCommand(request))}));
     if(parts[0]==="setup"&&parts[1]==="starter"&&parts.length===2)return Response.json(canonicalDestinationLinks({data:await createFinanceStarter(actor,financeStarterSchema.parse(input),needCommand(request))}),{status:201});
-    // Batch posting is native-only: no TypeScript writer or fallback remains.
-    if(parts[0]==="journals"&&parts.length===2&&parts[1]==="batch-post"){needCommand(request);if(!rawBatch)throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance journal-batch service is unavailable.");return await nativeJournalBatch(rawBatch,holdingSlug);}
     if (parts[0] === "parties" && parts.length === 1) { const parsed = partySchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Invalid party."); return Response.json(canonicalDestinationLinks({ data: await createParty(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
     if (parts[0] === "invoices" && parts.length === 1) { const parsed = invoiceSchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Invalid invoice."); return Response.json(canonicalDestinationLinks({ data: await createInvoice(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
     if (parts[0] === "payments" && parts.length === 1) { const parsed = z.object({ partyId: z.string().optional(), kind: z.enum(["payment", "receipt", "refund"]), paymentNumber: z.string(), paymentDate: z.string().date(), currency: z.string().length(3), amount: z.string(), bankAccount: z.string().optional(), settlementInvoiceId:z.string().min(1).max(128).optional(),correctionPaymentId:z.string().min(1).max(128).optional() }).safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Invalid payment."); return Response.json(canonicalDestinationLinks({ data: await createPayment(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
