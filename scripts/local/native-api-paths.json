@@ -1334,6 +1334,14 @@
     {
       "method": "GET",
       "path": "reports/crm-marketing"
+    },
+    {
+      "method": "POST",
+      "path": "pms/reservation"
+    },
+    {
+      "method": "POST",
+      "path": "pms/public-booking/reservations"
     }
   ],
   "platform": [
