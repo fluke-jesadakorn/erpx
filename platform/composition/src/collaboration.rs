@@ -220,7 +220,8 @@ use erpx_collaboration_server::public::social_http::{
     SocialCommentsData, SocialFeedData, SocialHttpBackend, SocialHttpCommandRequest,
     SocialHttpCommentsRequest, SocialHttpFuture, SocialHttpPageRequest, SocialHttpSourceEntryRequest, SocialSourceEntryData, SocialHttpReadReply,
     SocialHttpReadRequest, SocialPageData,
-    SocialHttpRevisionsRequest, SocialHttpTarget, SocialReadKind, SocialThreadData,
+    SocialHttpRevisionsRequest, SocialHttpStoriesRequest, SocialHttpTarget, SocialReadKind,
+    SocialThreadData,
 };
 use erpx_commercial_server::public::capability_decision::{
     PurchasedAccess, purchased_access,
@@ -737,6 +738,55 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
             .await
     }
 
+    pub async fn stories(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+    ) -> Result<Vec<erpx_collaboration_server::public::social::StoryRow>, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = selection.company_id.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                move || {
+                    let mut request = selection;
+                    request.mutation = false;
+                    Ok(request)
+                },
+                WorkAuthorizationRequest {
+                    permission: "records.read".into(),
+                    module: Some("collaboration".into()),
+                    destination: "feed".into(),
+                    api: true,
+                },
+                CollaborationSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope_error().into());
+                        }
+                        let now = clock.now().get();
+                        let name =
+                            display_name(connection, &company, current.user_id().as_str()).await;
+                        let actor = crate::records::records_actor(current)?;
+                        let scope = social_scope(current, &company, name, now, false)?;
+                        let mut records = SocialRecordsPort { actor, now };
+                        let mut unit = PgSocialUnit::read_only(connection, scope, &mut records);
+                        Ok(unit.stories().await?)
+                    })
+                },
+            )
+            .await
+    }
+
     pub async fn command(
         &self,
         host: &str,
@@ -974,6 +1024,19 @@ impl<C: Clock + Send + Sync + 'static> SocialHttpBackend for SocialBackend<C> {
             let (proof, selection) = self.context(request.headers, false)?;
             self.service
                 .revisions(request.host, proof, selection, request.post_id.to_owned())
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn stories<'a>(
+        &'a self,
+        request: SocialHttpStoriesRequest<'a>,
+    ) -> SocialHttpFuture<'a, Vec<erpx_collaboration_server::public::social::StoryRow>> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers, false)?;
+            self.service
+                .stories(request.host, proof, selection)
                 .await
                 .map_err(business)
         })

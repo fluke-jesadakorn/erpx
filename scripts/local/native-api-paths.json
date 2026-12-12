@@ -490,6 +490,10 @@
     {
       "method": "GET",
       "path": "push"
+    },
+    {
+      "method": "GET",
+      "path": "stories"
     }
   ],
   "platform": [
