@@ -37,14 +37,13 @@
 //! router never mints an actor.
 use crate::adapters::http_ingress::{BODY_LIMIT, valid_origin};
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
     State, StatusCode,
     body::to_bytes,
     header,
     routing::get,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
@@ -127,12 +126,32 @@ struct StaffHttpState {
     targets: BTreeMap<(String, String), StaffHttpTarget>,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Default)]
 struct ReadQuery {
-    #[serde(default, rename = "departmentId")]
     department_id: Option<String>,
-    #[serde(default, rename = "levelId")]
     level_id: Option<String>,
+}
+
+/// TS `new URL(request.url).searchParams.get(name)` semantics: the
+/// first value wins, an empty value stays an empty string, and
+/// malformed pairs never reject. (Axum's `Query` extractor would
+/// answer a plain-text 400 for a repeated key, where TS reads 200.)
+fn read_query(raw: Option<&str>) -> ReadQuery {
+    let mut query = ReadQuery::default();
+    if let Some(raw) = raw {
+        for (name, value) in url::form_urlencoded::parse(raw.as_bytes()) {
+            match name.as_ref() {
+                "departmentId" if query.department_id.is_none() => {
+                    query.department_id = Some(value.into_owned());
+                }
+                "levelId" if query.level_id.is_none() => {
+                    query.level_id = Some(value.into_owned());
+                }
+                _ => {}
+            }
+        }
+    }
+    query
 }
 
 fn staff_not_found() -> BusinessError {
@@ -312,10 +331,10 @@ async fn dispatch(
 async fn read_staff_bare(
     State(state): State<Arc<StaffHttpState>>,
     Path(slug): Path<String>,
-    Query(query): Query<ReadQuery>,
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
+    let query = read_query(request.uri().query());
     match dispatch(&state, &headers, &slug, None, &query).await {
         Ok(value) => bounded(value),
         Err(error) => error_response(error),
@@ -325,10 +344,10 @@ async fn read_staff_bare(
 async fn read_staff(
     State(state): State<Arc<StaffHttpState>>,
     Path((slug, path)): Path<(String, String)>,
-    Query(query): Query<ReadQuery>,
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
+    let query = read_query(request.uri().query());
     let first = path.split('/').next().filter(|segment| !segment.is_empty());
     match dispatch(&state, &headers, &slug, first, &query).await {
         Ok(value) => bounded(value),
@@ -601,6 +620,15 @@ mod tests {
             .unwrap()
     }
 
+    fn get_with_uri(uri: &str) -> Request {
+        Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header("host", "acme.example.test")
+            .body(Body::empty())
+            .unwrap()
+    }
+
     fn post(body: &str) -> Request {
         Request::builder()
             .method("POST")
@@ -643,7 +671,6 @@ mod tests {
         let response = read_staff(
             State(state(backend.clone())),
             Path(("acme".into(), "notifications".into())),
-            Query(ReadQuery::default()),
             get(),
         )
         .await;
@@ -663,11 +690,7 @@ mod tests {
         let response = read_staff(
             State(state(backend.clone())),
             Path(("acme".into(), "people".into())),
-            Query(ReadQuery {
-                department_id: Some("dept-1".into()),
-                level_id: None,
-            }),
-            get(),
+            get_with_uri("/api/v1/holdings/acme/staff/people?departmentId=dept-1"),
         )
         .await;
         assert_eq!(body(response).await.0, StatusCode::OK);
@@ -690,7 +713,6 @@ mod tests {
         let response = read_staff(
             State(state(backend.clone())),
             Path(("acme".into(), "people".into())),
-            Query(ReadQuery::default()),
             get(),
         )
         .await;
@@ -707,7 +729,6 @@ mod tests {
         let response = read_staff(
             State(shared.clone()),
             Path(("acme".into(), "settings".into())),
-            Query(ReadQuery::default()),
             get(),
         )
         .await;
@@ -717,7 +738,6 @@ mod tests {
             let response = read_staff(
                 State(shared.clone()),
                 Path(("acme".into(), path.into())),
-                Query(ReadQuery::default()),
                 get(),
             )
             .await;
@@ -730,7 +750,6 @@ mod tests {
         let response = read_staff_bare(
             State(shared),
             Path("acme".into()),
-            Query(ReadQuery::default()),
             get(),
         )
         .await;
@@ -745,7 +764,6 @@ mod tests {
         let response = read_staff(
             State(shared.clone()),
             Path(("other".into(), "notifications".into())),
-            Query(ReadQuery::default()),
             get(),
         )
         .await;
@@ -757,7 +775,6 @@ mod tests {
         let response = read_staff(
             State(shared),
             Path(("acme".into(), "notifications".into())),
-            Query(ReadQuery::default()),
             wrong_host,
         )
         .await;
@@ -778,7 +795,6 @@ mod tests {
         let response = read_staff(
             State(state(backend)),
             Path(("acme".into(), "notifications".into())),
-            Query(ReadQuery::default()),
             get(),
         )
         .await;
@@ -1018,5 +1034,240 @@ mod tests {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(value["error"]["code"], "STAFF_AUTHORITY_UNAVAILABLE");
         assert_eq!(backend.calls.lock().unwrap().as_slice(), ["authority"]);
+    }
+
+    async fn start_router(backend: Arc<FakeBackend>) -> std::net::SocketAddr {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let router = staff_router(vec![StaffHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            backend,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: String) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn raw_body(resp: &str) -> &str {
+        resp.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn raw_status(resp: &str) -> u16 {
+        resp.lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    fn raw_get(path: &str, host: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    }
+
+    fn raw_post(path: &str, body: &str, origin: Option<&str>, key: Option<&str>) -> String {
+        let mut raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+            body.len()
+        );
+        if let Some(origin) = origin {
+            raw.push_str(&format!("Origin: {origin}\r\n"));
+        }
+        if let Some(key) = key {
+            raw.push_str(&format!("Idempotency-Key: {key}\r\n"));
+        }
+        raw.push_str("\r\n");
+        raw.push_str(body);
+        raw
+    }
+
+    const BOUNDED_HEADERS: [&str; 4] = [
+        "cache-control: private, no-store",
+        "referrer-policy: no-referrer",
+        "x-content-type-options: nosniff",
+        "content-type: application/json",
+    ];
+
+    #[tokio::test]
+    async fn router_success_bodies_are_byte_exact_with_bounded_headers() {
+        let backend = Arc::new(FakeBackend::default());
+        let addr = start_router(backend.clone()).await;
+
+        for path in [
+            "/api/v1/holdings/acme/staff/notifications",
+            "/api/v1/holdings/acme/staff/settings",
+            "/api/v1/holdings/acme/approvals",
+            "/api/v1/holdings/acme/approvals/inst-1/reroute",
+        ] {
+            let resp = raw_http(addr, raw_get(path, "acme.example.test")).await;
+            assert_eq!(raw_status(&resp), 200, "{path}: {resp}");
+            for header in BOUNDED_HEADERS {
+                assert!(resp.contains(header), "{path} missing {header} in {resp}");
+            }
+            assert_eq!(raw_body(&resp), r#"{"data":{"ok":true}}"#, "{path}");
+        }
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/staff/people?departmentId=dept-1&levelId=lev-1",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        assert_eq!(raw_body(&resp), r#"{"data":{"ok":true}}"#);
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/staff/notifications/n-1/read",
+                "{}",
+                Some("https://acme.example.test"),
+                Some("key-1"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        for header in BOUNDED_HEADERS {
+            assert!(resp.contains(header), "missing {header} in {resp}");
+        }
+        assert_eq!(raw_body(&resp), r#"{"data":{"id":"n-1"}}"#);
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            ["notifications", "settings", "authority", "approvals", "authority", "approvals", "gate", "people:dept-1:lev-1"]
+        );
+        assert_eq!(backend.writes.lock().unwrap().as_slice(), ["read:n-1:key-1"]);
+    }
+
+    #[tokio::test]
+    async fn router_error_bodies_are_byte_exact() {
+        let addr = start_router(Arc::new(FakeBackend::default())).await;
+        let resource_not_found =
+            r#"{"error":{"code":"NOT_FOUND","message":"Staff resource not found."}}"#;
+
+        for (path, host) in [
+            ("/api/v1/holdings/acme/staff", "acme.example.test"),
+            ("/api/v1/holdings/acme/staff/levels", "acme.example.test"),
+            ("/api/v1/holdings/acme/staff/notifications", "other.example.test"),
+            ("/api/v1/holdings/other/staff/notifications", "acme.example.test"),
+        ] {
+            let resp = raw_http(addr, raw_get(path, host)).await;
+            assert_eq!(raw_status(&resp), 404, "{path}: {resp}");
+            assert_eq!(raw_body(&resp), resource_not_found, "{path}");
+        }
+
+        let denied_addr = start_router(Arc::new(FakeBackend {
+            authority_denied: true,
+            ..FakeBackend::default()
+        }))
+        .await;
+        let resp = raw_http(
+            denied_addr,
+            raw_get("/api/v1/holdings/acme/approvals", "acme.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 404, "{resp}");
+        assert_eq!(raw_body(&resp), resource_not_found);
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/staff/projects/p-1",
+                "{}",
+                Some("https://acme.example.test"),
+                Some("key-1"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 404, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"NOT_FOUND","message":"Staff action not found."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/staff/notifications/n-1/read",
+                "{}",
+                Some("https://evil.test"),
+                Some("key-1"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 403, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/staff/notifications/n-1/read",
+                "{}",
+                Some("https://acme.example.test"),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#
+        );
+
+        for body in ["not json", ""] {
+            let resp = raw_http(
+                addr,
+                raw_post(
+                    "/api/v1/holdings/acme/staff/notifications/n-1/read",
+                    body,
+                    Some("https://acme.example.test"),
+                    Some("key-1"),
+                ),
+            )
+            .await;
+            assert_eq!(raw_status(&resp), 422, "{body:?}: {resp}");
+            assert_eq!(
+                raw_body(&resp),
+                r#"{"error":{"code":"INVALID_JSON","message":"Use valid JSON."}}"#,
+                "{body:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn router_people_query_first_value_wins_like_url_search_params() {
+        let backend = Arc::new(FakeBackend::default());
+        let addr = start_router(backend.clone()).await;
+        // TS `searchParams.get` returns the first value, and an empty
+        // value stays an empty string rather than becoming undefined.
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/staff/people?departmentId=dept-1&departmentId=dept-2&levelId=",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            ["gate", "people:dept-1:"]
+        );
     }
 }
