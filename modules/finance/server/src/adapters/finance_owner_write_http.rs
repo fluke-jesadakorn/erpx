@@ -339,6 +339,9 @@ async fn plan_read(
         if request.uri().query().is_some() {
             return Err(invalid());
         }
+        if unique_header(request.headers(), header::CONTENT_TYPE)? != Some("application/json") {
+            return Err(invalid());
+        }
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
             .map_err(|_| invalid())?;
@@ -422,6 +425,9 @@ async fn plan_lock(
         if request.uri().query().is_some() {
             return Err(invalid());
         }
+        if unique_header(request.headers(), header::CONTENT_TYPE)? != Some("application/json") {
+            return Err(invalid());
+        }
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
             .map_err(|_| invalid())?;
@@ -492,7 +498,7 @@ pub fn command_plan_router(
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
-        let host = target.host.clone();
+        let host = target.host.split(':').next().unwrap_or_default().to_owned();
         if host.is_empty()
             || target.holding_slug.is_empty()
             || target.holding_slug.len() > 128
@@ -897,6 +903,249 @@ mod tests {
             .await;
             assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         }
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    const INVALID_BODY: &str = r#"{"error":{"code":"FINANCE_OWNER_WRITE_INVALID","message":"Review the finance owner write request."}}"#;
+
+    fn target(backend: Arc<dyn FinanceOwnerWriteBackend>) -> FinanceOwnerWriteTarget {
+        FinanceOwnerWriteTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        }
+    }
+
+    #[tokio::test]
+    async fn write_success_exact_bytes_and_security_headers() {
+        let backend = Arc::new(FakeBackend::default());
+        let response = write(
+            State(state(target(backend.clone()))),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("owner-key-0004"),
+                r#"{"kind":"finance_stmt_1","values":[1,"id"],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_secured(&response);
+        let (status, body) = body_text(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"data":{"kind":"finance_stmt_1","ok":true,"rows":1,"sequencing":{"sql":"SELECT 1","values":[]}}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn write_errors_exact_bytes_status_and_headers() {
+        let backend = Arc::new(FakeBackend::default());
+        let mounted = state(target(backend.clone()));
+        // Unknown holding: NOT_FOUND.
+        let response = write(
+            State(mounted.clone()),
+            Path("nope".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("owner-key-0005"),
+                r#"{"kind":"finance_stmt_1","values":[1],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_secured(&response);
+        let (status, body) = body_text(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+        // Foreign origin: ORIGIN_FORBIDDEN.
+        let response = write(
+            State(mounted.clone()),
+            Path("acme".into()),
+            post(
+                Some("https://evil.test"),
+                Some("owner-key-0005"),
+                r#"{"kind":"finance_stmt_1","values":[1],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_secured(&response);
+        let (status, body) = body_text(response).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+        // Missing idempotency key: FINANCE_OWNER_WRITE_INVALID.
+        let response = write(
+            State(mounted),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                None,
+                r#"{"kind":"finance_stmt_1","values":[1],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_secured(&response);
+        let (status, body) = body_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, INVALID_BODY);
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn company_write_forwards_without_origin_and_rejects_unknown_company() {
+        let backend = Arc::new(FakeBackend::default());
+        let backend_dyn: Arc<dyn FinanceOwnerWriteBackend> = backend.clone();
+        let mounted = Arc::new(FinanceOwnerWriteHttpState {
+            targets: BTreeMap::new(),
+            company_targets: BTreeMap::from([("company-1".to_owned(), backend_dyn)]),
+            default_company: None,
+        });
+        let body = r#"{"kind":"finance_stmt_1","values":[1,"id"],"now":1}"#;
+        // The TS system variant sends no Origin header.
+        let response = company_write(
+            State(mounted.clone()),
+            Path("company-1".into()),
+            post(None, Some("owner-key-0006"), body),
+        )
+        .await;
+        assert_secured(&response);
+        let (status, text) = body_text(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            text,
+            r#"{"data":{"kind":"finance_stmt_1","ok":true,"rows":1,"sequencing":{"sql":"SELECT 1","values":[]}}}"#
+        );
+        let response = company_write(
+            State(mounted),
+            Path("company-9".into()),
+            post(None, Some("owner-key-0006"), body),
+        )
+        .await;
+        let (status, text) = body_text(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(text, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+        assert_eq!(
+            backend.seen.lock().unwrap().as_slice(),
+            [("finance_stmt_1".to_owned(), "owner-key-0006".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn lock_plan_returns_registered_statement_and_rejects_other_kinds() {
+        let backend = Arc::new(FakeBackend::default());
+        let mounted = state(target(backend.clone()));
+        let response = plan_lock(
+            State(mounted.clone()),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                None,
+                r#"{"kind":"finance_lock_charts_dimensions_share","values":[]}"#,
+            ),
+        )
+        .await;
+        assert_secured(&response);
+        let (status, text) = body_text(response).await;
+        assert_eq!(status, StatusCode::OK);
+        let payload: Value = serde_json::from_str(&text).unwrap();
+        let lock = crate::adapters::native_finance_lock_sql::lock_statement(
+            "finance_lock_charts_dimensions_share",
+        )
+        .expect("registered lock");
+        assert_eq!(payload["data"]["kind"], "finance_lock_charts_dimensions_share");
+        assert_eq!(payload["data"]["statements"][0]["sql"], lock.sql);
+        assert_eq!(payload["data"]["statements"][0]["values"], json!([]));
+        // A read kind and a write kind are never planable as a lock.
+        for body in [
+            r#"{"kind":"finance_rd_asset_policy_row","values":["company-1","policy-1"]}"#,
+            r#"{"kind":"finance_stmt_1","values":[1]}"#,
+            r#"{"kind":"finance_lock_charts_dimensions_share","values":["extra"]}"#,
+        ] {
+            let response = plan_lock(
+                State(mounted.clone()),
+                Path("acme".into()),
+                post(Some("https://acme.example.test"), None, body),
+            )
+            .await;
+            let (status, text) = body_text(response).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+            assert_eq!(text, INVALID_BODY, "{body}");
+        }
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn command_plan_router_matches_host_with_port() {
+        let backend = Arc::new(FakeBackend::default());
+        let registered = FinanceOwnerWriteTarget {
+            host: "acme.example.test:8443".into(),
+            ..target(backend.clone())
+        };
+        assert!(command_plan_router(vec![registered]).is_ok());
+        // The TS read client sends Host = URL(origin).host, port included;
+        // the lookup strips the port, so the registered key must strip it too.
+        let mounted = state(FinanceOwnerWriteTarget {
+            host: "acme.example.test".into(),
+            ..target(backend.clone())
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/finance/command-plan")
+            .header("host", "acme.example.test:8443")
+            .header("origin", "https://acme.example.test")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"kind":"finance_rd_asset_policy_row","values":["company-1","policy-1"]}"#,
+            ))
+            .unwrap();
+        let response = plan_read(State(mounted), Path("acme".into()), request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn plan_routes_reject_non_json_content_type() {
+        let backend = Arc::new(FakeBackend::default());
+        let mounted = state(target(backend.clone()));
+        let request = Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("content-type", "text/plain")
+            .body(Body::from(
+                r#"{"kind":"finance_rd_asset_policy_row","values":["company-1","policy-1"]}"#,
+            ))
+            .unwrap();
+        let response = plan_read(State(mounted.clone()), Path("acme".into()), request).await;
+        let (status, text) = body_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(text, INVALID_BODY);
+        let request = Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("content-type", "text/plain")
+            .body(Body::from(r#"{"kind":"finance_lock_charts_dimensions_share","values":[]}"#))
+            .unwrap();
+        let response = plan_lock(State(mounted), Path("acme".into()), request).await;
+        let (status, text) = body_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(text, INVALID_BODY);
         assert!(backend.seen.lock().unwrap().is_empty());
     }
 }
