@@ -261,32 +261,43 @@ impl Default for RecordsInboxTargets {
 }
 
 /// Retained environment-driven enforcement mode, mirrored from the
-/// TypeScript people oracles: disabled opens the read, a non-local
-/// environment fails with the environment code, and an unknown value fails
-/// closed with the configuration code.
+/// TypeScript people oracles: an unset value defaults to disabled, an
+/// unknown value fails closed with the configuration code, and any
+/// non-disabled mode requires the local environment (otherwise the
+/// environment code).
 fn enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
-    match std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT")
-        .unwrap_or_else(|_| "disabled".to_owned())
-        .as_str()
-    {
-        "disabled" => Ok(PackageEnforcementMode::Disabled),
-        "shadow" => Ok(PackageEnforcementMode::Shadow),
-        "enforced" => {
-            if std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local") {
-                return Err(BusinessError::new(
-                    FailureKind::Unavailable,
-                    "PACKAGE_ENFORCEMENT_ENVIRONMENT",
-                    "Package enforcement is unavailable in this environment.",
-                ));
-            }
-            Ok(PackageEnforcementMode::Enforced)
+    resolve_enforcement_mode(
+        std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT")
+            .ok()
+            .as_deref(),
+        std::env::var("ERPX_ENVIRONMENT").ok().as_deref(),
+    )
+}
+
+fn resolve_enforcement_mode(
+    raw_mode: Option<&str>,
+    environment: Option<&str>,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    let mode = match raw_mode.unwrap_or("disabled") {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
         }
-        _ => Err(BusinessError::new(
+    };
+    if mode != PackageEnforcementMode::Disabled && environment != Some("local") {
+        return Err(BusinessError::new(
             FailureKind::Unavailable,
-            "PACKAGE_ENFORCEMENT_CONFIGURATION",
-            "Package enforcement is unavailable.",
-        )),
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
     }
+    Ok(mode)
 }
 
 struct RecordsGate {
@@ -890,9 +901,16 @@ impl InboxTargetPort for RecordsInboxTargets {
     ) -> InboxTargetFuture<'a> {
         Box::pin(async move {
             let company = CompanyId::new(company_id).map_err(|_| storage())?;
-            let mode = match self.enforcement {
-                Some(mode) => mode,
-                None => enforcement_mode()?,
+            // Only the leave/expense oracles resolve the people enforcement
+            // mode. The request read never does, and deferred sources must
+            // keep their deferral codes, so other arms never fail here.
+            let mode = if matches!(source_type, "leave" | "leave_cancellation" | "expense") {
+                match self.enforcement {
+                    Some(mode) => mode,
+                    None => enforcement_mode()?,
+                }
+            } else {
+                PackageEnforcementMode::Disabled
             };
             let now: i64 = sqlx::query_scalar(
                 "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
@@ -981,6 +999,12 @@ mod tests {
             records_source_kind("request", Some("equipment")),
             "equipment_request"
         );
+        // The retained switch keeps the record type itself when no request
+        // row kind is known, and ignores a row kind outside `request`.
+        assert_eq!(records_source_kind("request", None), "request");
+        assert_eq!(records_source_kind("expense", Some("purchase")), "expense");
+        assert_eq!(records_source_kind("leave", Some("purchase")), "leave");
+        assert_eq!(records_source_kind("notice", None), "notice");
     }
 
     #[test]
@@ -1022,9 +1046,17 @@ mod tests {
         let authority = people_access_changed();
         assert_eq!(authority.kind, FailureKind::Forbidden);
         assert_eq!(authority.code, "PEOPLE_ACCESS_CHANGED");
+        assert_eq!(
+            authority.message,
+            "Choose a current authorized People work role."
+        );
         let authority = expense_access_changed();
         assert_eq!(authority.kind, FailureKind::Forbidden);
         assert_eq!(authority.code, "EXPENSE_ACCESS_CHANGED");
+        assert_eq!(
+            authority.message,
+            "The original Expense assignment or session is no longer current."
+        );
         let missing = leave_not_found();
         assert_eq!(missing.kind, FailureKind::NotFound);
         assert_eq!(missing.code, "NOT_FOUND");
@@ -1048,5 +1080,71 @@ mod tests {
         assert_eq!(unavailable.kind, FailureKind::NotFound);
         assert_eq!(unavailable.code, "REQUEST_NOT_FOUND");
         assert_eq!(unavailable.message, "This request is not available to you.");
+    }
+
+    #[test]
+    fn delegate_failures_keep_their_exact_bodies() {
+        let deferred = owner_unavailable();
+        assert_eq!(deferred.kind, FailureKind::Unavailable);
+        assert_eq!(deferred.code, "INBOX_TARGET_PORT_UNAVAILABLE");
+        assert_eq!(
+            deferred.message,
+            "This Inbox destination requires its owning workspace."
+        );
+        let unsupported_source = unsupported();
+        assert_eq!(unsupported_source.kind, FailureKind::Unavailable);
+        assert_eq!(unsupported_source.code, "INBOX_TARGET_SOURCE_UNSUPPORTED");
+        assert_eq!(
+            unsupported_source.message,
+            "This Inbox source is not part of the retained projection."
+        );
+        let unavailable = storage();
+        assert_eq!(unavailable.kind, FailureKind::Unavailable);
+        assert_eq!(unavailable.code, "INBOX_TARGET_QUERY_FAILED");
+        assert_eq!(unavailable.message, "The Inbox destination is unavailable.");
+    }
+
+    #[test]
+    fn enforcement_mode_requires_local_for_every_non_disabled_mode() {
+        // Unset defaults to disabled in any environment.
+        assert_eq!(
+            resolve_enforcement_mode(None, None).unwrap(),
+            PackageEnforcementMode::Disabled
+        );
+        assert_eq!(
+            resolve_enforcement_mode(Some("disabled"), Some("production")).unwrap(),
+            PackageEnforcementMode::Disabled
+        );
+        assert_eq!(
+            resolve_enforcement_mode(Some("shadow"), Some("local")).unwrap(),
+            PackageEnforcementMode::Shadow
+        );
+        assert_eq!(
+            resolve_enforcement_mode(Some("enforced"), Some("local")).unwrap(),
+            PackageEnforcementMode::Enforced
+        );
+        // Shadow and enforced alike fail closed outside local, with the
+        // retained environment code (never the configuration code).
+        for raw in ["shadow", "enforced"] {
+            for environment in [None, Some("production"), Some("development")] {
+                let denied = resolve_enforcement_mode(Some(raw), environment).unwrap_err();
+                assert_eq!(denied.kind, FailureKind::Unavailable, "{raw}");
+                assert_eq!(denied.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "{raw}");
+                assert_eq!(
+                    denied.message,
+                    "Package enforcement is unavailable in this environment.",
+                    "{raw}"
+                );
+            }
+        }
+        let misconfigured = resolve_enforcement_mode(Some("bogus"), Some("local")).unwrap_err();
+        assert_eq!(misconfigured.kind, FailureKind::Unavailable);
+        assert_eq!(misconfigured.code, "PACKAGE_ENFORCEMENT_CONFIGURATION");
+        assert_eq!(
+            misconfigured.message,
+            "Package enforcement is unavailable."
+        );
+        let misconfigured = resolve_enforcement_mode(Some(""), Some("local")).unwrap_err();
+        assert_eq!(misconfigured.code, "PACKAGE_ENFORCEMENT_CONFIGURATION");
     }
 }
