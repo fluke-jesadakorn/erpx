@@ -13,6 +13,10 @@
 //! posting are deliberately absent. A reservation line whose rate belongs to a
 //! Finance party (company/agent market) is refused until composition supplies
 //! the Finance party scope port.
+use super::quote::{
+    BookingPolicyFacts, CollectionFacts, JiffLocalDeadline, RoomPolicy, collection_amounts,
+    json_string, parse_hh_mm, room_policy,
+};
 use super::room_board::{
     PmsPropertyRow, PmsRecord, cp_len, ecma_trim, not_found, parse_date, record_not_found,
 };
@@ -43,6 +47,8 @@ pub const MAX_GUEST_NAME: usize = 200;
 pub const MAX_GUEST_EMAIL: usize = 254;
 pub const MAX_GUEST_PHONE: usize = 80;
 pub const MAX_REASON: usize = 2_000;
+/// Retained `quote: z.string().max(100000)` (`pms-engine.ts:821`).
+pub const MAX_QUOTE: usize = 100_000;
 /// Capacity reconciliation is O(room types × affected nights) and each night
 /// scans the bounded stay/block set.
 pub const MAX_CAPACITY_EVALUATIONS: usize = 200_000;
@@ -126,6 +132,16 @@ pub struct PmsReservationCreateInput {
     pub group_name: String,
     pub notes: String,
     pub block_id: String,
+    /// Reviewed quote string (`JSON.stringify(bookingQuote(...))`); when
+    /// present the planner re-renders it byte-exact before writing.
+    pub quote: Option<String>,
+    /// Online-payment hold: the reservation lands `payment_pending`
+    /// (`Awaiting online payment`) instead of `confirmed`.
+    pub payment_pending: bool,
+    /// Client-selected currency for the application currency/FX guard.
+    /// Never stored; the persisted quote currency is always the
+    /// property `config.currency`.
+    pub currency: Option<String>,
     pub rooms: Vec<PmsReservationLine>,
 }
 
@@ -252,6 +268,10 @@ impl PmsReservationCommand {
                     || cp_len(&input.group_name) > MAX_TEXT
                     || cp_len(&input.notes) > MAX_TEXT
                     || (!input.block_id.is_empty() && !valid_id(&input.block_id))
+                    || input
+                        .quote
+                        .as_ref()
+                        .is_some_and(|quote| cp_len(quote) > MAX_QUOTE)
                     || input.guest_id.as_deref().is_some_and(|id| !valid_id(id))
                     || !(1..=MAX_LINES).contains(&input.rooms.len())
                 {
@@ -508,6 +528,16 @@ pub struct PmsReservationFacts {
     /// Retained duplicate channel reference guard (`source` + `externalRef`),
     /// including archived reservations.
     pub external_ref_exists: bool,
+    /// Application-guard verdicts resolved by the loader inside the same
+    /// locked unit (dev OC227 §5). Meaningful only to the application
+    /// guards that consume them; an unbound port must fail the load
+    /// Unavailable, never report `false` here.
+    pub fx_rate_configured: bool,
+    /// A marketing campaign with the command's trimmed code exists.
+    pub campaign_registered: bool,
+    /// Every distinct non-empty rate `partyId` is an active customer in
+    /// this company priced in the property currency.
+    pub party_rates_valid: bool,
 }
 
 impl PmsReservationFacts {
@@ -525,6 +555,9 @@ impl PmsReservationFacts {
             accounts: Vec::new(),
             financial_activity: false,
             external_ref_exists: false,
+            fx_rate_configured: false,
+            campaign_registered: false,
+            party_rates_valid: false,
         }
     }
 }
@@ -626,6 +659,87 @@ fn tax_config(property: &PmsPropertyRow) -> Result<TaxConfig, BusinessError> {
     })
 }
 
+/// Owned `config.booking` cancellation defaults plus the property
+/// `timezone`/`checkIn` the retained `roomPolicy` derivation reads.
+/// Presence is the whole gate; `published` is ignored.
+#[derive(Clone, Debug)]
+struct BookingFacts {
+    timezone: String,
+    check_in: String,
+    cancellation_days: i64,
+    cancellation_time: String,
+}
+
+impl BookingFacts {
+    fn policy_facts(&self) -> BookingPolicyFacts<'_> {
+        BookingPolicyFacts {
+            timezone: &self.timezone,
+            check_in: &self.check_in,
+            cancellation_days: self.cancellation_days,
+            cancellation_time: &self.cancellation_time,
+        }
+    }
+}
+
+/// Property quote configuration for `reservation.create`: the tax
+/// config, the `config.currency` the quote renders (absent stays
+/// `None` until a sent quote must be re-rendered), and the booking
+/// policy facts. A present-but-invalid `booking` block fails closed
+/// like malformed pricing.
+struct QuoteConfig {
+    tax: TaxConfig,
+    currency: Option<String>,
+    booking: Option<BookingFacts>,
+}
+
+fn quote_config(property: &PmsPropertyRow) -> Result<QuoteConfig, BusinessError> {
+    let tax = tax_config(property)?;
+    let config: Value =
+        serde_json::from_str(&property.config_json).map_err(|_| record_invalid())?;
+    object(&config)?;
+    let currency = match config.get("currency") {
+        Some(Value::String(value)) if !value.is_empty() => Some(value.clone()),
+        _ => None,
+    };
+    let booking = match config.get("booking") {
+        None | Some(Value::Null) => None,
+        Some(raw) => {
+            let booking = raw.as_object().ok_or_else(record_invalid)?;
+            let cancellation_days = booking
+                .get("cancellationDays")
+                .and_then(Value::as_i64)
+                .filter(|days| (0..=365).contains(days))
+                .ok_or_else(record_invalid)?;
+            let cancellation_time = booking
+                .get("cancellationTime")
+                .and_then(Value::as_str)
+                .filter(|time| parse_hh_mm(time).is_some())
+                .ok_or_else(record_invalid)?;
+            let check_in = config
+                .get("checkIn")
+                .and_then(Value::as_str)
+                .filter(|time| parse_hh_mm(time).is_some())
+                .ok_or_else(record_invalid)?;
+            let timezone = config
+                .get("timezone")
+                .and_then(Value::as_str)
+                .filter(|time| !time.is_empty())
+                .ok_or_else(record_invalid)?;
+            Some(BookingFacts {
+                timezone: timezone.to_owned(),
+                check_in: check_in.to_owned(),
+                cancellation_days,
+                cancellation_time: cancellation_time.to_owned(),
+            })
+        }
+    };
+    Ok(QuoteConfig {
+        tax,
+        currency,
+        booking,
+    })
+}
+
 /// Retained `amounts(price, config)` integer rounding.
 fn amounts(price: i64, config: TaxConfig) -> Result<(i64, i64, i64, i64), BusinessError> {
     let round = |n: i128, d: i128| -> i128 { (n + d / 2) / d };
@@ -700,6 +814,11 @@ struct RateFacts {
     min_nights: i64,
     max_nights: i64,
     party_id: String,
+    /// Rendered as the quote line's `rateName` (`""` when absent).
+    name: String,
+    /// Rendered as the quote line's `inclusions` (`package`, `""` absent).
+    package: String,
+    collection: Option<CollectionFacts>,
     child_bands: Vec<ChildBand>,
     calendar: Vec<CalendarDay>,
 }
@@ -797,20 +916,27 @@ fn rate_facts(record: &PmsRecord) -> Result<RateFacts, BusinessError> {
         min_nights: defaulted("minNights", 1, 1, 730)?,
         max_nights: defaulted("maxNights", 365, 1, 730)?,
         party_id: optional_text(&record.data, "partyId").unwrap_or_default(),
+        name: optional_text(&record.data, "name").unwrap_or_default(),
+        package: optional_text(&record.data, "package").unwrap_or_default(),
+        collection: CollectionFacts::parse(record.data.get("collection"))?,
         child_bands,
         calendar,
     })
 }
 
-fn room_type_capacity(record: &PmsRecord) -> Result<i64, BusinessError> {
+/// Room-type quote facts: occupancy capacity and the display name the
+/// quote line renders as `roomName`. A missing or non-string name
+/// fails closed (the retained quote render reads it unconditionally).
+fn room_type_facts(record: &PmsRecord) -> Result<(i64, String), BusinessError> {
     if record.kind != "room_type" {
         return Err(record_invalid());
     }
     object(&record.data)?;
-    integer(&record.data, "capacity")
+    let capacity = integer(&record.data, "capacity")
         .ok()
         .filter(|capacity| (1..=50).contains(capacity))
-        .ok_or_else(record_invalid)
+        .ok_or_else(record_invalid)?;
+    Ok((capacity, text(&record.data, "name")?))
 }
 
 #[derive(Clone, Debug)]
@@ -1268,7 +1394,7 @@ fn nightly_prices(
         .iter()
         .find(|room_type| room_type.id == line.type_id)
         .ok_or_else(record_not_found)?;
-    let capacity = room_type_capacity(room_type)?;
+    let (capacity, _) = room_type_facts(room_type)?;
     if line.departure <= line.arrival {
         return Err(conflict(
             "PMS_INVALID_DATES",
@@ -1434,6 +1560,237 @@ fn touch(record: &mut PmsRecord, now: i64) {
     record.updated_at = now;
 }
 
+/// One quoted line of the retained `bookingQuote` pre-pass: nightly
+/// prices, quantity-scaled money, the rendered collection, the line
+/// room policy (after the earliest-policy mutation) and the display
+/// names the quote string renders.
+struct QuotedLine {
+    nights: Vec<NightPrice>,
+    total: i128,
+    due_now: i128,
+    due_at_hotel: i128,
+    collection_rendered: String,
+    policy: Option<RoomPolicy>,
+    room_name: String,
+    rate_name: String,
+    inclusions: String,
+}
+
+/// The computed `bookingQuote` result: per-line quotes, grand totals,
+/// the earliest line's mutated policy (stamped on the reservation),
+/// and the re-rendered quote string when the command sent one.
+struct BookingQuote {
+    lines: Vec<QuotedLine>,
+    policy: Option<RoomPolicy>,
+    rendered: Option<String>,
+}
+
+/// Retained `bookingQuote` pre-pass (`pms-booking-domain.ts:206-271`):
+/// per-line dates/prices with a consumed-room tally against the
+/// pre-insert snapshot, collection due-now, room policies and grand
+/// totals. Pricing itself is the shared [`nightly_prices`] kernel;
+/// capacity reads the owner [`CapacityBook`] (the write loop rechecks
+/// as an invariant after pushing each stay).
+fn compute_booking_quote(
+    facts: &PmsReservationFacts,
+    input: &PmsReservationCreateInput,
+    config: QuoteConfig,
+    book: &CapacityBook<'_>,
+) -> Result<BookingQuote, BusinessError> {
+    if facts.property.state != "open" {
+        return Err(conflict(
+            "PMS_NOT_OPEN",
+            "This hotel is temporarily unavailable for bookings",
+        ));
+    }
+    let QuoteConfig {
+        tax,
+        currency,
+        booking,
+    } = config;
+    let business_date = facts.property.business_date.as_str();
+    let mut lines: Vec<QuotedLine> = Vec::with_capacity(input.rooms.len());
+    let mut consumed: std::collections::HashMap<(String, String), i64> =
+        std::collections::HashMap::new();
+    let mut total: i128 = 0;
+    let mut due_now: i128 = 0;
+    for line in &input.rooms {
+        if line.arrival.as_str() < business_date {
+            return Err(conflict(
+                "PMS_INVALID_DATES",
+                "Arrival cannot precede the hotel's business date",
+            ));
+        }
+        let nights = nightly_prices(facts, line, tax)?;
+        if !input.block_id.is_empty() {
+            check_block_quota(book, &input.block_id, line)?;
+        }
+        for night in &nights {
+            let key = (line.type_id.clone(), night.date.clone());
+            let used = consumed.get(&key).copied().unwrap_or(0);
+            let available = book.available(&line.type_id, &night.date, "", &input.block_id);
+            if available < used + line.quantity {
+                return Err(conflict("PMS_SOLD_OUT", "Not enough rooms on this date"));
+            }
+            consumed.insert(key, used + line.quantity);
+        }
+        let rate_record = facts
+            .rates
+            .iter()
+            .find(|rate| rate.id == line.rate_id)
+            .ok_or_else(record_not_found)?;
+        let rate = rate_facts(rate_record)?;
+        let room_type = facts
+            .room_types
+            .iter()
+            .find(|room_type| room_type.id == line.type_id)
+            .ok_or_else(record_not_found)?;
+        let (_, room_name) = room_type_facts(room_type)?;
+        let single_total: i128 = nights.iter().map(|night| i128::from(night.total)).sum();
+        let (single_due_now, collection_rendered) =
+            collection_amounts(single_total, rate.collection.as_ref());
+        let policy = room_policy(
+            booking.as_ref().map(BookingFacts::policy_facts),
+            rate.collection.as_ref(),
+            &line.arrival,
+            tax.tax_bps,
+            &JiffLocalDeadline,
+        )?;
+        let line_total = single_total * i128::from(line.quantity);
+        let line_due_now = single_due_now * i128::from(line.quantity);
+        total += line_total;
+        due_now += line_due_now;
+        lines.push(QuotedLine {
+            nights,
+            total: line_total,
+            due_now: line_due_now,
+            due_at_hotel: (single_total - single_due_now) * i128::from(line.quantity),
+            collection_rendered,
+            policy,
+            room_name,
+            rate_name: rate.name.clone(),
+            inclusions: rate.package.clone(),
+        });
+    }
+    safe(total)?;
+    // The quote-level policy is the earliest-deadline line policy
+    // (stable on ties), mutated in place like the retained object
+    // alias: its payment follows the money due now and its text swaps
+    // the pay-at-hotel sentence (first occurrence only, as JS
+    // `replace`).
+    let earliest = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, line)| line.policy.as_ref().map(|policy| (index, policy.deadline)))
+        .min_by_key(|(_, deadline)| *deadline)
+        .map(|(index, _)| index);
+    if let Some(index) = earliest
+        && let Some(policy) = &mut lines[index].policy
+    {
+        policy.payment = if due_now != 0 {
+            "online"
+        } else {
+            "pay_at_hotel"
+        };
+        policy.text = policy.text.replacen(
+            super::quote::PAY_AT_HOTEL_TEXT,
+            if due_now != 0 {
+                super::quote::ONLINE_PAYMENT_TEXT
+            } else {
+                super::quote::PAY_AT_HOTEL_TEXT
+            },
+            1,
+        );
+    }
+    let policy = earliest.and_then(|index| lines[index].policy.clone());
+    let rendered = if input.quote.is_some() {
+        let currency = currency.ok_or_else(record_invalid)?;
+        Some(render_booking_quote(
+            &facts.property.id,
+            &currency,
+            input,
+            &lines,
+            total,
+            due_now,
+            policy.as_ref(),
+        ))
+    } else {
+        None
+    };
+    Ok(BookingQuote {
+        lines,
+        policy,
+        rendered,
+    })
+}
+
+/// Hand-rendered `JSON.stringify(bookingQuote(...))` in the retained
+/// key order; string escaping matches JS (quote/backslash/control
+/// only, non-ASCII raw) via [`json_string`].
+fn render_booking_quote(
+    property_id: &str,
+    currency: &str,
+    input: &PmsReservationCreateInput,
+    lines: &[QuotedLine],
+    total: i128,
+    due_now: i128,
+    policy: Option<&RoomPolicy>,
+) -> String {
+    let mut rendered_lines: Vec<String> = Vec::with_capacity(lines.len());
+    for (line, quoted) in input.rooms.iter().zip(lines.iter()) {
+        let nights: Vec<String> = quoted
+            .nights
+            .iter()
+            .map(|night| {
+                format!(
+                    "{{\"date\":{},\"net\":{},\"service\":{},\"tax\":{},\"total\":{}}}",
+                    json_string(&night.date),
+                    night.net,
+                    night.service,
+                    night.tax,
+                    night.total
+                )
+            })
+            .collect();
+        let children: Vec<String> = line.child_ages.iter().map(|age| age.to_string()).collect();
+        let policy_part = quoted.policy.as_ref().map_or_else(String::new, |policy| {
+            format!(",\"policy\":{}", policy.rendered())
+        });
+        rendered_lines.push(format!(
+            "{{\"typeId\":{},\"rateId\":{},\"arrival\":{},\"departure\":{},\"adults\":{},\"childAges\":[{}],\"quantity\":{},\"roomName\":{},\"rateName\":{},\"inclusions\":{}{},\"nights\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{},\"collection\":{}}}",
+            json_string(&line.type_id),
+            json_string(&line.rate_id),
+            json_string(&line.arrival),
+            json_string(&line.departure),
+            line.adults,
+            children.join(","),
+            line.quantity,
+            json_string(&quoted.room_name),
+            json_string(&quoted.rate_name),
+            json_string(&quoted.inclusions),
+            policy_part,
+            nights.join(","),
+            quoted.total,
+            quoted.due_now,
+            quoted.due_at_hotel,
+            quoted.collection_rendered,
+        ));
+    }
+    let quote_policy = policy.map_or_else(String::new, |policy| {
+        format!(",\"policy\":{}", policy.rendered())
+    });
+    format!(
+        "{{\"propertyId\":{},\"currency\":{},\"lines\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{}{}}}",
+        json_string(property_id),
+        json_string(currency),
+        rendered_lines.join(","),
+        total,
+        due_now,
+        total - due_now,
+        quote_policy,
+    )
+}
+
 /// Plan one retained staff reservation command. The property row is already
 /// locked and `command.expected_version` must match it. Every stored fact is
 /// validated before any row is written, so malformed owner data fails closed
@@ -1512,6 +1869,22 @@ fn plan_create(
     now: i64,
     property_version: i64,
 ) -> Result<PmsReservationPlan, BusinessError> {
+    // Retained precedence (`pms-engine.ts:809-933`): the `bookingQuote`
+    // pre-pass prices and capacity-checks every line and verifies the
+    // sent quote string before guest resolution, so a stale price
+    // surfaces as `PMS_QUOTE_CHANGED` instead of a guest error.
+    let config = quote_config(&facts.property)?;
+    let business_date = facts.property.business_date.as_str();
+    let mut book = CapacityBook::new(facts, now)?;
+    let quoted = compute_booking_quote(facts, input, config, &book)?;
+    if let Some(quote) = &input.quote
+        && quoted.rendered.as_deref() != Some(quote.as_str())
+    {
+        return Err(conflict(
+            "PMS_QUOTE_CHANGED",
+            "Price or policy changed. Review a fresh quote before confirming",
+        ));
+    }
     let (guest_id, planned_guest) = match &input.guest_id {
         Some(guest_id) => {
             let guest = facts
@@ -1523,9 +1896,10 @@ fn plan_create(
             (guest.id.clone(), None)
         }
         None => {
-            let guest = input.guest.as_ref().ok_or_else(|| {
-                BusinessError::invalid("PMS_GUEST_REQUIRED", "Enter guest details")
-            })?;
+            let guest = input
+                .guest
+                .as_ref()
+                .ok_or_else(|| conflict("PMS_GUEST_REQUIRED", "Enter guest details"))?;
             let record = PmsRecord {
                 id: created_record_id("guest", key, &facts.property.id, ""),
                 kind: "guest".to_owned(),
@@ -1549,8 +1923,6 @@ fn plan_create(
             "A booking reference for this channel already exists",
         ));
     }
-    let config = tax_config(&facts.property)?;
-    let business_date = facts.property.business_date.as_str();
     let mut block = match &facts.block {
         Some(record) if !input.block_id.is_empty() && record.id == input.block_id => {
             let block = capacity_block(record)?;
@@ -1562,20 +1934,26 @@ fn plan_create(
         Some(_) | None if input.block_id.is_empty() => None,
         Some(_) | None => return Err(record_not_found()),
     };
-    let mut book = CapacityBook::new(facts, now)?;
     let mut evaluations = 0_usize;
     let reservation_id = created_record_id("reservation", key, &facts.property.id, "");
     let number = reservation_number(key, business_date)?;
     let mut stays = Vec::with_capacity(input.rooms.len());
     let mut accounts = Vec::with_capacity(input.rooms.len());
     for (index, line) in input.rooms.iter().enumerate() {
-        if line.arrival.as_str() < business_date || line.departure <= line.arrival {
-            return Err(conflict(
-                "PMS_INVALID_DATES",
-                "Stay date cannot be in the past and departure must be after arrival",
-            ));
-        }
-        let prices = nightly_prices(facts, line, config)?;
+        // Reuse the pre-pass nights; the stay policy follows the
+        // retained `.find` (`pms-engine.ts:918`): the first quoted line
+        // with this rate and dates carries it.
+        let prices = &quoted.lines[index].nights;
+        let stay_policy = input
+            .rooms
+            .iter()
+            .position(|other| {
+                other.rate_id == line.rate_id
+                    && other.arrival == line.arrival
+                    && other.departure == line.departure
+            })
+            .and_then(|matched| quoted.lines[matched].policy.as_ref())
+            .map(RoomPolicy::value);
         for quantity in 0..line.quantity {
             check_block_quota(&book, &input.block_id, line)?;
             book.check_capacity(
@@ -1598,7 +1976,7 @@ fn plan_create(
                 &facts.property.id,
                 &format!("{index}:{quantity}"),
             );
-            let stay = PmsRecord {
+            let mut stay = PmsRecord {
                 id: stay_id.clone(),
                 kind: "stay".to_owned(),
                 version: 1,
@@ -1619,6 +1997,9 @@ fn plan_create(
                     "segments": []
                 }),
             };
+            if let Some(policy) = &stay_policy {
+                stay.data["bookingPolicy"] = policy.clone();
+            }
             book.push(&stay)?;
             let account = PmsRecord {
                 id: account_id,
@@ -1646,7 +2027,7 @@ fn plan_create(
         }
     }
     book.reconcile(&facts.room_types, &mut evaluations)?;
-    let reservation = PmsRecord {
+    let mut reservation = PmsRecord {
         id: reservation_id.clone(),
         kind: "reservation".to_owned(),
         version: 1,
@@ -1659,15 +2040,26 @@ fn plan_create(
             "externalRef": input.external_ref,
             "groupName": input.group_name,
             "notes": input.notes,
-            "state": "confirmed",
+            "state": if input.payment_pending {
+                "payment_pending"
+            } else {
+                "confirmed"
+            },
             "createdBy": actor.board.user_id,
             "history": [{
                 "at": now,
                 "actor": actor.board.user_id,
-                "action": PmsReservationOperation::Create.history_action()
+                "action": if input.payment_pending {
+                    "Awaiting online payment"
+                } else {
+                    "Reservation confirmed"
+                }
             }]
         }),
     };
+    if let Some(policy) = &quoted.policy {
+        reservation.data["bookingPolicy"] = policy.value();
+    }
     let source_key = (!input.external_ref.is_empty())
         .then(|| format!("reservation:{}:{}", input.source, input.external_ref));
     Ok(PmsReservationPlan {

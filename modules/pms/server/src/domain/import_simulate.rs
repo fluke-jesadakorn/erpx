@@ -60,6 +60,9 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fmt;
 
+pub use super::quote::{BookingPolicyFacts, JiffLocalDeadline, LocalDeadlinePort};
+use super::quote::{ONLINE_PAYMENT_TEXT, PAY_AT_HOTEL_TEXT, RoomPolicy, json_string};
+
 /// Retained `textField` / `moneyField` / `idField` bounds (`domain/pms.ts`).
 pub const MAX_TEXT: usize = 2_000;
 pub const MAX_ID: usize = 128;
@@ -992,20 +995,6 @@ pub struct PricingConfig {
     pub tax_inclusive: bool,
 }
 
-/// The booking-settings facts a quote's room policies price from: the
-/// property `config.booking` cancellation defaults plus the `timezone`
-/// and `checkIn` the retained derivation reads (`pms-booking-domain.ts:
-/// 201-205`; projected from `pms_properties.config_json` by
-/// `domain::property_cutover::project_cutover_facts`). Presence is the
-/// whole gate — the retained `roomPolicy` ignores `published`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BookingPolicyFacts<'a> {
-    pub timezone: &'a str,
-    pub check_in: &'a str,
-    pub cancellation_days: i64,
-    pub cancellation_time: &'a str,
-}
-
 /// The retained `PMS_POLICY_TIME` failure (`pms-booking-domain.ts:192-196`):
 /// the cancellation wall time does not exist or cannot be resolved on
 /// that date. Collect-class, like every `need()` failure.
@@ -1014,106 +1003,6 @@ fn policy_time_error() -> SimulateError {
         "PMS_POLICY_TIME",
         "Cancellation time does not exist on this date; contact the hotel".to_owned(),
     )
-}
-
-/// The local-deadline port: epoch milliseconds of one wall-clock
-/// `date`+`time` (`HH:MM`) in an IANA `timezone`, exactly as the retained
-/// `localDeadline` (`pms-booking-domain.ts:170-200`) computes it —
-/// including rejecting wall times inside a DST gap and resolving an
-/// autumn-overlap wall time to its earlier instant. Implementations
-/// report every unresolvable input as [`policy_time_error`]'s failure;
-/// the planners never guess an offset.
-pub trait LocalDeadlinePort: Send + Sync {
-    fn local_deadline(&self, date: &str, time: &str, timezone: &str) -> Result<i64, SimulateError>;
-}
-
-/// jiff-backed deadline port over the bundled IANA database (the same
-/// `TimeZone::get` resolution the operations/support owners use).
-///
-/// The TS fixed-point iteration is replicated literally so every zone —
-/// including DST gaps, overlaps and exotic historical transitions —
-/// resolves exactly as `localDeadline` does: start from the desired wall
-/// time read as UTC epoch, repeatedly correct by the difference between
-/// the desired wall time and the candidate's wall time in the zone
-/// (four passes, as retained), reject when the wall time does not exist
-/// on that date, and on the autumn overlap step back one hour to the
-/// earlier instant when that also reads as the desired wall time.
-/// Unknown zones and unparseable dates/times fail closed with
-/// `PMS_POLICY_TIME`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct JiffLocalDeadline;
-
-impl LocalDeadlinePort for JiffLocalDeadline {
-    fn local_deadline(&self, date: &str, time: &str, timezone: &str) -> Result<i64, SimulateError> {
-        use jiff::tz::TimeZone;
-        let zone =
-            TimeZone::get(timezone).map_err(|_| policy_time_error())?;
-        let days = parse_date(date).ok_or_else(policy_time_error)?;
-        let (hh, mm) = parse_hh_mm(time).ok_or_else(policy_time_error)?;
-        let desired = days
-            .checked_mul(86_400_000)
-            .and_then(|day_ms| day_ms.checked_add((hh * 60 + mm) * 60_000))
-            .ok_or_else(policy_time_error)?;
-        // The candidate instant's wall time in the zone, reinterpreted
-        // as a UTC epoch — the retained `local(n)` reading.
-        let wall = |instant_ms: i64| -> Result<i64, SimulateError> {
-            let zoned = jiff::Timestamp::from_millisecond(instant_ms)
-                .map_err(|_| policy_time_error())?
-                .to_zoned(zone.clone());
-            let as_utc = zoned
-                .datetime()
-                .to_zoned(TimeZone::UTC)
-                .map_err(|_| policy_time_error())?;
-            Ok(as_utc.timestamp().as_millisecond())
-        };
-        let mut result = desired;
-        for _ in 0..4 {
-            let correction = desired
-                .checked_sub(wall(result)?)
-                .ok_or_else(policy_time_error)?;
-            result = result
-                .checked_add(correction)
-                .ok_or_else(policy_time_error)?;
-        }
-        if wall(result)? != desired {
-            return Err(policy_time_error());
-        }
-        // On the autumn DST overlap use the earlier deadline.
-        let earlier = result
-            .checked_sub(3_600_000)
-            .ok_or_else(policy_time_error)?;
-        if wall(earlier)? == desired {
-            result = earlier;
-        }
-        Ok(result)
-    }
-}
-
-/// Strict `HH:MM` (`00:00`–`23:59`) parts; anything else is a wall time
-/// the retained `Date.parse` form cannot name.
-fn parse_hh_mm(value: &str) -> Option<(i64, i64)> {
-    let bytes = value.as_bytes();
-    if bytes.len() != 5 || bytes[2] != b':' {
-        return None;
-    }
-    let digit = |byte: u8| -> Option<i64> {
-        if byte.is_ascii_digit() {
-            Some(i64::from(byte - b'0'))
-        } else {
-            None
-        }
-    };
-    let (h1, h2, m1, m2) = (
-        digit(bytes[0])?,
-        digit(bytes[1])?,
-        digit(bytes[3])?,
-        digit(bytes[4])?,
-    );
-    let (hh, mm) = (h1 * 10 + h2, m1 * 10 + m2);
-    if hh > 23 || mm > 59 {
-        return None;
-    }
-    Some((hh, mm))
 }
 
 /// One `roomSelectionSchema` line (`pms-booking-domain.ts:81-89`) after
@@ -1385,10 +1274,6 @@ fn nightly_prices(
     Ok(prices)
 }
 
-fn json_string(value: &str) -> String {
-    serde_json::to_string(&Value::from(value)).unwrap_or_default()
-}
-
 /// Retained `collectionAmounts` due-now derivation for one room.
 fn collection_due_now(single_total: i128, rate_data: &Value) -> (i128, String) {
     let collection = rate_data
@@ -1432,52 +1317,6 @@ fn collection_due_now(single_total: i128, rate_data: &Value) -> (i128, String) {
         _ => 0,
     };
     (due_now, rendered)
-}
-
-/// The online-payment sentence the retained policy text ends with when
-/// money is due now (`pms-booking-domain.ts:204,260`).
-const ONLINE_PAYMENT_TEXT: &str = "Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.";
-const PAY_AT_HOTEL_TEXT: &str = "Pay at the hotel.";
-
-/// One line's retained `roomPolicy` result (`pms-booking-domain.ts:201-205`)
-/// before the quote-level earliest-policy mutation
-/// (`pms-booking-domain.ts:258-261`). `collection_rendered` is the same
-/// rendering [`collection_due_now`] embeds in the quote line, present
-/// only when the rate carries a collection object (the retained policy
-/// omits an absent `collection` key entirely).
-#[derive(Clone, Debug)]
-struct RoomPolicy {
-    deadline: i64,
-    timezone: String,
-    payment: &'static str,
-    collection_rendered: Option<String>,
-    fee_tax_bps: i64,
-    text: String,
-}
-
-impl RoomPolicy {
-    /// `JSON.stringify` rendering in the retained key order: `deadline`,
-    /// `timezone`, `payment`, `collection` (when present), `feeTaxBps`,
-    /// `text`.
-    fn rendered(&self) -> String {
-        let mut parts = vec![
-            format!("\"deadline\":{}", self.deadline),
-            format!("\"timezone\":{}", json_string(&self.timezone)),
-            format!("\"payment\":{}", json_string(self.payment)),
-        ];
-        if let Some(collection) = &self.collection_rendered {
-            parts.push(format!("\"collection\":{collection}"));
-        }
-        parts.push(format!("\"feeTaxBps\":{}", self.fee_tax_bps));
-        parts.push(format!("\"text\":{}", json_string(&self.text)));
-        format!("{{{}}}", parts.join(","))
-    }
-
-    /// The policy as the record value the engine stamps
-    /// (`bookingPolicy: quoted.policy` / the line's `policy`).
-    fn value(&self) -> Value {
-        serde_json::from_str(&self.rendered()).unwrap_or(Value::Null)
-    }
 }
 
 /// Retained `roomPolicy` (`pms-booking-domain.ts:201-205`): `None` on the
@@ -1531,7 +1370,9 @@ fn room_policy(
         .checked_sub(days)
         .ok_or_else(policy_time_error)?;
     let date = format_day(date_days);
-    let deadline = deadline_port.local_deadline(&date, deadline_time, facts.timezone)?;
+    let deadline = deadline_port
+        .local_deadline(&date, deadline_time, facts.timezone)
+        .map_err(|error| SimulateError::new(error.kind, error.code, error.message.to_owned()))?;
     let fee = override_i64("cancellationFeePercent")?.unwrap_or(0);
     let method = collection.map_or("", |policy| data_str(policy, "method"));
     let online = !method.is_empty() && method != "pay_at_hotel";
@@ -5518,7 +5359,7 @@ mod tests {
                 error.message,
                 "Cancellation time does not exist on this date; contact the hotel"
             );
-            assert!(!error.abort);
+            assert_eq!(error.kind, FailureKind::Conflict);
         }
     }
 
@@ -5533,11 +5374,11 @@ mod tests {
             date: &str,
             time: &str,
             timezone: &str,
-        ) -> Result<i64, SimulateError> {
+        ) -> Result<i64, BusinessError> {
             match (date, time, timezone) {
                 ("2025-12-31", "12:00", "Asia/Bangkok") => Ok(1767157200000),
                 ("2026-11-01", "01:30", "America/New_York") => Ok(1793511000000),
-                _ => Err(policy_time_error()),
+                _ => Err(crate::domain::quote::policy_time_error()),
             }
         }
     }
@@ -5550,8 +5391,8 @@ mod tests {
             _date: &str,
             _time: &str,
             _timezone: &str,
-        ) -> Result<i64, SimulateError> {
-            Err(policy_time_error())
+        ) -> Result<i64, BusinessError> {
+            Err(crate::domain::quote::policy_time_error())
         }
     }
 

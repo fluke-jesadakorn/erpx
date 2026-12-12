@@ -4,13 +4,15 @@
 pub mod application_reservation;
 #[path = "../../../modules/pms/server/src/application/room_board.rs"]
 pub mod application_room_board;
+#[path = "../../../modules/pms/server/src/domain/quote.rs"]
+pub mod quote;
 #[path = "../../../modules/pms/server/src/domain/reservation.rs"]
 pub mod reservation;
 #[path = "../../../modules/pms/server/src/domain/room_board.rs"]
 pub mod room_board;
 
 pub mod domain {
-    pub use crate::{reservation, room_board};
+    pub use crate::{quote, reservation, room_board};
 }
 pub mod application {
     pub use crate::{application_reservation as reservation, application_room_board as room_board};
@@ -153,6 +155,9 @@ fn create_command() -> PmsReservationCommand {
             group_name: String::new(),
             notes: String::new(),
             block_id: String::new(),
+            quote: None,
+            payment_pending: false,
+            currency: None,
             rooms: vec![line()],
         }),
     }
@@ -466,7 +471,7 @@ fn create_rejects_missing_guest_past_dates_sold_out_and_duplicate_reference() {
     }
     let error = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap_err();
     assert_eq!(code(&error), "PMS_GUEST_REQUIRED");
-    assert_eq!(error.kind, FailureKind::InvalidInput);
+    assert_eq!(error.kind, FailureKind::Conflict);
 
     let mut command = create_command();
     if let PmsReservationCommandInput::Create(input) = &mut command.input {
@@ -837,4 +842,314 @@ fn cancel_marks_stays_and_reservation_and_refuses_fees_or_checked_in_stays() {
         plan_reservation_command(&actor(), &key, &facts, &cancel_command(), 7_000).is_ok(),
         "retained reservation.cancel is not blocked by day close"
     );
+}
+
+// Quote goldens adapted from `domain::import_simulate` TS goldens
+// (`QUOTE_STRING` no-policy; QUOTE_B 7% tax + policy; QUOTE_C deposit
+// 30% + 20% fee; QUOTE_D 0-day clamp to check-in) with this harness's
+// property id. Facts: THB, Asia/Bangkok, check-in 14:00, 100000/night.
+fn golden_facts(
+    booking: Option<(i64, &str)>,
+    collection: bool,
+    tax_bps: i64,
+) -> PmsReservationFacts {
+    let mut facts = base_facts();
+    facts.property.business_date = "2026-01-01".into();
+    let mut config = json!({
+        "currency": "THB", "taxBps": tax_bps, "serviceBps": 0,
+        "taxInclusive": false, "timezone": "Asia/Bangkok", "checkIn": "14:00"
+    });
+    if let Some((days, time)) = booking {
+        config["booking"] = json!({"cancellationDays": days, "cancellationTime": time});
+    }
+    facts.property.config_json = config.to_string();
+    facts.room_types[0].data["name"] = json!("Std");
+    let mut rate = json!({
+        "name": "Base", "typeId": "type-1", "from": "2026-01-01", "to": "2026-12-31",
+        "price": 100000, "extraAdult": 0, "includedGuests": 2, "minNights": 1,
+        "maxNights": 365, "stopSell": false, "closedArrival": false,
+        "closedDeparture": false, "partyId": "", "package": "", "active": true,
+        "childBands": [], "calendar": []
+    });
+    if collection {
+        rate["collection"] = json!({
+            "method": "deposit", "depositPercent": 30, "changesAllowed": true,
+            "cancellationsAllowed": true, "cancellationDays": 1,
+            "cancellationTime": "23:59", "cancellationFeePercent": 20
+        });
+    }
+    facts.rates[0].data = rate;
+    facts
+}
+
+fn golden_command(quote: Option<&str>) -> PmsReservationCommand {
+    let mut command = create_command();
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.rooms = vec![PmsReservationLine {
+            type_id: "type-1".into(),
+            rate_id: "rate-1".into(),
+            arrival: "2026-01-02".into(),
+            departure: "2026-01-05".into(),
+            adults: 1,
+            child_ages: vec![],
+            quantity: 1,
+        }];
+        input.quote = quote.map(str::to_owned);
+    }
+    command
+}
+
+const GOLDEN_NO_POLICY: &str = "{\"propertyId\":\"property\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":0,\"total\":100000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":0,\"total\":100000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":0,\"total\":100000}],\"total\":300000,\"dueNow\":0,\"dueAtHotel\":300000,\"collection\":{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":300000,\"dueNow\":0,\"dueAtHotel\":300000}";
+
+const GOLDEN_B: &str = "{\"propertyId\":\"property\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"policy\":{\"deadline\":1767157200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"},\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"collection\":{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"policy\":{\"deadline\":1767157200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"}}";
+
+const GOLDEN_C: &str = "{\"propertyId\":\"property\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"policy\":{\"deadline\":1767286740000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"online\",\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true,\"cancellationsAllowed\":true,\"cancellationDays\":1,\"cancellationTime\":\"23:59\",\"cancellationFeePercent\":20},\"feeTaxBps\":700,\"text\":\"Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.\"},\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000}],\"total\":321000,\"dueNow\":96300,\"dueAtHotel\":224700,\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true,\"cancellationsAllowed\":true,\"cancellationDays\":1,\"cancellationTime\":\"23:59\",\"cancellationFeePercent\":20}}],\"total\":321000,\"dueNow\":96300,\"dueAtHotel\":224700,\"policy\":{\"deadline\":1767286740000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"online\",\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true,\"cancellationsAllowed\":true,\"cancellationDays\":1,\"cancellationTime\":\"23:59\",\"cancellationFeePercent\":20},\"feeTaxBps\":700,\"text\":\"Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.\"}}";
+
+const GOLDEN_D: &str = "{\"propertyId\":\"property\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"policy\":{\"deadline\":1767337200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2026-01-02 14:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"},\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"collection\":{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"policy\":{\"deadline\":1767337200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2026-01-02 14:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"}}";
+
+#[test]
+fn create_verifies_ts_quote_goldens_and_stamps_booking_policy() {
+    let key = CommandKey::new("reservation-create-0010").unwrap();
+    // No-policy golden: no bookingPolicy key anywhere.
+    let facts = golden_facts(None, false, 0);
+    let plan =
+        plan_reservation_command(&actor(), &key, &facts, &golden_command(Some(GOLDEN_NO_POLICY)), 5_000)
+            .unwrap();
+    assert!(plan.reservation.data.get("bookingPolicy").is_none());
+    assert!(plan.stays[0].data.get("bookingPolicy").is_none());
+
+    // QUOTE_B: booking-only policy stamps reservation and stay.
+    let facts = golden_facts(Some((2, "12:00")), false, 700);
+    let plan =
+        plan_reservation_command(&actor(), &key, &facts, &golden_command(Some(GOLDEN_B)), 5_000)
+            .unwrap();
+    let policy_b = json!({
+        "deadline": 1767157200000_i64, "timezone": "Asia/Bangkok",
+        "payment": "pay_at_hotel", "feeTaxBps": 700,
+        "text": "Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel."
+    });
+    assert_eq!(plan.reservation.data["bookingPolicy"], policy_b);
+    assert_eq!(plan.stays[0].data["bookingPolicy"], policy_b);
+
+    // QUOTE_C: collection overrides win; dueNow flips payment online.
+    let facts = golden_facts(Some((2, "12:00")), true, 700);
+    let plan =
+        plan_reservation_command(&actor(), &key, &facts, &golden_command(Some(GOLDEN_C)), 5_000)
+            .unwrap();
+    let policy_c = json!({
+        "deadline": 1767286740000_i64, "timezone": "Asia/Bangkok", "payment": "online",
+        "collection": {
+            "method": "deposit", "depositPercent": 30, "changesAllowed": true,
+            "cancellationsAllowed": true, "cancellationDays": 1,
+            "cancellationTime": "23:59", "cancellationFeePercent": 20
+        },
+        "feeTaxBps": 700,
+        "text": "Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits."
+    });
+    assert_eq!(plan.reservation.data["bookingPolicy"], policy_c);
+    assert_eq!(plan.stays[0].data["bookingPolicy"], policy_c);
+
+    // QUOTE_D: 0-day deadline at 23:59 clamps to check-in 14:00.
+    let facts = golden_facts(Some((0, "23:59")), false, 700);
+    let plan =
+        plan_reservation_command(&actor(), &key, &facts, &golden_command(Some(GOLDEN_D)), 5_000)
+            .unwrap();
+    assert_eq!(plan.reservation.data["bookingPolicy"]["deadline"], json!(1767337200000_i64));
+    assert_eq!(
+        plan.stays[0].data["bookingPolicy"]["text"],
+        json!("Free cancellation until 2026-01-02 14:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.")
+    );
+
+    // One tampered character collects as PMS_QUOTE_CHANGED.
+    let facts = golden_facts(Some((2, "12:00")), false, 700);
+    let tampered = GOLDEN_B.replacen("1767157200000", "1767157200001", 1);
+    let error = plan_reservation_command(
+        &actor(),
+        &key,
+        &facts,
+        &golden_command(Some(&tampered)),
+        5_000,
+    )
+    .unwrap_err();
+    assert_eq!(code(&error), "PMS_QUOTE_CHANGED");
+    assert_eq!(error.kind, FailureKind::Conflict);
+}
+
+#[test]
+fn create_quote_precedes_guest_and_payment_pending_state() {
+    let key = CommandKey::new("reservation-create-0011").unwrap();
+    let facts = golden_facts(None, false, 0);
+    let mut command = create_command();
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.guest = None;
+        input.quote = Some("bogus".into());
+    }
+    let error = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap_err();
+    assert_eq!(code(&error), "PMS_QUOTE_CHANGED");
+
+    let mut command = create_command();
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.payment_pending = true;
+    }
+    let plan = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap();
+    assert_eq!(plan.reservation.data["state"], "payment_pending");
+    assert_eq!(
+        plan.reservation.data["history"][0]["action"],
+        "Awaiting online payment"
+    );
+}
+
+#[test]
+fn create_reservation_policy_is_the_earliest_line_policy() {
+    let key = CommandKey::new("reservation-create-0012").unwrap();
+    let facts = golden_facts(Some((2, "12:00")), false, 700);
+    let mut command = golden_command(None);
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.rooms = vec![
+            PmsReservationLine {
+                type_id: "type-1".into(),
+                rate_id: "rate-1".into(),
+                arrival: "2026-01-10".into(),
+                departure: "2026-01-12".into(),
+                adults: 1,
+                child_ages: vec![],
+                quantity: 1,
+            },
+            PmsReservationLine {
+                type_id: "type-1".into(),
+                rate_id: "rate-1".into(),
+                arrival: "2026-01-05".into(),
+                departure: "2026-01-07".into(),
+                adults: 1,
+                child_ages: vec![],
+                quantity: 1,
+            },
+        ];
+    }
+    let plan = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap();
+    assert_eq!(plan.stays.len(), 2);
+    assert_eq!(
+        plan.reservation.data["bookingPolicy"],
+        plan.stays[1].data["bookingPolicy"],
+        "earliest-deadline line (second) stamps the reservation"
+    );
+    assert!(
+        plan.stays[0].data["bookingPolicy"]["deadline"].as_i64().unwrap()
+            > plan.reservation.data["bookingPolicy"]["deadline"].as_i64().unwrap()
+    );
+}
+
+#[test]
+fn create_deposit_ceils_per_unit_before_quantity_scaling() {
+    let key = CommandKey::new("reservation-create-0013").unwrap();
+    let mut facts = golden_facts(None, true, 0);
+    facts.rates[0].data["price"] = json!(100001);
+    facts.rates[0].data["collection"] =
+        json!({"method": "deposit", "depositPercent": 30, "changesAllowed": true});
+    for number in ["102", "103"] {
+        facts.rooms.push(record(
+            &format!("room-{number}"),
+            "room",
+            json!({
+                "number": number, "typeId": "type-1", "active": true,
+                "cleanliness": "clean", "cleaningCycle": 0, "dnd": false
+            }),
+        ));
+    }
+    let mut command = golden_command(None);
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.rooms = vec![PmsReservationLine {
+            type_id: "type-1".into(),
+            rate_id: "rate-1".into(),
+            arrival: "2026-01-02".into(),
+            departure: "2026-01-03".into(),
+            adults: 1,
+            child_ages: vec![],
+            quantity: 3,
+        }];
+        // Per-unit ceil: ceil(100001 * 30%) = 30001, x3 = 90003 (not 90000).
+        input.quote = Some("{\"propertyId\":\"property\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-03\",\"adults\":1,\"childAges\":[],\"quantity\":3,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"nights\":[{\"date\":\"2026-01-02\",\"net\":100001,\"service\":0,\"tax\":0,\"total\":100001}],\"total\":300003,\"dueNow\":90003,\"dueAtHotel\":210000,\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":300003,\"dueNow\":90003,\"dueAtHotel\":210000}".into());
+    }
+    let plan = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap();
+    assert_eq!(plan.stays.len(), 3);
+}
+
+#[test]
+fn create_rejects_dst_gap_cancellation_deadline() {
+    let key = CommandKey::new("reservation-create-0014").unwrap();
+    let mut facts = golden_facts(Some((0, "02:30")), false, 0);
+    facts.property.business_date = "2026-03-01".into();
+    facts.property.config_json = json!({
+        "currency": "USD", "taxBps": 0, "serviceBps": 0, "taxInclusive": false,
+        "timezone": "America/New_York", "checkIn": "14:00",
+        "booking": {"cancellationDays": 0, "cancellationTime": "02:30"}
+    })
+    .to_string();
+    facts.rates[0].data["from"] = json!("2026-03-01");
+    facts.rates[0].data["to"] = json!("2026-03-31");
+    let mut command = golden_command(None);
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.rooms[0].arrival = "2026-03-08".into();
+        input.rooms[0].departure = "2026-03-09".into();
+    }
+    let error = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap_err();
+    assert_eq!(code(&error), "PMS_POLICY_TIME");
+    assert_eq!(error.kind, FailureKind::Conflict);
+}
+
+#[test]
+fn create_rejects_grand_total_overflow() {
+    let key = CommandKey::new("reservation-create-0015").unwrap();
+    let mut facts = golden_facts(None, false, 0);
+    facts.rates[0].data["price"] = json!(99_999_999_999_i64);
+    facts.rates[0].data["to"] = json!("2027-12-31");
+    facts.rates[0].data["maxNights"] = json!(730);
+    for index in 2..=200 {
+        facts.rooms.push(record(
+            &format!("room-{index}"),
+            "room",
+            json!({
+                "number": format!("{index}"), "typeId": "type-1", "active": true,
+                "cleanliness": "clean", "cleaningCycle": 0, "dnd": false
+            }),
+        ));
+    }
+    let mut command = golden_command(None);
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.rooms = vec![PmsReservationLine {
+            type_id: "type-1".into(),
+            rate_id: "rate-1".into(),
+            arrival: "2026-01-02".into(),
+            departure: "2027-12-31".into(),
+            adults: 1,
+            child_ages: vec![],
+            quantity: 200,
+        }];
+    }
+    let error = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap_err();
+    assert_eq!(code(&error), "PMS_MONEY_OVERFLOW");
+}
+
+#[test]
+fn create_quote_rendering_escapes_names_like_json_stringify() {
+    let key = CommandKey::new("reservation-create-0016").unwrap();
+    let mut facts = golden_facts(None, false, 0);
+    facts.room_types[0].data["name"] = json!("A\"B");
+    facts.rates[0].data["name"] = json!("C\\D");
+    facts.rates[0].data["package"] = json!("é😀");
+    let mut command = golden_command(None);
+    if let PmsReservationCommandInput::Create(input) = &mut command.input {
+        input.rooms = vec![PmsReservationLine {
+            type_id: "type-1".into(),
+            rate_id: "rate-1".into(),
+            arrival: "2026-01-02".into(),
+            departure: "2026-01-03".into(),
+            adults: 1,
+            child_ages: vec![],
+            quantity: 1,
+        }];
+        input.quote = Some(r#"{"propertyId":"property","currency":"THB","lines":[{"typeId":"type-1","rateId":"rate-1","arrival":"2026-01-02","departure":"2026-01-03","adults":1,"childAges":[],"quantity":1,"roomName":"A\"B","rateName":"C\\D","inclusions":"é😀","nights":[{"date":"2026-01-02","net":100000,"service":0,"tax":0,"total":100000}],"total":100000,"dueNow":0,"dueAtHotel":100000,"collection":{"method":"pay_at_hotel","depositPercent":30,"changesAllowed":true}}],"total":100000,"dueNow":0,"dueAtHotel":100000}"#.into());
+    }
+    let plan = plan_reservation_command(&actor(), &key, &facts, &command, 5_000).unwrap();
+    assert_eq!(plan.stays.len(), 1);
 }

@@ -24,7 +24,7 @@ use erpx_platform_shared_server::public::{
 use serde::Deserialize;
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
-const BODY_LIMIT: usize = 64 * 1024;
+const BODY_LIMIT: usize = 256 * 1024;
 const QUERY_LIMIT: usize = 2 * 1024;
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
@@ -395,6 +395,12 @@ struct CommandBody {
     #[serde(default)]
     block_id: Option<String>,
     #[serde(default)]
+    quote: Option<String>,
+    #[serde(default)]
+    payment_pending: bool,
+    #[serde(default)]
+    currency: Option<String>,
+    #[serde(default)]
     rooms: Vec<RoomBody>,
     #[serde(default)]
     fee: i64,
@@ -417,6 +423,9 @@ fn decode_command(value: serde_json::Value) -> Result<PmsReservationCommand, Bus
                 || body.guest.is_some()
                 || body.guest_id.is_some()
                 || body.block_id.is_some()
+                || body.quote.is_some()
+                || body.payment_pending
+                || body.currency.is_some()
                 || body.fee != 0 =>
         {
             return Err(command_invalid());
@@ -426,6 +435,9 @@ fn decode_command(value: serde_json::Value) -> Result<PmsReservationCommand, Bus
                 || body.source.is_some()
                 || body.guest.is_some()
                 || body.guest_id.is_some()
+                || body.quote.is_some()
+                || body.payment_pending
+                || body.currency.is_some()
                 || body.block_id.is_some() =>
         {
             return Err(command_invalid());
@@ -460,6 +472,9 @@ fn decode_command(value: serde_json::Value) -> Result<PmsReservationCommand, Bus
                 group_name: body.group_name.unwrap_or_default(),
                 notes: body.notes.unwrap_or_default(),
                 block_id: body.block_id.unwrap_or_default(),
+                quote: body.quote,
+                payment_pending: body.payment_pending,
+                currency: body.currency,
                 rooms,
             })
         }
@@ -552,5 +567,71 @@ async fn command(
     match result {
         Ok(reply) => bounded(reply.value()),
         Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_command;
+    use crate::domain::reservation::{PmsReservationCommandInput, PmsReservationOperation};
+    use serde_json::json;
+
+    fn create_body() -> serde_json::Value {
+        json!({
+            "operation": "reservation.create",
+            "propertyId": "property",
+            "expectedVersion": 1,
+            "source": "front desk",
+            "guest": {"name": "Guest", "email": "guest@example.test", "phone": "0800000000"},
+            "rooms": [{
+                "typeId": "type-1", "rateId": "rate-1",
+                "arrival": "2026-11-04", "departure": "2026-11-06", "adults": 2
+            }]
+        })
+    }
+
+    #[test]
+    fn create_accepts_quote_payment_pending_and_currency() {
+        let mut body = create_body();
+        body["quote"] = json!("{\"total\":1}");
+        body["paymentPending"] = json!(true);
+        body["currency"] = json!("THB");
+        let command = decode_command(body).unwrap();
+        assert_eq!(command.operation(), PmsReservationOperation::Create);
+        let PmsReservationCommandInput::Create(input) = command.input else {
+            panic!("create input");
+        };
+        assert_eq!(input.quote.as_deref(), Some("{\"total\":1}"));
+        assert!(input.payment_pending);
+        assert_eq!(input.currency.as_deref(), Some("THB"));
+    }
+
+    #[test]
+    fn change_and_cancel_reject_create_only_quote_fields() {
+        let mut change = create_body();
+        change["operation"] = json!("reservation.change");
+        change["reservationId"] = json!("reservation-1");
+        change["reason"] = json!("Guest changed dates");
+        change["quote"] = json!("{}");
+        assert!(decode_command(change).is_err());
+
+        let mut cancel = create_body();
+        cancel["operation"] = json!("reservation.cancel");
+        cancel["reservationId"] = json!("reservation-1");
+        cancel["reason"] = json!("Guest cancelled");
+        cancel["rooms"] = json!([]);
+        cancel["currency"] = json!("THB");
+        assert!(decode_command(cancel).is_err());
+
+        let mut unknown = create_body();
+        unknown["surprise"] = json!(true);
+        assert!(decode_command(unknown).is_err());
+    }
+
+    #[test]
+    fn oversized_quote_is_invalid() {
+        let mut body = create_body();
+        body["quote"] = json!("x".repeat(100_001));
+        assert!(decode_command(body).is_err());
     }
 }
