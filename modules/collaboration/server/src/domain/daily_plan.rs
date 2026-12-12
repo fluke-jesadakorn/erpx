@@ -58,7 +58,7 @@ pub fn parse_iso_date(value: Option<&str>) -> Result<String, BusinessError> {
     if valid_iso_date(date) {
         Ok(date.to_owned())
     } else {
-        Err(validation("Invalid iso date"))
+        Err(validation("Invalid ISO date"))
     }
 }
 

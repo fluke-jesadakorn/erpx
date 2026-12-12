@@ -284,7 +284,9 @@ mod tests {
             let seen = self.seen.clone();
             Box::pin(async move {
                 seen.lock().unwrap().push(format!("save:{}", request.key));
-                Ok(serde_json::json!({"date": "2026-09-26", "version": 1}))
+                Ok(
+                    serde_json::json!({"date": "2026-09-26", "version": 1, "href": "/work/actions"}),
+                )
             })
         }
     }
@@ -439,6 +441,140 @@ mod tests {
         assert_eq!(
             seen.lock().unwrap().iter().filter(|s| s.starts_with("read:")).count(),
             3
+        );
+    }
+
+    async fn raw_exact(addr: std::net::SocketAddr, raw: &str) -> (u16, String, String) {
+        let (status, _, text) = http(addr, raw).await;
+        let mut parts = text.splitn(2, "\r\n\r\n");
+        let head = parts.next().unwrap_or("").to_ascii_lowercase();
+        let body = parts.next().unwrap_or("").to_owned();
+        (status, head, body)
+    }
+
+    #[tokio::test]
+    async fn exact_bytes_codes_and_dispatch_pins() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = start(seen.clone()).await;
+        let host = "Host: acme.example.test\r\nConnection: close\r\n\r\n";
+        // Success: exact body (href canonicalized) and exact header values.
+        let raw = format!("GET /api/v1/holdings/acme/daily-plan?date=2026-09-26 HTTP/1.1\r\n{host}");
+        let (status, head, body) = raw_exact(addr, &raw).await;
+        assert_eq!(status, 200);
+        assert!(head.contains("cache-control: private, no-store"));
+        assert!(head.contains("content-type: application/json"));
+        assert!(head.contains("referrer-policy: no-referrer"));
+        assert!(head.contains("x-content-type-options: nosniff"));
+        assert_eq!(
+            body,
+            r#"{"data":{"choices":[{"href":"/holdings/acme/work/actions","id":"task-1"}],"date":"2026-09-26","hiddenCount":0,"items":[],"sourcesUnavailable":false,"version":1}}"#
+        );
+        // Percent-encoded query name decodes before lookup (URLSearchParams).
+        let raw =
+            format!("GET /api/v1/holdings/acme/daily-plan?d%61te=2026-09-26 HTTP/1.1\r\n{host}");
+        assert_eq!(raw_exact(addr, &raw).await.0, 200);
+        // Missing, empty and malformed dates are the TS ZodError body.
+        for suffix in ["", "?date=", "?date=garbage", "?date=%ZZ"] {
+            let raw = format!("GET /api/v1/holdings/acme/daily-plan{suffix} HTTP/1.1\r\n{host}");
+            let (status, head, body) = raw_exact(addr, &raw).await;
+            assert_eq!(status, 422, "{suffix}");
+            assert!(!head.contains("cache-control"), "{suffix}");
+            assert_eq!(
+                body,
+                r#"{"error":{"code":"VALIDATION_FAILED","message":"Invalid ISO date"}}"#,
+                "{suffix}"
+            );
+        }
+        // Unknown holding: exact NOT_FOUND, resolved before the date rule.
+        let raw = format!(
+            "GET /api/v1/holdings/other/daily-plan?date=2026-09-26 HTTP/1.1\r\n{host}"
+        );
+        let (status, _, body) = raw_exact(addr, &raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+        // POST success: exact body, canonicalization also applies on save.
+        let body_in = r#"{"date":"2026-09-26","expectedVersion":0,"items":[]}"#;
+        let raw = format!(
+            "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nIdempotency-Key: plan-key-0001\r\nConnection: close\r\n\r\n{body_in}",
+            body_in.len()
+        );
+        let (status, head, body) = raw_exact(addr, &raw).await;
+        assert_eq!(status, 200);
+        assert!(head.contains("cache-control: private, no-store"));
+        assert_eq!(
+            body,
+            r#"{"data":{"date":"2026-09-26","href":"/holdings/acme/work/actions","version":1}}"#
+        );
+        // Exact TS ApiError bodies for the origin and command-key rules.
+        let raw = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://evil.example.test\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        let (status, _, body) = raw_exact(addr, raw).await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+        let raw = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        let (status, _, body) = raw_exact(addr, raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Provide an Idempotency-Key to save your plan."}}"#
+        );
+        // Duplicate single-value headers fail closed before the backend.
+        let dup_origin = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Length: 2\r\nIdempotency-Key: plan-key-0001\r\nConnection: close\r\n\r\n{}";
+        let (status, _, body) = raw_exact(addr, dup_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"COLLABORATION_REQUEST_INVALID","message":"Use one unambiguous request header value."}}"#
+        );
+        let dup_key = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 2\r\nIdempotency-Key: plan-key-0001\r\nIdempotency-Key: plan-key-0002\r\nConnection: close\r\n\r\n{}";
+        let (status, _, body) = raw_exact(addr, dup_key).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"COLLABORATION_REQUEST_INVALID","message":"Use one unambiguous request header value."}}"#
+        );
+        // Body rules run only after origin and key pass.
+        let raw = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 8\r\nIdempotency-Key: plan-key-0001\r\nConnection: close\r\n\r\nnot json";
+        let (status, _, body) = raw_exact(addr, raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"INVALID_JSON","message":"Provide a valid collaboration command."}}"#
+        );
+        let raw = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 2\r\nIdempotency-Key: plan-key-0001\r\nConnection: close\r\n\r\n[]";
+        let (status, _, body) = raw_exact(addr, raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"COLLABORATION_INPUT_INVALID","message":"Provide a valid collaboration value."}}"#
+        );
+        // Unregistered target resolves before origin/key (sibling convention).
+        let raw = "POST /api/v1/holdings/other/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://evil.example.test\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        let (status, _, body) = raw_exact(addr, raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+        // Router dispatch: unsupported method and unknown path are empty.
+        let raw = format!(
+            "DELETE /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, body) = raw_exact(addr, &raw).await;
+        assert_eq!(status, 405);
+        assert_eq!(body, "");
+        let raw = format!(
+            "GET /api/v1/holdings/acme/weekly-plan?date=2026-09-26 HTTP/1.1\r\n{host}"
+        );
+        let (status, _, body) = raw_exact(addr, &raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, "");
+        assert_eq!(
+            seen.lock().unwrap().iter().filter(|s| s.starts_with("read:")).count(),
+            2
+        );
+        assert_eq!(
+            seen.lock().unwrap().iter().filter(|s| s.starts_with("save:")).count(),
+            1
         );
     }
 }
