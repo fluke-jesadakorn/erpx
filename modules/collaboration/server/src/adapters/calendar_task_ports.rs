@@ -703,6 +703,22 @@ mod tests {
             let hr_actor = actor(&["people.manage"]);
             let view = task("hr");
 
+            // Roster reschedule fails closed while no rescheduler
+            // is bound (composition binds the people-payroll engine).
+            let shift = CalendarShiftReschedule {
+                id: "shift-1".into(),
+                expected_version: 1,
+                date: "2026-01-27".into(),
+                start_time: "09:00".into(),
+                end_time: "17:00".into(),
+                reason: "Coverage change".into(),
+            };
+            let error = ports
+                .reschedule_roster_shift(&mut *connection, &hr_actor, &shift)
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "CALENDAR_COMMAND_UNAVAILABLE");
+
             // Plan: eligible assignee passes; ineligible fails 422.
             ports
                 .clearance_plan(&mut *connection, &hr_actor, &view, Some("owner-1"))
