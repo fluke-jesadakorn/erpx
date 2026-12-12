@@ -13,6 +13,7 @@
 
 mod application;
 mod command;
+mod cross_ports;
 mod domain;
 mod http;
 mod postgres;
@@ -37,6 +38,10 @@ pub use domain::{
 pub use command::{
     ExpenseActorResolver, PgExpenseCommandPort, PgExpenseCommandPortDefault,
     PgExpenseCommandRoute, PgExpenseCommandStaff, pg_expense_command_port,
+};
+pub use cross_ports::{
+    PgExpenseAiAllowed, PgExpenseApproval, PgExpenseAttachmentsFlags, PgExpenseHeartbeat,
+    PgExpensePayers, PgExpenseProvider,
 };
 pub use http::{ExpensePorts, router, router_with_ports};
 pub use postgres::{

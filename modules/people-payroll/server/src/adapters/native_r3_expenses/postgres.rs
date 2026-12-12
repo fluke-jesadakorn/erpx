@@ -1310,14 +1310,16 @@ impl ExpenseAiPort for PgExpenseAiStatus {
 
     fn request<'a>(
         &'a self,
-        _: &'a ExpenseActor,
-        _: &'a str,
-        _: &'a Value,
-        _: &'a str,
+        actor: &'a ExpenseActor,
+        id: &'a str,
+        body: &'a Value,
+        key: &'a str,
     ) -> OwnerFuture<'a, Value> {
-        // AI enqueue is a write; it stays with the retired TypeScript
-        // handler behind the composition-supplied port.
-        Box::pin(async { Err(unavailable()) })
+        let pool = self.pool.clone();
+        let cross = self.cross.clone();
+        Box::pin(async move {
+            super::cross_ports::expense_ai_request(pool, cross, actor, id, body, key).await
+        })
     }
 }
 
