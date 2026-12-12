@@ -1197,6 +1197,14 @@ pub fn mount(
                     .map_err(|_| "PRIVATE_API_CALENDAR_CONFIGURATION_INVALID")?,
             );
         }
+        if !calendar_post_targets.is_empty() {
+            router = router.merge(
+                erpx_collaboration_server::public::calendar_post_http::calendar_post_router(
+                    calendar_post_targets,
+                )
+                .map_err(|_| "PRIVATE_API_CALENDAR_CONFIGURATION_INVALID")?,
+            );
+        }
     }
 
     // Workflow lane 32: inbox failed-metrics read.
