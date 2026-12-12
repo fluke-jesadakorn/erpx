@@ -503,31 +503,28 @@ mod tests {
             .unwrap();
 
             // Wrong context ref rejects and freezes nothing.
-            sqlx::query("BEGIN ISOLATION LEVEL SERIALIZABLE")
-                .execute(&mut *connection)
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
                 .await
                 .unwrap();
-            let error = bind_clearance_evidence(
-                &mut *connection,
-                &input(ids(&["set-2"]), "hr"),
-            )
-            .await
-            .unwrap_err();
+            let error = bind_clearance_evidence(&mut *tx, &input(ids(&["set-2"]), "hr"))
+                .await
+                .unwrap_err();
             let PgTransactionError::Business(error) = error else {
                 panic!("context failure must be business: {error:?}");
             };
             assert_eq!(error.code, "ATTACHMENT_BINDING_CONTEXT");
-            sqlx::query("ROLLBACK").execute(&mut *connection).await.unwrap();
+            tx.rollback().await.unwrap();
 
             // Exact context binds draft -> bound with its event.
-            sqlx::query("BEGIN ISOLATION LEVEL SERIALIZABLE")
-                .execute(&mut *connection)
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
                 .await
                 .unwrap();
-            bind_clearance_evidence(&mut *connection, &input(ids(&["set-1"]), "hr"))
+            bind_clearance_evidence(&mut *tx, &input(ids(&["set-1"]), "hr"))
                 .await
                 .unwrap();
-            sqlx::query("COMMIT").execute(&mut *connection).await.unwrap();
+            tx.commit().await.unwrap();
             let state: String =
                 sqlx::query_scalar("SELECT state FROM attachment_sets WHERE id='set-1'")
                     .fetch_one(&mut *connection)
