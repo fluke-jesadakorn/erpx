@@ -214,8 +214,10 @@ async fn create(State(state): State<Arc<State2>>, Path(slug): Path<String>, requ
             .targets
             .get(&(host, slug.clone()))
             .ok_or_else(missing)?;
-        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        if origin != target.origin {
+        // TS route parity (commerce [...path] route): absent Origin is
+        // served; a present Origin must be the exact registered origin.
+        let origin = unique_header(&headers, ORIGIN_HEADER)?;
+        if origin.is_some_and(|v| v != target.origin) {
             return Err(forbidden());
         }
         let key = unique_header(&headers, KEY_HEADER)?
@@ -283,5 +285,176 @@ mod tests {
             }])
             .is_err()
         );
+    }
+
+    use std::sync::Mutex;
+
+    const PATH: &str = "/api/v1/holdings/acme/commerce/sales-service-products";
+    const ORIGIN: &str = "https://acme.example.test";
+    const BODY: &str = r#"{"itemType":"service","sku":"SVC-1","name":"Support","price":"10.00"}"#;
+    const VIEW: &str = r#"{"companyId":"co-1","available":true,"contextKey":"ctx-1","currency":"THB","canCreate":true,"products":[{"id":"p1","sku":"SVC-1","name":"Support","unit":"each","priceMinor":1000,"taxBps":0,"status":"active","version":1}],"unavailableReason":null}"#;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+    }
+
+    impl Probe {
+        fn run(&self, op: &str, request: &SalesServiceProductsHttpRequest<'_>) -> Result<Value, BusinessError> {
+            let key = request.key.map_or("-", |k| k.as_str());
+            self.seen
+                .lock()
+                .unwrap()
+                .push(format!("{op}|{}|{}|{key}", request.host, request.holding_slug));
+            if let Some(error) = &self.fail {
+                return Err(error.clone());
+            }
+            Ok(match op {
+                "list" => serde_json::from_str(VIEW).unwrap(),
+                _ => serde_json::json!({"id": format!("products-{key}"), "version": 1}),
+            })
+        }
+    }
+
+    impl SalesServiceProductsHttpBackend for Probe {
+        fn list<'a>(&'a self, request: SalesServiceProductsHttpRequest<'a>) -> SalesServiceProductsHttpFuture<'a, Value> {
+            let result = self.run("list", &request);
+            Box::pin(async move { result })
+        }
+        fn create<'a>(&'a self, request: SalesServiceProductsHttpRequest<'a>) -> SalesServiceProductsHttpFuture<'a, Value> {
+            let result = self.run("create", &request);
+            Box::pin(async move { result })
+        }
+    }
+
+    async fn server(probe: Probe) -> std::net::SocketAddr {
+        let router = commerce_sales_service_products_http_router(vec![SalesServiceProductsHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: ORIGIN.into(),
+            backend: Arc::new(probe),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        (status, serde_json::from_str(body).unwrap_or(Value::Null), text)
+    }
+
+    fn get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    fn post(path: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        let key = key.map_or_else(String::new, |v| format!("Idempotency-Key: {v}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn get_success_exact_body_and_headers() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen: seen.clone(), fail: None }).await;
+        let (status, body, headers) = http(addr, get(PATH, "acme.example.test", None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data": serde_json::from_str::<Value>(VIEW).unwrap()}));
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+        let (status, body, _) = http(addr, get(PATH, "acme.example.test", Some(ORIGIN))).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data": serde_json::from_str::<Value>(VIEW).unwrap()}));
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            ["list|acme.example.test|acme|-", "list|acme.example.test|acme|-"]
+        );
+    }
+
+    #[tokio::test]
+    async fn post_success_exact_body_absent_origin_served() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen: seen.clone(), fail: None }).await;
+        // TS route parity: absent Origin is served on POST too.
+        let (status, body, headers) = http(addr, post(PATH, None, Some("key-0001"), BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"products-key-0001","version":1}}));
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        let (status, body, _) = http(addr, post(PATH, Some(ORIGIN), Some("key-0002"), BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"products-key-0002","version":1}}));
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            ["create|acme.example.test|acme|key-0001", "create|acme.example.test|acme|key-0002"]
+        );
+    }
+
+    #[tokio::test]
+    async fn error_branches_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen: seen.clone(), fail: None }).await;
+        let forbidden = serde_json::json!({"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}});
+        let key_required = serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}});
+        let malformed_body = serde_json::json!({"error":{"code":"COMMERCE_SALES_SERVICE_PRODUCTS_REQUEST_INVALID","message":"Use one bounded Sales service product request."}});
+        let cases: Vec<(String, u16, Value)> = vec![
+            (post(PATH, Some("https://evil.example.test"), Some("key-0001"), BODY), 403, forbidden.clone()),
+            (get(PATH, "acme.example.test", Some("https://evil.example.test")), 403, forbidden),
+            (post(PATH, Some(ORIGIN), None, BODY), 422, key_required.clone()),
+            (post(PATH, Some(ORIGIN), Some("bad key"), BODY), 422, key_required),
+        ];
+        for (raw, want_status, want_body) in &cases {
+            let (status, body, _) = http(addr, raw.clone()).await;
+            assert_eq!(status, *want_status, "{raw}");
+            assert_eq!(body, *want_body, "{raw}");
+        }
+        let (status, body, _) = http(addr, get(&format!("{PATH}?x=1"), "acme.example.test", None)).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, malformed_body);
+        let (status, body, _) = http(addr, post(PATH, Some(ORIGIN), Some("key-0001"), "{")).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, malformed_body);
+        let (status, body, _) = http(addr, post(PATH, Some(ORIGIN), Some("key-0001"), "[1]")).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, malformed_body);
+        let (status, body, _) = http(addr, get(PATH, "other.example.test", None)).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}}));
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn backend_error_passthrough_exact_body() {
+        let fail = BusinessError::new(
+            FailureKind::Conflict,
+            "SALES_SERVICE_PRODUCT_SOURCE_CHANGED",
+            "The original Sales posting, product or price source changed before completion.",
+        );
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen, fail: Some(fail) }).await;
+        let (status, body, _) = http(addr, get(PATH, "acme.example.test", None)).await;
+        assert_eq!(status, 409);
+        assert_eq!(body, serde_json::json!({"error":{"code":"SALES_SERVICE_PRODUCT_SOURCE_CHANGED","message":"The original Sales posting, product or price source changed before completion."}}));
     }
 }
