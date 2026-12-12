@@ -143,6 +143,9 @@
     "./domain/hospitality-rollout": "./src/domain/hospitality-rollout.ts",
     "./domain/package-commands": "./src/domain/package-commands.ts",
     "./domain/booking": "./src/domain/booking.ts",
+    "./domain/pms-booking": "./src/domain/pms-booking.ts",
+    "./domain/pms-inventory": "./src/domain/pms-inventory.ts",
+    "./domain/pms-error": "./src/domain/pms-error.ts",
     "./domain/home": "./src/domain/home.ts",
     "./domain/pms-model": "./src/domain/pms-model.ts",
     "./domain/pms": "./src/domain/pms.ts"

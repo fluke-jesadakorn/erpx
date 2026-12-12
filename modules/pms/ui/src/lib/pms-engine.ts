@@ -1,10 +1,10 @@
 import {availableReceiptSources,captureReceiptAllocationCredit} from "@erpx/pms-ui/lib/pms-receipt-funding";
 import { dailyRoomReport, readiness, nightBlockers } from "@erpx/pms-ui/lib/pms-read";
 export { dailyRoomReport, readiness, nightBlockers } from "@erpx/pms-ui/lib/pms-read";
-import { PmsError } from "@erpx/pms-ui/lib/pms-error";
-export { PmsError } from "@erpx/pms-ui/lib/pms-error";
-import { availability, groupPickupCount, stayGroupAllowance } from "@erpx/pms-ui/lib/pms-inventory-domain";
-export { availability } from "@erpx/pms-ui/lib/pms-inventory-domain";
+import { PmsError } from "@erpx/pms-server/public/rules/pms";
+export { PmsError } from "@erpx/pms-server/public/rules/pms";
+import { availability, groupPickupCount, stayGroupAllowance } from "@erpx/pms-server/public/rules/pms-inventory";
+export { availability } from "@erpx/pms-server/public/rules/pms-inventory";
 import {
   nightlyPrices,
   bookingQuote,
@@ -13,7 +13,7 @@ import {
   collectionPolicySchema,
   guestInputSchema,
   roomSelectionSchema,
-} from "@erpx/pms-ui/lib/pms-booking-domain";
+} from "@erpx/pms-server/public/rules/pms-booking";
 import { z } from "zod";
 import {
   amounts,

@@ -1,4 +1,4 @@
-import { cancellationEligibility, localDeadline } from "@erpx/pms-ui/lib/pms-booking";
+import { cancellationEligibility, localDeadline } from "@erpx/pms-server/public/rules/pms-booking";
 import {
   bookingPaymentStatus,
   cancelPublicReservation,

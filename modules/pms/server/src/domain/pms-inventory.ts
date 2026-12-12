@@ -1,4 +1,4 @@
-import { records, type Snapshot, type Stay } from "@erpx/pms-server/public/rules/pms-model";
+import { records, type Snapshot, type Stay } from "./pms-model";
 /** Legacy stays have one room type for their entire stay. */
 export function stayTypeOnDate(stay: Stay, date: string) {
   return stay.roomTypePeriods?.find(period => period.from <= date && period.to > date)?.typeId ?? stay.typeId;

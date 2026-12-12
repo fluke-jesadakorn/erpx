@@ -1,1 +1,1 @@
-export {availability} from "@erpx/pms-ui/lib/pms-inventory";
+export { availability, groupPickupCount, stayGroupAllowance, stayGroupBlock, stayTypeOnDate } from "@erpx/pms-server/domain/pms-inventory";

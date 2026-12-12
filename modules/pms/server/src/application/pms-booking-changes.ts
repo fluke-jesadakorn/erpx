@@ -1,9 +1,9 @@
-import { stayGroupBlock } from "@erpx/pms-ui/lib/pms-inventory-domain";
+import { stayGroupBlock } from "@erpx/pms-server/domain/pms-inventory";
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { z } from 'zod';
 import { record, records, dates, plusDays, type Snapshot } from "@erpx/pms-server/domain/pms";
-import { bookingQuote, roomSelectionSchema, type RoomSelection, type BookingQuote } from "@erpx/pms-ui/lib/pms-booking-domain";
-import { availability } from "@erpx/pms-ui/lib/pms-inventory-domain";
+import { bookingQuote, roomSelectionSchema, type RoomSelection, type BookingQuote } from "@erpx/pms-server/domain/pms-booking";
+import { availability } from "@erpx/pms-server/domain/pms-inventory";
 import { availableReceiptSources } from "@erpx/pms-ui/lib/pms-receipt-funding";
 import { bookingRevisionPurchasePurpose, type PmsPropertyPurchase, type PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
 import { executePms } from "@erpx/pms-ui/lib/pms-engine";

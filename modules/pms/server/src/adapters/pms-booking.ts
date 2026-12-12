@@ -4,7 +4,7 @@ import {bookingEmailDeliveryPayload} from "@erpx/pms-server/adapters/booking-ema
 import "server-only";
 import {publicSurfaceOrigin} from '@erpx/identity-access-server/public/public-surface-entry';
 import { createHash, createHmac, randomUUID, randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
-import { type BookingSearch } from "@erpx/pms-ui/lib/pms-booking";
+import { type BookingSearch } from "@erpx/pms-server/public/rules/pms-booking";
 import { type Kind, type Property, type Snapshot } from "@erpx/pms-server/public/rules/pms";
 import { effects as persistPmsEffects, persistPmsRecords } from "../public/pms";
 import {stripeCall} from '@erpx/pos-server/public/stripe-provider';

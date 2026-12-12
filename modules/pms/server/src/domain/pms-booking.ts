@@ -8,11 +8,12 @@ import {
   plusDays,
   record,
   records,
-  type Snapshot,
   type BookingPolicy,
-} from "@erpx/pms-server/public/rules/pms";
-import { availability, stayGroupAllowance } from "@erpx/pms-ui/lib/pms-inventory-domain";
-import { PmsError } from "@erpx/pms-ui/lib/pms-error";
+  type CollectionPolicy,
+  type Snapshot,
+} from "./pms";
+import { availability, stayGroupAllowance } from "./pms-inventory";
+import { PmsError } from "./pms-error";
 const need = (value: unknown, code: string, message: string) => {
   if (!value) throw new PmsError(code, message);
 };
@@ -102,7 +103,8 @@ export const searchSchema = z
   );
 export type RoomSelection = z.infer<typeof roomSelectionSchema>;
 export type BookingSearch = z.infer<typeof searchSchema>;
-export function collectionAmounts(total: number, collection?: import("@erpx/pms-server/public/rules/pms-model").CollectionPolicy) {
+// Server-rendered quote only; absent policy is supplied by the server payload (mirrored by the Rust quote render).
+export function collectionAmounts(total: number, collection?: CollectionPolicy) {
   const policy = collection ?? { method: "pay_at_hotel", depositPercent: 30, changesAllowed: true };
   const dueNow = policy.method === "full" ? total : policy.method === "deposit"
     ? Number((BigInt(total) * BigInt(policy.depositPercent) + BigInt(99)) / BigInt(100)) : 0;
@@ -198,7 +200,7 @@ export function localDeadline(date: string, time: string, timezone: string) {
   if (local(result - 3600000) === desired) result -= 3600000;
   return result;
 }
-function roomPolicy(s:Snapshot,arrival:string,collection:import("@erpx/pms-server/public/rules/pms-model").CollectionPolicy|undefined):BookingPolicy|undefined{
+function roomPolicy(s:Snapshot,arrival:string,collection:CollectionPolicy|undefined):BookingPolicy|undefined{
  const c=s.property.config,b=c.booking;if(!b)return undefined;
  const days=collection?.cancellationDays??b.cancellationDays,time=collection?.cancellationTime??b.cancellationTime,deadlineTime=days===0&&time>c.checkIn?c.checkIn:time,date=plusDays(arrival,-days),fee=collection?.cancellationFeePercent??0;
  return {deadline:localDeadline(date,deadlineTime,c.timezone),timezone:c.timezone,payment:collection?.method&&collection.method!=='pay_at_hotel'?'online':'pay_at_hotel',collection,feeTaxBps:c.taxBps,text:`${collection?.cancellationsAllowed===false?'Contact the hotel for cancellation.':`${fee?`Cancellation fee ${fee}% of the accepted stay total`:'Free cancellation'} until ${date} ${deadlineTime} (${c.timezone}). After this deadline, contact the hotel.`} ${collection?.method&&collection.method!=='pay_at_hotel'?'Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.':'Pay at the hotel.'}`};

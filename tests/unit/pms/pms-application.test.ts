@@ -141,7 +141,9 @@ for(const operation of ['charge','reverse'] as const)it(`stale POS ${operation} 
  await expect(promise).rejects.toMatchObject({code:'PMS_VERSION_CONFLICT',details:{currentVersion:2}});
 });
 
-import { availability, groupPickupCount, stayTypeOnDate } from "@erpx/pms-ui/lib/pms-inventory-domain";
+import { availability, groupPickupCount, stayTypeOnDate } from "@erpx/pms-server/public/rules/pms-inventory";
+import { bookingQuote } from "@erpx/pms-server/public/rules/pms-booking";
+import { defaultConfig, pmsAccountKeys } from "@erpx/pms-server/public/rules/pms-model";
 import { record, records, type DataMap, type Kind, type Snapshot } from "@erpx/pms-server/public/rules/pms";
 it("inactive Hotel controls retain frozen-mail retry without permitting new booking or settlement",()=>{
  const purchases={"pms.reservations":{newWork:false,settleExisting:false,history:true}};
@@ -465,4 +467,28 @@ it('actual standard PMS Today keeps native hotel sources and handover work selec
   const html=renderHotelRoute('/holdings/test/pms/dashboard?homeView=handover',createElement(CurrencyProvider,money));
   expect(html).toContain('ui-page-header');expect(html).toContain('data-appearance="standard"');expect(html).toContain('id="pms-work"');expect(html).toContain('id="pms-handover"');expect(html).toContain('Prepare handover');expect(html).toContain('Original source hotel');expect(html).not.toContain('name="recipientIds"');expect(network).not.toHaveBeenCalled();
  }finally{network.mockRestore();}
+});
+
+const quoteRec=(id:string,kind:string,data:unknown)=>({id,kind,version:1,updatedAt:0,data});
+function quoteSnapshot(withPolicy:boolean,withBooking:boolean){
+  const config={...defaultConfig,taxBps:700,serviceBps:0,accounts:Object.fromEntries(pmsAccountKeys.map(k=>[k,"acct"])) as typeof defaultConfig.accounts,...(withBooking?{booking:{published:true,description:"d",address:"a",contactEmail:"a@example.test",contactPhone:"1",cancellationDays:1,cancellationTime:"12:00",roomContent:[],rateIds:["rate-1"]}}:{})};
+  return {property:{id:"prop-1",companyId:"co-1",branchId:"br-1",name:"Hotel",businessDate:"2026-01-01",state:"open",version:1,config},asOf:0,records:[
+    quoteRec("type-1","room_type",{name:"Std",capacity:4,amenities:""}),
+    quoteRec("room-1","room",{number:"101",typeId:"type-1",building:"",floor:"",active:true,cleanliness:"inspected",dnd:false,observedOccupied:null}),
+    quoteRec("rate-1","rate",{name:"Base",typeId:"type-1",from:"2026-01-01",to:"2026-12-31",price:100000,extraAdult:10000,includedGuests:2,minNights:1,maxNights:30,stopSell:false,closedArrival:false,closedDeparture:false,market:"public",partyId:"",package:"",active:true,...(withPolicy?{collection:{method:"deposit",depositPercent:30,changesAllowed:true,cancellationsAllowed:true,cancellationDays:1,cancellationTime:"23:59",cancellationFeePercent:20}}:{})}),
+  ]} as never;
+}
+const quoteSelection=[{typeId:"type-1",rateId:"rate-1",arrival:"2026-01-02",departure:"2026-01-05",adults:2,childAges:[],quantity:1}];
+it("server quote matches the captured golden JSON with a server policy payload",()=>{
+  expect(JSON.stringify(bookingQuote(quoteSnapshot(true,true),quoteSelection))).toBe(`{"propertyId":"prop-1","currency":"THB","lines":[{"typeId":"type-1","rateId":"rate-1","arrival":"2026-01-02","departure":"2026-01-05","adults":2,"childAges":[],"quantity":1,"roomName":"Std","rateName":"Base","inclusions":"","policy":{"deadline":1767286740000,"timezone":"Asia/Bangkok","payment":"online","collection":{"method":"deposit","depositPercent":30,"changesAllowed":true,"cancellationsAllowed":true,"cancellationDays":1,"cancellationTime":"23:59","cancellationFeePercent":20},"feeTaxBps":700,"text":"Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits."},"nights":[{"date":"2026-01-02","net":100000,"service":0,"tax":7000,"total":107000},{"date":"2026-01-03","net":100000,"service":0,"tax":7000,"total":107000},{"date":"2026-01-04","net":100000,"service":0,"tax":7000,"total":107000}],"total":321000,"dueNow":96300,"dueAtHotel":224700,"collection":{"method":"deposit","depositPercent":30,"changesAllowed":true,"cancellationsAllowed":true,"cancellationDays":1,"cancellationTime":"23:59","cancellationFeePercent":20}}],"total":321000,"dueNow":96300,"dueAtHotel":224700,"policy":{"deadline":1767286740000,"timezone":"Asia/Bangkok","payment":"online","collection":{"method":"deposit","depositPercent":30,"changesAllowed":true,"cancellationsAllowed":true,"cancellationDays":1,"cancellationTime":"23:59","cancellationFeePercent":20},"feeTaxBps":700,"text":"Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits."}}`);
+});
+it("server quote without a policy payload renders pay-at-hotel with nothing due now",()=>{
+  const quote=bookingQuote(quoteSnapshot(false,false),quoteSelection);
+  expect(quote.dueNow).toBe(0);
+  expect(JSON.stringify(quote)).toBe(`{"propertyId":"prop-1","currency":"THB","lines":[{"typeId":"type-1","rateId":"rate-1","arrival":"2026-01-02","departure":"2026-01-05","adults":2,"childAges":[],"quantity":1,"roomName":"Std","rateName":"Base","inclusions":"","nights":[{"date":"2026-01-02","net":100000,"service":0,"tax":7000,"total":107000},{"date":"2026-01-03","net":100000,"service":0,"tax":7000,"total":107000},{"date":"2026-01-04","net":100000,"service":0,"tax":7000,"total":107000}],"total":321000,"dueNow":0,"dueAtHotel":321000,"collection":{"method":"pay_at_hotel","depositPercent":30,"changesAllowed":true}}],"total":321000,"dueNow":0,"dueAtHotel":321000}`);
+});
+it("the UI preview surface exports no quote function",async()=>{
+  const preview=await import("@erpx/pms-ui/lib/pms-booking") as Record<string,unknown>;
+  expect(preview.bookingQuote).toBeUndefined();
+  expect(preview.bookingOffers).toBeUndefined();
 });

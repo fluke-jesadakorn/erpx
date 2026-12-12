@@ -1,7 +1,7 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import { record, type Snapshot } from "@erpx/pms-server/domain/pms";
-import type { RoomSelection } from "@erpx/pms-ui/lib/pms-booking-domain";
+import type { RoomSelection } from "./pms-booking";
 
 export type PmsPropertyPurchase = {
   propertyId: string;

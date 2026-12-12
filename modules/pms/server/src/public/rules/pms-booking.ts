@@ -1,5 +1,3 @@
-export {bookingQuote,bookingOffers} from "@erpx/pms-ui/lib/pms-booking";
+export { bookingQuote, bookingOffers, cancellationEligibility, localDeadline, collectionAmounts, nightlyPrices, childBandsSchema, collectionPolicySchema, bookingSettingsSchema, guestInputSchema, roomSelectionSchema, searchSchema } from "@erpx/pms-server/domain/pms-booking";
 
-export type {BookingQuote,RoomSelection,BookingSearch} from "@erpx/pms-ui/lib/pms-booking-domain";
-
-export { guestInputSchema } from "@erpx/pms-ui/lib/pms-booking-domain";
+export type { BookingQuote, RoomSelection, BookingSearch } from "@erpx/pms-server/domain/pms-booking";

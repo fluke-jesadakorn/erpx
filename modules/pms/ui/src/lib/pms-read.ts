@@ -1,4 +1,4 @@
-import { availability } from "@erpx/pms-ui/lib/pms-inventory-domain";
+import { availability } from "@erpx/pms-server/public/rules/pms-inventory";
 import { pmsAccountKeys, records, type PmsRecord, type Property, type Snapshot } from "@erpx/pms-server/public/rules/pms-model";
 
 export type PmsSetupFacts = { hasRoomTypes: boolean; hasActiveRooms: boolean; hasActiveRates: boolean };

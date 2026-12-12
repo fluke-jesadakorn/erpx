@@ -1,7 +1,7 @@
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { z } from "zod";
-import { bookingOffers as evaluateOffers, bookingQuote as evaluateQuote, cancellationEligibility, roomSelectionSchema, searchSchema, type BookingSearch } from "@erpx/pms-ui/lib/pms-booking-domain";
-import { availability as evaluateAvailability } from "@erpx/pms-ui/lib/pms-inventory-domain";
+import { bookingOffers as evaluateOffers, bookingQuote as evaluateQuote, cancellationEligibility, roomSelectionSchema, searchSchema, type BookingSearch } from "@erpx/pms-server/domain/pms-booking";
+import { availability as evaluateAvailability } from "@erpx/pms-server/domain/pms-inventory";
 import { record, records, type Kind, type Property, type Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms, PmsError, type Effects } from "@erpx/pms-ui/lib/pms-engine";
 import { bookingPublicUrl, type BookingEnv, type BookingPaymentRow, type PaymentAllocation } from "@erpx/pms-server/domain/booking";
