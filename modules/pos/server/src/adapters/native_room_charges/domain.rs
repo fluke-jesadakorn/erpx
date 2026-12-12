@@ -60,6 +60,119 @@ pub struct PackageDecision {
     pub settle_existing: bool,
 }
 
+/// The three purchased hotel capabilities the retained TS client reads for
+/// this queue, always under `ERPX_POS_PACKAGE_ENFORCEMENT` (client.ts
+/// `readPurchasedAccesses` list). Deliberately not the work-probe
+/// `pos.sales` / `pms.front-desk` overlays.
+pub const ROOM_CHARGE_CAPABILITIES: [&str; 3] = [
+    "pos.hotel-charge",
+    "pms.guest-accounts",
+    "finance.hotel-posting",
+];
+
+/// Purchase axes this derivation consumes. Composition maps its
+/// `CapabilityPurpose::History` / `SettleExisting` results (already folded
+/// through `allowed_by_mode`) onto these variants.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RoomChargePurpose {
+    History,
+    SettleExisting,
+}
+
+/// Primitive owner-side facts composition resolves in the holding
+/// transaction (permission booleans, workspace department flag, purchased
+/// axes). No identity or commercial type crosses into this crate, and no
+/// header is fabricated: these facts replace the serialized
+/// `x-erpx-pos-room-actor` / `x-erpx-pos-room-package` decisions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoomChargeDecisionInput {
+    pub user_id: String,
+    pub person_user_ids: Vec<String>,
+    pub pos_approve: bool,
+    pub pms_approve: bool,
+    /// Caller derives this as `department_id.is_some()` (TS
+    /// `Boolean(actor.departmentId)`).
+    pub department: bool,
+    /// Caller derives this as `mode != Disabled` for
+    /// `ERPX_POS_PACKAGE_ENFORCEMENT`.
+    pub enforced: bool,
+    /// `(capability, purpose, allowed_by_mode)` rows, purchase_axes shape.
+    pub axes: Vec<(String, RoomChargePurpose, bool)>,
+}
+
+fn axis_allowed(axes: &[(String, RoomChargePurpose, bool)], cap: &str, purpose: RoomChargePurpose) -> bool {
+    axes.iter()
+        .any(|(name, kept, allowed)| name == cap && *kept == purpose && *allowed)
+}
+
+/// Derive the actor decision exactly as the retained TS client does
+/// (`[userId, ...personUserIds]`), prepending the caller's own user id.
+/// The person-alias set is not proven to contain self, so own id is
+/// prepended unconditionally and de-duplicated (order preserved).
+pub fn derive_actor_decision(
+    user_id: &str,
+    person_user_ids: &[String],
+    pos_approve: bool,
+    pms_approve: bool,
+    department: bool,
+) -> ActorDecision {
+    let mut self_ids = vec![user_id.to_owned()];
+    for id in person_user_ids {
+        if !self_ids.iter().any(|kept| kept == id) {
+            self_ids.push(id.clone());
+        }
+    }
+    ActorDecision {
+        pos_approve,
+        pms_approve,
+        department,
+        self_ids,
+    }
+}
+
+/// Derive the package decision exactly as the retained TS client does:
+/// disabled mode (`enforced == false`, no purchased access read) yields
+/// `(false, true, true)`; otherwise history/settle-existing require every
+/// one of the three hotel capabilities to allow that axis. A missing axis
+/// fails closed. Non-hotel capability axes are ignored.
+pub fn derive_package_decision(
+    enforced: bool,
+    axes: &[(String, RoomChargePurpose, bool)],
+) -> PackageDecision {
+    if !enforced {
+        return PackageDecision {
+            enforced: false,
+            history: true,
+            settle_existing: true,
+        };
+    }
+    PackageDecision {
+        enforced: true,
+        history: ROOM_CHARGE_CAPABILITIES
+            .iter()
+            .all(|cap| axis_allowed(axes, cap, RoomChargePurpose::History)),
+        settle_existing: ROOM_CHARGE_CAPABILITIES
+            .iter()
+            .all(|cap| axis_allowed(axes, cap, RoomChargePurpose::SettleExisting)),
+    }
+}
+
+/// Owner-side derivation of both decisions from resolved facts. This is
+/// the replacement for transport-supplied decision headers on the
+/// gateway-direct path; the private TS client path keeps its headers.
+pub fn room_charge_decisions(input: &RoomChargeDecisionInput) -> (ActorDecision, PackageDecision) {
+    (
+        derive_actor_decision(
+            &input.user_id,
+            &input.person_user_ids,
+            input.pos_approve,
+            input.pms_approve,
+            input.department,
+        ),
+        derive_package_decision(input.enforced, &input.axes),
+    )
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RoomChargeQuery {
     pub company: String,
@@ -289,6 +402,65 @@ mod tests {
         assert_eq!(
             payload["reasonDisabled"],
             "The selected assignment requires pms.approve."
+        );
+    }
+
+    fn axes(history: bool, settle: bool) -> Vec<(String, RoomChargePurpose, bool)> {
+        let mut values = Vec::new();
+        for cap in ROOM_CHARGE_CAPABILITIES {
+            values.push((cap.to_owned(), RoomChargePurpose::History, history));
+            values.push((cap.to_owned(), RoomChargePurpose::SettleExisting, settle));
+        }
+        values
+    }
+
+    #[test]
+    fn derivation_prepends_own_user_id_and_dedupes() {
+        let actor = derive_actor_decision(
+            "self",
+            &["alias1".to_owned(), "self".to_owned(), "alias1".to_owned()],
+            true,
+            false,
+            true,
+        );
+        assert_eq!(actor.self_ids, ["self", "alias1"]);
+        assert!(actor.pos_approve && !actor.pms_approve && actor.department);
+    }
+
+    #[test]
+    fn derivation_package_matches_retained_client() {
+        // Disabled: no purchased access is read, history/settle are true.
+        assert_eq!(
+            derive_package_decision(false, &[]),
+            PackageDecision { enforced: false, history: true, settle_existing: true }
+        );
+        // Enforced/shadow with every hotel axis allowed.
+        assert_eq!(
+            derive_package_decision(true, &axes(true, true)),
+            PackageDecision { enforced: true, history: true, settle_existing: true }
+        );
+        // Any one of the three caps denying history fails the conjunction.
+        let mut denied = axes(true, true);
+        denied.retain(|(cap, purpose, _)| !(cap == "pms.guest-accounts" && *purpose == RoomChargePurpose::History));
+        denied.push(("pms.guest-accounts".into(), RoomChargePurpose::History, false));
+        assert!(!derive_package_decision(true, &denied).history);
+        // Settle-existing is its own conjunction.
+        let package = derive_package_decision(true, &axes(true, false));
+        assert!(package.history && !package.settle_existing);
+        // Missing axes fail closed; non-hotel overlays never substitute.
+        let overlay_only = vec![
+            ("pos.sales".to_owned(), RoomChargePurpose::History, true),
+            ("pos.sales".to_owned(), RoomChargePurpose::SettleExisting, true),
+            ("pms.front-desk".to_owned(), RoomChargePurpose::History, true),
+            ("pms.front-desk".to_owned(), RoomChargePurpose::SettleExisting, true),
+        ];
+        assert_eq!(
+            derive_package_decision(true, &overlay_only),
+            PackageDecision { enforced: true, history: false, settle_existing: false }
+        );
+        assert_eq!(
+            ROOM_CHARGE_CAPABILITIES,
+            ["pos.hotel-charge", "pms.guest-accounts", "finance.hotel-posting"]
         );
     }
 

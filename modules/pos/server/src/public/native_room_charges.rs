@@ -6,7 +6,9 @@
 
 pub use crate::adapters::native_room_charges::postgres::Bind;
 pub use crate::adapters::native_room_charges::{
-    ActorDecision, PackageDecision, PgRoomChargeReader, PosRoomChargeReader, ROOM_CHARGE_SQL,
-    RoomChargeFuture, RoomChargeQuery, RoomChargeRow, RoomChargeTarget, ROW_KEYS, read, render,
-    router, router_for_holdings, router_with_reader, router_with_readers, valid_row, validate,
+    ActorDecision, PackageDecision, PgRoomChargeReader, PosRoomChargeReader, ROOM_CHARGE_CAPABILITIES,
+    ROOM_CHARGE_SQL, RoomChargeDecisionInput, RoomChargeFuture, RoomChargePurpose, RoomChargeQuery,
+    RoomChargeRow, RoomChargeTarget, ROW_KEYS, derive_actor_decision, derive_package_decision,
+    filter_stage, read, render, room_charge_decisions, router, router_for_holdings,
+    router_with_reader, router_with_readers, valid_row, validate,
 };

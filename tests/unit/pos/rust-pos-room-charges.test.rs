@@ -4,8 +4,10 @@
 //! the real owner SQL shape. They exercise the public owner port without a
 //! socket; mounting the router into composition is the lead's integration step.
 use erpx_pos_server::public::native_room_charges::{
-    ActorDecision, Bind, PackageDecision, PosRoomChargeReader, ROOM_CHARGE_SQL, ROW_KEYS,
-    RoomChargeFuture, RoomChargeQuery, RoomChargeRow, read, render, valid_row, validate,
+    ActorDecision, Bind, PackageDecision, PosRoomChargeReader, ROOM_CHARGE_CAPABILITIES,
+    ROOM_CHARGE_SQL, ROW_KEYS, RoomChargeDecisionInput, RoomChargeFuture, RoomChargePurpose,
+    RoomChargeQuery, RoomChargeRow, derive_package_decision, filter_stage, read, render,
+    room_charge_decisions, valid_row, validate,
 };
 use erpx_platform_runtime_server::public::http_support::serde_json::Value;
 use erpx_platform_shared_server::public::BusinessError;
@@ -181,6 +183,160 @@ fn owner_sql_is_lock_free_and_binds_in_the_retired_order() {
     let mut bad = query();
     bad.company.clear();
     assert!(validate(&bad).is_err());
+}
+
+fn axes(history: bool, settle: bool) -> Vec<(String, RoomChargePurpose, bool)> {
+    let mut values = Vec::new();
+    for cap in ROOM_CHARGE_CAPABILITIES {
+        values.push((cap.to_owned(), RoomChargePurpose::History, history));
+        values.push((cap.to_owned(), RoomChargePurpose::SettleExisting, settle));
+    }
+    values
+}
+
+fn decisions(
+    person_user_ids: Vec<String>,
+    department: bool,
+    enforced: bool,
+    axes: Vec<(String, RoomChargePurpose, bool)>,
+) -> RoomChargeDecisionInput {
+    RoomChargeDecisionInput {
+        user_id: "self".into(),
+        person_user_ids,
+        pos_approve: true,
+        pms_approve: true,
+        department,
+        enforced,
+        axes,
+    }
+}
+
+#[test]
+fn derivation_matches_retained_client_decisions() {
+    // OC31 §4.3 corrections: own userId prepended (work_probe omits it) and
+    // the client's three hotel caps under the POS mode (not the
+    // pos.sales / pms.front-desk overlays).
+    assert_eq!(
+        ROOM_CHARGE_CAPABILITIES,
+        ["pos.hotel-charge", "pms.guest-accounts", "finance.hotel-posting"]
+    );
+    let (actor, package) = room_charge_decisions(&decisions(
+        vec!["alias".into(), "self".into()],
+        false,
+        false,
+        Vec::new(),
+    ));
+    assert_eq!(actor.self_ids, ["self", "alias"]);
+    assert!(!actor.department);
+    // Disabled mode reads no purchased access: (false, true, true).
+    assert_eq!(
+        package,
+        PackageDecision { enforced: false, history: true, settle_existing: true }
+    );
+
+    let (actor, package) = room_charge_decisions(&decisions(
+        Vec::new(),
+        true,
+        true,
+        axes(true, true),
+    ));
+    assert_eq!(actor.self_ids, ["self"]);
+    assert!(actor.department);
+    assert_eq!(
+        package,
+        PackageDecision { enforced: true, history: true, settle_existing: true }
+    );
+
+    // Overlay-only axes (pos.sales / pms.front-desk) never substitute for
+    // the hotel caps; a missing hotel axis fails closed.
+    let overlay = vec![
+        ("pos.sales".to_owned(), RoomChargePurpose::History, true),
+        ("pms.front-desk".to_owned(), RoomChargePurpose::SettleExisting, true),
+    ];
+    assert_eq!(
+        derive_package_decision(true, &overlay),
+        PackageDecision { enforced: true, history: false, settle_existing: false }
+    );
+}
+
+#[test]
+fn derived_self_ids_block_own_review_and_gates_match_application() {
+    // Own id prepended by derivation matches a reviewer id even when the
+    // person-alias set does not contain self.
+    let (actor, package) = room_charge_decisions(&decisions(
+        vec!["alias".into()],
+        false,
+        true,
+        axes(true, true),
+    ));
+    let mut own = row();
+    own.charged_by = Some("self".into());
+    let reader = Probe { rows: vec![own] };
+    let q = RoomChargeQuery {
+        company: "co".into(),
+        branch: Some("br".into()),
+        property: Some("prop".into()),
+        actor,
+        package,
+    };
+    let rows = block_on(read(&reader, &q)).unwrap();
+    assert_eq!(rows[0]["canAct"], false);
+    assert_eq!(
+        rows[0]["reasonDisabled"],
+        "A different person must review this request."
+    );
+
+    // Enforced with any hotel history axis denied empties the queue
+    // before the reader (application.rs gate), reader rows notwithstanding.
+    let mut denied_axes = axes(true, true);
+    denied_axes.retain(|(cap, purpose, _)| {
+        !(cap == "finance.hotel-posting" && *purpose == RoomChargePurpose::History)
+    });
+    denied_axes.push(("finance.hotel-posting".into(), RoomChargePurpose::History, false));
+    let (actor, package) = room_charge_decisions(&decisions(
+        Vec::new(),
+        false,
+        true,
+        denied_axes,
+    ));
+    let reader = Probe { rows: vec![row()] };
+    let q = RoomChargeQuery { actor, package, ..query() };
+    assert!(block_on(read(&reader, &q)).unwrap().is_empty());
+
+    // Settle-existing denied blocks act with the stage-specific reason.
+    let (actor, package) = room_charge_decisions(&decisions(
+        Vec::new(),
+        false,
+        true,
+        axes(true, false),
+    ));
+    let mut pms = row();
+    pms.state = "pos_approved".into();
+    let reader = Probe { rows: vec![pms] };
+    let q = RoomChargeQuery { actor, package, ..query() };
+    let rows = block_on(read(&reader, &q)).unwrap();
+    assert_eq!(rows[0]["stage"], "pms");
+    assert_eq!(rows[0]["canAct"], false);
+    assert_eq!(
+        rows[0]["reasonDisabled"],
+        "The selected assignment requires pms.approve."
+    );
+}
+
+#[test]
+fn stage_filter_keeps_only_the_requested_app() {
+    let mut pms = row();
+    pms.id = "rc2".into();
+    pms.state = "pos_approved".into();
+    let reader = Probe { rows: vec![row(), pms] };
+    let rows = block_on(read(&reader, &query())).unwrap();
+    let pos = filter_stage(rows.clone(), "pos");
+    assert_eq!(pos.len(), 1);
+    assert_eq!(pos[0]["stage"], "pos");
+    let pms = filter_stage(rows, "pms");
+    assert_eq!(pms.len(), 1);
+    assert_eq!(pms[0]["stage"], "pms");
+    assert_eq!(pms[0]["id"], "rc2");
 }
 
 // Keep the public BusinessError type referenced so the failure path is typed

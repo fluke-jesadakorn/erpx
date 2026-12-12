@@ -57,6 +57,15 @@ pub async fn read<R: PosRoomChargeReader + ?Sized>(
         .collect())
 }
 
+/// Retained front arm filters post-read by app stage (`row.stage === app`).
+/// Filtering the projected payload preserves the reader SQL `LIMIT 100`
+/// semantics; the stage is never pushed into SQL.
+pub fn filter_stage(rows: Vec<Value>, stage: &str) -> Vec<Value> {
+    rows.into_iter()
+        .filter(|row| row.get("stage").and_then(Value::as_str) == Some(stage))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
