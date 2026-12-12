@@ -112,6 +112,29 @@ pub struct PmsHttpPublicOffersRequest<'a> {
     pub property_id: Option<String>,
 }
 
+/// One unauthenticated public-booking catalog read. Transport facts
+/// only: the registered Holding target; the GET ingress carries no
+/// body, token or query field for the backend owner.
+pub struct PmsHttpPublicCatalogRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+}
+
+/// One unauthenticated public-booking access recovery. Transport
+/// facts only: the registered Holding target and the trimmed, bounded
+/// booking `number` and guest `email` (already capped at the retained
+/// 100/254-scalar limits at ingress; the backend owner re-validates
+/// them, applies the history guard and queues the access mail). No
+/// token is presented on this action.
+pub struct PmsHttpPublicRecoverRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub number: String,
+    pub email: String,
+}
+
 /// One unauthenticated public-booking payment-status poll. Transport
 /// facts only: the registered Holding target and the bounded attempt
 /// token (already capped at the native 200-char limit at ingress).
@@ -188,6 +211,30 @@ pub struct PmsHttpPublicCancelRequest<'a> {
     pub holding_slug: &'a str,
     pub headers: &'a HeaderMap,
     pub token: String,
+}
+
+/// One unauthenticated guest booking manage read. Transport facts
+/// only: the registered Holding target and the presented management
+/// token (already collapsed to empty by the ingress when oversized or
+/// whitespace-bearing, exactly as the public route presents it).
+pub struct PmsHttpPublicManageRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub token: String,
+}
+
+/// One guest booking document read. Transport facts only: the
+/// registered Holding target, the presented management token
+/// (already collapsed to empty by the ingress when oversized or
+/// whitespace-bearing, exactly as the public route presents it) and
+/// the bounded document id (1..128 scalars at ingress).
+pub struct PmsHttpPublicDocumentRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub token: String,
+    pub document_id: String,
 }
 
 /// One staff booking search (`availability` or `quote`). Transport facts
@@ -399,6 +446,35 @@ pub trait PmsHttpBackend: Send + Sync {
             ))
         })
     }
+    /// Public-booking catalog read. Composition opts in explicitly;
+    /// the default fails closed until a backend does so.
+    fn public_catalog<'a>(
+        &'a self,
+        _request: PmsHttpPublicCatalogRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_CATALOG_UNAVAILABLE",
+                "The native public booking catalog is unavailable.",
+            ))
+        })
+    }
+    /// Public-booking access recovery. Composition opts in explicitly
+    /// by binding the owner unit, the booking-mail config and cipher;
+    /// the default fails closed until a backend does so.
+    fn public_recover<'a>(
+        &'a self,
+        _request: PmsHttpPublicRecoverRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_RECOVER_UNAVAILABLE",
+                "The native public booking recover is unavailable.",
+            ))
+        })
+    }
     /// Public-booking payment-status poll (settlement reconcile plus
     /// status read). Composition opts in explicitly; the default fails
     /// closed until a backend does so.
@@ -498,6 +574,34 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_PUBLIC_CANCEL_UNAVAILABLE",
                 "The native public booking cancel is unavailable.",
+            ))
+        })
+    }
+    /// Guest booking manage read. Composition opts in explicitly;
+    /// the default fails closed until a backend does so.
+    fn public_manage<'a>(
+        &'a self,
+        _request: PmsHttpPublicManageRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_MANAGE_UNAVAILABLE",
+                "The native public booking manage is unavailable.",
+            ))
+        })
+    }
+    /// Guest booking document read. Composition opts in explicitly;
+    /// the default fails closed until a backend does so.
+    fn public_document<'a>(
+        &'a self,
+        _request: PmsHttpPublicDocumentRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_DOCUMENT_UNAVAILABLE",
+                "The native public booking document is unavailable.",
             ))
         })
     }
@@ -1012,6 +1116,52 @@ fn booking_payment_status_malformed() -> BusinessError {
     )
 }
 
+fn public_catalog_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_CATALOG_REQUEST_INVALID",
+        "Use one bounded public booking catalog request.",
+    )
+}
+
+fn public_recover_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_RECOVER_REQUEST_INVALID",
+        "Use one bounded public booking recover request.",
+    )
+}
+
+/// Bounded transport parser for the public-booking access recovery:
+/// one object with `number`/`email` strings, ECMAScript-trimmed and
+/// capped at the retained scalar limits (`number` 1..100, `email`
+/// 1..254) the retained zod schema enforces. Unknown fields are
+/// stripped by the retained non-strict object schema and ignored
+/// here. The backend owner re-validates the trimmed fields (byte
+/// bounds, email shape), applies the history guard and queues the
+/// access mail; every outcome keeps the anti-enumeration message.
+pub fn parse_public_recover_command(bytes: &[u8]) -> Result<(String, String), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(public_recover_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| public_recover_malformed())?;
+    if value.as_object().is_none() {
+        return Err(public_recover_malformed());
+    }
+    let number = value
+        .get("number")
+        .and_then(serde_json::Value::as_str)
+        .map(ecma_trim)
+        .filter(|number| !number.is_empty() && cp_len(number) <= 100)
+        .ok_or_else(public_recover_malformed)?;
+    let email = value
+        .get("email")
+        .and_then(serde_json::Value::as_str)
+        .map(ecma_trim)
+        .filter(|email| !email.is_empty() && cp_len(email) <= 254)
+        .ok_or_else(public_recover_malformed)?;
+    Ok((number.to_owned(), email.to_owned()))
+}
+
 /// Bounded transport parser for the payment-status poll query: exactly
 /// one non-empty `attempt` value, capped at the native 200-char token
 /// limit with no whitespace or control characters (mirroring the
@@ -1202,6 +1352,59 @@ pub fn parse_public_cancel_command(bytes: &[u8]) -> Result<(), BusinessError> {
     serde_json::from_slice::<serde_json::Value>(bytes)
         .map_err(|_| public_cancel_malformed())?;
     Ok(())
+}
+
+fn public_manage_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_MANAGE_REQUEST_INVALID",
+        "Use one bounded public booking manage request.",
+    )
+}
+
+/// Bounded transport parser for the guest booking manage read: the
+/// retained route parses (and bounds) the JSON body but the action
+/// consumes no field, so any one JSON value — or an empty body —
+/// passes untouched.
+pub fn parse_public_manage_command(bytes: &[u8]) -> Result<(), BusinessError> {
+    if bytes.len() > BODY_LIMIT {
+        return Err(public_manage_malformed());
+    }
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .map_err(|_| public_manage_malformed())?;
+    Ok(())
+}
+
+fn public_document_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_DOCUMENT_REQUEST_INVALID",
+        "Use one bounded public booking document request.",
+    )
+}
+
+/// Bounded transport parser for the guest booking document read:
+/// one object with exactly one `id` string of 1..128 scalars and no
+/// extra keys, mirroring the retained strict zod shape. The backend
+/// still authorizes the presented token and scopes the read to the
+/// authorized booking.
+pub fn parse_public_document_command(bytes: &[u8]) -> Result<String, BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(public_document_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| public_document_malformed())?;
+    let object = value.as_object().ok_or_else(public_document_malformed)?;
+    if object.len() != 1 {
+        return Err(public_document_malformed());
+    }
+    let document_id = object
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .filter(|document_id| !document_id.is_empty() && cp_len(document_id) <= 128)
+        .ok_or_else(public_document_malformed)?;
+    Ok(document_id.to_owned())
 }
 
 fn staff_search_malformed() -> BusinessError {
@@ -2002,8 +2205,24 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
             post(public_cancel_command),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/manage",
+            post(public_manage_command),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/pms/public-booking/payment-status",
             get(booking_payment_status_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/catalog",
+            get(public_catalog_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/document",
+            post(public_document_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/recover",
+            post(public_recover_command),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/pms/public-booking/reconcile",
@@ -2509,6 +2728,75 @@ async fn public_cancel_command(
     }
 }
 
+async fn public_manage_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, public_manage_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(public_manage_malformed());
+        }
+        let headers = request.headers().clone();
+        let token = bearer_token(&headers)?;
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_manage_malformed())?;
+        parse_public_manage_command(&bytes)?;
+        target
+            .backend
+            .public_manage(PmsHttpPublicManageRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                token,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn public_document_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, public_document_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(public_document_malformed());
+        }
+        let headers = request.headers().clone();
+        let token = bearer_token(&headers)?;
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_document_malformed())?;
+        let document_id = parse_public_document_command(&bytes)?;
+        target
+            .backend
+            .public_document(PmsHttpPublicDocumentRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                token,
+                document_id,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
 async fn change_quote_command(
     state: State<Arc<PmsHttpState>>,
     slug: Path<String>,
@@ -2560,6 +2848,75 @@ async fn booking_payment_status_read(
                 holding_slug: &target.holding_slug,
                 headers: &headers,
                 attempt,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Public-booking catalog read: target resolution plus the empty-body
+/// drain, mirroring the payment-status poll. No Origin check (GET) and
+/// no query parsing: the retained TS catalog read ignores any query
+/// string, so the ingress accepts and ignores it.
+async fn public_catalog_read(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        let headers = request.headers().clone();
+        let _ = to_bytes(request.into_body(), 0)
+            .await
+            .map_err(|_| public_catalog_malformed())?;
+        target
+            .backend
+            .public_catalog(PmsHttpPublicCatalogRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Public-booking access recovery: exact-Origin JSON ingress with the
+/// bounded recover parser, mirroring the offers command. No Bearer
+/// token is read on this action; the backend owner applies the
+/// history guard and queues the access mail on a credential match.
+async fn public_recover_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, public_recover_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(public_recover_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_recover_malformed())?;
+        let (number, email) = parse_public_recover_command(&bytes)?;
+        target
+            .backend
+            .public_recover(PmsHttpPublicRecoverRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                number,
+                email,
             })
             .await
     }
@@ -2821,7 +3178,9 @@ mod tests {
         parse_booking_reconcile_command, parse_create_reservation_command,
         parse_create_stripe_payment_command, parse_public_cancel_command,
         parse_public_change_confirm_command, parse_public_change_quote_command,
-        parse_public_offers_command, parse_refund_command, parse_staff_booking_change_command,
+        parse_public_document_command, parse_public_manage_command, parse_public_offers_command,
+        parse_public_recover_command,
+        parse_refund_command, parse_staff_booking_change_command,
         parse_staff_booking_search_command, parse_stripe_refund_command,
         parse_workspace_command, parse_workspace_query, plan_read_command,
     };
@@ -3585,6 +3944,72 @@ mod tests {
                 })
             })
         }
+
+        fn public_catalog<'a>(
+            &'a self,
+            request: super::PmsHttpPublicCatalogRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!([{
+                "id": "hotel-1",
+                "holdingSlug": request.holding_slug,
+            }]);
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+
+        fn public_document<'a>(
+            &'a self,
+            request: super::PmsHttpPublicDocumentRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "holdingSlug": request.holding_slug,
+                "token": request.token,
+                "documentId": request.document_id,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+
+        fn public_recover<'a>(
+            &'a self,
+            request: super::PmsHttpPublicRecoverRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "holdingSlug": request.holding_slug,
+                "number": request.number,
+                "email": request.email,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+
+        fn public_manage<'a>(
+            &'a self,
+            request: super::PmsHttpPublicManageRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "holdingSlug": request.holding_slug,
+                "token": request.token,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
     }
 
     fn staff_state() -> std::sync::Arc<super::PmsHttpState> {
@@ -3641,6 +4066,491 @@ mod tests {
             backend: std::sync::Arc::new(StaffEchoBackend),
         }]);
         assert!(router.is_ok());
+    }
+
+    #[tokio::test]
+    async fn public_catalog_default_fails_closed() {
+        use super::PmsHttpBackend as _;
+        let backend = ReadOnlyBackend;
+        let headers = super::HeaderMap::new();
+        let error = backend
+            .public_catalog(super::PmsHttpPublicCatalogRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+            })
+            .await
+            .expect_err("unimplemented catalog must fail closed");
+        assert_eq!(error.code, "PMS_PUBLIC_CATALOG_UNAVAILABLE");
+        assert_eq!(error.kind, super::FailureKind::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn public_catalog_handler_empty_body_target_and_query() {
+        // Empty-body GET reaches the backend; no Origin is required.
+        let response = super::public_catalog_read(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/catalog",
+                None,
+                None,
+                "",
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"][0]["id"], "hotel-1");
+        assert_eq!(value["data"][0]["holdingSlug"], "acme");
+        assert_eq!(value["context"], serde_json::json!({}));
+        // Any query string is accepted and ignored (retained TS parity).
+        let response = super::public_catalog_read(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/catalog?ignored=1",
+                None,
+                None,
+                "",
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"][0]["id"], "hotel-1");
+        // A non-empty body is refused at ingress before the backend.
+        let response = super::public_catalog_read(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/catalog",
+                None,
+                None,
+                "{}",
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "PMS_PUBLIC_CATALOG_REQUEST_INVALID");
+        // Unknown Holding slug is the target 404.
+        let response = super::public_catalog_read(
+            super::State(staff_state()),
+            super::Path("bogus".to_owned()),
+            staff_request(
+                "/api/v1/holdings/bogus/pms/public-booking/catalog",
+                None,
+                None,
+                "",
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+    }
+
+    #[test]
+    fn public_manage_parser_empty_or_any_json_value() {
+        assert!(parse_public_manage_command(b"").is_ok());
+        assert!(parse_public_manage_command(br#"{}"#).is_ok());
+        assert!(parse_public_manage_command(br#"{"ignored":1}"#).is_ok());
+        assert_eq!(
+            parse_public_manage_command(b"not json")
+                .expect_err("malformed manage")
+                .code,
+            "PMS_PUBLIC_MANAGE_REQUEST_INVALID"
+        );
+    }
+
+    #[tokio::test]
+    async fn public_manage_default_fails_closed() {
+        use super::PmsHttpBackend as _;
+        let backend = ReadOnlyBackend;
+        let headers = super::HeaderMap::new();
+        let error = backend
+            .public_manage(super::PmsHttpPublicManageRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                token: "tok-1".to_owned(),
+            })
+            .await
+            .expect_err("unimplemented manage must fail closed");
+        assert_eq!(error.code, "PMS_PUBLIC_MANAGE_UNAVAILABLE");
+        assert_eq!(error.kind, super::FailureKind::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn public_manage_handler_origin_token_query_and_parser() {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+        let manage_request = |uri: &str, authorization: Option<&str>, body: &str, origin: bool| {
+            let mut builder = super::Request::builder()
+                .header(super::header::HOST, "acme.example")
+                .header(super::header::CONTENT_TYPE, "application/json")
+                .uri(uri.to_owned());
+            if origin {
+                builder = builder.header(super::header::ORIGIN, "https://acme.example");
+            }
+            if let Some(authorization) = authorization {
+                builder = builder.header(super::header::AUTHORIZATION, authorization);
+            }
+            builder.body(Body::from(body.to_owned())).unwrap()
+        };
+        // Exact Origin plus the presented Bearer token reach the backend.
+        let response = super::public_manage_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            manage_request(
+                "/api/v1/holdings/acme/pms/public-booking/manage",
+                Some("Bearer tok-1"),
+                "{}",
+                true,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["holdingSlug"], "acme");
+        assert_eq!(value["data"]["token"], "tok-1");
+        assert_eq!(value["context"], serde_json::json!({}));
+        // Missing Origin is refused before the backend.
+        let response = super::public_manage_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            manage_request(
+                "/api/v1/holdings/acme/pms/public-booking/manage",
+                Some("Bearer tok-1"),
+                "{}",
+                false,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        // A query string is refused by the handler.
+        let response = super::public_manage_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            manage_request(
+                "/api/v1/holdings/acme/pms/public-booking/manage?ignored=1",
+                Some("Bearer tok-1"),
+                "{}",
+                true,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "PMS_PUBLIC_MANAGE_REQUEST_INVALID");
+        // A non-JSON body is refused by the parser.
+        let response = super::public_manage_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            manage_request(
+                "/api/v1/holdings/acme/pms/public-booking/manage",
+                Some("Bearer tok-1"),
+                "not json",
+                true,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "PMS_PUBLIC_MANAGE_REQUEST_INVALID");
+        // Unknown Holding slug is the target 404.
+        let response = super::public_manage_command(
+            super::State(staff_state()),
+            super::Path("bogus".to_owned()),
+            manage_request(
+                "/api/v1/holdings/bogus/pms/public-booking/manage",
+                Some("Bearer tok-1"),
+                "{}",
+                true,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+    }
+
+    #[test]
+    fn public_document_parser_strict_id() {
+        assert_eq!(
+            parse_public_document_command(br#"{"id":"doc-1"}"#).expect("bounded document id"),
+            "doc-1"
+        );
+        for body in [
+            br#"{"extra":1}"#.as_slice(),
+            br#"{"id":""}"#.as_slice(),
+            br#"{"id":7}"#.as_slice(),
+            br#"{"id":"doc-1","extra":1}"#.as_slice(),
+            br#"[]"#.as_slice(),
+            b"".as_slice(),
+        ] {
+            assert_eq!(
+                parse_public_document_command(body)
+                    .expect_err("malformed public document")
+                    .code,
+                "PMS_PUBLIC_DOCUMENT_REQUEST_INVALID",
+                "{body:?}"
+            );
+        }
+        let oversized = format!(r#"{{"id":"{}"}}"#, "x".repeat(129));
+        assert_eq!(
+            parse_public_document_command(oversized.as_bytes())
+                .expect_err("oversized document id")
+                .code,
+            "PMS_PUBLIC_DOCUMENT_REQUEST_INVALID"
+        );
+    }
+
+    #[tokio::test]
+    async fn public_document_default_fails_closed() {
+        use super::PmsHttpBackend as _;
+        let backend = ReadOnlyBackend;
+        let headers = super::HeaderMap::new();
+        let error = backend
+            .public_document(super::PmsHttpPublicDocumentRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                token: "tok-1".to_owned(),
+                document_id: "doc-1".to_owned(),
+            })
+            .await
+            .expect_err("unimplemented document must fail closed");
+        assert_eq!(error.code, "PMS_PUBLIC_DOCUMENT_UNAVAILABLE");
+        assert_eq!(error.kind, super::FailureKind::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn public_document_handler_origin_token_and_parser() {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+        let document_request = |authorization: Option<&str>, body: &str| {
+            let mut builder = super::Request::builder()
+                .header(super::header::HOST, "acme.example")
+                .header(super::header::CONTENT_TYPE, "application/json")
+                .header(super::header::ORIGIN, "https://acme.example")
+                .uri("/api/v1/holdings/acme/pms/public-booking/document");
+            if let Some(authorization) = authorization {
+                builder = builder.header(super::header::AUTHORIZATION, authorization);
+            }
+            builder.body(Body::from(body.to_owned())).unwrap()
+        };
+        // Exact Origin plus the presented Bearer token reach the backend.
+        let response = super::public_document_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            document_request(Some("Bearer tok-1"), r#"{"id":"doc-1"}"#),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["holdingSlug"], "acme");
+        assert_eq!(value["data"]["token"], "tok-1");
+        assert_eq!(value["data"]["documentId"], "doc-1");
+        assert_eq!(value["context"], serde_json::json!({}));
+        // An oversized presented token collapses to empty at ingress.
+        let response = super::public_document_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            document_request(
+                Some(&format!("Bearer {}", "x".repeat(201))),
+                r#"{"id":"doc-1"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["token"], "");
+        // Missing Origin is refused before the backend.
+        let response = super::public_document_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/document",
+                None,
+                None,
+                r#"{"id":"doc-1"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        // Extra keys are refused by the strict parser.
+        let response = super::public_document_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            document_request(Some("Bearer tok-1"), r#"{"id":"doc-1","extra":1}"#),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "PMS_PUBLIC_DOCUMENT_REQUEST_INVALID");
+        // Unknown Holding slug is the target 404.
+        let response = super::public_document_command(
+            super::State(staff_state()),
+            super::Path("bogus".to_owned()),
+            staff_request(
+                "/api/v1/holdings/bogus/pms/public-booking/document",
+                Some("https://acme.example"),
+                None,
+                r#"{"id":"doc-1"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+    }
+
+    #[test]
+    fn public_recover_parser_bounds_number_and_email() {
+        let (number, email) = parse_public_recover_command(
+            br#"{"number":" BK-1 ","email":" ADA@example.com "}"#,
+        )
+        .expect("trimmed bounded credentials");
+        assert_eq!(number, "BK-1");
+        // Case is preserved at ingress; the owner lower-cases the match key.
+        assert_eq!(email, "ADA@example.com");
+        // Unknown fields are stripped by the retained non-strict schema.
+        assert!(
+            parse_public_recover_command(
+                br#"{"number":"BK-1","email":"ada@example.com","extra":1}"#
+            )
+            .is_ok()
+        );
+        for body in [
+            br#"[]"#.as_slice(),
+            br#""x""#.as_slice(),
+            br#"{}"#.as_slice(),
+            br#"{"number":"BK-1"}"#.as_slice(),
+            br#"{"email":"ada@example.com"}"#.as_slice(),
+            br#"{"number":7,"email":"ada@example.com"}"#.as_slice(),
+            br#"{"number":"BK-1","email":7}"#.as_slice(),
+            br#"{"number":"","email":"ada@example.com"}"#.as_slice(),
+            br#"{"number":"BK-1","email":""}"#.as_slice(),
+            br#"{"number":"   ","email":"ada@example.com"}"#.as_slice(),
+            br#"{"number":"BK-1","email":"  "}"#.as_slice(),
+            b"".as_slice(),
+        ] {
+            assert_eq!(
+                parse_public_recover_command(body)
+                    .expect_err("malformed public recover")
+                    .code,
+                "PMS_PUBLIC_RECOVER_REQUEST_INVALID",
+                "{body:?}"
+            );
+        }
+        let oversized_number =
+            format!(r#"{{"number":"{}","email":"ada@example.com"}}"#, "x".repeat(101));
+        assert_eq!(
+            parse_public_recover_command(oversized_number.as_bytes())
+                .expect_err("oversized number")
+                .code,
+            "PMS_PUBLIC_RECOVER_REQUEST_INVALID"
+        );
+        let oversized_email = format!(
+            r#"{{"number":"BK-1","email":"{}@example.com"}}"#,
+            "a".repeat(243)
+        );
+        assert_eq!(
+            parse_public_recover_command(oversized_email.as_bytes())
+                .expect_err("oversized email")
+                .code,
+            "PMS_PUBLIC_RECOVER_REQUEST_INVALID"
+        );
+    }
+
+    #[tokio::test]
+    async fn public_recover_default_fails_closed() {
+        use super::PmsHttpBackend as _;
+        let backend = ReadOnlyBackend;
+        let headers = super::HeaderMap::new();
+        let error = backend
+            .public_recover(super::PmsHttpPublicRecoverRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                number: "BK-1".to_owned(),
+                email: "ada@example.com".to_owned(),
+            })
+            .await
+            .expect_err("unimplemented recover must fail closed");
+        assert_eq!(error.code, "PMS_PUBLIC_RECOVER_UNAVAILABLE");
+        assert_eq!(error.kind, super::FailureKind::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn public_recover_handler_origin_fields_and_parser() {
+        // Exact Origin reaches the backend with the trimmed fields.
+        let response = super::public_recover_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/recover",
+                Some("https://acme.example"),
+                None,
+                r#"{"number":" BK-1 ","email":" ADA@example.com "}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["holdingSlug"], "acme");
+        assert_eq!(value["data"]["number"], "BK-1");
+        assert_eq!(value["data"]["email"], "ADA@example.com");
+        assert_eq!(value["context"], serde_json::json!({}));
+        // Missing Origin is refused before the backend.
+        let response = super::public_recover_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/recover",
+                None,
+                None,
+                r#"{"number":"BK-1","email":"ada@example.com"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        // A non-object body is refused by the parser.
+        let response = super::public_recover_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/public-booking/recover",
+                Some("https://acme.example"),
+                None,
+                "[]",
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "PMS_PUBLIC_RECOVER_REQUEST_INVALID");
+        // Unknown Holding slug is the target 404.
+        let response = super::public_recover_command(
+            super::State(staff_state()),
+            super::Path("bogus".to_owned()),
+            staff_request(
+                "/api/v1/holdings/bogus/pms/public-booking/recover",
+                Some("https://acme.example"),
+                None,
+                r#"{"number":"BK-1","email":"ada@example.com"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
     }
 
     #[tokio::test]

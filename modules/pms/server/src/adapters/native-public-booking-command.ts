@@ -5,8 +5,8 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
 
 /**
  * Fail-closed native transport for the anonymous public-booking
- * producers (`POST …/pms/public-booking/quote|offers|reservations|change-quote|cancel-quote|change-confirm|cancel-confirm|cancel|reconcile`,
- * `GET …/pms/public-booking/payment-status`, plus
+ * producers (`POST …/pms/public-booking/quote|offers|reservations|change-quote|cancel-quote|change-confirm|cancel-confirm|cancel|manage|document|recover|reconcile`,
+ * `GET …/pms/public-booking/payment-status|catalog`, plus
  * `POST …/reconcile {paymentId}` for the POS Stripe drain caller and
  * `POST …/drain {}` for the Holding jobs sweep). The
  * Rust owner owns pricing, reservation creation, Stripe
@@ -19,8 +19,8 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
  * slug-keyed holding configuration the refund transport reads), an
  * unknown Holding or any unexpected payload throws, never a success
  * path. The public route lane decides when to call these clients; every
- * guest booking action (offers, quote, reservation create/poll, change
- * quote/confirm, cancel) dispatches here unconditionally.
+ * guest booking action (catalog, offers, quote, reservation create/poll,
+ * change quote/confirm, cancel, document, recover) dispatches here unconditionally.
  */
 type NativePublicQuoteResult = Readonly<{
   quote: Readonly<Record<string, unknown>>;
@@ -30,6 +30,9 @@ type NativePublicOffersResult = readonly Readonly<{
   hotel: Readonly<Record<string, unknown>>;
   offers: readonly unknown[];
 }>[];
+type NativePublicCatalogResult = readonly Readonly<Record<string, unknown>>[];
+type NativePublicDocumentResult = Readonly<Record<string, unknown>>;
+type NativePublicRecoverResult = Readonly<{ message: string }>;
 type NativePublicChangeQuoteResult = Readonly<{
   proposal: Readonly<Record<string, unknown>>;
   token: string;
@@ -255,6 +258,19 @@ function createNativePublicBookingCommandClient(
         return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
       return data;
     },
+    async catalog(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+    ): Promise<NativePublicCatalogResult> {
+      if (!slug(holdingSlug)) invalid('Use one bounded public catalog request.');
+      const data = await call(incoming, holdingSlug, 'catalog', { method: 'GET' });
+      if (!Array.isArray(data) || data.length > 200)
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return data.map((entry) => {
+        if (!record(entry)) return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+        return entry;
+      });
+    },
     /**
      * Settle one booking payment attempt by payment id (POS Stripe drain
      * caller, which holds the Holding id, not the slug: the slug/origin
@@ -401,6 +417,81 @@ function createNativePublicBookingCommandClient(
         return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
       return data;
     },
+    async manage(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+      token: string,
+    ): Promise<Readonly<Record<string, unknown>>> {
+      if (!slug(holdingSlug) || !presentedToken(token))
+        invalid('Use one bounded public booking manage request.');
+      const data = await call(incoming, holdingSlug, 'manage', {
+        method: 'POST',
+        body: {},
+        extraHeaders: { authorization: `Bearer ${token}` },
+      });
+      if (
+        !record(data) ||
+        !text(data.id) ||
+        !text(data.state, 100) ||
+        !record(data.purchases) ||
+        typeof data.purchases.newWork !== 'boolean' ||
+        typeof data.purchases.settleExisting !== 'boolean' ||
+        typeof data.purchases.history !== 'boolean' ||
+        !Array.isArray(data.refunds) ||
+        data.refunds.length > 1000 ||
+        !Array.isArray(data.documents) ||
+        data.documents.length > 100 ||
+        !Array.isArray(data.editableRates)
+      )
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return data;
+    },
+    async document(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+      token: string,
+      raw: unknown,
+    ): Promise<NativePublicDocumentResult> {
+      if (!slug(holdingSlug) || !presentedToken(token) || !record(raw))
+        invalid('Use one bounded public booking document request.');
+      if (!text(raw.id, 128) || Object.keys(raw).length !== 1)
+        invalid('Use one bounded public booking document request.');
+      const data = await call(incoming, holdingSlug, 'document', {
+        method: 'POST',
+        body: raw,
+        extraHeaders: { authorization: `Bearer ${token}` },
+      });
+      if (
+        !record(data) ||
+        !text(data.number) ||
+        !text(data.kind) ||
+        typeof data.issuedAt !== 'number' ||
+        !Number.isSafeInteger(data.issuedAt) ||
+        !Array.isArray(data.entries)
+      )
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return data;
+    },
+    async recover(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+      raw: unknown,
+    ): Promise<NativePublicRecoverResult> {
+      if (
+        !slug(holdingSlug) ||
+        !record(raw) ||
+        !text(raw.number, 100) ||
+        !text(raw.email, 254)
+      )
+        invalid('Use one bounded public booking recover request.');
+      const data = await call(incoming, holdingSlug, 'recover', {
+        method: 'POST',
+        body: raw,
+      });
+      if (!record(data) || !text(data.message, 300))
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return { message: data.message as string };
+    },
   };
 }
 
@@ -443,6 +534,14 @@ export async function nativeBookingPaymentStatusCommand(
   attempt: string,
 ): Promise<Readonly<Record<string, unknown>>> {
   return envClient().paymentStatus(incoming, holdingSlug, attempt);
+}
+
+/** Env-bound public catalog entry: native-only; no TS fallback. */
+export async function nativePublicCatalogCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+): Promise<NativePublicCatalogResult> {
+  return envClient().catalog(incoming, holdingSlug);
 }
 
 /** Env-bound booking-payment reconcile entry: native-only; no TS fallback. */
@@ -502,4 +601,32 @@ export async function nativeCancelReservationCommand(
   token: string,
 ): Promise<Readonly<Record<string, unknown>>> {
   return envClient().cancelReservation(incoming, holdingSlug, token);
+}
+
+/** Env-bound guest booking manage entry: native-only; no TS fallback. */
+export async function nativeManageBookingCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+  token: string,
+): Promise<Readonly<Record<string, unknown>>> {
+  return envClient().manage(incoming, holdingSlug, token);
+}
+
+/** Env-bound guest booking document entry: native-only; no TS fallback. */
+export async function nativeGuestBookingDocumentCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+  token: string,
+  raw: unknown,
+): Promise<NativePublicDocumentResult> {
+  return envClient().document(incoming, holdingSlug, token, raw);
+}
+
+/** Env-bound public booking recover entry: native-only; no TS fallback. */
+export async function nativeRecoverBookingCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+  raw: unknown,
+): Promise<NativePublicRecoverResult> {
+  return envClient().recover(incoming, holdingSlug, raw);
 }
