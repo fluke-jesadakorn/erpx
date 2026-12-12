@@ -49,8 +49,11 @@ pub enum DisposalDecision {
 }
 
 fn valid_id(segment: &str) -> Option<String> {
-    (!RESERVED.contains(&segment) && domain::validate_id(segment).is_ok())
-        .then(|| segment.to_owned())
+    // Mirror the retained catch-all dispatch: any non-reserved segment is
+    // an id. Length/control shape is not a transport rejection; a missing
+    // id resolves in the Finance owner backend (`ASSET_NOT_FOUND` /
+    // `ASSET_DISPOSAL_NOT_FOUND`), exactly as the TS lookup does.
+    (!segment.is_empty() && !RESERVED.contains(&segment)).then(|| segment.to_owned())
 }
 
 /// Mirror the retained catch-all dispatch: reference setups are single
@@ -460,6 +463,25 @@ mod tests {
         ] {
             assert_eq!(parse_accounting_command(unknown), None, "path: {unknown}");
         }
+        // The retained dispatch accepts any non-reserved id segment; an
+        // oversized or control-bearing id reaches the owner lookup, which
+        // answers ASSET_NOT_FOUND / ASSET_DISPOSAL_NOT_FOUND.
+        let long_id = "a".repeat(201);
+        assert_eq!(
+            parse_accounting_command(&format!("{long_id}/edit")),
+            Some(AccountingCommand::Edit(long_id.clone()))
+        );
+        assert_eq!(
+            parse_accounting_command(&format!("disposals/{long_id}/post")),
+            Some(AccountingCommand::DecideDisposal {
+                disposal_id: long_id,
+                decision: DisposalDecision::Post,
+            })
+        );
+        assert_eq!(
+            parse_accounting_command("a\tb/cancel"),
+            Some(AccountingCommand::Cancel("a\tb".into()))
+        );
     }
 
     #[test]
@@ -579,5 +601,98 @@ mod tests {
             assert_eq!(body_json(response).await["error"]["code"], json!(code));
         }
         assert!(seen.lock().unwrap().is_empty());
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = read_body(response.into_body(), usize::MAX)
+            .await
+            .expect("response body");
+        String::from_utf8(bytes.to_vec()).expect("utf8 body")
+    }
+
+    #[tokio::test]
+    async fn exact_bytes_success_and_error_branches() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = asset_accounting_router(vec![target(seen.clone())]).unwrap();
+        let origin = Some("https://acme.example.test");
+        let key = Some("command-key-1");
+        let base = "/api/v1/holdings/acme/assets/financial-assets";
+        // Success: root create and a wildcard setup both answer 201 with
+        // the retained `{data:...}` envelope bytes.
+        for uri in [base, &format!("{base}/charts")] {
+            let response = router
+                .clone()
+                .oneshot(request(uri, origin, key, "{}"))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::CREATED, "uri: {uri}");
+            assert_eq!(
+                response.headers().get(header::CACHE_CONTROL).unwrap(),
+                "private, no-store"
+            );
+            assert_eq!(body_text(response).await, r#"{"data":{"id":"asset-1","version":1}}"#);
+        }
+        // Transport error branches: exact status and body bytes.
+        let oversized = format!("\"{}\"", "a".repeat(70_000));
+        for (uri, o, k, body, status, expected) in [
+            (base, Some("https://other.example.test"), key, "{}", StatusCode::FORBIDDEN, r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#),
+            (base, origin, None, "{}", StatusCode::UNPROCESSABLE_ENTITY, r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#),
+            (base, origin, Some("abc"), "{}", StatusCode::UNPROCESSABLE_ENTITY, r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#),
+            ("/api/v1/holdings/nope/assets/financial-assets", origin, key, "{}", StatusCode::NOT_FOUND, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#),
+            (&format!("{base}/prerequisites"), origin, key, "{}", StatusCode::NOT_FOUND, r#"{"error":{"code":"NOT_FOUND","message":"Unknown Assets financial action."}}"#),
+            (base, origin, key, "{nope", StatusCode::UNPROCESSABLE_ENTITY, r#"{"error":{"code":"INVALID_JSON","message":"Invalid JSON."}}"#),
+            (base, origin, key, oversized.as_str(), StatusCode::UNPROCESSABLE_ENTITY, r#"{"error":{"code":"BODY_TOO_LARGE","message":"Use a smaller Assets financial command."}}"#),
+        ] {
+            let response = router.clone().oneshot(request(uri, o, k, body)).await.unwrap();
+            assert_eq!(response.status(), status, "uri: {uri}");
+            assert_eq!(body_text(response).await, expected, "uri: {uri}");
+        }
+        // An oversized id segment is not a transport rejection: it reaches
+        // the backend as an Edit command (owner answers ASSET_NOT_FOUND).
+        let long_id = "a".repeat(201);
+        let response = router
+            .clone()
+            .oneshot(request(
+                &format!("{base}/{long_id}/edit"),
+                origin,
+                key,
+                "{}",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        assert_eq!(body_text(response).await, r#"{"data":{"id":"asset-1","version":1}}"#);
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            vec![
+                "Create".to_owned(),
+                "CreateChart".to_owned(),
+                format!("Edit(\"{long_id}\")"),
+            ]
+        );
+        // Backend error branch: the fail-closed target answers its exact
+        // 503 envelope through the same error path.
+        let closed = asset_accounting_router(vec![AssetAccountingTarget::fail_closed(
+            "acme.example.test",
+            "acme",
+            "acme:co",
+            "https://acme.example.test",
+        )])
+        .unwrap();
+        let response = closed
+            .oneshot(request(
+                &format!("{base}/charts"),
+                origin,
+                key,
+                "{}",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"ASSETS_ACCOUNTING_UNAVAILABLE","message":"The Assets accounting command backend is unavailable."}}"#
+        );
     }
 }
