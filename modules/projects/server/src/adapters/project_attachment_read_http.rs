@@ -606,3 +606,718 @@ async fn content_by_link(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::serde_json;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[derive(Default)]
+    struct Probe {
+        seen: Mutex<Vec<String>>,
+        fail: Option<FailureKind>,
+    }
+
+    impl Probe {
+        fn record(&self, value: String) -> Result<(), BusinessError> {
+            self.seen.lock().unwrap().push(value);
+            match self.fail {
+                Some(kind) => Err(BusinessError::new(
+                    kind,
+                    "SYNTHETIC_READ_FAILURE",
+                    "Synthetic read failure.",
+                )),
+                None => Ok(()),
+            }
+        }
+    }
+
+    impl ProjectAttachmentReadHttpBackend for Probe {
+        fn sets<'a>(
+            &'a self,
+            request: ProjectAttachmentReadSetsHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentReadHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "sets|{}|{}|{}",
+                    request.host, request.holding_slug, request.project_id
+                ))?;
+                Ok(ProjectAttachmentReadHttpResponse {
+                    data: serde_json::json!([]),
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+
+        fn links<'a>(
+            &'a self,
+            request: ProjectAttachmentReadLinksHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentReadHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "links|{}|{}|{}|{}",
+                    request.host, request.holding_slug, request.project_id, request.set_id
+                ))?;
+                Ok(ProjectAttachmentReadHttpResponse {
+                    data: serde_json::json!([]),
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+
+        fn status<'a>(
+            &'a self,
+            request: ProjectAttachmentReadStatusHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentReadHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "status|{}|{}|{}|{}",
+                    request.host, request.holding_slug, request.project_id, request.link_id
+                ))?;
+                Ok(ProjectAttachmentReadHttpResponse {
+                    data: serde_json::json!({"linkId": request.link_id}),
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+
+        fn content<'a>(
+            &'a self,
+            request: ProjectAttachmentReadContentHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentContentHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "content|{}|{}|{}|{}|{}",
+                    request.host,
+                    request.holding_slug,
+                    request.project_id,
+                    request.link_id,
+                    request.variant
+                ))?;
+                Ok(ProjectAttachmentContentHttpResponse {
+                    media_type: "application/pdf".into(),
+                    filename: "plan .pdf".into(),
+                    inline: request.variant == "preview",
+                    body: b"hello".to_vec(),
+                })
+            })
+        }
+
+        fn links_by_set<'a>(
+            &'a self,
+            request: ProjectAttachmentReadLinksBySetHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentReadHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "linksBySet|{}|{}|{}",
+                    request.host, request.holding_slug, request.set_id
+                ))?;
+                Ok(ProjectAttachmentReadHttpResponse {
+                    data: serde_json::json!([]),
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+
+        fn status_by_link<'a>(
+            &'a self,
+            request: ProjectAttachmentReadStatusByLinkHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentReadHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "statusByLink|{}|{}|{}",
+                    request.host, request.holding_slug, request.link_id
+                ))?;
+                Ok(ProjectAttachmentReadHttpResponse {
+                    data: serde_json::json!({"linkId": request.link_id}),
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+
+        fn content_by_link<'a>(
+            &'a self,
+            request: ProjectAttachmentReadContentByLinkHttpRequest<'a>,
+        ) -> ProjectAttachmentReadHttpFuture<'a, ProjectAttachmentContentHttpResponse> {
+            Box::pin(async move {
+                self.record(format!(
+                    "contentByLink|{}|{}|{}|{}",
+                    request.host, request.holding_slug, request.link_id, request.variant
+                ))?;
+                Ok(ProjectAttachmentContentHttpResponse {
+                    media_type: "application/pdf".into(),
+                    filename: "plan .pdf".into(),
+                    inline: request.variant == "preview",
+                    body: b"hello".to_vec(),
+                })
+            })
+        }
+    }
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const REQUEST_INVALID: (&str, &str) = (
+        "PROJECTS_REQUEST_INVALID",
+        "Use one unambiguous Project file read request.",
+    );
+    const SET_NOT_FOUND: (&str, &str) = ("ATTACHMENT_SET_NOT_FOUND", "Attachment set not found.");
+    const LINK_NOT_FOUND: (&str, &str) = ("ATTACHMENT_LINK_NOT_FOUND", "File link not found.");
+    const VARIANT_INVALID: (&str, &str) = ("ATTACHMENT_VARIANT", "Choose original or preview.");
+    const CONFIG_INVALID: (&str, &str) = (
+        "PROJECTS_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+
+    fn target(
+        backend: Arc<dyn ProjectAttachmentReadHttpBackend>,
+    ) -> ProjectAttachmentReadHttpTarget {
+        ProjectAttachmentReadHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        }
+    }
+
+    #[test]
+    fn configuration_errors_pin_exact_code_and_message() {
+        let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = Arc::new(Probe::default());
+        let cases = [
+            project_attachment_read_router(vec![target(backend.clone()), target(backend.clone())])
+                .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                host: String::new(),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                holding_slug: "Acme".into(),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                holding_slug: "x".repeat(129),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                origin: "https://acme.example.test/evil".into(),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                origin: "https://acme.example.test:0".into(),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                origin: "https://acme.example.test:abc".into(),
+                ..target(backend.clone())
+            }])
+            .unwrap_err(),
+        ];
+        for error in cases {
+            assert_eq!(error.code, CONFIG_INVALID.0);
+            assert_eq!(error.message, CONFIG_INVALID.1);
+        }
+        assert!(
+            project_attachment_read_router(vec![ProjectAttachmentReadHttpTarget {
+                origin: "https://acme.example.test:8443".into(),
+                ..target(backend.clone())
+            }])
+            .is_ok()
+        );
+        assert!(project_attachment_read_router(vec![target(backend)]).is_ok());
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, Vec<u8>) {
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let split = bytes
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .unwrap();
+        let head = String::from_utf8_lossy(&bytes[..split]).to_string();
+        let status = head
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        (status, head, bytes[split + 4..].to_vec())
+    }
+
+    async fn serve(
+        backend: Arc<dyn ProjectAttachmentReadHttpBackend>,
+    ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let router = project_attachment_read_router(vec![target(backend)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        (addr, server)
+    }
+
+    fn get(path: &str, host: &str) -> String {
+        format!(
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n"
+        )
+    }
+
+    fn get_with_body(path: &str, host: &str, body: &str) -> String {
+        format!(
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn router_generated_errors_pin_exact_bodies() {
+        let probe = Arc::new(Probe::default());
+        let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = probe.clone();
+        let (addr, server) = serve(backend).await;
+        let long_id = "x".repeat(201);
+        let cases: Vec<(String, u16, String)> = vec![
+            (
+                "unknown slug".into(),
+                404,
+                get(
+                    "/api/v1/holdings/other/projects/project-1/attachment-sets",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "unknown host".into(),
+                404,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-sets",
+                    "other.example.test",
+                ),
+            ),
+            (
+                "query on sets".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-sets?purposeKey=handoff",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "query on links".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-sets/set-1/links?x=1",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "query on status".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/status?x=1",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "query on links by set".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/project-attachments/sets/set-1/links?x=1",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "query on status by link".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/project-attachments/links/link-1/status?x=1",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "invalid project id".into(),
+                404,
+                get(
+                    &format!("/api/v1/holdings/acme/projects/{long_id}/attachment-sets"),
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "invalid set id on links".into(),
+                404,
+                get(
+                    &format!(
+                        "/api/v1/holdings/acme/projects/project-1/attachment-sets/{long_id}/links"
+                    ),
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "invalid set id on links by set".into(),
+                404,
+                get(
+                    &format!("/api/v1/holdings/acme/project-attachments/sets/{long_id}/links"),
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "invalid link id on status".into(),
+                404,
+                get(
+                    &format!(
+                        "/api/v1/holdings/acme/projects/project-1/attachment-links/{long_id}/status"
+                    ),
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "invalid link id on status by link".into(),
+                404,
+                get(
+                    &format!("/api/v1/holdings/acme/project-attachments/links/{long_id}/status"),
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "variant other".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/content?variant=other",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "variant empty".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/project-attachments/links/link-1/content?variant=",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "variant duplicated".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/content?variant=original&variant=preview",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "content unknown param".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/content?x=1",
+                    "acme.example.test",
+                ),
+            ),
+            (
+                "content bare variant key".into(),
+                422,
+                get(
+                    "/api/v1/holdings/acme/project-attachments/links/link-1/content?variant",
+                    "acme.example.test",
+                ),
+            ),
+        ];
+        let expected_bodies = [
+            exact_error(NOT_FOUND.0, NOT_FOUND.1),
+            exact_error(NOT_FOUND.0, NOT_FOUND.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(NOT_FOUND.0, NOT_FOUND.1),
+            exact_error(SET_NOT_FOUND.0, SET_NOT_FOUND.1),
+            exact_error(SET_NOT_FOUND.0, SET_NOT_FOUND.1),
+            exact_error(LINK_NOT_FOUND.0, LINK_NOT_FOUND.1),
+            exact_error(LINK_NOT_FOUND.0, LINK_NOT_FOUND.1),
+            exact_error(VARIANT_INVALID.0, VARIANT_INVALID.1),
+            exact_error(VARIANT_INVALID.0, VARIANT_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+            exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+        ];
+        for ((label, status, raw), expected_body) in cases.iter().zip(expected_bodies) {
+            let (actual_status, _, body) = http(addr, raw.clone()).await;
+            assert_eq!(actual_status, *status, "{label}");
+            assert_eq!(body, expected_body.as_bytes(), "{label}");
+        }
+        assert!(probe.seen.lock().unwrap().is_empty());
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn get_with_body_pins_exact_rejection_without_backend_call() {
+        let probe = Arc::new(Probe::default());
+        let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = probe.clone();
+        let (addr, server) = serve(backend).await;
+        for path in [
+            "/api/v1/holdings/acme/projects/project-1/attachment-sets",
+            "/api/v1/holdings/acme/project-attachments/links/link-1/content?variant=preview",
+        ] {
+            let (status, _, body) =
+                http(addr, get_with_body(path, "acme.example.test", "{}")).await;
+            assert_eq!(status, 422, "{path}");
+            assert_eq!(
+                body,
+                exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1).as_bytes(),
+                "{path}"
+            );
+        }
+        assert!(probe.seen.lock().unwrap().is_empty());
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn non_get_method_pins_status_and_empty_body() {
+        let probe = Arc::new(Probe::default());
+        let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = probe.clone();
+        let (addr, server) = serve(backend).await;
+        let raw = "POST /api/v1/holdings/acme/projects/project-1/attachment-sets HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string();
+        let (status, _, body) = http(addr, raw).await;
+        assert_eq!(status, 405);
+        assert!(
+            body.is_empty(),
+            "actual body: {:?}",
+            String::from_utf8_lossy(&body)
+        );
+        assert!(probe.seen.lock().unwrap().is_empty());
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn json_success_pins_exact_bytes_and_private_headers() {
+        let probe = Arc::new(Probe::default());
+        let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = probe.clone();
+        let (addr, server) = serve(backend).await;
+        let list_body = serde_json::to_string(&serde_json::json!({
+            "data": [],
+            "context": {"userId": "actor"}
+        }))
+        .unwrap();
+        let status_body = serde_json::to_string(&serde_json::json!({
+            "data": {"linkId": "link-1"},
+            "context": {"userId": "actor"}
+        }))
+        .unwrap();
+        for (path, expected) in [
+            (
+                "/api/v1/holdings/acme/projects/project-1/attachment-sets",
+                list_body.as_str(),
+            ),
+            (
+                "/api/v1/holdings/acme/projects/project-1/attachment-sets/set-1/links",
+                list_body.as_str(),
+            ),
+            (
+                "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/status",
+                status_body.as_str(),
+            ),
+            (
+                "/api/v1/holdings/acme/project-attachments/sets/set-1/links",
+                list_body.as_str(),
+            ),
+            (
+                "/api/v1/holdings/acme/project-attachments/links/link-1/status",
+                status_body.as_str(),
+            ),
+        ] {
+            let (status, head, body) = http(addr, get(path, "acme.example.test")).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, expected.as_bytes(), "{path}");
+            let lower = head.to_ascii_lowercase();
+            assert!(lower.contains("content-type: application/json"), "{path}");
+            assert!(lower.contains("cache-control: private, no-store"), "{path}");
+            assert!(lower.contains("referrer-policy: no-referrer"), "{path}");
+            assert!(lower.contains("x-content-type-options: nosniff"), "{path}");
+        }
+        assert_eq!(
+            probe.seen.lock().unwrap().as_slice(),
+            [
+                "sets|acme.example.test|acme|project-1",
+                "links|acme.example.test|acme|project-1|set-1",
+                "status|acme.example.test|acme|project-1|link-1",
+                "linksBySet|acme.example.test|acme|set-1",
+                "statusByLink|acme.example.test|acme|link-1",
+            ]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn backend_error_mapping_pins_exact_status_and_body() {
+        for (kind, expected_status) in [
+            (FailureKind::InvalidInput, 422),
+            (FailureKind::Unauthenticated, 401),
+            (FailureKind::Forbidden, 403),
+            (FailureKind::NotFound, 404),
+            (FailureKind::Conflict, 409),
+            (FailureKind::Unavailable, 503),
+        ] {
+            let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = Arc::new(Probe {
+                seen: Mutex::new(Vec::new()),
+                fail: Some(kind),
+            });
+            let (addr, server) = serve(backend).await;
+            let (status, _, body) = http(
+                addr,
+                get(
+                    "/api/v1/holdings/acme/projects/project-1/attachment-sets",
+                    "acme.example.test",
+                ),
+            )
+            .await;
+            server.abort();
+            assert_eq!(status, expected_status, "{kind:?}");
+            assert_eq!(
+                body,
+                exact_error("SYNTHETIC_READ_FAILURE", "Synthetic read failure.").as_bytes(),
+                "{kind:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn content_success_pins_exact_headers_and_bytes() {
+        let probe = Arc::new(Probe::default());
+        let backend: Arc<dyn ProjectAttachmentReadHttpBackend> = probe.clone();
+        let (addr, server) = serve(backend).await;
+        for (path, disposition, expect_csp) in [
+            (
+                "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/content?variant=preview",
+                "inline; filename*=utf-8''plan%20.pdf",
+                true,
+            ),
+            (
+                "/api/v1/holdings/acme/projects/project-1/attachment-links/link-1/content",
+                "attachment; filename*=utf-8''plan%20.pdf",
+                false,
+            ),
+            (
+                "/api/v1/holdings/acme/project-attachments/links/link-1/content?variant=original",
+                "attachment; filename*=utf-8''plan%20.pdf",
+                false,
+            ),
+            (
+                "/api/v1/holdings/acme/project-attachments/links/link-1/content?variant=preview",
+                "inline; filename*=utf-8''plan%20.pdf",
+                true,
+            ),
+        ] {
+            let (status, head, body) = http(addr, get(path, "acme.example.test")).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, b"hello", "{path}");
+            let lower = head.to_ascii_lowercase();
+            assert!(lower.contains("content-type: application/pdf"), "{path}");
+            assert!(
+                lower.contains(&format!("content-disposition: {disposition}")),
+                "{path}: {head}"
+            );
+            assert!(lower.contains("cache-control: private, no-store"), "{path}");
+            assert!(lower.contains("referrer-policy: no-referrer"), "{path}");
+            assert!(lower.contains("x-content-type-options: nosniff"), "{path}");
+            assert!(lower.contains("accept-ranges: none"), "{path}");
+            if expect_csp {
+                assert!(
+                    lower.contains("content-security-policy: sandbox; default-src 'none'"),
+                    "{path}"
+                );
+            } else {
+                assert!(!lower.contains("content-security-policy:"), "{path}");
+            }
+        }
+        assert_eq!(
+            probe.seen.lock().unwrap().as_slice(),
+            [
+                "content|acme.example.test|acme|project-1|link-1|preview",
+                "content|acme.example.test|acme|project-1|link-1|original",
+                "contentByLink|acme.example.test|acme|link-1|original",
+                "contentByLink|acme.example.test|acme|link-1|preview",
+            ]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn file_response_pins_encoding_csp_and_media_fallback() {
+        let unicode = project_attachment_file_response(ProjectAttachmentContentHttpResponse {
+            media_type: "application/pdf".into(),
+            filename: "résumé (2) &more.pdf".into(),
+            inline: false,
+            body: b"bytes".to_vec(),
+        });
+        assert_eq!(
+            unicode
+                .headers()
+                .get(header::CONTENT_DISPOSITION)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9%20(2)%20%26more.pdf"
+        );
+        assert!(
+            unicode
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .is_none()
+        );
+        assert_eq!(
+            to_bytes(unicode.into_body(), 65536).await.unwrap().as_ref(),
+            b"bytes"
+        );
+
+        let specials = project_attachment_file_response(ProjectAttachmentContentHttpResponse {
+            media_type: "application/pdf\u{7f}".into(),
+            filename: "it's (ok)!~*.pdf".into(),
+            inline: true,
+            body: Vec::new(),
+        });
+        assert_eq!(
+            specials
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            specials
+                .headers()
+                .get(header::CONTENT_DISPOSITION)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "inline; filename*=UTF-8''it's%20(ok)!~*.pdf"
+        );
+        assert_eq!(
+            specials
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "sandbox; default-src 'none'"
+        );
+    }
+}
