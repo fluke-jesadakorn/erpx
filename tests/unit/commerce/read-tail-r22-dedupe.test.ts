@@ -146,6 +146,6 @@ describe('Commerce posting setup native receipt migration', () => {
   });
 
   test('commerce.ts writer port uses the native caller-ledger commit', () => {
-    expect(commerce()).toContain('executeCommand: (...args) => nativeCommerceCommandCommit(db, ...args)');
+    expect(commerce()).toContain('commitCommand: (...args) => nativeCommerceCommandCommit(db, ...args)');
   });
 });

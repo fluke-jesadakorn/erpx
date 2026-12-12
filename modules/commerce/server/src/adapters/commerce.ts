@@ -797,7 +797,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         }, arg3: string, arg4: string) => supplierBillInvoiceHandoff(db, arg0, arg1, arg2, arg3, arg4),
         assertControlledThaiTaxPaymentOwner: (arg0: WorkContext, arg1: string) => assertControlledThaiTaxPaymentOwner(db, arg0, arg1),
         replayCommand: (...args) => replayCommand(db, ...args),
-        executeCommand: (...args) => nativeCommerceCommandCommit(db, ...args),
+        commitCommand: (...args) => nativeCommerceCommandCommit(db, ...args),
         pages: (actor, query) => commercePages(db, actor, query)
     };
 }

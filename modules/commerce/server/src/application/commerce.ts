@@ -1276,7 +1276,7 @@ export type CommerceUnit<Effect> = {
     } | null>;
     assertControlledThaiTaxPaymentOwner(arg0: WorkContext, arg1: string): Promise<void>;
     replayCommand<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
-    executeCommand<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, "companyId" | "branchId" | "departmentId">): Promise<Result>;
+    commitCommand<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, "companyId" | "branchId" | "departmentId">): Promise<Result>;
     pages(actor: WorkContext, query: {
         view: string;
         kind?: string;
@@ -1428,7 +1428,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
                 throw ports.error(422, 'OVER_RELEASE', 'Release quantity exceeds the remaining reservation.');
         }
         steps.push(await write.prepareCommerceOrders1({ now: now, id: id }));
-        return write.executeCommand(actor, key, 'commerce.stock.reserve', input, id, input.expectedVersion + 1, { id, version: input.expectedVersion + 1 }, steps, { companyId: actor.companyId, branchId: String(order.branch_id), departmentId: order.department_id ? String(order.department_id) : null });
+        return write.commitCommand(actor, key, 'commerce.stock.reserve', input, id, input.expectedVersion + 1, { id, version: input.expectedVersion + 1 }, steps, { companyId: actor.companyId, branchId: String(order.branch_id), departmentId: order.department_id ? String(order.department_id) : null });
     }
     async function requestCommerceReturn(actor: WorkContext, fulfillmentId: string, raw: z.input<typeof returnRequestSchema>, key: string, ownerWrite?: CommerceUnit<Effect>) {
         const input = returnRequestSchema.parse(raw);
@@ -1546,7 +1546,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
         if (attachmentBinding)
             steps.push(...attachmentBinding.steps);
         steps.push(await write.prepareCommerceFulfillments1({ fulfillmentId: fulfillmentId, expectedVersion: input.expectedVersion }));
-        return write.executeCommand(actor, key, "commerce.return.request", commandInput, id, 1, { id, orderId: String(fulfillment.order_id), status: "requested", version: 1 }, steps);
+        return write.commitCommand(actor, key, "commerce.return.request", commandInput, id, 1, { id, orderId: String(fulfillment.order_id), status: "requested", version: 1 }, steps);
     }
     async function decideCommerceReturn(actor: WorkContext, returnId: string, action: "approve" | "reject", input: z.infer<typeof returnDecisionSchema>, key: string): Promise<CommerceReturnDecision> {
         const write = await ports.forActor(actor), previous = await write.replayCommand<CommerceReturnDecision>(actor, key, `commerce.return.${action}`, returnId, input);
@@ -1560,7 +1560,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             throw ports.error(403, "INDEPENDENT_APPROVER_REQUIRED", "A different commerce manager must review the return.");
         const reviewEvidence = await write.prepareBusinessEvidence(actor, { attachmentSetIds: input.attachmentSetIds ?? [], targetTypes: ["commerce_return"], targetId: returnId, expectedTargetVersion: input.expectedVersion, commandId: key, bindingType: "commerce_return_decision", bindingId: `${returnId}:${input.expectedVersion + 1}`, contexts: ["condition_photo", "return_document"].map(purposeKey => ({ purposeKey, componentKind: "action" as const, componentRef: "return-review" })) });
         if (action === "reject")
-            return write.executeCommand(actor, key, "commerce.return.reject", input, returnId, input.expectedVersion + 1, { id: returnId, orderId: String(row.order_id), status: "rejected", version: input.expectedVersion + 1 }, [
+            return write.commitCommand(actor, key, "commerce.return.reject", input, returnId, input.expectedVersion + 1, { id: returnId, orderId: String(row.order_id), status: "rejected", version: input.expectedVersion + 1 }, [
                 ...(reviewEvidence?.guards ?? []), ...(reviewEvidence?.steps ?? []),
                 write.guardRule6({ key: key, guardId: "return", values: [returnId, actor.companyId, input.expectedVersion] }),
                 await write.prepareCommerceReturns2({ userId: actor.userId, reason: input.reason, fact2: ports.clock.now(), returnId: returnId }),
@@ -1624,7 +1624,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
         if (goodsFx)
             steps.push(...goodsFx.steps);
         steps.push(await write.prepareCommerceReturns4({ userId: actor.userId, stockJournal: stockJournal, creditJournal: creditJournal, baseCreditMinor: credit.baseCreditMinor, fact4: goodsFx?.result.id ?? null, now: now, returnId: returnId }));
-        return write.executeCommand(actor, key, "commerce.return.approve", input, returnId, input.expectedVersion + 1, { id: returnId, orderId: String(row.order_id), status: "approved", version: input.expectedVersion + 1, ...(stockJournal ? { stockJournalId: stockJournal } : {}), creditJournalId: creditJournal, ...(goodsFx ? { goodsFxJournalId: goodsFx.result.id } : {}) }, steps);
+        return write.commitCommand(actor, key, "commerce.return.approve", input, returnId, input.expectedVersion + 1, { id: returnId, orderId: String(row.order_id), status: "approved", version: input.expectedVersion + 1, ...(stockJournal ? { stockJournalId: stockJournal } : {}), creditJournalId: creditJournal, ...(goodsFx ? { goodsFxJournalId: goodsFx.result.id } : {}) }, steps);
     }
     async function completeCommerceReturn(actor: WorkContext, returnId: string, input: z.infer<typeof returnCompleteSchema>, key: string): Promise<CommerceReturnCompletion> {
         actor = allowed(actor, "finance");
@@ -1668,7 +1668,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             steps.push(await write.prepareFinanceRefundObligations1({ refundId: refundId, companyId: actor.companyId, branch_id: row.branch_id, department_id: row.department_id, returnId: returnId, invoice_id: row.invoice_id, party_id: row.party_id, fact7: row.kind === "customer_return" ? "outgoing" : "incoming", currency: row.currency, chart_id: row.chart_id, fact10: row.kind === "customer_return" ? row.debit_account_id : row.credit_account_id, refund: refund, refund2: refund, baseRefundMinor: values.baseRefundMinor, baseRefundMinor2: values.baseRefundMinor, credit_journal_id: row.credit_journal_id, userId: actor.userId, now: now, now2: now }));
         if (refundId)
             steps.push(await write.refundNotifications(key, refundId, 'approval', 'Posted return requires independent refund approval', actor.userId));
-        return write.executeCommand(actor, key, "commerce.return.complete", input, returnId, input.expectedVersion + 1, { id: returnId, orderId: String(row.order_id), status: "posted", version: input.expectedVersion + 1, creditedMinor: credited, refundMinor: refund, refundId }, steps);
+        return write.commitCommand(actor, key, "commerce.return.complete", input, returnId, input.expectedVersion + 1, { id: returnId, orderId: String(row.order_id), status: "posted", version: input.expectedVersion + 1, creditedMinor: credited, refundMinor: refund, refundId }, steps);
     }
     async function saveOrder(actor: WorkContext, id: string | null, input: z.infer<typeof orderSchema>, key: string, ownerWrite?: CommerceUnit<Effect>) {
         actor = allowed(actor, input.kind === "purchase" ? "purchase" : "sales");
@@ -1761,7 +1761,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             steps.push(...handoff.steps);
         // The RFQ award and draft PO commit together; ordinary PO approval remains unchanged.
         steps.push(...await write.prepareRfqOrderHandoff(actor, input, record, key, !!existing));
-        return write.executeCommand(actor, key, existing ? "commerce.order.update" : "commerce.order.create", input, record, version, { id: record, version }, steps);
+        return write.commitCommand(actor, key, existing ? "commerce.order.update" : "commerce.order.create", input, record, version, { id: record, version }, steps);
     }
     async function transitionOrder(actor: WorkContext, id: string, input: z.infer<typeof transitionSchema>, key: string, ownerWrite?: CommerceUnit<Effect>) {
         const write = ownerWrite ?? await ports.forActor(actor);
@@ -1820,7 +1820,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             steps.push(await write.prepareCommerceOrders5({ salesId: salesId, fact1: `SO-${(await ports.hash(key)).slice(0, 24).toUpperCase()}`, userId: actor.userId, fact3: ports.clock.now(), fact4: ports.clock.now(), id: id }));
             steps.push(await write.prepareCommerceOrderLines3({ salesId: salesId, salesId2: salesId, id: id }));
         }
-        return write.executeCommand(actor, key, `commerce.order.${input.action}`, input, id, input.expectedVersion + 1, { id, state, version: input.expectedVersion + 1, salesId }, steps);
+        return write.commitCommand(actor, key, `commerce.order.${input.action}`, input, id, input.expectedVersion + 1, { id, state, version: input.expectedVersion + 1, salesId }, steps);
     }
     async function journalSteps(db: CommerceUnit<Effect>, actor: WorkContext, key: string, journalId: string, config: Row, periodId: string, date: string, source: string, sourceId: string, lines: Posting[], status: "draft" | "posted" = "posted") {
         const debit = lines.reduce((s, l) => s + l.debit, 0), credit = lines.reduce((s, l) => s + l.credit, 0);
@@ -1880,7 +1880,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             await write.prepareFinanceInvoices4({ invoice, companyId: actor.companyId, party_id: order.party_id, fact3: payable ? "payable" : "receivable", fact4: `${payable ? "BILL" : "INV"}-${(await ports.hash(key)).slice(0, 24).toUpperCase()}`, date: input.date, dueDate: input.dueDate, invoiceCurrency, subtotal: totals.subtotal, tax: totals.tax, total, total2: total, fact12: payable ? matching?.bill.clearing_account_id ?? config.clearing_account_id : config.receivable_account_id, fact13: payable ? matching?.bill.payable_account_id ?? config.payable_account_id : config.revenue_account_id, fact14: payable ? matching?.bill.tax_account_id ?? config.input_tax_account_id : config.output_tax_account_id, fulfillmentId, sourceVersion: Number(sources[0].row.version) + 1, userId: actor.userId, fact17: ports.clock.now(), fact18: ports.clock.now() }),
             ...(matching?.steps ?? await Promise.all(sources.map(source => write.prepareCommerceFulfillments4({ invoice, fulfillmentId: String(source.row.id) })))),
         ];
-        return write.executeCommand(actor, key, "commerce.invoice.create", input, fulfillmentId, input.expectedVersion + 1, { id: String(order.id), invoiceId: invoice }, steps);
+        return write.commitCommand(actor, key, "commerce.invoice.create", input, fulfillmentId, input.expectedVersion + 1, { id: String(order.id), invoiceId: invoice }, steps);
     }
     async function settleInvoice(actor: WorkContext, invoiceId: string, raw: z.input<typeof settlementSchema>, key: string) {
         const input = { ...raw, attachmentSetIds: raw.attachmentSetIds ?? [] };
@@ -1947,7 +1947,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             prepared.steps.unshift(...(paymentBinding?.guards ?? []), ...((paymentBinding?.manifest ?? []).map((file, index) => write.guardRule31({ key: key, guardId: `unique-payment-slip-${index}`, values: [file.sourceId, actor.companyId] }))), ...(!paymentBinding ? [write.guardRule32({ key: key, guardId: "payment-slip", values: [boundPaymentSlipId ?? null, invoiceId] }), write.guardRule33({ key: key, guardId: "unique-payment-slip-legacy", values: [boundPaymentSlipId ?? null, actor.companyId] })] : []));
             prepared.steps.push(...(paymentBinding?.steps ?? []));
         }
-        return write.executeCommand(actor, key, "commerce.invoice.settle", input, invoiceId, input.expectedVersion + 1, { ...prepared.result, id: fulfillment?.order_id ?? invoiceId }, prepared.steps);
+        return write.commitCommand(actor, key, "commerce.invoice.settle", input, invoiceId, input.expectedVersion + 1, { ...prepared.result, id: fulfillment?.order_id ?? invoiceId }, prepared.steps);
     }
     async function prepareInvoiceSettlement(write: CommerceUnit<Effect>, actor: WorkContext, invoice: Row, expense: Row | null, input: z.infer<typeof settlementSchema>, key: string) {
         const invoiceId = String(invoice.id);
@@ -2052,7 +2052,7 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
                 else await ports.nativeWarehouseSave({ id: null, record, companyId: actor.companyId, branchId: v.branchId, code: v.code, name: v.name, status: v.status, now: ports.clock.now(), actorId: actor.userId }, key);
             } catch (error) { const e=error as {status?:unknown;code?:unknown;message?:unknown}; if(typeof e?.status==='number'&&typeof e?.code==='string'&&typeof e?.message==='string') throw ports.error(e.status,e.code,e.message); throw error; }
         }
-        return write.executeCommand(actor, key, `commerce.${kind}.${id ? "update" : "create"}`, input, record, version, { id: record, version }, steps);
+        return write.commitCommand(actor, key, `commerce.${kind}.${id ? "update" : "create"}`, input, record, version, { id: record, version }, steps);
     }
     async function commercePage(actor: WorkContext, query: {
         view: string;
