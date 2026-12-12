@@ -228,7 +228,7 @@ mod tests {
         {
             let valid = validate_order(order_id).is_ok();
             Box::pin(async move {
-                if !valid {
+                if !valid || order_id == "order-empty" {
                     return Ok(vec![]);
                 }
                 Ok(vec![OrderEventRow {
@@ -242,6 +242,25 @@ mod tests {
                     details_json: "{}".into(),
                     created_at: 1_700_000_000_000,
                 }])
+            })
+        }
+    }
+
+    #[derive(Clone)]
+    struct Failing;
+
+    impl OrderEventsRead for Failing {
+        fn events<'a>(
+            &'a self,
+            _order_id: &'a str,
+        ) -> crate::application::order_events::OrderEventsReadFuture<'a, Vec<OrderEventRow>>
+        {
+            Box::pin(async move {
+                Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "MANUFACTURING_ORDER_EVENTS_UNAVAILABLE",
+                    "The native Manufacturing order-events read is unavailable.",
+                ))
             })
         }
     }
@@ -271,11 +290,36 @@ mod tests {
     }
 
     async fn serve_probe() -> (u16, tokio::task::JoinHandle<()>) {
-        let router = router_with_reader(Arc::new(Probe), vec![target()]).unwrap();
+        serve_with(Arc::new(Probe)).await
+    }
+
+    async fn serve_with(
+        reader: Arc<dyn OrderEventsRead>,
+    ) -> (u16, tokio::task::JoinHandle<()>) {
+        let router = router_with_reader(reader, vec![target()]).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { let _ = serve(listener, router).await; });
         (addr.port(), server)
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        let _ = stream.read_to_end(&mut bytes).await;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let mut parts = text.splitn(2, "\r\n\r\n");
+        let head = parts.next().unwrap_or("").to_owned();
+        let body = parts.next().unwrap_or("").to_owned();
+        (status, head, body)
     }
 
     fn request(order_id: &str, host: &str) -> String {
@@ -285,64 +329,139 @@ mod tests {
         )
     }
 
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const INVALID_BODY: &str = r#"{"error":{"code":"MANUFACTURING_ORDER_EVENTS_REQUEST_INVALID","message":"Use one bounded Manufacturing order-events read."}}"#;
+    const UNAVAILABLE_BODY: &str = r#"{"error":{"code":"MANUFACTURING_ORDER_EVENTS_UNAVAILABLE","message":"The native Manufacturing order-events read is unavailable."}}"#;
+
     #[tokio::test]
     async fn order_events_payload_parity() {
         let (port, server) = serve_probe().await;
-        let (status, body) = http(
+        let (status, head, body) = http_raw(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             request("order-1", "acme.example.test"),
         )
         .await;
         server.abort();
         assert_eq!(status, 200);
-        let row = &body["data"][0];
-        assert_eq!(row["id"], "event-1");
-        assert_eq!(row["order_id"], "order-1");
-        assert_eq!(row["version"], 2);
-        assert_eq!(row["action"], "issue");
-        assert_eq!(row["actor_id"], "user-1");
-        assert_eq!(row["reason"], "issued materials");
-        assert_eq!(row["status"], "in_progress");
-        assert_eq!(row["details_json"], "{}");
-        assert_eq!(row["created_at"], 1_700_000_000_000i64);
-        assert_eq!(body["data"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            body,
+            r#"{"data":[{"action":"issue","actor_id":"user-1","created_at":1700000000000,"details_json":"{}","id":"event-1","order_id":"order-1","reason":"issued materials","status":"in_progress","version":2}]}"#
+        );
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+    }
+
+    #[tokio::test]
+    async fn empty_history_returns_empty_data() {
+        let (port, server) = serve_probe().await;
+        let (status, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            request("order-empty", "acme.example.test"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data": []}));
     }
 
     #[tokio::test]
     async fn wrong_host_fails_closed() {
         let (port, server) = serve_probe().await;
-        let (status, body) = http(
+        let (status, _, body) = http_raw(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             request("order-1", "attacker.example.test"),
         )
         .await;
         server.abort();
         assert_eq!(status, 404);
-        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        assert_eq!(body, NOT_FOUND_BODY);
+    }
+
+    #[tokio::test]
+    async fn missing_host_fails_closed() {
+        let (port, server) = serve_probe().await;
+        let (status, _, body) = http_raw(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            "GET /api/v1/holdings/acme/production/orders/order-1/events HTTP/1.0\r\n\
+             Connection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(body, NOT_FOUND_BODY);
+    }
+
+    #[tokio::test]
+    async fn duplicate_host_fails_closed() {
+        let (port, server) = serve_probe().await;
+        let (status, _, body) = http_raw(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            "GET /api/v1/holdings/acme/production/orders/order-1/events HTTP/1.1\r\n\
+             Host: acme.example.test\r\nHost: acme.example.test\r\n\
+             Connection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 422);
+        assert_eq!(body, INVALID_BODY);
     }
 
     #[tokio::test]
     async fn invalid_order_id_fails_closed() {
         let (port, server) = serve_probe().await;
         let long_id = "x".repeat(201);
-        let (status, body) = http(
+        let (status, _, body) = http_raw(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             request(&long_id, "acme.example.test"),
         )
         .await;
         server.abort();
         assert_eq!(status, 422);
-        assert_eq!(
-            body["error"]["code"],
-            "MANUFACTURING_ORDER_EVENTS_REQUEST_INVALID"
-        );
+        assert_eq!(body, INVALID_BODY);
+    }
+
+    #[tokio::test]
+    async fn reader_failure_fails_closed() {
+        let (port, server) = serve_with(Arc::new(Failing)).await;
+        let (status, _, body) = http_raw(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            request("order-1", "acme.example.test"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 503);
+        assert_eq!(body, UNAVAILABLE_BODY);
+    }
+
+    #[tokio::test]
+    async fn non_get_method_is_not_served() {
+        let (port, server) = serve_probe().await;
+        let (status, head, body) = http_raw(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            "POST /api/v1/holdings/acme/production/orders/order-1/events HTTP/1.1\r\n\
+             Host: acme.example.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 405);
+        assert!(head.contains("allow: GET,HEAD"), "{head}");
+        assert_eq!(body, "");
     }
 
     #[test]
     fn configuration_requires_exact_distinct_holdings() {
         let probe = Arc::new(Probe);
         assert!(router_with_reader(probe.clone(), vec![target()]).is_ok());
-        assert!(router_with_reader(probe.clone(), vec![target(), target()]).is_err());
-        assert!(router_with_reader(probe, vec![]).is_err());
+        for targets in [vec![target(), target()], vec![]] {
+            let error = router_with_reader(probe.clone(), targets).unwrap_err();
+            assert_eq!(error.code, "MANUFACTURING_ORDER_EVENTS_CONFIG_INVALID");
+            assert_eq!(error.message, "Use exact distinct registered Holding targets.");
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+        }
     }
 }
