@@ -1,4 +1,3 @@
-import { iamApi } from "@erpx/identity-access-server/public/iam-api";
 import { requireManageErpxContext } from "@erpx/identity-access-server/public/authorization";
 import {
   nativePlatformIamAvailable,
@@ -19,7 +18,7 @@ const responseHeaders = {
 };
 
 /** Only the five reviewed command paths move. Every other Platform IAM path,
- * including every GET and the response reads, stays on the retained handler. */
+ * including every GET and the response reads, fails closed with 404. */
 function commandFor(
   request: Request,
   path: string[],
@@ -43,7 +42,14 @@ async function handle(
 ) {
   const path = (await params).path ?? [];
   const command = commandFor(request, path);
-  if (!command) return iamApi(request, null, path);
+  if (!command) {
+    const response = errorResponse(
+      new ApiError(404, "NOT_FOUND", "Not found."),
+    );
+    for (const [key, value] of Object.entries(responseHeaders))
+      response.headers.set(key, value);
+    return response;
+  }
   if (!nativePlatformIamAvailable()) {
     const response = errorResponse(
       new ApiError(
