@@ -832,219 +832,325 @@ pub fn mount(
                 .map_err(|_| "PRIVATE_API_FINANCE_LANE1_EXPENSE_PROJECTION_INVALID")?,
         );
         router = router.merge(
-            erpx_finance_server::public::native_lane_1::doc_preview_router_for_holdings(lane1_targets)
-                .map_err(|_| "PRIVATE_API_FINANCE_LANE1_DOC_PREVIEW_INVALID")?,
+            erpx_finance_server::public::native_lane_1::doc_preview_router_for_holdings(
+                lane1_targets,
+            )
+            .map_err(|_| "PRIVATE_API_FINANCE_LANE1_DOC_PREVIEW_INVALID")?,
         );
     }
 
     // People & Payroll lane 8: app-entrypoint reads.
     router = router.merge(
         erpx_people_payroll_server::public::native_lane_8::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_people_payroll_server::public::native_lane_8::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LANE8_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_people_payroll_server::public::native_lane_8::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LANE8_INVALID")?,
     );
 
     // People & Payroll lane 7: legacy people-access clock.
     router = router.merge(
         erpx_people_payroll_server::public::native_lane_7::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_people_payroll_server::public::native_lane_7::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LANE7_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_people_payroll_server::public::native_lane_7::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LANE7_INVALID")?,
     );
 
     // Identity & Access lane 10: account invitation reads (Control database).
     router = router.merge(
         erpx_identity_access_server::public::native_lane_10::router_for_holdings(
-            config.holdings.iter().map(|holding| {
-                (
-                    erpx_identity_access_server::public::native_lane_10::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[0].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_IDENTITY_LANE10_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .map(|holding| {
+                    (
+                        erpx_identity_access_server::public::native_lane_10::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[0].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_IDENTITY_LANE10_INVALID")?,
     );
 
     // Collaboration lane 15: beta management facts.
     router = router.merge(
         erpx_collaboration_server::public::native_lane_15::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_collaboration_server::public::native_lane_15::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_COLLABORATION_LANE15_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_collaboration_server::public::native_lane_15::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_COLLABORATION_LANE15_INVALID")?,
     );
 
     // Inventory lane 17: landed-cost reads.
     router = router.merge(
         erpx_inventory_server::public::native_lane_17::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_inventory_server::public::native_lane_17::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_INVENTORY_LANE17_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_inventory_server::public::native_lane_17::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_INVENTORY_LANE17_INVALID")?,
     );
 
     // Inventory lane 18: POS stock-availability facts.
     router = router.merge(
         erpx_inventory_server::public::native_lane_18::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_inventory_server::public::native_lane_18::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_INVENTORY_LANE18_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_inventory_server::public::native_lane_18::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_INVENTORY_LANE18_INVALID")?,
     );
 
     // Operations lane 28: staff-level acceptance facts.
     router = router.merge(
         erpx_operations_server::public::native_lane_28::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_operations_server::public::native_lane_28::Lane28Target {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_OPERATIONS_LANE28_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_operations_server::public::native_lane_28::Lane28Target {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_OPERATIONS_LANE28_INVALID")?,
+    );
+
+    // Manufacturing lane 28: initial-stock and existing-posting reads.
+    router = router.merge(
+        erpx_manufacturing_server::public::native_lane_28::router_for_holdings(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_manufacturing_server::public::native_lane_28::Lane28Target {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_MANUFACTURING_LANE28_INVALID")?,
     );
 
     // Marketing lane 40: workspace candidate and attribution reads.
     router = router.merge(
         erpx_marketing_server::public::native_lane_40::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_marketing_server::public::native_lane_40::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_MARKETING_LANE40_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_marketing_server::public::native_lane_40::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_MARKETING_LANE40_INVALID")?,
     );
 
     // Billing lane 38: executive snapshot watermarks.
     router = router.merge(
         erpx_billing_server::public::native_lane_38::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_billing_server::public::native_lane_38::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_BILLING_LANE38_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_billing_server::public::native_lane_38::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_BILLING_LANE38_INVALID")?,
     );
 
     // Brand lane 39: workspace-choice publication reads.
     router = router.merge(
         erpx_brand_server::public::native_lane_39::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_brand_server::public::native_lane_39::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_BRAND_LANE39_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_brand_server::public::native_lane_39::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_BRAND_LANE39_INVALID")?,
     );
 
     // Brand lane 39: executive evidence search.
     router = router.merge(
         erpx_brand_server::public::native_lane_39::evidence_router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_brand_server::public::native_lane_39::EvidenceTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_BRAND_LANE39_EVIDENCE_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_brand_server::public::native_lane_39::EvidenceTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_BRAND_LANE39_EVIDENCE_INVALID")?,
     );
 
     // Brand executive metric: owner-executed RD_METRIC_* reads (lane877 handler).
     router = router.merge(
         erpx_brand_server::public::native_brand_metric::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_brand_server::public::native_brand_metric::MetricTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_BRAND_METRIC_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_brand_server::public::native_brand_metric::MetricTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_BRAND_METRIC_INVALID")?,
     );
 
     // Ecommerce lane 39: workspace list reads.
     router = router.merge(
         erpx_ecommerce_server::public::native_lane_39::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_ecommerce_server::public::native_lane_39::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_ECOMMERCE_LANE39_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_ecommerce_server::public::native_lane_39::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_ECOMMERCE_LANE39_INVALID")?,
     );
 
     // Organization lane 24: structural and evaluation reference reads.
     router = router.merge(
         erpx_organization_server::public::native_lane_24::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| {
-                (
-                    erpx_organization_server::public::native_lane_24::LaneTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                    },
-                    pools[i + 1].clone(),
-                )
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_ORGANIZATION_LANE24_INVALID")?,
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        erpx_organization_server::public::native_lane_24::LaneTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_ORGANIZATION_LANE24_INVALID")?,
     );
 
     // Collaboration lane 16: sent-notice reads. The owner requires the exact
