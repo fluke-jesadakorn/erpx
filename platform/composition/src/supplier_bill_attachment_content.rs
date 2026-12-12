@@ -270,6 +270,51 @@ pub(crate) async fn read_bytes(
     })
 }
 
+/// Sanitized customer-preview eligibility for one passed-in link source:
+/// the exact `RD_FILES_SUPPORT_PREVIEW` row gates (bound link, available,
+/// unrevoked/undestroyed attachment, preview object present). Callers map
+/// ineligibility to their own not-found code; this helper never errors.
+pub(crate) fn customer_preview_eligible(source: &LinkSource) -> bool {
+    source.link_state == "bound"
+        && source.source_state.as_deref() == Some("available")
+        && source.revoked_at.is_none()
+        && source.destroyed_at.is_none()
+        && source.preview.key.is_some()
+}
+
+/// Verified preview-variant bytes for an already-eligible link source. The
+/// wire filename is internal only (the customer preview frame emits a bare
+/// `inline` disposition), so a missing stored original name falls back to
+/// the attachment id instead of failing the read.
+pub(crate) async fn read_customer_preview_bytes(
+    store: Option<&HoldingOriginalStore>,
+    source: &LinkSource,
+) -> Result<AttachmentContentHttpReply, BusinessError> {
+    let selected = &source.preview;
+    let key = selected.key.as_deref().ok_or_else(file_unavailable)?;
+    let store = store.ok_or_else(file_unavailable)?;
+    let size = selected
+        .bytes
+        .filter(|size| (1..=MAX_CONTENT_BYTES).contains(size))
+        .ok_or_else(file_unavailable)? as usize;
+    let checksum = selected.checksum.as_deref().ok_or_else(file_unavailable)?;
+    let body = store
+        .read_verified(key, size, checksum, MAX_CONTENT_BYTES as usize)
+        .await
+        .map_err(|_| file_unavailable())?;
+    Ok(AttachmentContentHttpReply {
+        media_type: selected.media_type.clone().ok_or_else(file_unavailable)?,
+        filename: source
+            .filename
+            .clone()
+            .or_else(|| source.attachment_id.clone())
+            .unwrap_or_else(|| "preview".to_owned()),
+        inline: true,
+        body,
+        checksum_sha256: checksum.to_owned(),
+    })
+}
+
 /// Return selected business denials as values so their audited transaction
 /// commits. Persistence failures and any changed source still roll it back.
 pub(crate) async fn read_supplier_bill_link_content(

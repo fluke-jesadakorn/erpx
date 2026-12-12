@@ -45,7 +45,11 @@ use erpx_files_server::public::attachment_read::{
 #[cfg(feature = "existing-business")]
 use erpx_files_server::public::portal_attachment_http::{
     PortalAttachmentHttpBackend, PortalAttachmentHttpFuture, PortalAttachmentHttpReply,
-    PortalAttachmentHttpWithdrawRequest,
+    PortalAttachmentHttpWithdrawRequest, PortalAttachmentPreviewRequest,
+};
+#[cfg(feature = "existing-business")]
+use erpx_support_server::public::ticket_portal::{
+    PgTicketPortal, PortalCustomer, TicketPortalPorts, binding_image, portal_installed,
 };
 use erpx_identity_access_server::public::portal_session::{
     PortalSessionProof, PortalSessionReadRequest, verify_portal_session,
@@ -808,6 +812,18 @@ impl<C: Clock + Send + Sync> AttachmentWithdrawAuthority for CurrentWithdrawAuth
     }
 }
 
+/// Mounted customer ticket-portal preview facts: the Holding byte store and
+/// the scheduled-release lock posture (the same flag the PDA passes to the
+/// staff support-ticket content configuration). Absence fails closed before
+/// any byte-store read, after the verified binding and preview source have
+/// already answered -- TS `files.get` ordering.
+#[cfg(feature = "existing-business")]
+#[derive(Clone)]
+pub(crate) struct CustomerTicketPreviewConfiguration {
+    pub(crate) store: Option<Arc<crate::files_object_store::HoldingOriginalStore>>,
+    pub(crate) scheduled_release: bool,
+}
+
 pub struct FilesService<C> {
     authorizer: Arc<HoldingWorkAuthorizer>,
     configuration: FilesConfiguration,
@@ -829,6 +845,8 @@ pub struct FilesService<C> {
     support_ticket_content: Option<crate::support_ticket_attachment_content::SupportTicketAttachmentContentConfiguration>,
     #[cfg(feature = "existing-business")]
     generic_content_store: Option<Arc<crate::files_object_store::HoldingOriginalStore>>,
+    #[cfg(feature = "existing-business")]
+    customer_ticket_preview: Option<CustomerTicketPreviewConfiguration>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesService<C> {
@@ -858,6 +876,8 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             brand_content: None,
             #[cfg(feature = "existing-business")]
             generic_content_store: None,
+            #[cfg(feature = "existing-business")]
+            customer_ticket_preview: None,
         }
     }
 
@@ -928,6 +948,15 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         store: Option<Arc<crate::files_object_store::HoldingOriginalStore>>,
     ) -> Self {
         self.generic_content_store = store;
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_customer_ticket_preview(
+        mut self,
+        configuration: CustomerTicketPreviewConfiguration,
+    ) -> Self {
+        self.customer_ticket_preview = Some(configuration);
         self
     }
 
@@ -1526,6 +1555,28 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             .ok_or_else(portal_session_required)
     }
 
+    /// Support-path cookie rule (D1): exactly one `__Host-erpx-product`
+    /// cookie across all Cookie headers, mirroring
+    /// `support_workspace::portal_customer`. Duplicates fail closed instead
+    /// of first-cookie-wins.
+    fn portal_cookie_token_exact(headers: &HeaderMap) -> Result<String, BusinessError> {
+        let mut tokens = headers
+            .get_all("cookie")
+            .iter()
+            .filter_map(|header| header.to_str().ok())
+            .flat_map(|cookie| cookie.split(';'))
+            .filter_map(|part| part.trim().split_once('='))
+            .filter_map(|(name, value)| (name == "__Host-erpx-product").then_some(value));
+        let token = tokens
+            .next()
+            .filter(|token| !token.is_empty())
+            .ok_or_else(portal_session_required)?;
+        if tokens.next().is_some() {
+            return Err(portal_session_required());
+        }
+        Ok(token.to_owned())
+    }
+
     /// Withdraw one staged external-customer file through the verified portal
     /// product session. The session, the exact customer binding and the Files
     /// link commit in one serializable Holding transaction; a missing native
@@ -1704,6 +1755,246 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
     }
 }
 
+#[cfg(feature = "existing-business")]
+impl<C: Clock + Send + Sync + 'static> FilesService<C> {
+    /// Read one sanitized customer preview through the verified portal
+    /// product session, reusing the by-link machinery of the staff ticket
+    /// reader (`read_link` + verified preview bytes + witness re-reads) with
+    /// the customer authority substituted: approved binding for the exact
+    /// ticket, `customer_shareable` purpose only, preview variant only, one
+    /// allowed-access audit row, and the TS final guard (binding, binding
+    /// image, preview witness, access image, session) before commit. Every
+    /// failure rolls the unit back: unlike the staff readers there is no
+    /// committed denial audit on this wire.
+    pub async fn portal_support_ticket_preview(
+        &self,
+        host: &str,
+        headers: &HeaderMap,
+        binding_id: String,
+        link_id: String,
+    ) -> Result<AttachmentContentHttpReply, Error> {
+        let portal = self
+            .portal
+            .as_ref()
+            .ok_or_else(|| PgTransactionError::Business(portal_unavailable()))?;
+        let config = self
+            .customer_ticket_preview
+            .clone()
+            .ok_or_else(|| PgTransactionError::Business(portal_unavailable()))?;
+        let token = Self::portal_cookie_token_exact(headers)?;
+        let now = self.clock.now().get();
+        let environment = portal.environment.clone();
+        let holding_id = self.configuration.holding().as_str().to_owned();
+        let holding_slug = self.configuration.holding_slug().to_owned();
+        // D1 (N281 recommendation, support-path verifier): audience is
+        // always the request Host, never the product map (which is
+        // `None` on the holding host). The end-of-unit
+        // `verify_portal_token` re-check below is retained, covering
+        // the TS snapshot compare the support path lacks.
+        let audience = Some(host.to_owned());
+        let request = PortalCustomerRequest {
+            token: &token,
+            audience: audience.as_deref(),
+            environment: &environment,
+            holding_id: &holding_id,
+            holding_slug: &holding_slug,
+        };
+        let mut control = portal
+            .control
+            .raw()
+            .acquire()
+            .await
+            .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+        let mut holding = portal
+            .holding
+            .raw()
+            .acquire()
+            .await
+            .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+        let (proof, expires_at) = {
+            let mut verifier = PortalSessionVerifierImpl {
+                connection: &mut control,
+                expires_at: 0,
+            };
+            let mut enrollment = PgPortalEnrollment::new(&mut holding);
+            let proof = resolve_portal_customer(&mut verifier, &mut enrollment, &request, now)
+                .await
+                .map_err(|error| match error {
+                    PgTransactionError::Business(error) => error,
+                    PgTransactionError::Persistence(_) => portal_unavailable(),
+                })?;
+            (proof, verifier.expires_at)
+        };
+        drop(holding);
+        drop(control);
+        if expires_at <= now || proof.holding_id.as_deref() != Some(holding_id.as_str()) {
+            return Err(PgTransactionError::Business(portal_session_required()));
+        }
+        let customer = PortalCustomer {
+            user_id: proof.user_id,
+            email: proof.email,
+            holding_id: proof.holding_id,
+        };
+        let control_pool = portal.control.clone();
+        let clock = self.clock.clone();
+        let token = token.clone();
+        let environment = environment.clone();
+        PgUnitOfWork::new(portal.holding.clone())
+            .run(TransactionOptions::default(), move |connection| {
+                let customer = customer.clone();
+                let binding_id = binding_id.clone();
+                let link_id = link_id.clone();
+                let config = config.clone();
+                let control = control_pool.clone();
+                let clock = clock.clone();
+                let token = token.clone();
+                let environment = environment.clone();
+                let audience = audience.clone();
+                Box::pin(async move {
+                    if !portal_installed(&mut *connection).await? {
+                        return Err(customer_preview_not_installed().into());
+                    }
+                    {
+                        let mut portal =
+                            PgTicketPortal::new(&mut *connection, "{}", clock.now().get());
+                        portal.lock_sources().await?;
+                    }
+                    crate::support_ticket_attachment_sources::lock_support_ticket_attachment_sources(
+                        connection,
+                        config.scheduled_release,
+                    )
+                    .await?;
+                    let binding = {
+                        let mut portal =
+                            PgTicketPortal::new(&mut *connection, "{}", clock.now().get());
+                        portal.customer_binding(&customer, &binding_id).await?
+                    };
+                    let company = CompanyId::new(binding.company_id.clone())?;
+                    let link_record = RecordId::new(link_id.clone())?;
+                    let before_image = binding_image(connection, &[binding_id.clone()]).await?;
+                    let witness = read_private_attachment_source(connection, &company, &link_record)
+                        .await?
+                        .filter(|witness| {
+                            witness.target_type == "support_ticket"
+                                && witness.target_id == binding.ticket_id
+                                && witness.purpose_key == "customer_shareable"
+                        })
+                        .ok_or_else(customer_preview_file_not_found)?;
+                    crate::support_ticket_attachment_sources::lock_support_ticket_attachment_company_grants(
+                        connection, &company,
+                    )
+                    .await?;
+                    let source = crate::supplier_bill_attachment_content::read_link(
+                        connection,
+                        &company,
+                        &link_id,
+                        "support_ticket",
+                    )
+                    .await?
+                    .filter(|source| {
+                        crate::supplier_bill_attachment_content::customer_preview_eligible(source)
+                    })
+                    .ok_or_else(customer_preview_file_not_found)?;
+                    let reply =
+                        crate::supplier_bill_attachment_content::read_customer_preview_bytes(
+                            config.store.as_deref(),
+                            &source,
+                        )
+                        .await?;
+                    let attachment_id = source
+                        .attachment_id
+                        .clone()
+                        .ok_or_else(customer_preview_file_not_found)?;
+                    let event_id = format!("support-portal-file-{}", uuid::Uuid::new_v4());
+                    sqlx::query(
+                        "INSERT INTO attachment_access_events(id,company_id,attachment_id,link_id,actor_id,variant,outcome,created_at) VALUES($1,$2,$3,$4,$5,'preview','allowed',$6)",
+                    )
+                    .bind(&event_id)
+                    .bind(company.as_str())
+                    .bind(&attachment_id)
+                    .bind(&link_id)
+                    .bind(&customer.user_id)
+                    .bind(clock.now().get())
+                    .execute(&mut *connection)
+                    .await?;
+                    let event_image: Option<String> = sqlx::query_scalar(
+                        "SELECT to_jsonb(event)::text FROM attachment_access_events event WHERE id=$1",
+                    )
+                    .bind(&event_id)
+                    .fetch_optional(&mut *connection)
+                    .await?;
+                    {
+                        let mut portal =
+                            PgTicketPortal::new(&mut *connection, "{}", clock.now().get());
+                        portal.customer_binding(&customer, &binding_id).await?;
+                    }
+                    if binding_image(connection, &[binding_id]).await? != before_image {
+                        return Err(customer_preview_changed().into());
+                    }
+                    let witness_after =
+                        read_private_attachment_source(connection, &company, &link_record).await?;
+                    let source_after = crate::supplier_bill_attachment_content::read_link(
+                        connection,
+                        &company,
+                        &link_id,
+                        "support_ticket",
+                    )
+                    .await?;
+                    let source_still = matches!(
+                        &source_after,
+                        Some(after)
+                            if crate::supplier_bill_attachment_content::customer_preview_eligible(after)
+                                && after.attachment_id.as_deref() == Some(attachment_id.as_str())
+                    );
+                    if witness_after.as_ref() != Some(&witness) || !source_still {
+                        return Err(customer_preview_changed().into());
+                    }
+                    let event_after: Option<String> = sqlx::query_scalar(
+                        "SELECT to_jsonb(event)::text FROM attachment_access_events event WHERE id=$1",
+                    )
+                    .bind(&event_id)
+                    .fetch_optional(&mut *connection)
+                    .await?;
+                    if event_image.is_none() || event_after != event_image {
+                        return Err(customer_preview_changed().into());
+                    }
+                    sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+                        .execute(&mut *connection)
+                        .await?;
+                    let checked_at = clock.now().get();
+                    let mut control = control
+                        .raw()
+                        .acquire()
+                        .await
+                        .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+                    let proof = verify_portal_token(
+                        &mut control,
+                        &token,
+                        audience.as_deref(),
+                        &environment,
+                        checked_at,
+                    )
+                    .await?;
+                    let current = proof.ok_or_else(portal_session_revoked)?;
+                    if current.expires_at <= checked_at
+                        || !current.email_verified
+                        || current.user_id != customer.user_id
+                    {
+                        return Err(portal_session_revoked().into());
+                    }
+                    Ok(reply)
+                })
+            })
+            .await
+            .map_err(|error| match error {
+                PgTransactionError::Business(error) => PgTransactionError::Business(error),
+                PgTransactionError::Persistence(_) => {
+                    PgTransactionError::Business(portal_unavailable())
+                }
+            })
+    }
+}
+
 /// Native Account sessions store the SHA-256 digest of the opaque cookie token;
 /// legacy Account sessions keep the raw token namespace. Verify the native
 /// digest first, then fall back to the retained legacy shape.
@@ -1777,6 +2068,33 @@ fn portal_forbidden() -> BusinessError {
         FailureKind::Forbidden,
         "CUSTOMER_PORTAL_ATTACHMENT_FORBIDDEN",
         "This customer file cannot be changed by the current sign-in.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn customer_preview_file_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "SUPPORT_PORTAL_FILE_NOT_FOUND",
+        "This sanitized Support preview is unavailable.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn customer_preview_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "SUPPORT_PORTAL_SOURCE_CHANGED",
+        "The original ticket, verified customer access or public response changed before completion.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn customer_preview_not_installed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "SUPPORT_PORTAL_NOT_INSTALLED",
+        "Support Portal storage is not installed.",
     )
 }
 
@@ -3080,6 +3398,23 @@ impl<C: Clock + Send + Sync + 'static> PortalAttachmentHttpBackend for FilesBack
                 .await
                 .map_err(business)?;
             Ok(PortalAttachmentHttpReply { data: reply.data })
+        })
+    }
+
+    fn customer_ticket_preview<'a>(
+        &'a self,
+        request: PortalAttachmentPreviewRequest<'a>,
+    ) -> PortalAttachmentHttpFuture<'a, AttachmentContentHttpReply> {
+        Box::pin(async move {
+            self.service
+                .portal_support_ticket_preview(
+                    request.host,
+                    request.headers,
+                    request.binding_id.to_owned(),
+                    request.link_id.to_owned(),
+                )
+                .await
+                .map_err(business)
         })
     }
 }

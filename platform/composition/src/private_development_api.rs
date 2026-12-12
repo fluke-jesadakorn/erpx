@@ -8977,7 +8977,16 @@ async fn assemble_checked(
                     )
                     .ok()
                     .flatten();
-                    files_service.with_generic_content_store(store)
+                    let files_service =
+                        files_service.with_generic_content_store(store.clone());
+                    files_service.with_customer_ticket_preview(
+                        crate::files::CustomerTicketPreviewConfiguration {
+                            store,
+                            scheduled_release: std::env::var("NODE_ENV")
+                                .map(|value| value == "production")
+                                .unwrap_or(config.environment != "development"),
+                        },
+                    )
                 };
                 let files_backend = Arc::new(crate::files::FilesBackend::new(
                     config.policy.clone(),

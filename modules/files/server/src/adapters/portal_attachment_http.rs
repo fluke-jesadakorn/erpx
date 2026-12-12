@@ -5,11 +5,16 @@
 //! bounded reason. The verified portal session, its customer binding and the
 //! Files serializable unit remain composition responsibilities behind
 //! [`PortalAttachmentHttpBackend`]. No Account context header is accepted.
+use crate::adapters::attachment_http::{
+    AttachmentContentHttpReply, customer_preview_response, ensure_empty_body,
+};
 use crate::domain::attachment_command::valid_command_key;
 use crate::domain::attachment_read::MAX_IDENTIFIER_BYTES;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::post, serde_json,
+    StatusCode, body::to_bytes, header,
+    routing::{get, post},
+    serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::Deserialize;
@@ -39,11 +44,38 @@ pub struct PortalAttachmentHttpReply {
     pub data: Value,
 }
 
+/// One sanitized customer ticket-portal preview read. The caller must
+/// already hold the verified portal session; this request never carries an
+/// identity or staff-scope header, a variant selector or a range.
+pub struct PortalAttachmentPreviewRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub binding_id: &'a str,
+    pub link_id: &'a str,
+}
+
 pub trait PortalAttachmentHttpBackend: Send + Sync {
     fn withdraw<'a>(
         &'a self,
         request: PortalAttachmentHttpWithdrawRequest<'a>,
     ) -> PortalAttachmentHttpFuture<'a, PortalAttachmentHttpReply>;
+
+    /// Sanitized preview bytes for one link of one approved customer
+    /// ticket binding. Fail-closed default for backends without a mounted
+    /// customer-preview unit behind this seam.
+    fn customer_ticket_preview<'a>(
+        &'a self,
+        _: PortalAttachmentPreviewRequest<'a>,
+    ) -> PortalAttachmentHttpFuture<'a, AttachmentContentHttpReply> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "FILE_UNAVAILABLE",
+                "The shared preview is temporarily unavailable.",
+            ))
+        })
+    }
 }
 
 pub struct PortalAttachmentHttpTarget {
@@ -64,6 +96,20 @@ fn missing() -> BusinessError {
 }
 fn malformed() -> BusinessError {
     BusinessError::invalid("ATTACHMENT_REQUEST_INVALID", "Review the file request.")
+}
+fn preview_file_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "SUPPORT_PORTAL_FILE_NOT_FOUND",
+        "This sanitized Support preview is unavailable.",
+    )
+}
+fn preview_binding_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "SUPPORT_PORTAL_NOT_FOUND",
+        "This verified customer ticket is unavailable.",
+    )
 }
 fn configuration_invalid() -> BusinessError {
     BusinessError::invalid(
@@ -207,9 +253,65 @@ pub fn portal_attachment_http_router(
             "/api/customer-portal/{holding_slug}/attachments/attachment-links/{link_id}/withdraw",
             post(withdraw_link),
         )
+        .route(
+            "/api/customer-portal/{holding_slug}/tickets/{binding_id}/files/{link_id}/content",
+            get(ticket_file_preview),
+        )
         .with_state(Arc::new(PortalAttachmentHttpState {
             targets: configured,
         })))
+}
+
+async fn ticket_file_preview(
+    State(state): State<Arc<PortalAttachmentHttpState>>,
+    Path((slug, binding_id, link_id)): Path<(String, String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let query = request.uri().query().map(str::to_owned);
+    let result = async move {
+        let target = target(&state, &headers, &slug)?;
+        if query.as_deref().is_some_and(|value| !value.is_empty())
+            || headers.contains_key(header::RANGE)
+        {
+            return Err(BusinessError::invalid(
+                "VALIDATION_FAILED",
+                "Use the approved sanitized preview without selectors or ranges.",
+            ));
+        }
+        if !valid_link_id(&link_id) {
+            return Err(preview_file_not_found());
+        }
+        if binding_id.is_empty()
+            || binding_id.len() > 200
+            || binding_id.chars().any(char::is_control)
+        {
+            return Err(preview_binding_not_found());
+        }
+        ensure_empty_body(request).await?;
+        target
+            .backend
+            .customer_ticket_preview(PortalAttachmentPreviewRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                binding_id: &binding_id,
+                link_id: &link_id,
+            })
+            .await
+    }
+    .await;
+    match result.and_then(customer_preview_response) {
+        Ok(response) => response,
+        Err(error) => {
+            let mut response = error_response(error);
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-store"),
+            );
+            response
+        }
+    }
 }
 
 async fn withdraw_link(

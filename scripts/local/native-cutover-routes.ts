@@ -350,6 +350,11 @@ export function portalTicketAcknowledgementSlug(url: string): string | undefined
     .exec(url.split('?', 1)[0]!)?.[1];
 }
 
+export function portalTicketFilePreviewSlug(url: string): string | undefined {
+  return /^\/api\/customer-portal\/([a-z0-9-]+)\/tickets\/[^/]+\/files\/[^/]+\/content$/
+    .exec(url.split('?', 1)[0]!)?.[1];
+}
+
 export function isHoldingSocialActionPath(url: string, holdingSlug: string): boolean {
   const path = url.split('?', 1)[0];
   const prefix = `/api/v1/holdings/${holdingSlug}/posts/`;

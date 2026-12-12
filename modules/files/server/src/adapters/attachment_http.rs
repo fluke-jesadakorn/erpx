@@ -461,7 +461,7 @@ fn target<'a>(
         .get(&(host.to_owned(), slug.to_owned()))
         .ok_or_else(missing)
 }
-fn ensure_empty_body(request: Request) -> AttachmentReadHttpFuture<'static, ()> {
+pub(crate) fn ensure_empty_body(request: Request) -> AttachmentReadHttpFuture<'static, ()> {
     Box::pin(async move {
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
@@ -757,6 +757,27 @@ fn verified_content_response(reply: AttachmentContentHttpReply) -> Result<Respon
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    Ok(response)
+}
+
+/// Customer ticket-portal preview wire: the sanitized-preview bytes with the
+/// exact retired Next route headers (bare `inline` disposition, no filename,
+/// no checksum/referrer proof headers). Byte/checksum verification is the
+/// shared `verified_content_response` core; only frame headers differ.
+pub(crate) fn customer_preview_response(
+    reply: AttachmentContentHttpReply,
+) -> Result<Response, BusinessError> {
+    if !reply.inline {
+        return Err(content_unavailable());
+    }
+    let mut response = verified_content_response(reply)?;
+    let headers = response.headers_mut();
+    headers.remove("x-erpx-checksum-sha256");
+    headers.remove(header::REFERRER_POLICY);
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("inline"),
+    );
     Ok(response)
 }
 
