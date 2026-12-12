@@ -1,7 +1,8 @@
 //! Owner-local HTTP ingress for native Commerce returns
 //! (`fulfillments/{id}/returns`, `returns/{id}/approve|reject|complete`
 //! successor). Transport facts only: exact registered Host/Holding
-//! target, exact origin, no query string, one Idempotency-Key, bounded
+//! target, exact Origin when present (TS route parity), no query
+//! string, one Idempotency-Key, bounded
 //! exact JSON body. Session, independent-approver, Finance/inventory
 //! journal, attachment and purchased-capability gates remain
 //! composition responsibilities supplied through the backend trait.
@@ -177,8 +178,8 @@ async fn run(state: Arc<State2>, slug: String, id: String, request: Request, op:
             .ok_or_else(missing)?
             .to_owned();
         let target = state.targets.get(&(host, slug.clone())).ok_or_else(missing)?;
-        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        if origin != target.origin {
+        let origin = unique_header(&headers, ORIGIN_HEADER)?;
+        if origin.is_some_and(|value| value != target.origin) {
             return Err(forbidden());
         }
         let key = unique_header(&headers, KEY_HEADER)?
@@ -285,5 +286,365 @@ mod tests {
             }])
             .is_err()
         );
+    }
+
+    use std::sync::Mutex;
+
+    const REQUEST_ROUTE: &str =
+        "/api/v1/holdings/acme/commerce/fulfillments/fulfillment-1/returns";
+    const APPROVE_ROUTE: &str = "/api/v1/holdings/acme/commerce/returns/return-1/approve";
+    const REJECT_ROUTE: &str = "/api/v1/holdings/acme/commerce/returns/return-1/reject";
+    const COMPLETE_ROUTE: &str = "/api/v1/holdings/acme/commerce/returns/return-1/complete";
+    const REQUEST_BODY: &str = r#"{"expectedVersion":2,"date":"2026-12-01","reason":"Customer returned goods","lines":[{"lineId":"line-1","quantity":"1"}]}"#;
+    const DECISION_BODY: &str = r#"{"expectedVersion":1,"reason":"Checked the returned goods"}"#;
+    const COMPLETE_BODY: &str = r#"{"expectedVersion":3}"#;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+    }
+
+    impl Probe {
+        fn call(&self, op: &str, request: &CommerceReturnsHttpRequest<'_>) {
+            let key = request.key.map_or("", |k| k.as_str());
+            let version = request
+                .body
+                .and_then(|b| b.get("expectedVersion"))
+                .and_then(Value::as_i64)
+                .unwrap_or_default();
+            self.seen.lock().unwrap().push(format!(
+                "{op}|{}|{}|{}|{key}|{version}",
+                request.host, request.holding_slug, request.id
+            ));
+        }
+        fn result(&self, value: Value) -> Result<Value, BusinessError> {
+            match &self.fail {
+                Some(error) => Err(error.clone()),
+                None => Ok(value),
+            }
+        }
+    }
+
+    impl CommerceReturnsHttpBackend for Probe {
+        fn request_return<'a>(
+            &'a self,
+            request: CommerceReturnsHttpRequest<'a>,
+        ) -> CommerceReturnsHttpFuture<'a, Value> {
+            self.call("request", &request);
+            Box::pin(async move {
+                self.result(serde_json::json!({
+                    "id":"return-req-key-0001","orderId":"order-1","status":"requested","version":1
+                }))
+            })
+        }
+        fn decide_return<'a>(
+            &'a self,
+            approve: bool,
+            request: CommerceReturnsHttpRequest<'a>,
+        ) -> CommerceReturnsHttpFuture<'a, Value> {
+            self.call(if approve { "approve" } else { "reject" }, &request);
+            Box::pin(async move {
+                if approve {
+                    self.result(serde_json::json!({
+                        "id":"return-1","orderId":"order-1","status":"approved","version":2,
+                        "stockJournalId":"stock-1","creditJournalId":"credit-1"
+                    }))
+                } else {
+                    self.result(serde_json::json!({
+                        "id":"return-1","orderId":"order-1","status":"rejected","version":2
+                    }))
+                }
+            })
+        }
+        fn complete_return<'a>(
+            &'a self,
+            request: CommerceReturnsHttpRequest<'a>,
+        ) -> CommerceReturnsHttpFuture<'a, Value> {
+            self.call("complete", &request);
+            Box::pin(async move {
+                self.result(serde_json::json!({
+                    "id":"return-1","orderId":"order-1","status":"posted","version":4,
+                    "creditedMinor":100,"refundMinor":0,"refundId":null
+                }))
+            })
+        }
+    }
+
+    async fn server(probe: Probe) -> std::net::SocketAddr {
+        let router = commerce_returns_http_router(vec![CommerceReturnsHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(probe),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                    .await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        (status, serde_json::from_str(body).unwrap_or(Value::Null), text)
+    }
+
+    fn post(
+        path: &str,
+        host: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        body: &str,
+    ) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        let key = key.map_or_else(String::new, |v| format!("Idempotency-Key: {v}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn returns_success_exact_bodies_without_origin() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })
+        .await;
+
+        // TS route parity (route.ts:142): absent Origin is served; present must be exact.
+        let (status, body, headers) = http(
+            addr,
+            post(REQUEST_ROUTE, "acme.example.test", None, Some("req-key-0001"), REQUEST_BODY),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data":{"id":"return-req-key-0001","orderId":"order-1","status":"requested","version":1}})
+        );
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+
+        for (route, key, req_body, expected) in [
+            (
+                APPROVE_ROUTE,
+                "approve-key-0001",
+                DECISION_BODY,
+                serde_json::json!({"data":{"id":"return-1","orderId":"order-1","status":"approved","version":2,"stockJournalId":"stock-1","creditJournalId":"credit-1"}}),
+            ),
+            (
+                REJECT_ROUTE,
+                "reject-key-0001",
+                DECISION_BODY,
+                serde_json::json!({"data":{"id":"return-1","orderId":"order-1","status":"rejected","version":2}}),
+            ),
+            (
+                COMPLETE_ROUTE,
+                "complete-key-0001",
+                COMPLETE_BODY,
+                serde_json::json!({"data":{"id":"return-1","orderId":"order-1","status":"posted","version":4,"creditedMinor":100,"refundMinor":0,"refundId":null}}),
+            ),
+        ] {
+            let (status, body, _) = http(
+                addr,
+                post(route, "acme.example.test", Some("https://acme.example.test"), Some(key), req_body),
+            )
+            .await;
+            assert_eq!(status, 200);
+            assert_eq!(body, expected);
+        }
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "request|acme.example.test|acme|fulfillment-1|req-key-0001|2",
+                "approve|acme.example.test|acme|return-1|approve-key-0001|1",
+                "reject|acme.example.test|acme|return-1|reject-key-0001|1",
+                "complete|acme.example.test|acme|return-1|complete-key-0001|3",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_rejections_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })
+        .await;
+        let malformed = serde_json::json!({
+            "error":{"code":"COMMERCE_RETURN_REQUEST_INVALID","message":"Use one bounded Commerce return request."}
+        });
+        let not_found = serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}});
+        let key_required = serde_json::json!({
+            "error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}
+        });
+        for (request, expected_status, expected_body) in [
+            (
+                post(REQUEST_ROUTE, "evil.example.test", Some("https://acme.example.test"), Some("req-key-0001"), REQUEST_BODY),
+                404,
+                not_found.clone(),
+            ),
+            (
+                post(
+                    "/api/v1/holdings/other/commerce/fulfillments/fulfillment-1/returns",
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("req-key-0001"),
+                    REQUEST_BODY,
+                ),
+                404,
+                not_found,
+            ),
+            (
+                post(REQUEST_ROUTE, "acme.example.test", Some("https://evil.example.test"), Some("req-key-0001"), REQUEST_BODY),
+                403,
+                serde_json::json!({"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}),
+            ),
+            (
+                post(
+                    &format!("{REQUEST_ROUTE}?print=1"),
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("req-key-0001"),
+                    REQUEST_BODY,
+                ),
+                422,
+                malformed.clone(),
+            ),
+            (
+                post(REQUEST_ROUTE, "acme.example.test", Some("https://acme.example.test"), None, REQUEST_BODY),
+                422,
+                key_required.clone(),
+            ),
+            (
+                post(REQUEST_ROUTE, "acme.example.test", Some("https://acme.example.test"), Some("bad key"), REQUEST_BODY),
+                422,
+                key_required,
+            ),
+            (
+                post(APPROVE_ROUTE, "acme.example.test", Some("https://acme.example.test"), Some("approve-key-0001"), "not-json"),
+                422,
+                malformed.clone(),
+            ),
+            (
+                post(COMPLETE_ROUTE, "acme.example.test", Some("https://acme.example.test"), Some("complete-key-0001"), "[1,2]"),
+                422,
+                malformed,
+            ),
+        ] {
+            let (status, body, _) = http(addr, request).await;
+            assert_eq!(status, expected_status, "{body}");
+            assert_eq!(body, expected_body);
+        }
+        let (status, _, _) = http(
+            addr,
+            format!(
+                "GET {REQUEST_ROUTE} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 405);
+        assert_eq!(seen.lock().unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn backend_error_branches_exact_bodies() {
+        // Codes/statuses from adapters/commerce_returns.rs and TS errorResponse mapping.
+        for (error, route, body, key, expected_status) in [
+            (
+                BusinessError::new(FailureKind::Unauthenticated, "UNAUTHENTICATED", "Sign in to continue."),
+                APPROVE_ROUTE,
+                DECISION_BODY,
+                "approve-key-0001",
+                401,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Forbidden,
+                    "PERMISSION_REQUIRED",
+                    "Your selected role does not grant this permission.",
+                ),
+                COMPLETE_ROUTE,
+                COMPLETE_BODY,
+                "complete-key-0001",
+                403,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::NotFound,
+                    "INVOICED_FULFILLMENT_NOT_FOUND",
+                    "An invoiced receipt or delivery was not found.",
+                ),
+                REQUEST_ROUTE,
+                REQUEST_BODY,
+                "req-key-0001",
+                404,
+            ),
+            (
+                BusinessError::new(FailureKind::NotFound, "RETURN_NOT_FOUND", "Return request not found."),
+                REJECT_ROUTE,
+                DECISION_BODY,
+                "reject-key-0001",
+                404,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Conflict,
+                    "VERSION_CONFLICT",
+                    "The return changed. Refresh and try again.",
+                ),
+                APPROVE_ROUTE,
+                DECISION_BODY,
+                "approve-key-0001",
+                409,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "COMMERCE_RETURN_UNAVAILABLE",
+                    "The Commerce return service is unavailable.",
+                ),
+                COMPLETE_ROUTE,
+                COMPLETE_BODY,
+                "complete-key-0001",
+                503,
+            ),
+        ] {
+            let expected = serde_json::json!({
+                "error":{"code":error.code,"message":error.message}
+            });
+            let addr = server(Probe {
+                seen: Arc::new(Mutex::new(Vec::new())),
+                fail: Some(error),
+            })
+            .await;
+            let (status, body, _) = http(
+                addr,
+                post(route, "acme.example.test", Some("https://acme.example.test"), Some(key), body),
+            )
+            .await;
+            assert_eq!(status, expected_status, "{body}");
+            assert_eq!(body, expected);
+        }
     }
 }
