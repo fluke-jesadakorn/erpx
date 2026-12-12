@@ -9764,16 +9764,29 @@ async fn assemble_checked(
                         backend: commerce_backend,
                     },
                 );
-                // Returns mount is fail-closed until the Finance journal
-                // and invoice-carrying ports have real implementations;
-                // the workplace gateway still serves the TS path.
+                // Returns: real session port (Holding work authorizer);
+                // journal/invoice ports deny by default until real
+                // Finance implementations land, so approve/complete
+                // fail closed 503 while request is fully served.
                 commerce_returns_targets.push(
                     erpx_commerce_server::public::commerce_returns_http::CommerceReturnsHttpTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
                         backend: Arc::new(
-                            erpx_commerce_server::public::commerce_returns_backend::CommerceReturnsBackend::fail_closed(),
+                            erpx_commerce_server::public::commerce_returns_backend::CommerceReturnsBackend::new(
+                                pools[i + 1].clone(),
+                                crate::commerce::commerce_returns_session_adapter(
+                                    authorizer.clone(),
+                                    config.policy.clone(),
+                                ),
+                                Arc::new(
+                                    erpx_commerce_server::public::commerce_returns_backend::DenyCommerceReturnsJournals,
+                                ),
+                                Arc::new(
+                                    erpx_commerce_server::public::commerce_returns_backend::DenyCommerceReturnsInvoice,
+                                ),
+                            ),
                         ),
                     },
                 );
