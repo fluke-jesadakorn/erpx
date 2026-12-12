@@ -1,6 +1,6 @@
-//! Pure domain for native Commerce product/party masters.
-//! Strict successor of TS `productSchema` / `partyMasterSchema` in
-//! `domain/commerce.ts` (saveMaster `products` / `parties` branches).
+//! Pure domain for native Commerce product/party/warehouse masters.
+//! Strict successor of TS `productSchema` / `partyMasterSchema` /
+//! `warehouseSchema` in `domain/commerce.ts` (saveMaster branches).
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
 
@@ -38,6 +38,18 @@ pub fn product_invalid() -> BusinessError {
 }
 pub fn party_invalid() -> BusinessError {
     invalid("COMMERCE_PARTY_INVALID")
+}
+pub fn warehouse_invalid() -> BusinessError {
+    invalid("COMMERCE_WAREHOUSE_INVALID")
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WarehouseInput {
+    pub code: String,
+    pub name: String,
+    pub branch_id: String,
+    pub status: String,
+    pub expected_version: Option<i64>,
 }
 
 fn text(raw: &Value, field: &str, min: usize, max: usize, err: &BusinessError) -> Result<String, BusinessError> {
@@ -192,6 +204,31 @@ pub fn parse_party(raw: &Value) -> Result<PartyInput, BusinessError> {
     })
 }
 
+pub fn parse_warehouse(raw: &Value) -> Result<WarehouseInput, BusinessError> {
+    let err = warehouse_invalid();
+    let obj = raw.as_object().ok_or_else(|| err.clone())?;
+    const ALLOWED: &[&str] = &["code", "name", "branchId", "status", "expectedVersion"];
+    if obj.keys().any(|k| !ALLOWED.contains(&k.as_str())) {
+        return Err(err);
+    }
+    // TS warehouseSchema branchId: z.string().min(1) with no trim, so the
+    // value is kept verbatim (controls and emptiness still rejected, as in
+    // the sibling text fields).
+    let branch_id = raw
+        .get("branchId")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty() && !v.chars().any(char::is_control))
+        .ok_or_else(|| err.clone())?
+        .to_owned();
+    Ok(WarehouseInput {
+        code: text(raw, "code", 2, 40, &err)?,
+        name: text(raw, "name", 2, 160, &err)?,
+        branch_id,
+        status: enum_field(raw, "status", &["active", "archived"], "active", &err)?,
+        expected_version: expected_version(raw, &err)?,
+    })
+}
+
 /// TS saveMaster record id on create.
 pub fn master_id(kind: &str, key: &str) -> String {
     format!("{kind}-{key}")
@@ -219,5 +256,23 @@ mod tests {
         assert_eq!(v.credit_limit_minor, 10000);
         assert!(parse_party(&json!({"kind":"customer","code":"C1","name":"Acme","notificationEmail":"nope"})).is_err());
         assert!(parse_party(&json!({"kind":"employee","code":"C1","name":"Acme"})).is_err());
+    }
+
+    #[test]
+    fn warehouse_defaults_and_strict_keys() {
+        let v = parse_warehouse(&json!({"code":" WH1 ","name":"Main","branchId":"branch-1"})).unwrap();
+        assert_eq!((v.code.as_str(), v.name.as_str(), v.branch_id.as_str(), v.status.as_str()), ("WH1", "Main", "branch-1", "active"));
+        assert_eq!(v.expected_version, None);
+        let v = parse_warehouse(&json!({"code":"WH1","name":"Main","branchId":"branch-1","status":"archived","expectedVersion":3})).unwrap();
+        assert_eq!((v.status.as_str(), v.expected_version), ("archived", Some(3)));
+        // TS branchId has no trim: surrounding spaces stay verbatim.
+        let v = parse_warehouse(&json!({"code":"WH1","name":"Main","branchId":" b "})).unwrap();
+        assert_eq!(v.branch_id, " b ");
+        assert!(parse_warehouse(&json!({"code":"WH1","name":"Main","branchId":""})).is_err());
+        assert!(parse_warehouse(&json!({"code":"WH1","name":"Main"})).is_err());
+        assert!(parse_warehouse(&json!({"code":"W","name":"Main","branchId":"b"})).is_err());
+        assert!(parse_warehouse(&json!({"code":"WH1","name":"Main","branchId":"b","status":"blocked"})).is_err());
+        assert!(parse_warehouse(&json!({"code":"WH1","name":"Main","branchId":"b","extra":1})).is_err());
+        assert_eq!(warehouse_invalid().code, "COMMERCE_WAREHOUSE_INVALID");
     }
 }

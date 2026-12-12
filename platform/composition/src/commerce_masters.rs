@@ -17,8 +17,8 @@
 //! and settings gates mirror TS order: schema parse, `allowed(...)`,
 //! then the unit.
 use erpx_commerce_server::public::commerce_masters::{
-    parse_party_master, party_master_probe, product_master_probe, save_party_master,
-    save_product_master,
+    parse_party_master, parse_warehouse_master, party_master_probe, product_master_probe,
+    save_party_master, save_product_master, save_warehouse_master,
 };
 use erpx_commerce_server::public::commerce_masters_http::{
     CommerceMastersHttpBackend, CommerceMastersHttpFuture, CommerceMastersHttpRequest,
@@ -323,6 +323,69 @@ impl CommerceMastersHttpBackend for CommerceMastersBackend {
                             &company_id,
                             &actor_id,
                             &currency,
+                            id.as_deref(),
+                            &raw,
+                            &key,
+                            now,
+                        )
+                        .await
+                    })
+                })
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn save_warehouse<'a>(
+        &'a self,
+        request: CommerceMastersHttpRequest<'a>,
+    ) -> CommerceMastersHttpFuture<'a, Value> {
+        Box::pin(async move {
+            let raw = request.body.cloned().unwrap_or(Value::Null);
+            let key = command_key(&request)?;
+            let session = self
+                .sessions
+                .resolve(request.host, request.holding_slug, request.headers)
+                .await?;
+            // TS: warehouses require `allowed(actor, "stock")`.
+            if !session.has_permission("inventory.prepare") {
+                return Err(permission_required());
+            }
+            let company_id = session.actor.company_id.clone();
+            let actor_id = session.actor.user_id.clone();
+            let actor_branch_id = session.actor.branch_id.clone();
+            let id = request.id.map(str::to_owned);
+            let now = self.clock.now().get();
+            PgUnitOfWork::new(self.pool.clone())
+                .run::<Value, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let company_id = company_id.clone();
+                    let actor_id = actor_id.clone();
+                    let actor_branch_id = actor_branch_id.clone();
+                    let id = id.clone();
+                    let raw = raw.clone();
+                    let key = key.clone();
+                    Box::pin(async move {
+                        // TS `settings()` gate runs before the kind branch.
+                        let _currency = settings_currency(connection, &company_id).await?;
+                        // TS branch scope (`commerce.ts:2042`): the schema
+                        // parse precedes the scope check, and the permission
+                        // above precedes both.
+                        let input = parse_warehouse_master(&raw)?;
+                        if let Some(branch_id) = &actor_branch_id {
+                            if branch_id != &input.branch_id {
+                                return Err(PgTransactionError::Business(BusinessError::new(
+                                    FailureKind::Forbidden,
+                                    "SCOPE_FORBIDDEN",
+                                    "Choose your assigned branch.",
+                                )));
+                            }
+                        }
+                        // Warehouses have no money snapshot; replay is
+                        // handled inside `save_warehouse_master`.
+                        save_warehouse_master(
+                            connection,
+                            &company_id,
+                            &actor_id,
                             id.as_deref(),
                             &raw,
                             &key,

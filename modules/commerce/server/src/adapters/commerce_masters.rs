@@ -1,15 +1,18 @@
-//! Native Commerce product/party masters (owner-local successor of TS
-//! `saveMaster('products'|'parties', …)` in `application/commerce.ts`).
+//! Native Commerce product/party/warehouse masters (owner-local successor
+//! of TS `saveMaster('products'|'parties'|'warehouses', …)` in
+//! `application/commerce.ts`).
 //!
 //! Same owner writes the TS path reaches: `product.create` /
-//! `product.update` over `commerce_products` and the
-//! `prepareFinanceParties2/3` writes over `finance_parties`, each plus its
-//! `commerce.<kind>.create|update` command receipt. Money-snapshot,
-//! permission and purchased-capability gates stay with the composition
-//! backend (see the HTTP transport); this adapter runs only on the
-//! caller's serializable unit.
+//! `product.update` over `commerce_products`, the
+//! `prepareFinanceParties2/3` writes over `finance_parties`, and the
+//! wave2 `nativeWarehouseSave` write over `commerce_warehouses`, each plus
+//! its `commerce.<kind>.create|update` command receipt. Money-snapshot,
+//! permission, branch-scope and purchased-capability gates stay with the
+//! composition backend (see the HTTP transport); this adapter runs only on
+//! the caller's serializable unit.
 use crate::domain::commerce_masters::{
-    PartyInput, ProductInput, master_id, parse_party, parse_product,
+    PartyInput, ProductInput, WarehouseInput, master_id, parse_party, parse_product,
+    parse_warehouse,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -463,6 +466,215 @@ pub async fn save_party_master(
         .bind(consent)
         .bind(now)
         .bind(now)
+        .execute(&mut *c)
+        .await
+        .map_err(|_| unavailable())?
+        .rows_affected();
+        if rows != 1 {
+            return Err(changed());
+        }
+    }
+    write_receipt(c, key, &operation, actor_id, company_id, &record, &request_hash, &result, now).await?;
+    Ok(result)
+}
+
+fn warehouse_canonical(i: &WarehouseInput) -> Value {
+    json!({"code":i.code,"name":i.name,"branchId":i.branch_id,"status":i.status,"expectedVersion":i.expected_version})
+}
+
+/// TS guardRule42 failure (`org_guard_branch_active`): the branch is not an
+/// active branch node of this Company.
+fn branch_invalid() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "WAREHOUSE_BRANCH_INVALID",
+        "Choose an active branch in this company.",
+    )
+    .into()
+}
+/// TS guardRule44 failure (`commerce_rd_guard_stock_warehouse_empty`): stock
+/// with quantity remains in the warehouse being archived.
+fn stock_not_empty() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "WAREHOUSE_STOCK_NOT_EMPTY",
+        "Empty the warehouse stock before archiving it.",
+    )
+    .into()
+}
+
+/// Warehouse replay probe for the composition unit (see [`MasterProbe`]);
+/// warehouses have no money snapshot, so no amount is carried.
+pub struct WarehouseMasterProbe {
+    pub record: String,
+    pub version: i64,
+    pub replay: Option<Value>,
+}
+
+struct WarehousePrepared {
+    input: WarehouseInput,
+    record: String,
+    version: i64,
+    operation: String,
+    request_hash: String,
+    replay: Option<Value>,
+}
+
+async fn prepare_warehouse(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+) -> Result<WarehousePrepared, Error> {
+    let input: WarehouseInput = parse_warehouse(raw).map_err(Error::from)?;
+    serializable(c).await?;
+    let record = id.map(str::to_owned).unwrap_or_else(|| master_id("warehouses", key));
+    let version = if id.is_some() {
+        input.expected_version.unwrap_or(0) + 1
+    } else {
+        1
+    };
+    let operation = format!("commerce.warehouses.{}", if id.is_some() { "update" } else { "create" });
+    let request_hash = hash(&warehouse_canonical(&input).to_string());
+    let result = json!({"id": record, "version": version});
+    let replay = match receipt(c, key, &operation, &record, actor_id, company_id).await? {
+        Some(r) => {
+            if !receipt_matches(&r, &request_hash, &record, version) {
+                return Err(changed());
+            }
+            Some(result)
+        }
+        None => None,
+    };
+    Ok(WarehousePrepared {
+        input,
+        record,
+        version,
+        operation,
+        request_hash,
+        replay,
+    })
+}
+
+/// Warehouse replay probe; runs the same parse + receipt prelude as
+/// `save_warehouse_master` on the caller's serializable unit.
+pub async fn warehouse_master_probe(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+) -> Result<WarehouseMasterProbe, Error> {
+    let prepared = prepare_warehouse(c, company_id, actor_id, id, raw, key).await?;
+    Ok(WarehouseMasterProbe {
+        record: prepared.record,
+        version: prepared.version,
+        replay: prepared.replay,
+    })
+}
+
+/// Create or update one warehouse (`saveMaster('warehouses', id, …)`).
+/// TS guards fold into this unit in step order: branch-active
+/// (`guardRule42`), then on update the company/branch/version master guard
+/// (`guardRule43`, also folded into the UPDATE predicate), then the
+/// stock-empty guard when archiving (`guardRule44`). The branch-scope
+/// check (`actor.branchId`) and the `inventory.prepare` permission stay
+/// with the composition backend.
+pub async fn save_warehouse_master(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+    now: i64,
+) -> Result<Value, Error> {
+    let prepared = prepare_warehouse(c, company_id, actor_id, id, raw, key).await?;
+    let WarehousePrepared {
+        input,
+        record,
+        version,
+        operation,
+        request_hash,
+        replay,
+    } = prepared;
+    if let Some(result) = replay {
+        return Ok(result);
+    }
+    let result = json!({"id": record, "version": version});
+    // guardRule42: active branch node of this Company.
+    let branch_active: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$2 AND kind='branch' AND status='active')",
+    )
+    .bind(&input.branch_id)
+    .bind(company_id)
+    .fetch_one(&mut *c)
+    .await
+    .map_err(|_| unavailable())?;
+    if !branch_active {
+        return Err(branch_invalid());
+    }
+    if let Some(existing_id) = id {
+        let expected = input.expected_version.unwrap_or(0);
+        // guardRule43: warehouse in this Company and branch at the version.
+        let master_ok: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=$1 AND company_id=$2 AND branch_id=$3 AND version=$4)",
+        )
+        .bind(existing_id)
+        .bind(company_id)
+        .bind(&input.branch_id)
+        .bind(expected)
+        .fetch_one(&mut *c)
+        .await
+        .map_err(|_| unavailable())?;
+        if !master_ok {
+            return Err(version_conflict());
+        }
+        // guardRule44: archiving requires empty stock.
+        if input.status == "archived" {
+            let stocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM commerce_stock WHERE warehouse_id=$1 AND quantity_milli>0)",
+            )
+            .bind(existing_id)
+            .fetch_one(&mut *c)
+            .await
+            .map_err(|_| unavailable())?;
+            if stocked {
+                return Err(stock_not_empty());
+            }
+        }
+        let rows = sqlx::query(
+            "UPDATE commerce_warehouses SET code=$1,name=$2,status=$3,version=version+1 \
+             WHERE id=$4 AND company_id=$5 AND branch_id=$6 AND version=$7",
+        )
+        .bind(&input.code)
+        .bind(&input.name)
+        .bind(&input.status)
+        .bind(existing_id)
+        .bind(company_id)
+        .bind(&input.branch_id)
+        .bind(expected)
+        .execute(&mut *c)
+        .await
+        .map_err(|_| unavailable())?
+        .rows_affected();
+        if rows != 1 {
+            return Err(version_conflict());
+        }
+    } else {
+        let rows = sqlx::query(
+            "INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status) \
+             VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING",
+        )
+        .bind(&record)
+        .bind(company_id)
+        .bind(&input.branch_id)
+        .bind(&input.code)
+        .bind(&input.name)
+        .bind(&input.status)
         .execute(&mut *c)
         .await
         .map_err(|_| unavailable())?

@@ -1,5 +1,6 @@
-//! Owner-local HTTP ingress for native Commerce product/party masters
-//! (`saveMaster('products'|'parties', …)` successor). Transport facts
+//! Owner-local HTTP ingress for native Commerce product/party/warehouse
+//! masters (`saveMaster('products'|'parties'|'warehouses', …)` successor).
+//! Transport facts
 //! only: exact registered Host/Holding target, exact origin, no query
 //! string, one Idempotency-Key, bounded exact JSON body. Session,
 //! `inventory.prepare` / sales-or-purchase permission, money snapshots
@@ -32,6 +33,14 @@ pub struct CommerceMastersHttpRequest<'a> {
 pub trait CommerceMastersHttpBackend: Send + Sync {
     fn save_product<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value>;
     fn save_party<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value>;
+    fn save_warehouse<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value>;
+}
+
+#[derive(Clone, Copy)]
+enum MasterKind {
+    Product,
+    Party,
+    Warehouse,
 }
 
 pub struct CommerceMastersHttpTarget {
@@ -153,6 +162,8 @@ pub fn commerce_masters_http_router(
         .route("/api/v1/holdings/{holding_slug}/commerce/products/{id}", post(update_product))
         .route("/api/v1/holdings/{holding_slug}/commerce/parties", post(create_party))
         .route("/api/v1/holdings/{holding_slug}/commerce/parties/{id}", post(update_party))
+        .route("/api/v1/holdings/{holding_slug}/commerce/warehouses", post(create_warehouse))
+        .route("/api/v1/holdings/{holding_slug}/commerce/warehouses/{id}", post(update_warehouse))
         .with_state(Arc::new(State2 { targets: configured })))
 }
 
@@ -161,7 +172,7 @@ async fn run(
     slug: String,
     id: Option<String>,
     request: Request,
-    product: bool,
+    kind: MasterKind,
 ) -> Response {
     let result = async move {
         if request.uri().query().is_some() {
@@ -205,10 +216,10 @@ async fn run(
             key: Some(&key),
             id: id.as_deref(),
         };
-        if product {
-            backend.save_product(req).await
-        } else {
-            backend.save_party(req).await
+        match kind {
+            MasterKind::Product => backend.save_product(req).await,
+            MasterKind::Party => backend.save_party(req).await,
+            MasterKind::Warehouse => backend.save_warehouse(req).await,
         }
     }
     .await;
@@ -219,24 +230,34 @@ async fn run(
 }
 
 async fn create_product(State(state): State<Arc<State2>>, Path(slug): Path<String>, request: Request) -> Response {
-    run(state, slug, None, request, true).await
+    run(state, slug, None, request, MasterKind::Product).await
 }
 async fn update_product(
     State(state): State<Arc<State2>>,
     Path((slug, id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    run(state, slug, Some(id), request, true).await
+    run(state, slug, Some(id), request, MasterKind::Product).await
 }
 async fn create_party(State(state): State<Arc<State2>>, Path(slug): Path<String>, request: Request) -> Response {
-    run(state, slug, None, request, false).await
+    run(state, slug, None, request, MasterKind::Party).await
 }
 async fn update_party(
     State(state): State<Arc<State2>>,
     Path((slug, id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    run(state, slug, Some(id), request, false).await
+    run(state, slug, Some(id), request, MasterKind::Party).await
+}
+async fn create_warehouse(State(state): State<Arc<State2>>, Path(slug): Path<String>, request: Request) -> Response {
+    run(state, slug, None, request, MasterKind::Warehouse).await
+}
+async fn update_warehouse(
+    State(state): State<Arc<State2>>,
+    Path((slug, id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    run(state, slug, Some(id), request, MasterKind::Warehouse).await
 }
 
 #[cfg(test)]
@@ -251,6 +272,9 @@ mod tests {
         fn save_party<'a>(&'a self, _: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value> {
             Box::pin(async { Err(missing()) })
         }
+        fn save_warehouse<'a>(&'a self, _: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value> {
+            Box::pin(async { Err(missing()) })
+        }
     }
 
     use std::sync::Mutex;
@@ -259,12 +283,17 @@ mod tests {
     const UPDATE_PRODUCT: &str = "/api/v1/holdings/acme/commerce/products/product-1";
     const CREATE_PARTY: &str = "/api/v1/holdings/acme/commerce/parties";
     const UPDATE_PARTY: &str = "/api/v1/holdings/acme/commerce/parties/party-1";
+    const CREATE_WAREHOUSE: &str = "/api/v1/holdings/acme/commerce/warehouses";
+    const UPDATE_WAREHOUSE: &str = "/api/v1/holdings/acme/commerce/warehouses/warehouse-1";
     const PRODUCT_BODY: &str = r#"{"sku":"AB-1","name":"Widget","price":"9.90"}"#;
     const PRODUCT_UPDATE_BODY: &str =
         r#"{"sku":"AB-1","name":"Widget","price":"9.90","expectedVersion":1}"#;
     const PARTY_BODY: &str = r#"{"kind":"customer","code":"C1","name":"Acme"}"#;
     const PARTY_UPDATE_BODY: &str =
         r#"{"kind":"customer","code":"C1","name":"Acme","expectedVersion":1}"#;
+    const WAREHOUSE_BODY: &str = r#"{"code":"WH1","name":"Main","branchId":"branch-1"}"#;
+    const WAREHOUSE_UPDATE_BODY: &str =
+        r#"{"code":"WH1","name":"Main","branchId":"branch-1","expectedVersion":1}"#;
 
     struct Probe {
         seen: Arc<Mutex<Vec<String>>>,
@@ -303,6 +332,11 @@ mod tests {
         fn save_party<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value> {
             self.call("party", &request);
             let result = self.result("parties", &request);
+            Box::pin(async move { result })
+        }
+        fn save_warehouse<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value> {
+            self.call("warehouse", &request);
+            let result = self.result("warehouses", &request);
             Box::pin(async move { result })
         }
     }
@@ -389,6 +423,12 @@ mod tests {
         let (status, body, _) = http(addr, post(UPDATE_PARTY, "acme.example.test", None, Some("party-key-0002"), PARTY_UPDATE_BODY)).await;
         assert_eq!(status, 200);
         assert_eq!(body, serde_json::json!({"data":{"id":"party-1","version":2}}));
+        let (status, body, _) = http(addr, post(CREATE_WAREHOUSE, "acme.example.test", Some("https://acme.example.test"), Some("warehouse-key-0001"), WAREHOUSE_BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"warehouses-warehouse-key-0001","version":1}}));
+        let (status, body, _) = http(addr, post(UPDATE_WAREHOUSE, "acme.example.test", None, Some("warehouse-key-0002"), WAREHOUSE_UPDATE_BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"warehouse-1","version":2}}));
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             [
@@ -396,6 +436,8 @@ mod tests {
                 "product|acme.example.test|acme|product-1|prod-key-0002",
                 "party|acme.example.test|acme|-|party-key-0001",
                 "party|acme.example.test|acme|party-1|party-key-0002",
+                "warehouse|acme.example.test|acme|-|warehouse-key-0001",
+                "warehouse|acme.example.test|acme|warehouse-1|warehouse-key-0002",
             ]
         );
     }
@@ -415,6 +457,8 @@ mod tests {
             (post(&format!("{CREATE_PRODUCT}?print=1"), "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), PRODUCT_BODY), 422, malformed.clone()),
             (post(CREATE_PARTY, "acme.example.test", Some("https://acme.example.test"), None, PARTY_BODY), 422, serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}})),
             (post(CREATE_PARTY, "acme.example.test", Some("https://acme.example.test"), Some("bad key"), PARTY_BODY), 422, serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}})),
+            (post(CREATE_WAREHOUSE, "acme.example.test", Some("https://acme.example.test"), None, WAREHOUSE_BODY), 422, serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}})),
+            (post(UPDATE_WAREHOUSE, "acme.example.test", Some("https://acme.example.test"), Some("warehouse-key-0002"), "[1,2]"), 422, malformed.clone()),
             (post(CREATE_PRODUCT, "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), "not-json"), 422, malformed.clone()),
             (post(UPDATE_PARTY, "acme.example.test", Some("https://acme.example.test"), Some("party-key-0002"), "[1,2]"), 422, malformed.clone()),
             (post(CREATE_PRODUCT, "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), &oversized), 422, malformed),
@@ -440,6 +484,10 @@ mod tests {
             (BusinessError::new(FailureKind::Conflict, "MASTER_SOURCE_CHANGED", "The original master record changed before completion."), CREATE_PARTY, PARTY_BODY, "party-key-0001", 409),
             (BusinessError::new(FailureKind::Unavailable, "COMMERCE_MASTER_UNAVAILABLE", "The Commerce master catalogue is unavailable."), UPDATE_PARTY, PARTY_UPDATE_BODY, "party-key-0002", 503),
             (BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."), UPDATE_PRODUCT, PRODUCT_UPDATE_BODY, "prod-key-0002", 404),
+            (BusinessError::invalid("COMMERCE_WAREHOUSE_INVALID", "Use a valid master record."), CREATE_WAREHOUSE, WAREHOUSE_BODY, "warehouse-key-0001", 422),
+            (BusinessError::new(FailureKind::Conflict, "VERSION_CONFLICT", "The master record changed. Refresh and try again."), UPDATE_WAREHOUSE, WAREHOUSE_UPDATE_BODY, "warehouse-key-0002", 409),
+            (BusinessError::new(FailureKind::Conflict, "WAREHOUSE_BRANCH_INVALID", "Choose an active branch in this company."), CREATE_WAREHOUSE, WAREHOUSE_BODY, "warehouse-key-0001", 409),
+            (BusinessError::new(FailureKind::Conflict, "WAREHOUSE_STOCK_NOT_EMPTY", "Empty the warehouse stock before archiving it."), UPDATE_WAREHOUSE, WAREHOUSE_UPDATE_BODY, "warehouse-key-0002", 409),
         ] {
             let expected = serde_json::json!({"error":{"code":error.code,"message":error.message}});
             let addr = server(Probe { seen: Arc::new(Mutex::new(Vec::new())), fail: Some(error) }).await;
