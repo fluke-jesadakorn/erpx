@@ -1,5 +1,5 @@
 import "server-only";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { canManagePeople, directoryOptions, personAccess } from "@erpx/people-payroll-server/public/people-directory";
 import { staffSettings } from "@erpx/operations-server/public/staff-settings";

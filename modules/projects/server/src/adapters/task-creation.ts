@@ -1,7 +1,7 @@
 import 'server-only';
 import {staffPickerDisplayOptions} from '@erpx/work-projection-ui/lib/staff-picker-display';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {activeStaff} from '@erpx/operations-server/public/staff-policy';

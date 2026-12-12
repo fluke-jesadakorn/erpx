@@ -1,6 +1,6 @@
 import type {z} from "zod";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {samePerson} from "@erpx/platform-contracts/iam";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
 import {companyAcceptanceSubmitSchema,companyAcceptanceDecisionSchema,companyAcceptanceRevokeSchema,type Check,type AcceptanceRow,type EventRow} from "@erpx/organization-server/domain/company-business-acceptance";

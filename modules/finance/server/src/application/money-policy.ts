@@ -1,4 +1,4 @@
-import { currencyScale } from "@erpx/finance-ui/lib/company-money";
+import { currencyScale } from "@erpx/platform-contracts/company-money";
 import type { FinanceError } from "@erpx/finance-server/domain/invoice-line-revision";
 export function createRequireFinanceMoneyScale(ports: {
     scale(companyId: string, currency: string): Promise<number | null>;

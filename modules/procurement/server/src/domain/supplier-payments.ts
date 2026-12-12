@@ -1,6 +1,6 @@
 import {z} from "zod";
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
-import {decimalToMinor} from "@erpx/finance-ui/lib/finance-money";
+import {decimalToMinor} from "@erpx/platform-contracts/money";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 export type SupplierPaymentRow=Record<string,string|number|null>;
 const version = z.number().int().positive();

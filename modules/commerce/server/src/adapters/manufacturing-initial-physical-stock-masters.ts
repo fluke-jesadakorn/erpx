@@ -1,7 +1,7 @@
 import 'server-only';
 import { nativeCommerceReadFirst } from './native-commerce-read';
 import {randomUUID} from 'node:crypto';
-import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
+import {decimalToMinor} from '@erpx/platform-contracts/money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';

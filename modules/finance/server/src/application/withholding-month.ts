@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import { exportCsv } from '@erpx/finance-server/application/withholding-month-source';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { TaxPermission } from '@erpx/finance-server/domain/tax-identities';

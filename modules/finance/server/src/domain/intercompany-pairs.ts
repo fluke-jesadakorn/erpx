@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {decimalToUnits} from "@erpx/finance-ui/lib/finance-money";
+import {decimalToUnits} from "@erpx/platform-contracts/money";
 const side = z.object({
   companyId: z.string().min(1),
   journalId: z.string().min(1),

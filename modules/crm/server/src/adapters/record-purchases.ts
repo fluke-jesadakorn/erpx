@@ -1,5 +1,5 @@
 import 'server-only';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';

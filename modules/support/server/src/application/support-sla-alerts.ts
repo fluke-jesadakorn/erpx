@@ -1,6 +1,6 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SupportCommandPorts } from "@erpx/support-server/application/command";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { supportAlertWorkItems, type SupportAlert } from "@erpx/support-server/domain/support-sla-alerts";
 export function createSupportAlerts(ports: Pick<SupportCommandPorts, "authorize"> & {
     alerts(a: WorkContext): Promise<SupportAlert[]>;

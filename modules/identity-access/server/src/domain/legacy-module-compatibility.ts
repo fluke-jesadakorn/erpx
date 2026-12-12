@@ -1,5 +1,5 @@
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 
 export type LegacyModuleCompatibility = {
   label: string;

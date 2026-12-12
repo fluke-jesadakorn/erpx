@@ -6,7 +6,7 @@ import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shar
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';

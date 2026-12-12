@@ -54,7 +54,7 @@ import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/p
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
 
 import {snapshotMoney,snapshotMoneyCarry,snapshotMoneyReversal} from '@erpx/finance-server/public/company-money';

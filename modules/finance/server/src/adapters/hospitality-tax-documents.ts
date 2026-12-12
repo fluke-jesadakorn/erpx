@@ -1,7 +1,7 @@
 import 'server-only';
 import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { randomUUID } from 'node:crypto';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';

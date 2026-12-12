@@ -1,7 +1,7 @@
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { AuthorizedSourceRecord } from "@erpx/records-server/public/source-record-policy";
 import type { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";

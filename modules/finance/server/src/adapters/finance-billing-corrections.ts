@@ -7,7 +7,7 @@ import { billingCorrectionExternalCredit } from '@erpx/commerce-server/public/fi
 import 'server-only';
 import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { z } from 'zod';
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";

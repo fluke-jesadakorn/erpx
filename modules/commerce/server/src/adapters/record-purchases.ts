@@ -2,7 +2,7 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {commerceKindCapability,requireCommerceOrderRead,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";

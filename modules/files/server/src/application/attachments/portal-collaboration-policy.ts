@@ -1,5 +1,5 @@
 import { portalCollaborationAttachmentPolicies } from "@erpx/files-server/domain/attachments/portal-collaboration-policy";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {PostRow} from '@erpx/collaboration-server/public/social-source';
 import type { Clock } from "@erpx/platform-shared-server/application/ports";

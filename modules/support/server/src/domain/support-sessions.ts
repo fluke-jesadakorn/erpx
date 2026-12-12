@@ -1,6 +1,6 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SupportRow as Row } from "@erpx/support-server/domain/support-facts";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 type SupportSession = Row & {
     id: string;
     status: string;

@@ -13,7 +13,7 @@ import {peoplePackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapa
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {requirePeopleCurrentAuthority} from '@erpx/people-payroll-server/adapters/people-purchases';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {peopleEvaluationTaskSourceLocks,peopleEvaluationTaskSourceImage} from '@erpx/operations-server/public/people-evaluation-work-facts';
 import {peopleEvaluationProjectSourceLocks,peopleEvaluationProjectSourceImage} from '@erpx/projects-server/public/people-evaluation-facts';
 import {peopleEvaluationLearningSourceLocks,peopleEvaluationLearningSourceImage} from '@erpx/learning-server/public/people-evaluation-facts';

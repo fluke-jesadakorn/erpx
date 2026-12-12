@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { DirectoryConfig, DirectoryProvider } from "@erpx/identity-access-ui/lib/iam";
+import type { DirectoryConfig, DirectoryProvider } from "@erpx/platform-contracts/iam";
 export const connectionInput = z
     .object({
     id: z.string().optional(),

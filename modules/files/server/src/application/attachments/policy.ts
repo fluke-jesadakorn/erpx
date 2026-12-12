@@ -1,5 +1,5 @@
 import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
-import {hasPermission,permissionCatalog} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission,permissionCatalog} from "@erpx/platform-contracts/permissions";
 import {modulesForRole} from "@erpx/identity-access-ui/lib/business-roles";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {Clock} from "@erpx/platform-shared-server/application/ports";

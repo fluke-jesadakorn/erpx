@@ -1,4 +1,4 @@
-import {z} from 'zod';import {decimalToMinor} from "@erpx/finance-ui/lib/finance-money";const reason = z.string().trim().min(3).max(3000),
+import {z} from 'zod';import {decimalToMinor} from "@erpx/platform-contracts/money";const reason = z.string().trim().min(3).max(3000),
   version = z.number().int().positive(),
   date = z.string().date(),
   qty = z.string().regex(/^\d+(\.\d{1,3})?$/);

@@ -13,7 +13,7 @@ import type {taskDetail} from '@erpx/operations-server/public/staff-tasks';
 import type {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import type {ApprovalView} from '@erpx/workflow-server/public/approvals';
 import type {attachmentContentUrl} from "@erpx/files-ui/lib/attachment-client";
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 export type WorkReviewUnit={
  expense(actor:WorkContext,id:string):ReturnType<typeof expenseDetail>;
  leave(actor:WorkContext,id:string):ReturnType<typeof getLeave>;

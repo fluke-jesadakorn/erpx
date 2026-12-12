@@ -1,7 +1,7 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";

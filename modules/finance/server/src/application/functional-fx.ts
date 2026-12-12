@@ -1,4 +1,4 @@
-import { resolveRate, decimalUnits, type ManualRate } from "@erpx/finance-ui/lib/company-money";
+import { resolveRate, decimalUnits, type ManualRate } from "@erpx/platform-contracts/company-money";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 export function createFunctionalFx(ports: {

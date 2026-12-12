@@ -9,7 +9,7 @@ import { createCurrentExpenseReader, createExpenseApprovalFields } from "@erpx/p
 import { createExpenseReads } from "@erpx/people-payroll-server/application/expense-reads";
 import {expenseBatchFacts, type ExpenseBatchFacts} from "@erpx/people-payroll-server/adapters/expense-batch-facts";
 
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { mayEditExpense, mayReviewExpense } from "@erpx/people-payroll-server/domain/expense-policy";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";

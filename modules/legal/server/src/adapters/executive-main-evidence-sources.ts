@@ -5,7 +5,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import { visibility as legalVisibility } from "@erpx/legal-server/public/legal/access";
 import { LegalEvidenceRow, LegalHoldEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { engineeringVerificationPredicate, engineeringVerificationContext } from "@erpx/platform-administration-server/public/engineering-verification";
 import { nativeLegalReadAll, nativeLegalReadFirst } from './native-legal-read';

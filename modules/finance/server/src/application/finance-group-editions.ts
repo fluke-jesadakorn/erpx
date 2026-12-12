@@ -1,10 +1,10 @@
 import { convert } from '@erpx/finance-server/domain/group-consolidation-math';
 import type { intercompanyPairSchema } from '@erpx/finance-server/public/finance-intercompany-pairs';
 import { z } from "zod";
-import { decimalToUnits, unitsToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToUnits, unitsToDecimal } from "@erpx/platform-contracts/money";
 import { calculateFinance } from "@erpx/finance-server/domain/finance-calculations";
 import { financeCsv as serializeFinanceCsv } from "@erpx/finance-ui/lib/finance-csv";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { capturedFiscalClose } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import type { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";

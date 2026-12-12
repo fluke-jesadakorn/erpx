@@ -1,6 +1,6 @@
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { nativeRoomChargeQueue, type RoomChargeReviewRow } from "./native_room_charges/client";
 
 /**

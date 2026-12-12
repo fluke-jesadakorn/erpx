@@ -1,5 +1,5 @@
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
+import {samePerson} from "@erpx/platform-contracts/iam";
 import type {OrganizationNodeChange} from "@erpx/organization-ui/lib/organization";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";

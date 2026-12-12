@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import { businessDate as evaluateBusinessDate, type PosAccounts } from "@erpx/pos-server/domain/pos";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { num, str, json, pair, type PosRow } from "@erpx/pos-server/domain/pos-model";
 import { PosStripeApiError, type StripeOptions } from "@erpx/pos-server/domain/stripe";
 import type { PosProviderPurchase } from "@erpx/pos-server/domain/package-commands";

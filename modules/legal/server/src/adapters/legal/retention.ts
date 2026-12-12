@@ -2,7 +2,7 @@ import {recordLegalRetentionExecution} from "@erpx/legal-server/adapters/retenti
 import {legalPackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {withLegalPurchasedCommand,requireLegalItemPurchasedRead,legalPurchaseControls,inLegacyLegalOperationsUnit} from '@erpx/legal-server/adapters/purchases';
 import "server-only";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
+import {samePerson} from "@erpx/platform-contracts/iam";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";

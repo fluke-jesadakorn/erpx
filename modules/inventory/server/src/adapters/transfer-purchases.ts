@@ -3,7 +3,7 @@ import {nativeInventoryReadFirst} from './native-inventory-read';
 import {purchaseReplayExists} from './native-replay-probe';
 import {transferStatus} from './native-scoped-field';
 import {randomUUID} from "node:crypto";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {FlowView} from "@erpx/platform-shared-ui/lib/flow";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";

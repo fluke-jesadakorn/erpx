@@ -5,7 +5,7 @@ import "server-only";
 import {commandReceiptPrior} from './pp-read-tail-r53-native';
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards,loadIamAuthority} from "@erpx/identity-access-server/public/iam-store";

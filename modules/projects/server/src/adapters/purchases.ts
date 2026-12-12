@@ -1,6 +1,6 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {StaffActor,StaffPerson} from "@erpx/operations-server/public/staff-policy";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {isTransactionalSqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";

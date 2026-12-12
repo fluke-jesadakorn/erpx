@@ -7,7 +7,7 @@ import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requirePro
 import {filterPeopleLifecycleWork} from "@erpx/people-payroll-server/adapters/record-purchases";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {preparePeopleIamCommand} from "@erpx/people-payroll-server/adapters/people-iam-purchases";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {withPeoplePurchasedRead,withPeoplePurchasedCommand,peoplePurchaseControls} from "@erpx/people-payroll-server/adapters/people-purchases";
 import {nativeLifecycleNotification} from './native-lifecycle-notification';
 import {peopleLifecycleAuditEffects} from '@erpx/workflow-server/public/people-lifecycle-audit-effects';

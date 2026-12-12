@@ -4,7 +4,7 @@ import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
 import type { z } from "zod";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import {decimalToMinor} from '@erpx/finance-server/public/money-primitives';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";

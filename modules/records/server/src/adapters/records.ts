@@ -24,7 +24,7 @@ import {commerceSourceReadScope,requireCommerceWorkspaceRecordRead} from "@erpx/
 import {requireFinanceWorkspaceHistory,financeWorkspaceSearchScope} from "@erpx/finance-server/public/document-purchases";
 import { RecordsIdentityAccessOwnedFacts } from '@erpx/identity-access-server/public/records-records-owned-facts';
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 const talentCaps = ["recruit.positions", "recruit.candidates", "recruit.applications", "recruit.offers"] as const;
 /** Mode-preserving Records-surface Talent scope: disabled/shadow answers stay
  * caller-side (shadow keeps the purchased-access telemetry read); enforced

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { accountingProfileSchema, accountingProfileDecisionSchema, financialEventsSchema, type AccountingProfile, type ProfileInput, type ProfileDecision, type FinancialEventsQuery } from '@erpx/finance-server/domain/accounting-profiles';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';

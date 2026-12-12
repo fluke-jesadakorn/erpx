@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type {peopleRequestRoute} from '@erpx/organization-server/public/department-authority-reads';
 import type { activeStaff, staffGuard } from "@erpx/operations-server/public/staff-policy";
 import type {approvalView,openApproval,prepareDecision,closeApprovals} from '@erpx/workflow-server/public/approval-planning';

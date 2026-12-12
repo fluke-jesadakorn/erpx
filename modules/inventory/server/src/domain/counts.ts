@@ -1,4 +1,4 @@
-import {z} from 'zod';import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";import {samePerson} from "@erpx/identity-access-ui/lib/iam";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
+import {z} from 'zod';import {hasPermission} from "@erpx/platform-contracts/permissions";import {samePerson} from "@erpx/platform-contracts/iam";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 export type CountRow=Record<string,string|number|null>;
 export const countSchema=z.object({
   warehouseId:z.string().min(1),countDate:z.iso.date(),reason:z.string().trim().min(5).max(2000),

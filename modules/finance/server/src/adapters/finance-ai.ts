@@ -4,7 +4,7 @@ import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './
 import {aiRequestQuotaLock} from "@erpx/agent-server/public/ai-quota";
 import "server-only";
 import {nativeFinanceLockEffect} from './native-finance-lock';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { financeAiDate } from "@erpx/finance-ui/lib/finance-ai";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-config";

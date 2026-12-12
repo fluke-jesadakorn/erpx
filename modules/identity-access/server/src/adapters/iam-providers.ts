@@ -8,7 +8,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { Client, type Entry } from "ldapts";
-import type { DirectoryConfig } from "@erpx/identity-access-ui/lib/iam";
+import type { DirectoryConfig } from "@erpx/platform-contracts/iam";
 import { type DirectoryHierarchy, validateDirectoryHierarchy } from "@erpx/organization-ui/lib/hierarchy";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";

@@ -2,7 +2,7 @@ import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {PP_LOCK_LEGAL_APPROVALS_SRE} from './pp-lock-tail-r68-native';
 import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {rosterNotificationReadScope} from '@erpx/people-payroll-server/adapters/roster-notification-purchases';
 import 'server-only';
 import {randomUUID} from 'node:crypto';

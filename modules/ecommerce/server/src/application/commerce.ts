@@ -3,7 +3,7 @@ import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { ChannelCommand } from "@erpx/ecommerce-server/domain/channel";
 import { createChannelApplication } from "@erpx/ecommerce-server/application/channel";
 import { listingSchema, cartSchema, lineSchema, checkoutSchema, actionSchema, cartLineCurrent, reviewTransition, type ListingInput, type CartInput, type CartLineInput, type CheckoutInput, type EcommerceAction, type EcommerceRecordKind } from "@erpx/ecommerce-server/domain/commerce";
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 
 type EcommerceCommand<Input = unknown> = { key: string; operation: string; id: string; input: Input };

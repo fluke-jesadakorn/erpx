@@ -1,7 +1,7 @@
 import { calculateInvoiceLines } from "@erpx/finance-server/domain/finance-invoice-lines";
 import type { FinanceError, InvoiceHeader, InvoiceAccount, PersistedInvoiceLine, InvoiceRevisionPlan, InvoicePostingGuard, InvoicePostingLine } from "@erpx/finance-server/domain/invoice-line-revision";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 export interface InvoiceLineRepository {
     accounts(companyId: string, ids: string[]): Promise<InvoiceAccount[]>;
     party(companyId: string, partyId: string): Promise<Record<string, unknown> | null>;

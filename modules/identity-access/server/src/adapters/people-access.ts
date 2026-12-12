@@ -3,7 +3,7 @@ import {planIdentityControlRead, planIdentityStatement} from "./native-control-r
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { PeopleAccessSnapshot, AccessSubject, PeopleRelationshipsSnapshot } from "@erpx/identity-access-ui/lib/people-access";
-import { permissionCatalog, hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { permissionCatalog, hasPermission } from "@erpx/platform-contracts/permissions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { transactionDatabase, type PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";

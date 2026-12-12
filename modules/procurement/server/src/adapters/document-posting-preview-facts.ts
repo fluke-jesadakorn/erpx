@@ -1,6 +1,6 @@
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { matchedBillLines, type BillRow } from "@erpx/procurement-server/domain/supplier-bills";
-import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor } from "@erpx/platform-contracts/money";
 import { nativeProcurementReadFirst } from "./native-procurement-read";
 
 export function documentPostingPreviewFacts(db: SqlDatabase) {

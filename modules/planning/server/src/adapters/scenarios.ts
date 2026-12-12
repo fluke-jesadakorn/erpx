@@ -50,6 +50,6 @@ export async function planningExecutiveEvidenceRow(db: SqlDatabase,a: WorkContex
 
 import {requireManufacturingPurchasedRead,manufacturingWorkspacePurchases} from "@erpx/manufacturing-server/public/purchases";
 
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 
 import type {ManufacturingPurchaseControls} from "@erpx/manufacturing-server/public/purchases";

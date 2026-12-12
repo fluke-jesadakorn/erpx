@@ -22,7 +22,7 @@ import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
 import { marketingCampaigns, marketingCostSources } from "@erpx/marketing-server/adapters/campaigns";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {marketingFormReadiness,marketingPresentationAssertions} from "@erpx/marketing-server/adapters/public-form";
 import {

@@ -11,8 +11,8 @@
  * router. This adapter transports bounded identities only and fails closed
  * when the native owner is unavailable; no TypeScript SQL fallback remains.
  */
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
+import {samePerson} from "@erpx/platform-contracts/iam";
 import {requireLandedCostPurchasedRead} from "@erpx/inventory-server/adapters/landed-cost-purchases";
 import {
   readLane17Rows,
@@ -28,7 +28,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {type LandedCostRow} from '@erpx/inventory-server/domain/landed-costs';

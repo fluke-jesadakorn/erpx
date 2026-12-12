@@ -1,5 +1,5 @@
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 import type { IdentityError } from "@erpx/identity-access-server/application/authorization";
 export function createRequirePermission(ports: {
     error: IdentityError;

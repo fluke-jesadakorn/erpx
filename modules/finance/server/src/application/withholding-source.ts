@@ -1,5 +1,5 @@
 import { createWithholdingPolicy } from '@erpx/finance-server/domain/withholding';
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import { thaiFinanceTaxPack, thaiWithholdingAmount } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { TaxIdentity } from '@erpx/finance-server/domain/tax-identities';

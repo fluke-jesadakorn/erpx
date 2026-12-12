@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { financialNoteTitles, financialPresentation, type FinancialPresentationCode } from "@erpx/finance-ui/lib/finance-reporting";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 const date = z.iso.date(), reason = z.string().trim().min(10).max(4000), version = z.number().int().positive();
 const codes = Object.keys(financialPresentation) as [

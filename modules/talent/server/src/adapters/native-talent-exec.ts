@@ -4,7 +4,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { talentPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
-import { hasPermission } from '@erpx/identity-access-ui/lib/permissions';
+import { hasPermission } from '@erpx/platform-contracts/permissions';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
 /**

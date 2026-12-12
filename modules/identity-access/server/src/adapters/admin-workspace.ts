@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {productHostForHost,configuredProductOrigin} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {destinationAvailable} from '@erpx/work-projection-ui/lib/destination-access';
 import {destinations} from '@erpx/work-projection-ui/lib/destination-registry';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {ApiError,errorResponse} from '@erpx/platform-runtime-server/public/http';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {administrationAccess} from '@erpx/platform-runtime-server/public/administration';

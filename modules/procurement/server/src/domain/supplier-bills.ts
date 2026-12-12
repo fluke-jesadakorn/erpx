@@ -1,5 +1,5 @@
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 export type BillRow=Record<string,string|number|null>;
 type BillJournalLine={accountId:string;debit:string;credit:string};

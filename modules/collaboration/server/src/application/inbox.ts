@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { sourceRecordLabel, type SourceRecordReference } from "@erpx/records-ui/lib/source-record";
 import { staffNotificationSourceTypes, type StaffNotification } from '@erpx/collaboration-server/domain/staff-notifications';
 import { noticeInput, type InboxCategory, type InboxEventInput, type InboxItem, type Candidate } from '@erpx/collaboration-server/domain/inbox';

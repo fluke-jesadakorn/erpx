@@ -4,8 +4,8 @@ import { platformOwnerProjectionSources as identity_accessPlatformSources } from
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 
 import "server-only";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
+import {samePerson} from "@erpx/platform-contracts/iam";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {stageOrganizationDepartmentAssignment} from '@erpx/identity-access-server/public/organization-department-relocation';

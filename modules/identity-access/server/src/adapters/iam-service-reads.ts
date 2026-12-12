@@ -5,7 +5,7 @@ import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import {planIdentityControlRead} from './native-control-read-plan';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';

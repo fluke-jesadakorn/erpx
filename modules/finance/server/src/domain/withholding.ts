@@ -1,7 +1,7 @@
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 import { z } from 'zod';
 import { thaiFinanceTaxPack, type ThaiWithholdingCategory } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { TaxIdentity } from '@erpx/finance-server/domain/tax-identities';
 export type Row = Record<string, string | number | null>;
 export type WorkspaceInvoice = Row & {

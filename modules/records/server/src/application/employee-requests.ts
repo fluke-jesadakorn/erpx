@@ -1,10 +1,10 @@
 import type { namedRoute } from "@erpx/records-server/public/request-preview";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasWorkflowPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasWorkflowPermission } from "@erpx/platform-contracts/permissions";
 import { z } from "zod";
 import { categoryLabel, type RequestItem } from "@erpx/people-payroll-ui/lib/employee-services";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { quantityMilli } from "@erpx/commerce-ui/lib/commerce-math";
+import { quantityMilli } from "@erpx/platform-contracts/commerce-math";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { ApprovalRoute } from "@erpx/operations-server/public/staff-policy";
 import type { activeStaff } from "@erpx/operations-server/public/staff-policy";

@@ -1,4 +1,4 @@
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { descendants, emptyDirectoryHierarchy, type HierarchyNode, type DirectoryHierarchy } from "@erpx/organization-ui/lib/hierarchy";
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
 import type { IamActor } from '@erpx/identity-access-server/public/iam-context';

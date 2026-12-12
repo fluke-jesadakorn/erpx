@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';

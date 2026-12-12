@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { reportDateSchema, type ReportDates, type FinanceRow, type HistoricalAgingRow } from '@erpx/finance-server/domain/finance';
 import type { LedgerPage } from '@erpx/finance-server/domain/ledger';
 import { createFinancePolicy } from '@erpx/finance-server/domain/finance-policy';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { PersistedInvoiceLine, FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 type BankWorkspace = {

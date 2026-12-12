@@ -1,4 +1,4 @@
-import {z} from 'zod';import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';export const directorySchema = z.object({
+import {z} from 'zod';import {hasPermission} from "@erpx/platform-contracts/permissions";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';export const directorySchema = z.object({
   legalName: z.string().trim().min(2).max(200),
   preferredName: z.string().trim().max(160).default(""),
   email: z.email().transform((v) => v.toLowerCase()),

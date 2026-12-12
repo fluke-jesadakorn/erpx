@@ -1,7 +1,7 @@
 import {z} from "zod";
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
-import {quantityMilli,lineAmounts} from "@erpx/commerce-ui/lib/commerce-math";
-import {decimalToMinor} from "@erpx/finance-ui/lib/finance-money";
+import {quantityMilli,lineAmounts} from "@erpx/platform-contracts/commerce-math";
+import {decimalToMinor} from "@erpx/platform-contracts/money";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {exactConversion} from "@erpx/procurement-server/domain/quantity-conversion";
 import type {RecordScope} from '@erpx/operations-server/public/staff-policy';

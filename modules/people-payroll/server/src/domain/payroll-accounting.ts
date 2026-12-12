@@ -1,6 +1,6 @@
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import type {JournalLineInput} from '@erpx/finance-server/public/finance';
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 
 export type PayrollAccounts = {
   expenseAccountId: string;

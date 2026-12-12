@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { invoiceSchema, invoicePostingSchema, type FinanceRow, type JournalLineInput, type JournalInput } from '@erpx/finance-server/domain/finance';
 import type { JournalPlan } from '@erpx/finance-server/application/journal';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { createFinancePolicy } from '@erpx/finance-server/domain/finance-policy';
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { FinanceError, InvoicePostingLine } from '@erpx/finance-server/domain/invoice-line-revision';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 export type InvoiceInput = z.infer<typeof invoiceSchema>;

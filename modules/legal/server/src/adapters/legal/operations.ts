@@ -5,7 +5,7 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {replayCommand} from "@erpx/workflow-server/public/commands";

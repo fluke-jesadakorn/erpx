@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 const amount = z
     .string()

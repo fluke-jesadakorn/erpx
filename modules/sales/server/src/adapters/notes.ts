@@ -5,8 +5,8 @@ import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {type Row} from '@erpx/commerce-server/public/commerce';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
+import {samePerson} from "@erpx/platform-contracts/iam";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';

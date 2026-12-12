@@ -1,5 +1,5 @@
 import "server-only";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { OrganizationNode } from "@erpx/organization-ui/lib/organization";
 import type { OrganizationAccessData } from "@erpx/organization-ui/lib/organization-access";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

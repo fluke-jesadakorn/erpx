@@ -2,7 +2,7 @@ import{units,deferLegalAttachmentReadCheck}from '@erpx/legal-server/adapters/att
 import 'server-only';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';

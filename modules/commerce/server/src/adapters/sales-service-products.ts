@@ -1,7 +1,7 @@
 import 'server-only';
 import {createHash,randomUUID} from 'node:crypto';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
+import {decimalToMinor} from '@erpx/platform-contracts/money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';

@@ -365,7 +365,7 @@ async function pickKind(database:SqlDatabase,kinds:Map<string,string>,actor:Work
  if(!wEnf&&!pEnf)return kinds.get('TRUE_TRUE')??'';
  let perm='NONE';
  if(pEnf){
-  const {hasPermission}=await import('@erpx/identity-access-ui/lib/permissions');
+  const {hasPermission}=await import('@erpx/platform-contracts/permissions');
   const records=hasPermission(actor,'records.read'),finance=hasPermission(actor,'finance.read');
   perm=records?(finance?'BOTH':'RECORDS'):(finance?'FINANCE':'NONE');
  }

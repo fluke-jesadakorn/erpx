@@ -1,7 +1,7 @@
 import { nativeWorkerStartup } from "@erpx/collaboration-server/public/native/native-worker-startup";
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {projectWorkerStartupAccountOptions,projectWorkerStartupSubject,projectWorkerStartupRetainedSubject} from '@erpx/identity-access-server/public/project-worker-startup-subject';

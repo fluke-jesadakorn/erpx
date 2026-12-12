@@ -1,4 +1,4 @@
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { z } from "zod";
 import type { TaskSource } from "@erpx/collaboration-server/public/social-task";
 import type { RecordScope, StaffActor } from "@erpx/operations-server/public/staff-policy";

@@ -1,5 +1,5 @@
 import "server-only";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {holdingBindingBySlug,holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";

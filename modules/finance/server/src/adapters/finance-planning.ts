@@ -14,7 +14,7 @@ import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { financeReviewSchema } from "@erpx/finance-server/public/finance-books";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";

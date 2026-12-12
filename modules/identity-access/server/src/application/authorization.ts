@@ -1,6 +1,6 @@
 import type { HoldingWorkspaceScope } from "@erpx/work-projection-ui/lib/workspace";
-import type { RoleRevision, PermissionActor } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import type { RoleRevision, PermissionActor } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { modulesForRole } from "@erpx/identity-access-ui/lib/business-roles";
 import { isRoleValidAtScope } from "@erpx/identity-access-server/domain/workspace-access";
 import { cookieValue, type IdentitySession, type WorkContext, type PlatformContext, type WorkAssignment, type AccountAccessContext } from "@erpx/identity-access-server/domain/authorization";

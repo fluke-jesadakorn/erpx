@@ -7,7 +7,7 @@ export function assignmentReadSql(alias: string, permission: string) {
 }
 
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {revokedSessionProbeSql} from './iam-probe-sql';
 import {iamMemberVersionProbeSql} from './read-tail-family-r34';
 import {hrSeatExistsSql} from './read-tail-family-r35';

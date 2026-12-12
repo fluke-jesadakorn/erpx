@@ -12,7 +12,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";

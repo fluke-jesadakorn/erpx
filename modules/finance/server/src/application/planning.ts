@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {FinanceError} from '@erpx/finance-server/domain/invoice-line-revision';
-import {minorToDecimal,multiplyBps} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal,multiplyBps} from "@erpx/platform-contracts/money";
 import {financeCsvRows} from "@erpx/finance-ui/lib/finance-csv";
 import {financeReviewSchema} from '@erpx/finance-server/domain/review';
 import {budgetEditionSchema,forecastEditionSchema,financialReportSchema,reportRowSchema,type BudgetContent,type PlanRow,type PlanAccount as Account,type LedgerLine,type RetainedReport,type PlanningSourceSnapshot} from '@erpx/finance-server/domain/planning';

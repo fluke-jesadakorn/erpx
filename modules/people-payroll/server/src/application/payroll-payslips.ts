@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
 import type { PayrollStatutoryCommands } from '@erpx/people-payroll-server/application/payroll-statutory';

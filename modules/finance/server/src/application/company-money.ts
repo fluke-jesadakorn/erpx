@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { currencyDefinition, currencyDefinitions, currencyScale, convertWithRates, decimalUnits, unitsDecimal, type ManualRate } from "@erpx/finance-ui/lib/company-money";
+import { currencyDefinition, currencyDefinitions, currencyScale, convertWithRates, decimalUnits, unitsDecimal, type ManualRate } from "@erpx/platform-contracts/company-money";
 import { preferenceSchema, manualRateSchema, currencyScaleSchema, conversionSchema, moneyIdentitySchema, type SnapshotInput, type CarryInput, type ReversalInput, type SnapshotSource, type CarrySource, type SnapshotPlan, type CarryPlan } from '@erpx/finance-server/domain/company-money';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';

@@ -1,6 +1,6 @@
 import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import type { ManualRate } from '@erpx/finance-ui/lib/company-money';
+import type { ManualRate } from '@erpx/platform-contracts/company-money';
 import {
   companyMoneyConfig,
   companyMoneyGet,

@@ -1,7 +1,7 @@
 import { sensitiveAttachmentPolicies, isSensitiveAttachmentTarget } from "@erpx/files-server/domain/attachments/sensitive-policy";
 import type { ClearanceKind } from "@erpx/people-payroll-ui/lib/retirement";
 import type { AssessmentRow, EvaluationEmployee, EvaluationDefinition } from "@erpx/people-payroll-server/public/attachments-evaluation-contracts";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentOperation, AttachmentPolicy, AttachmentTargetScope } from "@erpx/files-server/domain/attachments/types";

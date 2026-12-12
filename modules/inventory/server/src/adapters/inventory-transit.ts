@@ -5,7 +5,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {TransferRow as Row} from "@erpx/inventory-server/public/inventory-transfers";
 
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {transitWorkItem} from '@erpx/inventory-server/domain/transit';

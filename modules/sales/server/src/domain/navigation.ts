@@ -1,6 +1,6 @@
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 
 export type HubQuery = Record<string, string | string[] | undefined>;
 export type SalesView = "today" | "pipeline" | "documents" | "pricing" | "reports";

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { expenseAiResultSchema, normalizeDraftReceiptAmounts, type ExpenseAiResult } from "@erpx/people-payroll-ui/lib/expense-ai";
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import type { EvidenceDocument } from "@erpx/people-payroll-server/public/expense-ai-source";
 import type { ExpenseViolation } from "@erpx/people-payroll-server/domain/expense-policy";
 

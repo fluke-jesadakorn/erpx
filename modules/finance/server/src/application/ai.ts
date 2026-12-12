@@ -1,6 +1,6 @@
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {AiProviderSnapshot} from '@erpx/agent-server/public/ai-providers';
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 import {financeAiApplySchema,financeAiPolicySchema,financeAiPrepareSchema,type FinanceAiKind,type FinanceAiResult} from '@erpx/finance-server/domain/ai-contracts';
 import {financeAiScope,validateFinanceAiResult,type FinanceAiInput,type FinanceAiSnapshot} from '@erpx/finance-server/domain/ai-source';
 import {financeAiPolicyView,type FinanceAiPolicy,type FinanceAiProposal} from '@erpx/finance-server/domain/ai';

@@ -6,7 +6,7 @@ import { createIamAuthority, type IamAuthorityMember } from "@erpx/identity-acce
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { planIdentityControlRead, planIdentityGuard, planIdentityStatement } from "./native-control-read-plan";
 import "server-only";
-import type { PermissionActor, RoleRevision } from "@erpx/identity-access-ui/lib/iam";
+import type { PermissionActor, RoleRevision } from "@erpx/platform-contracts/iam";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 const iamJsonList = (value: string[] | string): string[] => typeof value === "string" ? JSON.parse(value) : value;

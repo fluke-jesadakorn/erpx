@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 import {financeReviewSchema} from '@erpx/finance-server/domain/review';
 import {collectionCaseSchema,reviseCollectionCaseSchema,stage,type CollectionInvoice,type CollectionParent,type CollectionCase,type CollectionExposure,type CollectionPage,type CollectionQuery} from '@erpx/finance-server/domain/collections';
 import type {FinanceError} from '@erpx/finance-server/domain/invoice-line-revision';

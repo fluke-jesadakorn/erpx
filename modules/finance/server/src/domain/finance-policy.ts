@@ -1,5 +1,5 @@
-import { decimalToMinor as parseMinor } from "@erpx/finance-ui/lib/finance-money";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { decimalToMinor as parseMinor } from "@erpx/platform-contracts/money";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 export function createFinancePolicy(error: FinanceError) {

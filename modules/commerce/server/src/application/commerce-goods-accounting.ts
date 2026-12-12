@@ -13,7 +13,7 @@ async function nativeGoodsCarrying(facts: any, key: string, nativeOwnerWrite: Na
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
 import type { FunctionalFxEvidence } from "@erpx/finance-server/public/commerce-journal-contracts";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 export type Row = Record<string, string | number | null>;
 type CommerceRows<Row> = {
     results: Row[];

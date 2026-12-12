@@ -7,7 +7,7 @@ import type {Work,MaintenanceDowntimeEvidenceRow} from '@erpx/maintenance-server
 import {createMaintenanceApplication,type MaintenanceRepository} from '@erpx/maintenance-server/application/work';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {availableServiceSpares} from '@erpx/inventory-server/public/inventory-consumption';

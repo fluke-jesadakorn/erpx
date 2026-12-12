@@ -53,6 +53,7 @@
     "@erpx/platform-shared-server": "workspace:*",
     "@erpx/workflow-server": "workspace:*",
     "server-only": "0.0.1",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@erpx/platform-contracts": "workspace:*"
   }
 }

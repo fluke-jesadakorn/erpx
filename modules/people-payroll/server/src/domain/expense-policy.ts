@@ -1,4 +1,4 @@
-import { samePerson, type PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson, type PermissionActor } from "@erpx/platform-contracts/iam";
 
 export type ExpenseActorFacts = { userId: string; iam?: PermissionActor["iam"] };
 export type ExpenseRecordFacts = Record<string, string | number | null>;

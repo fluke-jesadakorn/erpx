@@ -2,7 +2,7 @@ import 'server-only';
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {nativeFinanceLock} from './native-finance-lock';
 import {createHash} from 'node:crypto';
-import {samePerson} from '@erpx/identity-access-ui/lib/iam';
+import {samePerson} from '@erpx/platform-contracts/iam';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';

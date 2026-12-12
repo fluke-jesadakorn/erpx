@@ -1,4 +1,4 @@
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
 export type JobActor = PermissionActor & {
     userId: string;

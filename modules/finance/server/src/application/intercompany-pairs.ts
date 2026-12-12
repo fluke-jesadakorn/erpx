@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {decimalToUnits} from "@erpx/finance-ui/lib/finance-money";
+import {decimalToUnits} from "@erpx/platform-contracts/money";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {FinanceError} from '@erpx/finance-server/domain/invoice-line-revision';
 import {intercompanyPairSchema,intercompanyPairDecisionSchema,type PairFactRow,type PairSource} from '@erpx/finance-server/domain/intercompany-pairs';

@@ -5,8 +5,8 @@ import { recognitionRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import { billingRevisionSchema } from '@erpx/finance-server/domain/business-billing-revision';
 import { businessDecisionSchema, recognitionReversalSchema, billingRevisionRequest, billingHashInput, type Row, type BillingResult, type BillingRevision } from '@erpx/finance-server/domain/business-contracts';
 import { invoiceSchema, type JournalInput } from '@erpx/finance-server/domain/finance';
-import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { decimalToMinor } from "@erpx/platform-contracts/money";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 interface OwnerCommands<Effect> {

@@ -1,5 +1,5 @@
 import { financeOperationsAttachmentPolicies, targetTypes } from "@erpx/files-server/domain/attachments/finance-operations-policy";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentOperation, AttachmentPolicy, AttachmentTargetScope } from "@erpx/files-server/domain/attachments/types";

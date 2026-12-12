@@ -14,7 +14,7 @@ import { cookieValue } from '@erpx/identity-access-server/domain/authorization';
 import { readWorkspacePreference } from "@erpx/work-projection-server/public/workspace-preferences";
 import { cache } from "react";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import type { RoleRevision } from "@erpx/identity-access-ui/lib/iam";
+import type { RoleRevision } from "@erpx/platform-contracts/iam";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
 import { headers } from "next/headers";

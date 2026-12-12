@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { assessmentContentSchema, bandSchema, basisSchema, benchmarkSchema, compensationMetrics, cycleSchema, defaultEvaluationPolicy, definitionSchemas, emptyAssessment, evaluationDate, evaluationMetrics, monthlyFtePay, policySchema, roleSchema, type Compensation, type DefinitionKind, type RoleProfile } from "@erpx/people-payroll-ui/lib/people-evaluation";
-import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor } from "@erpx/platform-contracts/money";
 import type { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
 import type {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import type { attachmentLinkStatus } from '@erpx/files-server/public/attachments/service';

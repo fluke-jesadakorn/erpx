@@ -1,4 +1,4 @@
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 export type IamActor = PermissionActor & {
     userId: string;
     assignmentId: string;

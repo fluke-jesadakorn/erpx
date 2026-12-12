@@ -1,8 +1,8 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { ExpenseRecordFacts, ExpenseViolation } from "@erpx/people-payroll-server/domain/expense-policy";
 import { expenseAccountingViolation, mayEditExpense } from "@erpx/people-payroll-server/domain/expense-policy";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 
 export type ExpenseRecord = ExpenseRecordFacts;
 type ExpenseAccountingInput = { expectedVersion: number; categoryAccountId: string; tax: string; entryDate: string; periodId: string; note: string };

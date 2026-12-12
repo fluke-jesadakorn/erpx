@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { DirectoryConfig, DirectoryProvider } from "@erpx/identity-access-ui/lib/iam";
+import type { DirectoryConfig, DirectoryProvider } from "@erpx/platform-contracts/iam";
 import type { DirectoryHierarchy } from "@erpx/organization-ui/lib/hierarchy";
 export type ProviderUser = {
     externalId: string;

@@ -1,4 +1,4 @@
-import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import type {TransferRow as Row} from '@erpx/inventory-server/domain/transfers';import {samePerson} from "@erpx/identity-access-ui/lib/iam";import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";import {BusinessRuleError} from '@erpx/platform-shared-server/index';
+import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import type {TransferRow as Row} from '@erpx/inventory-server/domain/transfers';import {samePerson} from "@erpx/platform-contracts/iam";import {hasPermission} from "@erpx/platform-contracts/permissions";import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 export interface InventoryTransitReadRepository{scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null):Promise<Row|null>;
 transits(companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null):Promise<{results:Row[]}>;
 transitLines(id:string):Promise<{results:Row[]}>;

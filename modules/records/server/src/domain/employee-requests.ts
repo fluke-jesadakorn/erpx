@@ -1,4 +1,4 @@
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { z } from "zod";
 import { serviceCategories, type RequestKind } from "@erpx/people-payroll-ui/lib/employee-services";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

@@ -1,7 +1,7 @@
 import { posPermissions } from "@erpx/pos-server/domain/pos-permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { str, scopeRow as domainScopeRow, type PosRow } from "@erpx/pos-server/domain/pos-model";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { businessDate as evaluateBusinessDate, recipeQuantities } from "@erpx/pos-server/domain/pos";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { ListPage } from "@erpx/work-projection-server/public/list-page";

@@ -1,8 +1,8 @@
 import {nativeFinanceReadFirst} from './native-finance-read';
 import 'server-only';
 import {createHash} from 'node:crypto';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {samePerson} from '@erpx/identity-access-ui/lib/iam';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
+import {samePerson} from '@erpx/platform-contracts/iam';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {checkPurchasedCapability,readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';

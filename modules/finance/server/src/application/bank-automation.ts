@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {financeCsvRows} from "@erpx/finance-ui/lib/finance-csv";
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 import {financeReviewSchema} from '@erpx/finance-server/domain/review';
 import {bankCsvMappingSchema,bankCsvImportSchema,bankMatchGroupSchema,type BankRow,type LedgerRow,type BankAutomationQuery,type BankSourceFacts,type BankMatchGroup,type BankMatchAllocation,type BankCandidate,type BankPickerPage} from '@erpx/finance-server/domain/bank-automation';
 import type {BankImportInput} from '@erpx/finance-server/application/bank';

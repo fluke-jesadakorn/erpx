@@ -1,5 +1,5 @@
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { StaffPerson } from '@erpx/operations-server/public/staff-policy';

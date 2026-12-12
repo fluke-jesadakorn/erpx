@@ -1,4 +1,4 @@
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { type AccessPackageDefinition } from "@erpx/people-payroll-ui/lib/people-lifecycle";
 import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';

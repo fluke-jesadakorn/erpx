@@ -1,7 +1,7 @@
 import {assistantAnswerSchema,type AssistantSource,type AssistantTurn,type AssistantView,type assistantAskSchema} from "@erpx/work-projection-ui/lib/ai/workspace-assistant";
 import type {z} from 'zod';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {workplaceModuleDestinations} from "@erpx/work-projection-ui/lib/workplace-catalogue";
 import {sourceRecordLabel} from "@erpx/records-ui/lib/source-record";
 import {BusinessRuleError,type Clock,type IdentifierSource} from '@erpx/platform-shared-server/index';

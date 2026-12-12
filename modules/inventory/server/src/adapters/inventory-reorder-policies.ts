@@ -8,7 +8,7 @@
  * native lane 17 axum route: this adapter transports bounded identities only
  * and fails closed when the native owner is unavailable. No SQL remains here.
  */
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {
   readLane17ReplenishmentRows,
   LANE17_RD_REORDER_POLICIES,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { scaledAmount } from "@erpx/commerce-ui/lib/commerce-math";
+import { scaledAmount } from "@erpx/platform-contracts/commerce-math";
 import { APP_LOCALE } from "@erpx/platform-shared-ui/lib/localization";
 const money = z.number().int().min(0).max(99999999999);
 const qty = z.number().int().positive().max(999999999);

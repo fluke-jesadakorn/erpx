@@ -4,7 +4,7 @@ import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http'
 import { holdingResources } from '@erpx/platform-runtime-server/public/runtime';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
-import { hasPermission } from '@erpx/identity-access-ui/lib/permissions';
+import { hasPermission } from '@erpx/platform-contracts/permissions';
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
 import { nativeTalentReadAll, nativeTalentReadFirst } from '../adapters/native-talent-read';
 import { talentPurchaseControls } from './purchases';

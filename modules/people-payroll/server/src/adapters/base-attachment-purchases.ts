@@ -8,7 +8,7 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {clearancePermissions,type ClearanceKind} from "@erpx/people-payroll-ui/lib/retirement";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';

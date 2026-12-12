@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalToUnits, unitsToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToUnits, unitsToDecimal } from "@erpx/platform-contracts/money";
 const positiveMoney = z
     .string()
     .regex(/^\d+(\.\d{1,2})?$/)

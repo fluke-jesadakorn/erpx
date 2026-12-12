@@ -2,7 +2,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
 import type { FunctionalFxEvidence } from "@erpx/finance-server/public/commerce-journal-contracts";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 type CommerceRows<Row> = {
     results: Row[];
 };

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 import { accrualScheduleSchema, accrualScheduleDecisionSchema, accrualRunPostSchema, createAccrualPolicy, type AccrualRow, type AccrualAccount, type AccrualInput, type AccrualDecision, type AccrualRunPost } from '@erpx/finance-server/domain/accruals';

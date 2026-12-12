@@ -5,7 +5,7 @@ import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './nat
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";

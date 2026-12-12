@@ -1,7 +1,7 @@
 import 'server-only';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import type {CalendarPurchaseControls} from '@erpx/work-projection-ui/lib/calendar-purchases';
 import type {CalendarCommand,CalendarItem} from '@erpx/work-projection-server/public/rules/calendar-domain';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';

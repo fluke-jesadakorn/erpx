@@ -1,5 +1,5 @@
 import {benefitMetricHistoryAccess} from "@erpx/benefits-server/adapters/record-purchases";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
 import {currentAssignmentReadScope} from "@erpx/identity-access-server/public/record-source-authority";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";

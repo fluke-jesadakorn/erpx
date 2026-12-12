@@ -3,9 +3,9 @@ import {nativeFinanceLockEffect} from './native-finance-lock';
 import {nativeFinanceGuard,nativeFinanceReadScalarFirst,nativeFinanceReadFirst,nativeFinanceReadAll} from './native-finance-read';
 
 import { z } from "zod";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import { calculateInvoiceLines } from "@erpx/finance-server/domain/finance-invoice-lines";
 import { financeSalesDefaults } from '@erpx/collaboration-server/public/native/native-finance-sales-defaults';
 import { salesInvoiceDraftSchema, salesDefaultsSchema, salesDefaultsDecisionSchema, salesQuerySchema, type SalesDefaults } from "@erpx/finance-server/domain/sales";

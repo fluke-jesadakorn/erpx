@@ -9,7 +9,7 @@ import {posStartupLanding,posStartupPresentationAllowed} from "@erpx/pos-server/
 import {manufacturingInitialPhysicalStockCountLanding} from "@erpx/inventory-server/public/rules/manufacturing-initial-physical-stock-count";
 import {manufacturingPostingSetupLanding} from "@erpx/manufacturing-server/public/rules/posting-setup-entry";
 import {initialPhysicalStockCountLanding} from "@erpx/inventory-server/public/rules/initial-physical-stock-count";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkspaceChoice } from "@erpx/work-projection-ui/lib/workspace-choice";
 import { parseHoldingWorkspace, workspaceBase, type HoldingWorkspaceScope } from "@erpx/work-projection-ui/lib/workspace";
 import { products, type ProductId } from "@erpx/commercial-server/public/rules/product-registry";

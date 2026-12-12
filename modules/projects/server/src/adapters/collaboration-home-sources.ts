@@ -5,7 +5,7 @@ import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/re
 import {projectsPackageEnforcementMode,readPurchasedAccess,checkPurchasedCapability} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {projectOwnerOrMemberColumnSql} from '@erpx/projects-server/adapters/project-read-projections';
 import {staffProjectByRefHead} from './read-tail-r34';

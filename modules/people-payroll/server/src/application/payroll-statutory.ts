@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 import { thaiPayroll2026Pack, thaiPayrollAdapterId } from "@erpx/people-payroll-ui/lib/thai-payroll-pack";

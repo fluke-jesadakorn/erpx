@@ -1,6 +1,6 @@
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { ThaiDocumentSnapshot } from "@erpx/finance-ui/lib/finance-thai-document";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { Row, SourceRow, Source } from '@erpx/finance-server/domain/withholding-month';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 export interface WithholdingMonthSourcePorts {

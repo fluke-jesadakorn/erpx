@@ -1,4 +1,4 @@
-import { permissionForRoles } from "@erpx/identity-access-ui/lib/permissions";
+import { permissionForRoles } from "@erpx/platform-contracts/permissions";
 import { type StaffActor, type RecordScope, type StaffPerson, scopeActor, type RouteStep, type ApprovalRoute, reportingChain } from '@erpx/operations-server/domain/staff-policy';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 

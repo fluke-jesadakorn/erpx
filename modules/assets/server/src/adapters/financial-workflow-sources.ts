@@ -1,7 +1,7 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import {assetCallerUnitStatement,ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK} from "./native-caller-unit";
 import {nativeAssetsReadAll,nativeAssetsReadFirst} from "./native-assets-read";

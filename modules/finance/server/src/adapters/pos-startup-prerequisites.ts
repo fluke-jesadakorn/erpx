@@ -3,8 +3,8 @@ import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read
 import {nativeFinanceLock} from './native-finance-lock';
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {decimalUnits} from '@erpx/finance-ui/lib/company-money';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
+import {decimalUnits} from '@erpx/platform-contracts/company-money';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';

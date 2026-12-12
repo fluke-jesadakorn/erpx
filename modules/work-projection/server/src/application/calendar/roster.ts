@@ -1,5 +1,5 @@
 import type { CalendarItem, CalendarQuery } from "@erpx/work-projection-server/public/rules/calendar-domain";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type {CalendarAccess} from "../../domain/calendar/access";
 const idList=(ids:string[])=>JSON.stringify(ids);
 import type {Clock} from "@erpx/platform-shared-server/application/ports";

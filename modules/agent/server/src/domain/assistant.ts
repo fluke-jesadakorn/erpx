@@ -1,5 +1,5 @@
 import {assistantPage,type AssistantSource} from "@erpx/work-projection-ui/lib/ai/workspace-assistant";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 export type Row = { id:string; question:string; paths_json:string; sources_json:string|null; answer_json:string|null; english_answer_json?:string|null; state:string; created_at:number; private_session_id?:string|null; governance_snapshot_json?:string|null };

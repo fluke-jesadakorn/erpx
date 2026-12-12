@@ -2,7 +2,7 @@ import { nativePpLock, nativePpStatement, nativePpCommand, nativePpWriteOf } fro
 import { PP_LOCK_PAYROLL_RUN_COMPANY_ROW } from './pp-lock-tail-r68-native';
 import 'server-only';
 import {readPurchasedAccess} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {runtimeEnv} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';

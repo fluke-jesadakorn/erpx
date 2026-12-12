@@ -12,7 +12,7 @@ import { financeTransaction } from "@erpx/finance-server/public/finance-transact
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance-owned-reversal";
 import { financeReviewSchema } from "@erpx/finance-server/public/finance-books";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {createBookAdjustments,type BookAdjustmentRepository} from '@erpx/finance-server/application/book-adjustments';

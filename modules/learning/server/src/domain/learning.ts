@@ -1,6 +1,6 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 
 export type LearningRow = Record<string, string | number | null>;
 export type LearningAssignment = LearningRow & { id: string; version: number; status: string; learner_id: string; created_by: string; updated_at: number; learner_eligible: number };

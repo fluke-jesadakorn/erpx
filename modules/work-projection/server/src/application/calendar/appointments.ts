@@ -1,6 +1,6 @@
 type CalendarReadResult<Row>={results:Row[]};
 import type { CalendarItem, CalendarQuery } from "@erpx/work-projection-server/public/rules/calendar-domain";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { expandCalendarSeries, type RecurrenceRule } from "@erpx/work-projection-ui/lib/calendar-recurrence";
 import { localDateTimeToInstant, localMinuteAt } from "@erpx/work-projection-ui/lib/calendar-timeline";
 import {withinScope} from "../../domain/calendar/access";

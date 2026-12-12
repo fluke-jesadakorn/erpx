@@ -1,7 +1,7 @@
 type CalendarReadResult<Row>={results:Row[]};
 import type { PreparationTask } from "@erpx/people-payroll-ui/lib/people-lifecycle";
 import { calendarCommandSchema, type CalendarCommand } from "@erpx/work-projection-server/public/rules/calendar-domain";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { addDays } from "@erpx/people-payroll-server/public/rules/people-roster-domain";
 import { expandCalendarSeries, type RecurrenceRule } from "@erpx/work-projection-ui/lib/calendar-recurrence";

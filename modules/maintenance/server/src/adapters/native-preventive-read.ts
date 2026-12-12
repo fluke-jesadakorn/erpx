@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { hasPermission } from '@erpx/identity-access-ui/lib/permissions';
+import { hasPermission } from '@erpx/platform-contracts/permissions';
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
 import { assetPurchaseControls, withAssetPurchasedRead } from '@erpx/assets-server/public/purchases';
 import type { WorkItem } from '@erpx/work-projection-ui/lib/work-item';

@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { grantInput } from '@erpx/identity-access-server/domain/iam-service';
 import type { IamActor } from '@erpx/identity-access-server/domain/iam-actor';
-import { permissionCatalog } from '@erpx/identity-access-ui/lib/permissions';
+import { permissionCatalog } from '@erpx/platform-contracts/permissions';
 import type { IamServiceTransaction, IamServiceCommandPorts } from '@erpx/identity-access-server/application/iam-service-commands';
 export type IamGrantTransaction = Pick<IamServiceTransaction, 'grantSamePerson' | 'lockGrantParent' | 'grantParentActive' | 'grantReviewerExpiry' | 'grantParentPermissions' | 'grantTargetMember' | 'grantPublishedRole' | 'grantScopeNode' | 'grantModulePermissions' | 'insertPlatformGrant' | 'insertCompanyGrant'>;
 export function createIamGrantPolicy(ports: Pick<IamServiceCommandPorts, 'error' | 'now' | 'id'>) {

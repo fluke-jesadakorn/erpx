@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { RoleRevision } from "@erpx/identity-access-ui/lib/iam";
+import type { RoleRevision } from "@erpx/platform-contracts/iam";
 import type { WorkspaceGrantFact } from '@erpx/identity-access-server/domain/authorization';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';

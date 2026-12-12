@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import { financialPresentation, type FinancialPresentationCode } from "@erpx/finance-ui/lib/finance-reporting";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';

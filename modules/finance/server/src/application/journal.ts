@@ -1,6 +1,6 @@
 import { createFinancePolicy } from '@erpx/finance-server/domain/finance-policy';
 import type { JournalInput, FunctionalFxEvidence } from '@erpx/finance-server/domain/finance';
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 export interface JournalPorts {

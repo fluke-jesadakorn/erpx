@@ -16,9 +16,9 @@ import type {
   canEditTransfer,
   canReviewTransfer,
 } from "@erpx/inventory-server/public/inventory-transfer-read";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
-import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
+import {samePerson} from "@erpx/platform-contracts/iam";
+import {minorToDecimal} from "@erpx/platform-contracts/money";
 type Tail<Value extends unknown[]>=Value extends[unknown,...infer Rest]?Rest:never;
 export type DomainWorkPorts={listTasks(...args:Tail<Parameters<typeof listTasks>>):ReturnType<typeof listTasks>;taskWorkState(...args:Tail<Parameters<typeof taskWorkState>>):ReturnType<typeof taskWorkState>;listExpenses:typeof listExpenses;canEditExpense:typeof canEditExpense;canReviewExpense:typeof canReviewExpense;canPostExpenses:typeof canPostExpenses;listCounts:typeof listCounts;canReadCounts:typeof canReadCounts;canEditCount:typeof canEditCount;canReviewCount:typeof canReviewCount;listTransfers:typeof listTransfers;canEditTransfer:typeof canEditTransfer;canReviewTransfer:typeof canReviewTransfer;};
 export function createDomainWork(ports:DomainWorkPorts){

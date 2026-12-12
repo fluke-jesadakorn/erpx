@@ -1,4 +1,4 @@
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { AttachmentManifestItem } from '@erpx/files-server/public/attachments/types';
 import type {ApprovalView} from '@erpx/workflow-server/public/approvals';

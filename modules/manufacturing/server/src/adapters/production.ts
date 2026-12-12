@@ -13,6 +13,6 @@ export async function manufacturingWork(a: WorkContext){const {write:db}=await h
 import {orderSchema} from "@erpx/manufacturing-server/domain/production";
 import {withManufacturingPurchasedCommand,requireManufacturingPurchasedRead,manufacturingWorkspacePurchases} from "@erpx/manufacturing-server/public/purchases";
 
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 
 import type {ManufacturingPurchaseControls} from "@erpx/manufacturing-server/public/purchases";

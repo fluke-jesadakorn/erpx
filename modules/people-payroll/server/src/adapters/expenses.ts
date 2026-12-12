@@ -24,7 +24,7 @@ import { createPostExpense } from "@erpx/people-payroll-server/application/expen
 import { expenseCommandPort, expenseMutation, expenseStatements } from "@erpx/people-payroll-server/adapters/expense-command-port";
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";

@@ -5,7 +5,7 @@ import "server-only";
 import {createHash} from "node:crypto";
 import artifact from "@erpx/platform-catalogue/release-artifact.json";
 import {productionScope,legalProductionScope,type ReleaseScopeVersion} from "@erpx/platform-catalogue/production-scope";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";

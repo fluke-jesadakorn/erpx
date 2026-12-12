@@ -13,7 +13,7 @@ import { nativeLegalAuxiliaryRead } from '../native-legal-auxiliary';
 import { nativeLegalTextApproved } from '../native-lane-26/client';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { engineeringVerificationPredicate, engineeringVerificationContext } from "@erpx/platform-administration-server/public/engineering-verification";
-import { hasPermission as hasPerm } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission as hasPerm } from "@erpx/platform-contracts/permissions";
 import { nativeLegalReadFirst } from '../native-legal-read';
 const KNOWLEDGE_KINDS={n:{open:'legal_rd_knowledge_document_available_n_open',enf:'legal_rd_knowledge_document_available_n_enf',mgr:'legal_rd_knowledge_document_available_n_mgr',false:'legal_rd_knowledge_document_available_n_false'},r:{open:'legal_rd_knowledge_document_available_r_open',enf:'legal_rd_knowledge_document_available_r_enf',mgr:'legal_rd_knowledge_document_available_r_mgr',false:'legal_rd_knowledge_document_available_r_false'}} as const;
 const KNOWLEDGE_PROD_KINDS={n:{enf:'legal_rd_knowledge_document_available_n_enf_prod',mgr:'legal_rd_knowledge_document_available_n_mgr_prod'},r:{enf:'legal_rd_knowledge_document_available_r_enf_prod',mgr:'legal_rd_knowledge_document_available_r_mgr_prod'}} as const;

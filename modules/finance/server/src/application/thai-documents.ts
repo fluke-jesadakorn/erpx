@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { renderThaiDocument, type ThaiDocumentSnapshot } from "@erpx/finance-ui/lib/finance-thai-document";
 import { thaiFinanceTaxPack } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 import { thaiDocumentChangeSchema, thaiDocumentDecisionSchema, thaiInvoiceIssueSchema, type IssuedDocument, type IssueInput, type IssueSummary, type IssuePlan, type InvoiceIssueInput, type DocumentChangeInput, type DocumentDecision } from '@erpx/finance-server/domain/thai-documents';

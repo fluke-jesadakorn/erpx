@@ -1,6 +1,6 @@
 import { translationRate, translateMinor } from '@erpx/finance-server/domain/group-consolidation-math';
 import { z } from "zod";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {decimalToMinor} from '@erpx/finance-server/public/money-primitives';
 import type {minorToDecimal} from '@erpx/finance-server/public/money-primitives';

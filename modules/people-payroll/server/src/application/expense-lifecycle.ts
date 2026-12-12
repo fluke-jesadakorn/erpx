@@ -1,7 +1,7 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import { expensePostingViolation, mayEditExpense, mayReviewExpense } from "@erpx/people-payroll-server/domain/expense-policy";
 import type { ExpenseCommandPort, ExpenseMutation, ExpensePostingInput, ExpenseRecord, ExpenseTransitionAction, ExpenseTransitionInput } from "@erpx/people-payroll-server/application/expense-commands";
 

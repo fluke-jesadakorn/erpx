@@ -1,7 +1,7 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {samePerson} from '@erpx/identity-access-ui/lib/iam';
+import {samePerson} from '@erpx/platform-contracts/iam';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {commercePackageEnforcementMode,checkPurchasedCapability} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';

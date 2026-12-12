@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {instrumentSchedule,halfAway,type InstrumentInput} from '@erpx/finance-server/domain/finance-instrument-policy';
-import {decimalToUnits,unitsToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {decimalToUnits,unitsToDecimal} from "@erpx/platform-contracts/money";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {FinanceError} from '@erpx/finance-server/domain/invoice-line-revision';
 import type {JournalInput,JournalLineInput} from '@erpx/finance-server/domain/finance';

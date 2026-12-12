@@ -1,4 +1,4 @@
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";import {clearancePermissions} from "@erpx/people-payroll-ui/lib/retirement";import type {PreparationTask} from "@erpx/people-payroll-ui/lib/people-lifecycle";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';export function canCompleteClearance(actor:WorkContext,task:Pick<PreparationTask,"assignee_id"|"clearance_type">) {
+import {hasPermission} from "@erpx/platform-contracts/permissions";import {clearancePermissions} from "@erpx/people-payroll-ui/lib/retirement";import type {PreparationTask} from "@erpx/people-payroll-ui/lib/people-lifecycle";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';export function canCompleteClearance(actor:WorkContext,task:Pick<PreparationTask,"assignee_id"|"clearance_type">) {
  const kind=task.clearance_type;
  if(!kind || task.assignee_id!==actor.userId)return false;
  return (!clearancePermissions[kind] || hasPermission(actor,clearancePermissions[kind]!)) && (!["payroll","finance","directory"].includes(kind) || !actor.branchId && !actor.departmentId);

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { IamActor } from '@erpx/identity-access-server/domain/iam-actor';
 import { iamPermission } from '@erpx/identity-access-server/domain/iam-actor';
-import type { RoleRevision } from "@erpx/identity-access-ui/lib/iam";
-import { permissionCatalog, hasPermission, evaluateAccess } from "@erpx/identity-access-ui/lib/permissions";
+import type { RoleRevision } from "@erpx/platform-contracts/iam";
+import { permissionCatalog, hasPermission, evaluateAccess } from "@erpx/platform-contracts/permissions";
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
 import type { NativeSessionRow } from '@erpx/identity-access-server/public/native-session-list';
 interface IamServiceReadPorts {

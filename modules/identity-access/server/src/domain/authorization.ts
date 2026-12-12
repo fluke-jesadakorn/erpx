@@ -1,4 +1,4 @@
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 import type { WorkAuthority } from "@erpx/work-projection-server/public/work-role-store";
 import type { HoldingId } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { WorkspaceScope } from "@erpx/work-projection-ui/lib/workspace";

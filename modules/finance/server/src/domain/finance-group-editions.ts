@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalToUnits } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToUnits } from "@erpx/platform-contracts/money";
 export type Row = Record<string, string | number | null>;
 export const rate = z
     .string()

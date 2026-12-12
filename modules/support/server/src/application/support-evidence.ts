@@ -1,5 +1,5 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { SupportCommandPorts, SupportRow, SupportMutation } from "@erpx/support-server/application/command";
 import { supportEvidenceActive } from "@erpx/support-server/domain/support-evidence";
 export function createSupportEvidenceGuard(ports: Pick<SupportCommandPorts, "error"> & {

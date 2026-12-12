@@ -20,7 +20,7 @@ import { type FinanceRow } from '@erpx/finance-server/domain/finance';
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

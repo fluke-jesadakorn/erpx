@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { thaiFinanceTaxPack } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 import { taxIdentitySchema, taxIdentityDecisionSchema, type TaxIdentity, type IdentityInput, type IdentityDecision, type TaxSignature, type TaxSignatureMetadata, type TaxProjection } from '@erpx/finance-server/domain/tax-identities';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';

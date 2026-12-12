@@ -1,5 +1,5 @@
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {samePerson} from '@erpx/identity-access-ui/lib/iam';
+import {samePerson} from '@erpx/platform-contracts/iam';
 import type {ExpenseCommandPort,ExpenseMutation,ExpenseRecord} from '@erpx/people-payroll-server/application/expense-commands';
 import {expensePaymentCancellationSchema,type ExpensePaymentCancellationInput,type ExpensePaymentCancellationResult} from '@erpx/people-payroll-server/domain/expense-payment-cancellation';
 export interface ExpensePaymentCancellationPorts extends ExpenseCommandPort{

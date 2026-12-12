@@ -1,4 +1,4 @@
-import {samePerson} from '@erpx/identity-access-ui/lib/iam';
+import {samePerson} from '@erpx/platform-contracts/iam';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {BusinessRuleError,type Clock} from '@erpx/platform-shared-server/index';
 import {finalPayCancellationSchema,type FinalPayCancellationInput,type FinalPayCancellationSource,type FinalPayCancellationResult,type FinalPayCancellationView} from '@erpx/people-payroll-server/domain/final-pay-cancellation';

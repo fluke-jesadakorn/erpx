@@ -1,9 +1,9 @@
 import type {ListPage} from "@erpx/work-projection-server/public/list-page";
 import { payrollAccountingLines, payrollNetCostShares, type PayrollPostingItem } from '@erpx/people-payroll-server/domain/payroll-accounting';
 import { z } from 'zod';
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import { calculatePayrollAmounts } from "@erpx/people-payroll-ui/lib/payroll-math";
 import { parseSyntheticPayrollBankResultCsv } from "@erpx/people-payroll-ui/lib/payroll-bank-result";
 import type {organizationGuard} from '@erpx/organization-server/public/organization-graph-guard';

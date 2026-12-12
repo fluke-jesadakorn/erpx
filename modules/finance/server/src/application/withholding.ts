@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { decimalToMinor, minorToDecimal } from "@erpx/platform-contracts/money";
 import { thaiFinanceTaxPack } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { TaxIdentity, TaxPermission } from '@erpx/finance-server/domain/tax-identities';

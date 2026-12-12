@@ -1,4 +1,4 @@
-import { hasWorkflowPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasWorkflowPermission } from "@erpx/platform-contracts/permissions";
 import type { ApprovalRoute, RecordScope, StaffActor } from "@erpx/operations-server/public/staff-policy";
 import type {departmentRoute} from '@erpx/organization-server/public/department-authority-reads';
 import type { personIdentityIds } from "@erpx/identity-access-server/public/iam-person";

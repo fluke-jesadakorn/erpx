@@ -1,7 +1,7 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {benefitPurchaseControls} from '@erpx/benefits-server/public/purchases';
 import type {LearningBenefitContinuation,LearningBenefitSource} from '@erpx/learning-server/domain/benefit-continuation';

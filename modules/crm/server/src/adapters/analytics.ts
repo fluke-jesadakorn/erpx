@@ -2,7 +2,7 @@ import {marketingAnalyticsSource} from '@erpx/marketing-server/public/analytics-
 import 'server-only';
 import type {CRMAnalyticsAccess} from '@erpx/crm-ui/lib/analytics-access';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';

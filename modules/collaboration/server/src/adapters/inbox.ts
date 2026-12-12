@@ -10,7 +10,7 @@ import {legalSourceReadScope} from "@erpx/legal-server/public/record-purchases";
 import {talentPackageEnforcementMode,readPurchasedAccesses,manufacturingPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {nativeRecordsTalentSourceFragment,nativeRecordsManufacturingSourceFragment} from "@erpx/records-server/public/native-records-read";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import {landedCostSourceReadScope} from "@erpx/inventory-server/public/landed-cost-record-purchases";
 import {assetSourceReadScope} from "@erpx/assets-server/public/record-purchases";
 import {learningSourceReadScope} from "@erpx/learning-server/public/record-purchases";

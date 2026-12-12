@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { directoryChangeInput, type DirectoryAction, type DirectoryInventory, type DirectoryChangeInput, type DirectoryAutomationData, type DirectoryPreview } from "@erpx/identity-access-ui/lib/directory-operations";
 import { attributeAccess, type AttributeDefinition } from "@erpx/identity-access-ui/lib/user-management";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { IamActor } from '@erpx/identity-access-server/domain/iam-actor';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
 import { connectorMappingInput, affectedObjects, type State, type ConnectorMapping, type AutomationConfiguration, type AutomationConnectionFact, type AutomationCaseFact, type IdentityLinkFact, type LifecycleFact, type PositionFact, type PreviewPreparation, type OperationStep, type DirectoryOperationJob, type ProvisionPlan, type ProvisionOperation, type ProvisionEvidence, type MembershipSource, type DueOperation, type GroupMembershipAction, type LifecycleAction } from '@erpx/identity-access-server/domain/directory-operations';

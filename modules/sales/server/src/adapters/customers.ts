@@ -7,7 +7,7 @@ import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { legacyModuleCompatibility } from "@erpx/identity-access-server/public/rules/legacy-module-compatibility";
 import { salesCustomerAccess, type HubQuery } from "@erpx/sales-server/domain/navigation";
 import { availableNavigationAppIds } from "@erpx/work-projection-ui/lib/workplace-catalogue";

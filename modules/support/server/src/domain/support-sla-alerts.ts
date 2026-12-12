@@ -1,6 +1,6 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 export type SupportAlert = {
     id: string;
     ticket_id: string;

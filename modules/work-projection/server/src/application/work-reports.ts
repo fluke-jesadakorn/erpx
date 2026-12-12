@@ -1,6 +1,6 @@
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {FlowKind,FlowView} from "@erpx/platform-shared-ui/lib/flow";
-import {decimalToMinor} from "@erpx/finance-ui/lib/finance-money";
+import {decimalToMinor} from "@erpx/platform-contracts/money";
 import {reportQuery,type WorkReportCandidate} from "@erpx/work-projection-server/domain/work-reports";
 type WorkReportRows<Row>={results:Row[]};
 export type WorkReportProjection={mode:"period"|"open"|"drafts";scoped:string;start:number;end:number;page:number};

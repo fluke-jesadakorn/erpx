@@ -5,7 +5,7 @@ import {socialPostSourceEntry} from '@erpx/collaboration-server/public/rules/pro
 import {assetsFinancialEntry} from '@erpx/finance-server/public/rules/assets-financial-entry';
 import {workforceSelfServiceEntry} from '@erpx/people-payroll-server/public/rules/self-service-product-entry';
 import { destinationAvailable } from "@erpx/work-projection-ui/lib/destination-access";
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import { destinations } from "@erpx/work-projection-ui/lib/destination-registry";
 import { availableNavigationAppIds } from "@erpx/work-projection-ui/lib/workplace-catalogue";
 import type { NavigationContext } from "@erpx/work-projection-ui/lib/workplace-navigation";

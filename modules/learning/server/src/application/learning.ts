@@ -1,7 +1,7 @@
 import type {LearningPurchaseControls} from "@erpx/learning-server/domain/purchase-controls";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
 import { learningWorkItems, type LearningRow, type LearningAssignment } from "@erpx/learning-server/domain/learning";
 

@@ -9,7 +9,7 @@ import {purchaseReplayExists} from './native-replay-probe';
 import {countStatus} from './native-count-status';
 import {qualityPurchaseSourceReadLocks} from "@erpx/quality-server/public/purchase-sources";
 import {randomUUID} from "node:crypto";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {FlowView} from "@erpx/platform-shared-ui/lib/flow";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {policyRead} from "@erpx/identity-access-server/public/iam-read-snapshot";

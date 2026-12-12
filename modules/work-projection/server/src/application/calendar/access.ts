@@ -1,4 +1,4 @@
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {StaffPerson} from "@erpx/operations-server/public/staff-policy";
 import type {CalendarNode,CalendarPerson,CalendarHierarchy} from "@erpx/work-projection-server/public/rules/calendar-domain";

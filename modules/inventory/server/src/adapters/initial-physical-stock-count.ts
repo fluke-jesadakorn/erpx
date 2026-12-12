@@ -1,8 +1,8 @@
 import 'server-only';
 import {nativeInventoryReadFirst} from './native-inventory-read';
 import {createHash,randomUUID} from 'node:crypto';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
+import {minorToDecimal} from '@erpx/platform-contracts/money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import {stockHistoryExists,schemaReady} from './native-scoped-field';

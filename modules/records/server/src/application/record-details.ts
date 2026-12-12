@@ -1,6 +1,6 @@
 import { metricIds, breakdowns, filtersSchema } from "@erpx/platform-runtime-server/public/rules/canvas-domain";
 import { z } from "zod";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { RecordTarget } from "@erpx/records-ui/lib/record-drawer";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

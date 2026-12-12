@@ -1,7 +1,7 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { SupportRow as Row } from "@erpx/support-server/domain/support-facts";
 const terminal = (s: unknown) => ['closed', 'cancelled'].includes(String(s));
 export function incidentWorkItems(a: WorkContext, rows: Row[]): WorkItem[] {

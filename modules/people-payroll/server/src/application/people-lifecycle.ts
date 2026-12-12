@@ -1,5 +1,5 @@
 import { clearanceKinds, clearanceLabels, clearancePermissions, type ClearanceKind } from "@erpx/people-payroll-ui/lib/retirement";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import {
   packageInput,
   type AccessPackage,

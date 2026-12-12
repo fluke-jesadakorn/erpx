@@ -1,5 +1,5 @@
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { ExpenseCommandPort } from "@erpx/people-payroll-server/application/expense-commands";
 import type { StaffActor } from "@erpx/operations-server/public/staff-policy";
 

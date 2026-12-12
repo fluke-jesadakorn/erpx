@@ -1,4 +1,4 @@
-import type { PermissionActor, RoleRevision } from "@erpx/identity-access-ui/lib/iam";
+import type { PermissionActor, RoleRevision } from "@erpx/platform-contracts/iam";
 import type { IdentityError } from "@erpx/identity-access-server/application/authorization";
 export type IamAuthorityMember = {
     status: string;

@@ -7,7 +7,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type { LegalItem, LegalKind } from "@erpx/legal-server/public/rules/model";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import { productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import {nativeLegalLock,LEGAL_LOCK_COMPANY_ADVISORY,LEGAL_LOCK_FILES_ADVISORY} from '../native-legal-lock';
 import {nativeLegalGuard,nativeLegalReadFirst} from '../native-legal-read';

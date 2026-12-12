@@ -13,7 +13,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
 

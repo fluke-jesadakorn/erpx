@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToMinor } from "@erpx/platform-contracts/money";
 import type { FinanceError } from "@erpx/finance-server/domain/invoice-line-revision";
 const moneySchema = z.string().regex(/^-?\d+(\.\d{1,6})?$/, "Use a decimal money amount.");
 export const assetSchema = z.object({

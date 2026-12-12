@@ -10,7 +10,7 @@ import {payrollOtherLiabilityBalances,payrollOtherRetainedBankEvidence} from '@e
 import {nativeFinanceGuard,nativeFinanceReadFirst} from './native-finance-read';
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {snapshotMoney} from '@erpx/finance-server/adapters/company-money';
-import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
+import {minorToDecimal} from '@erpx/platform-contracts/money';
 const changed=()=>new ApiError(409,'PAYROLL_REMITTANCE_SOURCE_CHANGED','The original Payroll liability, bank observation or posted settlement changed.');
 export async function preparePayrollOtherRemittance(database:SqlDatabase,actor:WorkContext,runId:string,input:PayrollOtherRemittanceInput,key:string){
  const unit=assertPayrollOtherRemittanceUnit(database,actor,runId,'remit'),before=await payrollOtherFinanceState(database,actor.companyId,unit.source),due=payrollOtherLiabilityBalances(before).find(item=>item.kind===input.kind&&item.accountId===input.liabilityAccountId),evidence=payrollOtherRetainedBankEvidence(before,unit.source).find(item=>item.movement.id===input.bankTransactionId),bank=before.references.accounts.find(item=>item.id===input.bankAccountId);

@@ -1,4 +1,4 @@
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {hasPermission} from "@erpx/platform-contracts/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/application/ports";
 import type {AttachmentEnvironment} from "@erpx/files-server/domain/attachments/feature";

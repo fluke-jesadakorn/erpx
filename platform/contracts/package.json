@@ -35,13 +35,19 @@
     "./inbox": "./src/inbox.ts",
     "./finance-purchase-controls": "./src/finance-purchase-controls.ts",
     "./commercial-service": "./src/commercial-service.generated.ts",
-    "./private-loopback": "./src/private-loopback.ts"
+    "./private-loopback": "./src/private-loopback.ts",
+    "./money": "./src/money.ts",
+    "./company-money": "./src/company-money.ts",
+    "./commerce-math": "./src/commerce-math.ts",
+    "./iam": "./src/iam.ts",
+    "./permissions": "./src/permissions.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",
     "lint": "eslint src"
   },
   "dependencies": {
+    "@erpx/platform-catalogue": "workspace:*",
     "react": "19.3.1"
   }
 }

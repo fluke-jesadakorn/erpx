@@ -1,5 +1,5 @@
-import { evaluateAccess, permissionCatalog } from "@erpx/identity-access-ui/lib/permissions";
-import type { RoleRevision, AccessDecision } from "@erpx/identity-access-ui/lib/iam";
+import { evaluateAccess, permissionCatalog } from "@erpx/platform-contracts/permissions";
+import type { RoleRevision, AccessDecision } from "@erpx/platform-contracts/iam";
 export function createOwnIamAccess(ports: {
     holdings(): Promise<{
         id: string;

@@ -2,7 +2,7 @@ import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/fin
 import { nativeFinanceInstruments } from '@erpx/collaboration-server/public/native/native-finance-instruments';
 import "server-only";
 import type { z } from "zod";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";

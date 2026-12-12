@@ -9,11 +9,11 @@ type EmployeeRequest = {branch_id: string | null; department_id: string | null};
 import type { SalesPricingRow } from "@erpx/sales-server/public/commerce-pricing-contracts";
 import type { BillRow } from "@erpx/procurement-server/public/commerce-bill-contracts";
 import type { ListPage } from "@erpx/work-projection-server/public/list-page";
-import { minorToDecimal, decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
-import { quantityMilli, lineAmounts, scaledAmount } from "@erpx/commerce-ui/lib/commerce-math";
-import { convertUnits } from "@erpx/finance-ui/lib/company-money";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { minorToDecimal, decimalToMinor } from "@erpx/platform-contracts/money";
+import { quantityMilli, lineAmounts, scaledAmount } from "@erpx/platform-contracts/commerce-math";
+import { convertUnits } from "@erpx/platform-contracts/company-money";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import {orderSchema,transitionSchema,fulfillmentSchema,invoiceFromDeliverySchema,settlementSchema,returnRequestSchema,returnDecisionSchema,returnCompleteSchema,productSchema,partyMasterSchema,warehouseSchema,stockReservationSchema,roles,commercePermissions} from "@erpx/commerce-server/domain/commerce";
 export type Row = Record<string, string | number | null>;
 type CommerceRows<Row> = {

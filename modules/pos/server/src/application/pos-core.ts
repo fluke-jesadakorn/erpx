@@ -1,9 +1,9 @@
 import { canonicalGuestAccount, legacyGuestAccount } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { z } from 'zod';
 import { type PosAccounts, settingsSchema, catalogSchema, recipeQuantities, portion, businessDate as evaluateBusinessDate, accountKeys } from "@erpx/pos-server/domain/pos";
-import { scaledAmount } from "@erpx/commerce-ui/lib/commerce-math";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { scaledAmount } from "@erpx/platform-contracts/commerce-math";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { hasPermission } from "@erpx/platform-contracts/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { posCommerceAccountDefaults, posGeneratedAccountSpecs } from "@erpx/pos-ui/lib/pos-bootstrap";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";

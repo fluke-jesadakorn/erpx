@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { samePerson } from "@erpx/platform-contracts/iam";
+import { minorToDecimal } from "@erpx/platform-contracts/money";
 import { calculateThaiPayrollAdjustment, type ThaiPayrollAdjustmentInput } from "@erpx/people-payroll-ui/lib/thai-payroll-adjustment";
 import { thaiPayroll2026Pack, thaiPayrollAdapterId } from "@erpx/people-payroll-ui/lib/thai-payroll-pack";
 import { ThaiPayrollRuleError, type ThaiPayrollCalculation } from "@erpx/people-payroll-ui/lib/thai-payroll-rules";

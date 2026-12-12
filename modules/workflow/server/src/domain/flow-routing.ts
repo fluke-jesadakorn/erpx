@@ -1,5 +1,5 @@
-import { hasWorkflowPermission } from "@erpx/identity-access-ui/lib/permissions";
-import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
+import { hasWorkflowPermission } from "@erpx/platform-contracts/permissions";
+import type { PermissionActor } from "@erpx/platform-contracts/iam";
 import type { FlowKind, FlowStep } from "@erpx/platform-shared-ui/lib/flow";
 import type { RecordScope } from "@erpx/operations-server/public/staff-policy";
 export type Row = Record<string, string | number | null>;

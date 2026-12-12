@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { decimalToUnits, unitsToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import { decimalToUnits, unitsToDecimal } from "@erpx/platform-contracts/money";
 import { halfAway } from "@erpx/finance-server/domain/finance-instrument-policy";
 import { calculateFinance } from "@erpx/finance-server/domain/finance-calculations";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/platform-contracts/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import type { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";

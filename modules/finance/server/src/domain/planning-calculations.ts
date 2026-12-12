@@ -1,5 +1,5 @@
 import type {z} from 'zod';
-import {decimalToMinor,minorToDecimal} from "@erpx/finance-ui/lib/finance-money";
+import {decimalToMinor,minorToDecimal} from "@erpx/platform-contracts/money";
 import {financeCsv} from "@erpx/finance-ui/lib/finance-csv";
 import type {FinanceError} from '@erpx/finance-server/domain/invoice-line-revision';
 import type {financialReportSchema,LedgerLine,RetainedReport} from '@erpx/finance-server/domain/planning';

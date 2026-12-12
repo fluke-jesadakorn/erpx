@@ -2,7 +2,7 @@ import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
 import {loadIamAuthority} from '@erpx/identity-access-server/adapters/iam-store';
 import {assignmentReadSql,currentAssignmentReadScope} from '@erpx/identity-access-server/adapters/record-source-authority';
 import {workflowActiveContext,workflowActiveGrant} from '@erpx/identity-access-server/adapters/workflow-command-authority';
