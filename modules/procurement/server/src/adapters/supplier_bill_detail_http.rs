@@ -212,15 +212,46 @@ async fn read_detail(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_runtime_server::public::http_support::serve;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     struct Backend;
 
     impl SupplierBillDetailHttpBackend for Backend {
         fn read<'a>(
             &'a self,
-            _: SupplierBillDetailHttpRequest<'a>,
+            request: SupplierBillDetailHttpRequest<'a>,
         ) -> SupplierBillDetailHttpFuture<'a, SupplierBillDetailHttpResponse> {
-            Box::pin(async { Err(BusinessError::invalid("TEST", "test")) })
+            let bill_id = request.bill_id.to_owned();
+            Box::pin(async move {
+                if bill_id == "missing-bill" {
+                    return Err(BusinessError::new(
+                        FailureKind::NotFound,
+                        "SUPPLIER_BILL_NOT_FOUND",
+                        "Supplier invoice review not found in this scope.",
+                    ));
+                }
+                if bill_id == "forbidden-bill" {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "PERMISSION_REQUIRED",
+                        "Your selected role does not grant Finance read access.",
+                    ));
+                }
+                Ok(SupplierBillDetailHttpResponse {
+                    data: serde_json::json!({
+                        "bill": {"id": "bill-1", "company_id": "company"},
+                        "lines": [], "receipts": [], "events": [], "accounts": [],
+                        "canReview": true, "canPrepare": false,
+                        "purchase": {"newWork": true, "settleExisting": false, "history": true, "revision": "r1"},
+                    }),
+                    context: serde_json::json!({
+                        "companyId": "company", "assignmentId": "a1",
+                        "assignmentVersion": 2, "revision": 3,
+                        "permissions": ["finance.read"],
+                    }),
+                })
+            })
         }
     }
 
@@ -244,6 +275,159 @@ mod tests {
         let mut bad = target("acme.jesadakorn.com", "acme");
         bad.origin = "http://acme.jesadakorn.com".into();
         assert!(supplier_bill_detail_router(vec![bad]).is_err());
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: &str) -> (u16, String, String) {
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        (status, head.to_lowercase(), body.to_owned())
+    }
+
+    #[tokio::test]
+    async fn live_router_pins_native_detail_bytes_and_codes() {
+        let router =
+            supplier_bill_detail_router(vec![target("acme.example.test", "acme")]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let get = |path: &str, extra: &str| {
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: acme.example.test\r\n{extra}Connection: close\r\n\r\n"
+            )
+        };
+
+        // Success: retained {data, context} envelope the native TS client
+        // reads, with bounded private-cache headers. Origin is optional.
+        let (status, head, body) = http(
+            addr,
+            &get(
+                "/api/v1/holdings/acme/supplier-bills/bill-1",
+                "Origin: https://acme.jesadakorn.com\r\n",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(
+            head.contains("x-content-type-options: nosniff"),
+            "{head}"
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({
+                "data": {
+                    "bill": {"id": "bill-1", "company_id": "company"},
+                    "lines": [], "receipts": [], "events": [], "accounts": [],
+                    "canReview": true, "canPrepare": false,
+                    "purchase": {"newWork": true, "settleExisting": false, "history": true, "revision": "r1"},
+                },
+                "context": {
+                    "companyId": "company", "assignmentId": "a1",
+                    "assignmentVersion": 2, "revision": 3,
+                    "permissions": ["finance.read"],
+                },
+            })
+        );
+
+        // Missing bill: domain SUPPLIER_BILL_NOT_FOUND passes through exact.
+        let (status, _head, body) = http(
+            addr,
+            &get("/api/v1/holdings/acme/supplier-bills/missing-bill", ""),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"SUPPLIER_BILL_NOT_FOUND\",\"message\":\"Supplier invoice review not found in this scope.\"}}"
+        );
+
+        // Backend forbidden: retained PERMISSION_REQUIRED passes through.
+        let (status, _head, body) = http(
+            addr,
+            &get("/api/v1/holdings/acme/supplier-bills/forbidden-bill", ""),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"PERMISSION_REQUIRED\",\"message\":\"Your selected role does not grant Finance read access.\"}}"
+        );
+
+        // Foreign origin: exact ORIGIN_FORBIDDEN contract.
+        let (status, _head, body) = http(
+            addr,
+            &get(
+                "/api/v1/holdings/acme/supplier-bills/bill-1",
+                "Origin: https://other.example.test\r\n",
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the application origin.\"}}"
+        );
+
+        // Query string: exact request-invalid contract.
+        let (status, _head, body) = http(
+            addr,
+            &get("/api/v1/holdings/acme/supplier-bills/bill-1?x=1", ""),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"PROCUREMENT_REQUEST_INVALID\",\"message\":\"Use one unambiguous Procurement supplier-bill request.\"}}"
+        );
+
+        // Over-long bill id fails RecordId validation with the same body.
+        let long = "a".repeat(201);
+        let (status, _head, body) = http(
+            addr,
+            &get(&format!("/api/v1/holdings/acme/supplier-bills/{long}"), ""),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"PROCUREMENT_REQUEST_INVALID\",\"message\":\"Use one unambiguous Procurement supplier-bill request.\"}}"
+        );
+
+        // Unknown Host target: generic not-found, backend never runs.
+        let (status, _head, body) = http(
+            addr,
+            "GET /api/v1/holdings/acme/supplier-bills/bill-1 HTTP/1.1\r\nHost: unknown.example.test\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+
+        // GET-only route: POST is not served.
+        let (status, _head, _body) = http(
+            addr,
+            "POST /api/v1/holdings/acme/supplier-bills/bill-1 HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 405);
+
+        server.abort();
     }
 
     #[test]
