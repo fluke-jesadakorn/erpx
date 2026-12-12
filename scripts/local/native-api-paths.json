@@ -1255,6 +1255,46 @@
       "path": "/api/v1/account/profile"
     },
     {
+      "host": "acme.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "acme.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "northstar.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "northstar.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "ezze-dev.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "ezze-dev.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/account/preferences"
+    },
+    {
       "host": "127.0.0.1:3100",
       "method": "GET",
       "path": "/api/health"
