@@ -163,7 +163,7 @@ fn work_task_authority_changed() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
         "WORK_TASK_AUTHORITY_CHANGED",
-        "Choose the current task account and Company role.",
+        "Choose the current original task account and Company role.",
     )
 }
 
@@ -1092,6 +1092,11 @@ mod tests {
         assert_eq!(staff_task_href("a/b c"), "/staff-tasks/a%2Fb%20c");
         assert_eq!(post_href("post-1"), "/posts/post-1");
         assert_eq!(post_href("a/b c"), "/posts/a%2Fb%20c");
+        // JavaScript encodeURIComponent leaves -_.!~*'() literal and
+        // percent-encodes UTF-8 bytes; pin both halves of that contract.
+        assert_eq!(post_href("a!'()*~-_.b"), "/posts/a!'()*~-_.b");
+        assert_eq!(post_href("café"), "/posts/caf%C3%A9");
+        assert_eq!(operational_exception_href("a!'()*~-_.b"), "/operations/a!'()*~-_.b");
     }
 
     #[test]
@@ -1153,6 +1158,13 @@ mod tests {
 
     #[test]
     fn oracle_denials_keep_their_exact_codes_kinds_and_messages() {
+        let permission = permission_required();
+        assert_eq!(permission.kind, FailureKind::Forbidden);
+        assert_eq!(permission.code, "PERMISSION_REQUIRED");
+        assert_eq!(
+            permission.message,
+            "Your selected role does not grant this permission."
+        );
         let module = operations_module_forbidden();
         assert_eq!(module.kind, FailureKind::Forbidden);
         assert_eq!(module.code, "MODULE_FORBIDDEN");
@@ -1169,6 +1181,31 @@ mod tests {
         let authority = work_task_authority_changed();
         assert_eq!(authority.kind, FailureKind::Forbidden);
         assert_eq!(authority.code, "WORK_TASK_AUTHORITY_CHANGED");
+        assert_eq!(
+            authority.message,
+            "Choose the current original task account and Company role."
+        );
+        let project_access = project_access_changed();
+        assert_eq!(project_access.kind, FailureKind::Forbidden);
+        assert_eq!(project_access.code, "PROJECT_ACCESS_CHANGED");
+        assert_eq!(
+            project_access.message,
+            "Choose a current Project assignment."
+        );
+        let project_package = project_package_required();
+        assert_eq!(project_package.kind, FailureKind::Forbidden);
+        assert_eq!(project_package.code, "PACKAGE_REQUIRED");
+        assert_eq!(
+            project_package.message,
+            "This Project work requires its purchased capability or retained history."
+        );
+        let project_missing = project_not_found();
+        assert_eq!(project_missing.kind, FailureKind::NotFound);
+        assert_eq!(project_missing.code, "PROJECT_NOT_FOUND");
+        assert_eq!(
+            project_missing.message,
+            "Project not found in the current workspace."
+        );
         let package = work_task_package_required();
         assert_eq!(package.kind, FailureKind::Forbidden);
         assert_eq!(package.code, "PACKAGE_REQUIRED");
@@ -1180,5 +1217,29 @@ mod tests {
         assert_eq!(missing.kind, FailureKind::NotFound);
         assert_eq!(missing.code, "POST_NOT_FOUND");
         assert_eq!(missing.message, "This post is unavailable.");
+    }
+
+    #[test]
+    fn fail_closed_deferrals_keep_their_exact_codes_kinds_and_messages() {
+        // These three codes are the composition chain's deferral signal,
+        // so their spelling is load-bearing outside this delegate.
+        let unsupported = unsupported();
+        assert_eq!(unsupported.kind, FailureKind::Unavailable);
+        assert_eq!(unsupported.code, "INBOX_TARGET_SOURCE_UNSUPPORTED");
+        assert_eq!(
+            unsupported.message,
+            "This Inbox source is not part of the retained projection."
+        );
+        let owner = owner_unavailable();
+        assert_eq!(owner.kind, FailureKind::Unavailable);
+        assert_eq!(owner.code, "INBOX_TARGET_PORT_UNAVAILABLE");
+        assert_eq!(
+            owner.message,
+            "This Inbox destination requires its owning workspace."
+        );
+        let storage = storage();
+        assert_eq!(storage.kind, FailureKind::Unavailable);
+        assert_eq!(storage.code, "INBOX_TARGET_QUERY_FAILED");
+        assert_eq!(storage.message, "The Inbox destination is unavailable.");
     }
 }
