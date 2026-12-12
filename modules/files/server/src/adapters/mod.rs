@@ -78,6 +78,8 @@ pub(crate) mod field_visit_link;
 
 pub(crate) mod count_submission;
 pub(crate) mod field_visit_bind;
+pub(crate) mod generic_attachment_bind;
+pub(crate) mod generic_attachment_upload;
 
 pub(crate) mod field_visit_intake;
 

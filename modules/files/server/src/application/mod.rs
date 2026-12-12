@@ -8,6 +8,7 @@ pub mod document_derivative;
 pub mod files_wave1b;
 pub mod finance_attachment_command;
 pub mod support_attachment;
+pub mod attachment_upload;
 
 pub mod field_visit_link;
 
@@ -36,6 +37,7 @@ pub mod purchase_order_receipt_policy;
 pub mod current_attachment_actor;
 pub mod attachment_dispatcher;
 pub mod attachment_bind_assembly;
+pub mod generic_attachment_bind;
 pub mod inventory_transit_policy;
 pub mod generic_descriptor_policy;
 pub mod commerce_order_delivery_policy;
