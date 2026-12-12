@@ -19,6 +19,7 @@ use erpx_pms_server::public::booking::{
     PgPmsBookingMailRepository, PmsBookingCatalog, PmsBookingEmailClaim, PmsBookingEmailRow,
     PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailFacts, PmsBookingMailKind,
     PmsBookingMailRepository, PmsBookingPaymentDrainReport, PmsBookingPurchaseGuard,
+    PmsGuestDocumentResponse,
     PmsBookingSettlementOutcome, PmsBookingTokenRef, PmsBookingTokenRow,
     PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert,
     PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
@@ -30,7 +31,8 @@ use erpx_pms_server::public::booking::{
     PublicBookingResponse, PublicChangeQuoteResponse, PublicQuoteResponse,
     UnavailablePmsBookingRefundProcessor, booking_payment_status, cancel_public_reservation,
     confirm_booking_change, create_public_reservation, drain_pending_booking_payments,
-    public_change_quote, public_offers, public_quote, queue_booking_mail_on_postgres,
+    guest_booking_document, public_catalog, public_change_quote, public_offers, public_quote,
+    queue_booking_mail_on_postgres, recover_booking_access,
     reconcile_booking_payment, staff_booking_search_on_postgres, StaffBookingScope,
 };
 use erpx_pms_server::public::money_capture::PmsMoneyQuote;
@@ -48,7 +50,9 @@ use erpx_pms_server::public::pms_http::{
     PmsHttpBookingReconcileRequest,
     PmsHttpCreateReservationRequest,
     PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
-    PmsHttpPublicChangeConfirmRequest, PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
+    PmsHttpPublicCatalogRequest, PmsHttpPublicChangeConfirmRequest, PmsHttpPublicDocumentRequest,
+    PmsHttpPublicRecoverRequest,
+    PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
     PmsHttpPublicQuoteRequest, PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest,
     PmsHttpStaffBookingSearchRequest,
     PmsHttpResponse, PmsRefundContextSelection,
@@ -2894,6 +2898,89 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
         Ok(offers)
     }
 
+    /// Pool-bound public-booking catalog read (anonymous, like
+    /// `public_offers` above): every published hotel rendered with
+    /// only approved attachment publications, on the bound Holding
+    /// pool inside one transaction. Fails closed without a pool.
+    pub async fn public_catalog(&self) -> Result<Vec<serde_json::Value>, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let catalog = public_catalog(&mut repository).await.map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(catalog)
+    }
+
+    /// Pool-bound guest booking document read (link-token authorized,
+    /// anonymous surface): same pool/transaction shape as
+    /// `public_catalog`, with the composition purchase guard bound
+    /// exactly as at sibling pooled wrappers. Fails closed without
+    /// a pool.
+    pub async fn public_document(
+        &self,
+        token: String,
+        document_id: String,
+    ) -> Result<PmsGuestDocumentResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let guard = PmsBookingPurchaseGuardImpl;
+        let now = self.clock.now().get();
+        let document = guest_booking_document(&mut repository, &guard, &token, &document_id, now)
+            .await
+            .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(document)
+    }
+
+    /// Pool-bound public-booking access recovery (anonymous): the
+    /// owner queues the recovery mail inside the same transaction,
+    /// with the booking-mail config and cipher bound exactly as at
+    /// `booking_payment_status_pooled`. Fails closed without pool,
+    /// mail config or cipher env.
+    pub async fn public_recover(
+        &self,
+        holding_slug: &str,
+        number: String,
+        email: String,
+    ) -> Result<String, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let guard = PmsBookingPurchaseGuardImpl;
+        let now = self.clock.now().get();
+        let token_id = uuid::Uuid::new_v4().to_string();
+        let email_id = uuid::Uuid::new_v4().to_string();
+        let message = recover_booking_access(
+            &mut repository,
+            &guard,
+            &cipher,
+            &config,
+            holding_slug,
+            &number,
+            &email,
+            &token_id,
+            &email_id,
+            now,
+        )
+        .await
+        .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(message)
+    }
+
     /// Pool-bound public-booking payment-status poll (anonymous, like
     /// `public_offers` above): settle-reconcile plus status read on the
     /// Holding pool unit, with the capture-bound repository, the real
@@ -4680,6 +4767,54 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
                         })
                         .collect(),
                 ),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_catalog<'a>(
+        &'a self,
+        _request: PmsHttpPublicCatalogRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            // Anonymous public surface: no Account proof is minted or
+            // required (see `PmsService::public_catalog`); the HTTP
+            // target already resolved host + slug.
+            let catalog = self.service.public_catalog().await?;
+            Ok(PmsHttpResponse {
+                data: Value::Array(catalog),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_document<'a>(
+        &'a self,
+        request: PmsHttpPublicDocumentRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let document = self
+                .service
+                .public_document(request.token, request.document_id)
+                .await?;
+            Ok(PmsHttpResponse {
+                data: serde_json::to_value(&document).unwrap_or_default(),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_recover<'a>(
+        &'a self,
+        request: PmsHttpPublicRecoverRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let message = self
+                .service
+                .public_recover(request.holding_slug, request.number, request.email)
+                .await?;
+            Ok(PmsHttpResponse {
+                data: serde_json::json!({ "message": message }),
                 context: serde_json::json!({}),
             })
         })

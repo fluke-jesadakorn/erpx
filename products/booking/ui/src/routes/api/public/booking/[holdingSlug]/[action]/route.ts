@@ -1,41 +1,39 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { z } from "zod";
 import {
-  bookingCatalog,
   bookingDatabase,
-  bookingEnv,
   bookingError,
   bookingRateLimit,
-  manageBooking,
   nativeBookingPaymentStatusCommand,
   nativeCancelReservationCommand,
   nativeCreateReservationCommand,
+  nativeGuestBookingDocumentCommand,
+  nativeManageBookingCommand,
+  nativePublicCatalogCommand,
   nativePublicChangeConfirmCommand,
   nativePublicChangeQuoteCommand,
   nativePublicOffersCommand,
   nativePublicQuoteCommand,
-  recoverBooking,
+  nativeRecoverBookingCommand,
 } from "@erpx/pms-server/public/pms-booking";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {guestBookingDocument} from "@erpx/pms-server/public/pms/guest-document";
 import { readBoundedPublicBookingBody } from "@erpx/pms-server/public/public-booking-body";
 export const dynamic = "force-dynamic";
-// Surface partition (migrate.surface.booking): catalog/manage/recover/document
-// ride PMS owner ports that have native Rust counterparts (link/token, mail,
-// rate limit, management summary — modules/pms/server/src/public/booking.rs).
-// Both GET reads are rate-limited per IP (60/min); presented payment-attempt
+// Surface partition (migrate.surface.booking): both GET reads are
+// rate-limited per IP (60/min); presented payment-attempt
 // and Bearer tokens are bounded at the native 200-char cap before crossover.
 // The poll requires exactly one non-empty attempt, like the SSR payment-return
 // page (missing/repeated values are rejected before any DB or owner call).
 // Every guest booking action below dispatches to the native Rust
-// producers through the native-public-booking-command client: availability
-// (offers), quote, reservations (create plus the GET payment-status poll),
-// change-quote/cancel-quote, change-confirm/cancel-confirm, and the
-// whole-booking cancel composite. There is no retained-TypeScript fallback
-// in this route: missing native configuration fails closed with a typed
-// 503. Catalog, manage, recover, and document still ride the PMS owner
-// ports. PMS_STRIPE_BOOKING_ENABLED=false keeps the pilot kill-switch.
+// producers through the native-public-booking-command client: catalog,
+// availability (offers), quote, reservations (create plus the GET
+// payment-status poll), change-quote/cancel-quote,
+// change-confirm/cancel-confirm, the whole-booking cancel composite,
+// booking manage, the guest document read, and booking recovery. There
+// is no retained-TypeScript fallback in this route: missing native
+// configuration fails closed with a typed 503.
+// PMS_STRIPE_BOOKING_ENABLED=false keeps the pilot kill-switch.
 const NATIVE_CHANGE_ACTIONS = new Set([
   "cancel",
   "change-quote",
@@ -95,7 +93,7 @@ export async function GET(request: Request, { params }: Context) {
     const catalogDb = await bookingDatabase(holdingSlug);
     await bookingRateLimit(catalogDb, `public:catalog:${clientIp(request)}`, 60);
     return Response.json(
-      canonicalDestinationLinks({ data: await bookingCatalog(catalogDb) }),
+      canonicalDestinationLinks({ data: await nativePublicCatalogCommand(request.headers, holdingSlug) }),
       { headers: HEADERS },
     );
   } catch (e) {
@@ -120,8 +118,7 @@ export async function POST(request: Request, { params }: Context) {
     } catch {
       throw new ApiError(422, "INVALID_JSON", "Invalid request");
     }
-    const db = await bookingDatabase(holdingSlug),
-      env = await bookingEnv();
+    const db = await bookingDatabase(holdingSlug);
     const ip = clientIp(request);
     await bookingRateLimit(
       db,
@@ -164,8 +161,8 @@ export async function POST(request: Request, { params }: Context) {
         body,
         request.headers.get("Idempotency-Key") ?? "",
       );
-    else if (action === "manage") data = await manageBooking(db, token);
-    else if(action === "document")data=await guestBookingDocument(db,token,body);
+    else if (action === "manage") data = await nativeManageBookingCommand(request.headers, holdingSlug, token);
+    else if(action === "document")data=await nativeGuestBookingDocumentCommand(request.headers,holdingSlug,token,body);
     else if (action === "change-quote" || action === "cancel-quote") data = await nativePublicChangeQuoteCommand(request.headers, holdingSlug, token, action === "change-quote" ? "change" : "cancel", body);
     else if (action === "change-confirm" || action === "cancel-confirm") {
       const v = z.object({proposalToken:z.string().min(1).max(100000)}).parse(body);
@@ -174,7 +171,7 @@ export async function POST(request: Request, { params }: Context) {
     else if (action === "cancel")
       data = await nativeCancelReservationCommand(request.headers, holdingSlug, token);
     else if (action === "recover")
-      data = await recoverBooking(db, holdingSlug, body, env);
+      data = await nativeRecoverBookingCommand(request.headers, holdingSlug, body);
     else throw new ApiError(404, "NOT_FOUND", "Page not found");
     return Response.json(
       canonicalDestinationLinks({ data }),
