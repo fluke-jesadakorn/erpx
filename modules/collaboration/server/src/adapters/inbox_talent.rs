@@ -5,12 +5,13 @@
 //! notification-visible Talent, Marketing and Manufacturing sources:
 //!
 //! - `talent_application`: `talentDetail` — the current Recruitment role
-//!   (`records.read` plus `records.review`), the `recruit.candidates`,
-//!   `recruit.applications` and `recruit.offers` history, the Talent module,
-//!   then the scoped application read behind its requisition and candidate;
-//!   403 `TALENT_ACCESS_CHANGED` without authority, 403
-//!   `MODULE_FORBIDDEN` without the module, 404
-//!   `TALENT_APPLICATION_NOT_FOUND` when missing. No source override.
+//!   (`records.read` plus `records.review`), the Talent module, then the
+//!   scoped application read behind its requisition and candidate; 403
+//!   `TALENT_ACCESS_CHANGED` without authority, 403 `MODULE_FORBIDDEN`
+//!   without the module, 404 `TALENT_APPLICATION_NOT_FOUND` when missing.
+//!   The retained purchase controls are embedded in the detail payload and
+//!   never deny the read, so no history gate applies here. No source
+//!   override.
 //! - `marketing_candidate`: `marketingDetail` — the Marketing module, the
 //!   current `records.read` role, the consented-candidate image, the
 //!   `sales.marketing` history, then the scoped candidate read with its
@@ -25,11 +26,13 @@
 //!   scenario, specification and warehouse), the execution history plus the
 //!   advanced-MRP history for advanced plans, then the scoped order read
 //!   with its specification and product joins; 403
-//!   `MANUFACTURING_ACCESS_CHANGED` without authority, 404
-//!   `PRODUCTION_SOURCE_NOT_FOUND` when the image is missing, 403
+//!   `MANUFACTURING_ACCESS_CHANGED` without authority, 403
 //!   `PACKAGE_REQUIRED` without history, 404
-//!   `MANUFACTURING_ORDER_NOT_FOUND` when the row is missing. No source
-//!   override.
+//!   `MANUFACTURING_ORDER_NOT_FOUND` when the row is missing. Exactly like
+//!   the oracle read path, an image miss falls back to the base execution
+//!   capability instead of failing with `PRODUCTION_SOURCE_NOT_FOUND` (that
+//!   code belongs to the strict command path); the scoped read then settles
+//!   existence. No source override.
 //!
 //! Gate order matches each oracle exactly, including the disabled-mode
 //! shape: with enforcement off the purchase path is skipped and the
@@ -208,14 +211,6 @@ fn manufacturing_module_forbidden() -> BusinessError {
         FailureKind::Forbidden,
         "MODULE_FORBIDDEN",
         "Your current role cannot access manufacturing.",
-    )
-}
-
-fn production_source_not_found() -> BusinessError {
-    BusinessError::new(
-        FailureKind::NotFound,
-        "PRODUCTION_SOURCE_NOT_FOUND",
-        "The original production source is unavailable in this workspace.",
     )
 }
 
@@ -471,35 +466,6 @@ async fn scope_authority(
     Ok(hit.is_some())
 }
 
-/// Retained purchase-history proof for the given capabilities through the
-/// native Commercial capability port. The refusal carries the exact
-/// decision code and message from the TypeScript throw.
-async fn purchase_require(
-    c: &mut PgConnection,
-    company_id: &CompanyId,
-    capabilities: &[&str],
-    mode: PackageEnforcementMode,
-    now: i64,
-) -> Result<(), BusinessError> {
-    let catalogue = current_package_catalogue()?;
-    for capability in capabilities {
-        let mut reader = PgCapabilityDecisionReader::new(company_id.clone(), c, &catalogue);
-        reader
-            .require(
-                capability,
-                CapabilityPurpose::History,
-                mode,
-                TimestampMillis::new(now),
-            )
-            .await
-            .map_err(|e| {
-
-                pivot(e)
-            })?;
-    }
-    Ok(())
-}
-
 /// Retained purchase-history fact for one capability. Callers map a
 /// missing history to the exact oracle code.
 async fn history_allowed(
@@ -565,19 +531,9 @@ async fn talent_target(
         if !module_allows(c, &assignment_id, "talent").await? {
             return Err(talent_module_forbidden());
         }
-
-        purchase_require(
-            c,
-            &gate.company,
-            &[
-                "recruit.candidates",
-                "recruit.applications",
-                "recruit.offers",
-            ],
-            gate.mode,
-            gate.now,
-        )
-        .await?;
+        // No purchase gate: the retained `talentPurchaseControls` embeds
+        // history flags in the detail payload and never throws, so an
+        // unpurchased company still resolves a visible application.
     } else {
         let readable = match &assignment {
             Some((id, _)) => role_allows(c, gate.company.as_str(), id, "records.read").await?,
@@ -837,11 +793,12 @@ async fn manufacturing_target(
         .fetch_optional(&mut *c)
         .await
         .map_err(|_| storage())?;
-        let Some(advanced) = advanced else {
-            return Err(production_source_not_found());
-        };
+        // Mirror the oracle read path (`manufacturingSourceAccess`): a
+        // source-image miss never becomes a 404 here. It falls back to the
+        // base capabilities and the scoped read below settles existence
+        // with `MANUFACTURING_ORDER_NOT_FOUND`.
         let mut capabilities = vec!["manufacturing.execution"];
-        if advanced {
+        if advanced.unwrap_or(false) {
             capabilities.push("planning.advanced-mrp");
         }
         for capability in capabilities {
@@ -1045,9 +1002,6 @@ mod tests {
         let module = manufacturing_module_forbidden();
         assert_eq!(module.kind, FailureKind::Forbidden);
         assert_eq!(module.code, "MODULE_FORBIDDEN");
-        let source = production_source_not_found();
-        assert_eq!(source.kind, FailureKind::NotFound);
-        assert_eq!(source.code, "PRODUCTION_SOURCE_NOT_FOUND");
         let package = manufacturing_package_required();
         assert_eq!(package.kind, FailureKind::Forbidden);
         assert_eq!(package.code, "PACKAGE_REQUIRED");
