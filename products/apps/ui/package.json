@@ -94,7 +94,6 @@
     "./routes/api/v1/holdings/[holdingSlug]/stories/route": "./src/routes/api/v1/holdings/[holdingSlug]/stories/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/staff/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/staff/[[...path]]/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/approvals/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/approvals/[[...path]]/route.ts",
-    "./routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/daily-plan/route": "./src/routes/api/v1/holdings/[holdingSlug]/daily-plan/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/executive/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/executive/[[...path]]/route.ts",
     "./routes/api/mcp/executive/route": "./src/routes/api/mcp/executive/route.ts",

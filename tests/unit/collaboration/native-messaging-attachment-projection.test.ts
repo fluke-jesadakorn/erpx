@@ -195,173 +195,6 @@ describe('Messaging SSR native transport', () => {
     expect(nativeRequest).not.toHaveBeenCalled();
   });
 
-  it('serves the registered GET History branch without opening legacy Holding resources', async () => {
-    requireWorkContext.mockResolvedValue(actor);
-    nativeRequest.mockImplementation(async () => Response.json({ data: history }));
-    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
-    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['rooms', 'r-1', 'messages'] }) };
-    const request = (query: string) => new Request(`https://acme.example.test/messaging${query}`, {
-      headers: { host: 'acme.example.test' },
-    });
-    const response = await GET(request('?after=0&unrelated=1'), context);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(await response.json()).toMatchObject({ data: { messages: [{ id: 'm1' }] } });
-    expect(nativeRequest.mock.calls[0][0].search).toBe('?after=0');
-    const invalid = await GET(request('?before=1&after=2'), context);
-    expect(invalid.status).toBe(422);
-    expect(await invalid.json()).toMatchObject({ error: { code: 'CURSOR_INVALID' } });
-    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
-    expect((await GET(request(''), context)).status).toBe(503);
-    expect(nativeRequest).toHaveBeenCalledTimes(1);
-    expect(holdingResources).not.toHaveBeenCalled();
-  });
-
-  it('marks a room read only through the selected native assignment', async () => {
-    requireWorkContext.mockResolvedValue(actor);
-    nativeRequest.mockImplementation(async () => Response.json({ data: { id: 'r-1', status: 'read', seq: 5 } }));
-    const { POST } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
-    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['rooms', 'r-1', 'read'] }) };
-    const request = () => new Request('https://acme.example.test/api/messaging', {
-      method: 'POST', body: JSON.stringify({ seq: 5 }),
-      headers: { host: 'acme.example.test', 'idempotency-key': 'reader-5', 'x-erpx-context-company': 'forged' },
-    });
-    const response = await POST(request(), context);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ data: { ok: true } });
-    expect(nativeRequest).toHaveBeenCalledWith(
-      new URL('http://127.0.0.1:41705/api/v1/holdings/acme/messaging/rooms/r-1/read'),
-      expect.objectContaining({
-        method: 'POST', body: '{"seq":5}', headers: expect.objectContaining({
-          host: 'acme.example.test', 'idempotency-key': 'reader-5',
-          'x-erpx-context-company': 'company-1', 'x-erpx-context-revision': '14',
-        }),
-      }),
-      1200,
-    );
-    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
-    expect((await POST(request(), context)).status).toBe(503);
-    expect(nativeRequest).toHaveBeenCalledTimes(1);
-    expect(holdingResources).not.toHaveBeenCalled();
-  });
-
-  it('returns the General room from a native Team create without executing a legacy writer', async () => {
-    requireWorkContext.mockResolvedValue(actor);
-    nativeRequest.mockImplementation(async () => Response.json({ data: { id: 'team-team-key', status: 'created' } }));
-    const { POST } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
-    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['teams'] }) };
-    const request = () => new Request('https://acme.example.test/api/messaging', {
-      method: 'POST', body: JSON.stringify({ name: '  Team  ', members: ['b', 'a', 'b'] }),
-      headers: { host: 'acme.example.test', 'idempotency-key': 'team-key', 'x-erpx-context-company': 'forged' },
-    });
-    expect(await (await POST(request(), context)).json()).toEqual({
-      data: { id: 'team-team-key', roomId: 'general-team-key' },
-    });
-    expect(nativeRequest).toHaveBeenCalledWith(
-      new URL('http://127.0.0.1:41705/api/v1/holdings/acme/messaging/teams'),
-      expect.objectContaining({
-        method: 'POST', body: '{"name":"Team","members":["a","b"]}',
-        headers: expect.objectContaining({
-          host: 'acme.example.test', 'idempotency-key': 'team-key',
-          'x-erpx-context-company': 'company-1', 'x-erpx-context-revision': '14',
-        }),
-      }),
-      1200,
-    );
-    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
-    expect((await POST(request(), context)).status).toBe(503);
-    expect(nativeRequest).toHaveBeenCalledTimes(1);
-    expect(holdingResources).not.toHaveBeenCalled();
-  });
-
-  it('serves room and team Members with the resolved selection and no legacy Holding resources', async () => {
-    requireWorkContext.mockResolvedValue(actor);
-    const member = { id: 'member-1', name: 'Member', email: 'member@example.test' };
-    const roomDetail = {
-      id: 'r-1', companyId: 'company-1', kind: 'channel', name: 'Sales', ownerId: 'manager',
-      version: 2, createdAt: 10, lastSeq: 4, teamId: 't-1', organizationNodeId: null,
-      directKey: null, private: true,
-    };
-    const teamDetail = {
-      id: 't-1', companyId: 'company-1', kind: 'team', name: 'Teams', ownerId: 'manager',
-      version: 2, createdAt: 10, organizationManaged: true,
-    };
-    nativeRequest.mockResolvedValueOnce(Response.json({
-      data: { id: 'r-1', isTeam: false, members: [member], detail: roomDetail },
-    }));
-    nativeRequest.mockResolvedValueOnce(Response.json({
-      data: { id: 't-1', isTeam: true, members: [member], detail: teamDetail },
-    }));
-    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
-    const request = new Request('https://acme.example.test/messaging', {
-      headers: {
-        host: 'acme.example.test', cookie: '__Host-erpx-product=session',
-        'x-erpx-context-company': 'forged-company', 'x-erpx-context-assignment': 'forged-assignment',
-      },
-    });
-    const room = await GET(request, { params: Promise.resolve({
-      holdingSlug: 'acme', path: ['rooms', 'r-1', 'members'],
-    }) });
-    expect(room.status).toBe(200);
-    expect(room.headers.get('cache-control')).toBe('private, no-store');
-    expect(await room.json()).toMatchObject({ data: {
-      ...roomDetail, isTeam: false, members: [member],
-      company_id: 'company-1', owner_id: 'manager', team_id: 't-1', last_seq: 4,
-      organization_node_id: null, direct_key: null, created_at: 10,
-    } });
-    const team = await GET(request, { params: Promise.resolve({
-      holdingSlug: 'acme', path: ['teams', 't-1', 'members'],
-    }) });
-    expect(team.status).toBe(200);
-    expect(await team.json()).toMatchObject({ data: {
-      ...teamDetail, isTeam: true, members: [member], organization_managed: true,
-    } });
-    expect(nativeRequest.mock.calls.map(([url]) => url.pathname)).toEqual([
-      '/api/v1/holdings/acme/messaging/rooms/r-1/members',
-      '/api/v1/holdings/acme/messaging/teams/t-1/members',
-    ]);
-    for (const [, options] of nativeRequest.mock.calls)
-      expect(options.headers).toMatchObject({
-        'x-erpx-context-company': 'company-1', 'x-erpx-context-assignment': 'selected-assignment',
-        'x-erpx-context-revision': '14', 'x-erpx-context-assignment-version': '20',
-        'x-erpx-workspace-branch': 'main', 'x-erpx-workspace-department': 'support',
-      });
-    expect(holdingResources).not.toHaveBeenCalled();
-  });
-
-  it('preserves native Members denial and rejects malformed or unavailable rosters', async () => {
-    requireWorkContext.mockResolvedValue(actor);
-    nativeRequest.mockResolvedValueOnce(Response.json({
-      error: { code: 'PACKAGE_REQUIRED', message: 'Purchase is required.' },
-    }, { status: 403 }));
-    nativeRequest.mockResolvedValueOnce(Response.json({
-      data: { id: 'another-team', isTeam: true, members: [], detail: {} },
-    }));
-    nativeRequest.mockResolvedValueOnce(Response.json({ data: {
-      id: 't-1', isTeam: true, members: [],
-      detail: {
-        id: 't-1', companyId: 'another-company', kind: 'team', name: 'Teams',
-        ownerId: 'manager', version: 2, createdAt: 10, organizationManaged: true,
-      },
-    } }));
-    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
-    const request = new Request('https://acme.example.test/messaging', {
-      headers: { host: 'acme.example.test' },
-    });
-    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['teams', 't-1', 'members'] }) };
-    const denied = await GET(request, context);
-    expect(denied.status).toBe(403);
-    expect(await denied.json()).toMatchObject({ error: { code: 'PACKAGE_REQUIRED' } });
-    expect((await GET(request, context)).status).toBe(503);
-    const wrongCompany = await GET(request, context);
-    expect(wrongCompany.status).toBe(503);
-    expect(await wrongCompany.json()).toMatchObject({ error: { code: 'NATIVE_COLLABORATION_FAILED' } });
-    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
-    expect((await GET(request, context)).status).toBe(503);
-    expect(nativeRequest).toHaveBeenCalledTimes(3);
-    expect(holdingResources).not.toHaveBeenCalled();
-  });
-
   it('skips History when the Overview cannot see the room', async () => {
     nativeRequest.mockResolvedValueOnce(Response.json({ data: { ...overview, rooms: [] } }));
     expect((await nativeMessagingWorkspaceSSR(actor, 'other-room')).history).toBeUndefined();
@@ -380,5 +213,44 @@ describe('Messaging SSR native transport', () => {
     nativeRequest.mockResolvedValueOnce(Response.json({ data: { rooms: [null], teams: [] } }));
     await expect(nativeMessagingWorkspaceSSR(actor))
       .rejects.toMatchObject({ status: 503, code: 'NATIVE_COLLABORATION_FAILED' });
+  });
+});
+
+describe('retirement:product-messaging-route', () => {
+  it('removes the product route and export; Rust router and gateway serve every former subpath', () => {
+    const repo = process.cwd();
+    const route = 'products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts';
+    expect(existsSync(resolve(repo, route)), route).toBe(false);
+    const products = JSON.parse(readFileSync(resolve(repo, 'products/apps/ui/package.json'), 'utf8'));
+    expect(products.exports).not.toHaveProperty('./routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
+    const http = readFileSync(resolve(repo, 'modules/collaboration/server/src/adapters/messaging_http.rs'), 'utf8');
+    expect(http).toContain('pub fn messaging_router');
+    for (const path of [
+      '"/api/v1/holdings/{holding_slug}/messaging"',
+      '"/api/v1/holdings/{holding_slug}/messaging/files/{file_id}"',
+      '"/api/v1/holdings/{holding_slug}/messaging/rooms/{room_id}/messages"',
+      '"/api/v1/holdings/{holding_slug}/messaging/rooms/{room_id}/members"',
+      '"/api/v1/holdings/{holding_slug}/messaging/teams/{team_id}/members"',
+      '"/api/v1/holdings/{holding_slug}/messaging/teams"',
+      '"/api/v1/holdings/{holding_slug}/messaging/rooms/{room_id}/files/{file_id}"',
+      '"/api/v1/holdings/{holding_slug}/messaging/rooms/{room_id}"',
+      '"/api/v1/holdings/{holding_slug}/messaging/teams/{team_id}"',
+    ]) expect(http).toContain(path);
+    for (const handler of [
+      'get(read_overview)', 'get(read_file)', 'get(read_history).post(send_message)',
+      'get(read_room_members)', 'get(read_team_members)', 'post(create_team)',
+      'put(upload_file)', 'post(manage_room)', 'post(manage_team)',
+    ]) expect(http).toContain(handler);
+    const gateway = JSON.parse(readFileSync(resolve(repo, 'scripts/local/native-api-paths.json'), 'utf8'));
+    const templated = new Set(gateway.holdingPaths.map((x: { method: string; path: string }) => `${x.method} ${x.path}`));
+    for (const entry of [
+      'GET messaging', 'GET messaging/files/{id}', 'GET messaging/rooms/{id}/messages',
+      'POST messaging/rooms/{id}/messages', 'GET messaging/rooms/{id}/members',
+      'GET messaging/teams/{id}/members', 'POST messaging/teams', 'POST messaging/rooms/{id}',
+      'POST messaging/teams/{id}', 'PUT messaging/rooms/{roomId}/files/{fileId}',
+    ]) expect(templated.has(entry), entry).toBe(true);
+    const mount = readFileSync(resolve(repo, 'platform/composition/src/private_development_api.rs'), 'utf8');
+    expect(mount).toContain('messaging_router(');
+    expect(mount).toContain('messaging_targets');
   });
 });
