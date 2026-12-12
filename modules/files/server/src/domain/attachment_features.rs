@@ -15,10 +15,11 @@
 //!   retained 404 `ATTACHMENTS_DISABLED` when the corresponding
 //!   verdict is false. The TS error factory (HTTP `ApiError` 404) maps
 //!   to `FailureKind::NotFound` here, as in the composition ports.
-//! * `requireAttachmentUploadsNotFrozen{Intake,Binding}` — the retained
-//!   application freeze throws (`application/attachments/service.ts`):
-//!   when frozen, throw 503 `Unavailable` `ATTACHMENT_UPLOAD_FREEZE`
-//!   with the operation-specific intake/binding message. TS exposes
+//! * `requireAttachmentUploadsNotFrozen{Intake,Binding,Publication}` —
+//!   the retained application freeze throws
+//!   (`application/attachments/service.ts`): when frozen, throw 503
+//!   `Unavailable` `ATTACHMENT_UPLOAD_FREEZE` with the operation-specific
+//!   intake/binding/publication message. TS exposes
 //!   only the boolean verdict in `feature.ts`; these helpers encapsulate
 //!   the exact call-site throws so composition gates need no inline
 //!   env read or error literal. They gate on the freeze flag alone,
@@ -129,6 +130,18 @@ pub fn require_attachment_uploads_not_frozen_binding(
     require_not_frozen(
         environment,
         "File binding is briefly paused for storage reconciliation.",
+    )
+}
+
+/// Retained publication freeze throw (`service.ts` publication path):
+/// frozen publication fails 503 `ATTACHMENT_UPLOAD_FREEZE` with the
+/// publication message, which differs from the intake/binding literals.
+pub fn require_attachment_uploads_not_frozen_publication(
+    environment: AttachmentEnvironment,
+) -> Result<(), BusinessError> {
+    require_not_frozen(
+        environment,
+        "File intake and publication are briefly paused for storage reconciliation.",
     )
 }
 
@@ -247,8 +260,13 @@ mod tests {
             "ATTACHMENT_UPLOAD_FREEZE",
             "File binding is briefly paused for storage reconciliation.",
         );
+        let publication_error = BusinessError::new(
+            FailureKind::Unavailable,
+            "ATTACHMENT_UPLOAD_FREEZE",
+            "File intake and publication are briefly paused for storage reconciliation.",
+        );
 
-        // Frozen (strict "true"): both variants throw, each with its
+        // Frozen (strict "true"): every variant throws, each with its
         // operation-specific retained message.
         let frozen_env = env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "true")]);
         let lookup = |name: &str| frozen_env.get(name).cloned();
@@ -259,6 +277,10 @@ mod tests {
         assert_eq!(
             require_attachment_uploads_not_frozen_binding(&lookup),
             Err(binding_error.clone())
+        );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_publication(&lookup),
+            Err(publication_error.clone())
         );
 
         // Not frozen: absent, and every non-"true" spelling, passes; the
@@ -281,6 +303,11 @@ mod tests {
                 Ok(()),
                 "{map:?}"
             );
+            assert_eq!(
+                require_attachment_uploads_not_frozen_publication(&lookup),
+                Ok(()),
+                "{map:?}"
+            );
         }
 
         // Independence from the v2 flags: frozen throws even when v2 is
@@ -300,11 +327,19 @@ mod tests {
             require_attachment_uploads_not_frozen_binding(&lookup),
             Err(binding_error)
         );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_publication(&lookup),
+            Err(publication_error)
+        );
 
         let disabled_unfrozen = env(&[("ERPX_ATTACHMENTS_V2", "false")]);
         let lookup = |name: &str| disabled_unfrozen.get(name).cloned();
         assert_eq!(require_attachment_uploads_not_frozen_intake(&lookup), Ok(()));
         assert_eq!(require_attachment_uploads_not_frozen_binding(&lookup), Ok(()));
+        assert_eq!(
+            require_attachment_uploads_not_frozen_publication(&lookup),
+            Ok(())
+        );
     }
 
     #[test]

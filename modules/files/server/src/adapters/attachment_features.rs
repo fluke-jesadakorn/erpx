@@ -58,6 +58,11 @@ pub fn require_attachment_uploads_not_frozen_binding() -> Result<(), BusinessErr
     domain::require_attachment_uploads_not_frozen_binding(&process_env)
 }
 
+/// Retained publication freeze throw over the process environment.
+pub fn require_attachment_uploads_not_frozen_publication() -> Result<(), BusinessError> {
+    domain::require_attachment_uploads_not_frozen_publication(&process_env)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +99,10 @@ mod tests {
         assert_eq!(
             require_attachment_uploads_not_frozen_binding(),
             domain::require_attachment_uploads_not_frozen_binding(&process_env)
+        );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_publication(),
+            domain::require_attachment_uploads_not_frozen_publication(&process_env)
         );
         // Readable is exactly enabled-or-read-only in any env.
         assert_eq!(

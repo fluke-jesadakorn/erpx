@@ -18,7 +18,10 @@ use erpx_platform_runtime_server::public::http_support::{
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, RecordId};
 
-use crate::domain::attachment_features::attachments_v2_read_only;
+use crate::domain::attachment_features::{
+    attachments_v2_read_only, require_attachment_uploads_not_frozen_publication,
+    require_attachments_v2, require_attachments_v2_read,
+};
 
 use super::application::{
     CreateRequest, PublicationActor, PublicationEnvironment, PublicationFileStore,
@@ -404,6 +407,7 @@ async fn list(
                     "Choose a public media owner.",
                 )
             })?;
+        require_attachments_v2_read(&*target.environment)?;
         if !is_publishable_target(&target_type) {
             return Err(invalid(
                 "PUBLICATION_TARGET_UNSUPPORTED",
@@ -470,6 +474,8 @@ async fn create(
         let parsed: serde_json::Value = serde_json::from_slice(&bytes)
             .map_err(|_| invalid("VALIDATION_FAILED", "Invalid publication."))?;
         let input = CreatePublicationInput::parse(&parsed)?;
+        require_attachments_v2(&*target.environment)?;
+        require_attachment_uploads_not_frozen_publication(&*target.environment)?;
         let row = create_publication(
             target.store.as_ref(),
             target.files.clone(),
@@ -602,6 +608,10 @@ mod tests {
         Arc::new(move |key| map.get(key).cloned())
     }
 
+    fn v2_env() -> PublicationEnvironment {
+        env(&[("ERPX_ATTACHMENTS_V2", "true")])
+    }
+
     impl PublicationStore for Probe {
         fn list(
             &self,
@@ -684,7 +694,7 @@ mod tests {
             probe,
             files,
             Arc::new(ManageProbe::new(Ok(false))),
-            env(&[]),
+            v2_env(),
         )
         .await
     }
@@ -1133,7 +1143,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_derives_can_manage_from_probe_without_manage_header() {
-        let (port, server, lists, calls, actors) = serve_manage(Ok(true), env(&[])).await;
+        let (port, server, lists, calls, actors) = serve_manage(Ok(true), v2_env()).await;
         let (status, _, _) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &get("acme.jesadakorn.com", QUERY),
@@ -1151,7 +1161,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_ignores_spoofed_manage_header_even_when_duplicated() {
-        let (port, server, lists, _, _) = serve_manage(Ok(false), env(&[])).await;
+        let (port, server, lists, _, _) = serve_manage(Ok(false), v2_env()).await;
         let raw = get_with(
             "acme.jesadakorn.com",
             QUERY,
@@ -1206,7 +1216,7 @@ mod tests {
             "ATTACHMENT_TARGET_NOT_FOUND",
             "The selected record was not found.",
         );
-        let (port, server, lists, _, _) = serve_manage(Err(failure), env(&[])).await;
+        let (port, server, lists, _, _) = serve_manage(Err(failure), v2_env()).await;
         let (status, raw, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &get("acme.jesadakorn.com", QUERY),
@@ -1226,7 +1236,7 @@ mod tests {
             "MEDIA_PUBLICATIONS_UNAVAILABLE",
             "The native media publication service is unavailable.",
         );
-        let (port, server, lists, _, _) = serve_manage(Err(failure), env(&[])).await;
+        let (port, server, lists, _, _) = serve_manage(Err(failure), v2_env()).await;
         let (status, _, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &get("acme.jesadakorn.com", QUERY),
@@ -1272,7 +1282,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_absent_modules_yields_empty_actor_modules() {
-        let (port, server, _, _, actors) = serve_manage(Ok(false), env(&[])).await;
+        let (port, server, _, _, actors) = serve_manage(Ok(false), v2_env()).await;
         let block = "x-erpx-context-company: company-1\r\n\
              x-erpx-context-user: user-1\r\n\
              x-erpx-context-holding: holding-1\r\n\
@@ -1282,5 +1292,120 @@ mod tests {
         server.abort();
         assert_eq!(status, 200);
         assert!(actors.lock().unwrap()[0].modules.is_empty());
+    }
+
+    async fn serve_create(
+        environment: PublicationEnvironment,
+    ) -> (
+        u16,
+        tokio::task::JoinHandle<()>,
+        Arc<Mutex<u32>>,
+        Arc<Mutex<Vec<String>>>,
+    ) {
+        let writes = Arc::new(Mutex::new(0));
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let probe = Probe::new(writes.clone(), stored.clone());
+        let (port, server) = serve_probe_with(
+            probe,
+            Files(stored.clone()),
+            Arc::new(ManageProbe::new(Ok(true))),
+            environment,
+        )
+        .await;
+        (port, server, writes, stored)
+    }
+
+    const DISABLED_BODY: &str =
+        "{\"error\":{\"code\":\"ATTACHMENTS_DISABLED\",\"message\":\"The attachment platform is not enabled for this release.\"}}";
+
+    #[tokio::test]
+    async fn get_v2_disabled_returns_404_before_probe_and_list() {
+        let (port, server, lists, calls, _) = serve_manage(Ok(true), env(&[])).await;
+        let (status, raw, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get("acme.jesadakorn.com", QUERY),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(body_text(&raw), DISABLED_BODY);
+        assert_eq!(*calls.lock().unwrap(), 0);
+        assert!(lists.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_v2_disabled_returns_404_without_writing() {
+        let (port, server, writes, stored) = serve_create(env(&[])).await;
+        let (status, raw, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &body(),
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(body_text(&raw), DISABLED_BODY);
+        assert_eq!(*writes.lock().unwrap(), 0);
+        assert!(stored.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_freeze_returns_503_publication_literal_before_source_read() {
+        let (port, server, writes, stored) = serve_create(env(&[
+            ("ERPX_ATTACHMENTS_V2", "true"),
+            ("ERPX_ATTACHMENT_UPLOAD_FREEZE", "true"),
+        ]))
+        .await;
+        let missing = serde_json::json!({
+            "sourceLinkId": "link-missing",
+            "targetType": "holding_brand",
+            "targetId": "acme",
+            "altText": "Acme mark",
+            "ordinal": 0,
+        })
+        .to_string();
+        let (status, raw, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &missing,
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 503);
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"ATTACHMENT_UPLOAD_FREEZE\",\"message\":\"File intake and publication are briefly paused for storage reconciliation.\"}}"
+        );
+        assert_eq!(*writes.lock().unwrap(), 0);
+        assert!(stored.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_v2_off_beats_freeze() {
+        let (port, server, writes, stored) =
+            serve_create(env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "true")])).await;
+        let (status, raw, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &body(),
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(body_text(&raw), DISABLED_BODY);
+        assert_eq!(*writes.lock().unwrap(), 0);
+        assert!(stored.lock().unwrap().is_empty());
     }
 }
