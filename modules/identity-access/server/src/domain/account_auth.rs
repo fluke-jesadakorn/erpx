@@ -152,6 +152,16 @@ fn practical_email(local: &str, domain: &str) -> bool {
 pub struct Password(String);
 impl Password {
     pub fn sign_in(value: String) -> Result<Self, BusinessError> {
+        // BA asserts `password.length` (UTF-16 units) against the
+        // default `maxPasswordLength` of 128 before credential lookup
+        // on sign-in and before hashing on sign-up/reset/change: an
+        // over-long password is refused outright, not a failed verify.
+        if value.encode_utf16().count() > 128 {
+            return Err(BusinessError::invalid(
+                "PASSWORD_TOO_LONG",
+                "Use a password of at most 128 characters.",
+            ));
+        }
         if value.is_empty() || value.len() > 4096 {
             return Err(BusinessError::invalid(
                 "INVALID_PASSWORD",
@@ -161,7 +171,9 @@ impl Password {
         Ok(Self(value))
     }
     pub fn new_credential(value: String) -> Result<Self, BusinessError> {
-        // The current invitation policy uses JavaScript String.length (UTF-16).
+        // BA credential policy measures JavaScript String.length
+        // (UTF-16): ERPX configures `minPasswordLength: 12` and leaves
+        // the 128 maximum to `sign_in` below.
         if value.encode_utf16().count() < 12 {
             return Err(BusinessError::invalid(
                 "PASSWORD_TOO_SHORT",
@@ -638,5 +650,58 @@ mod tests {
         ));
         assert!(!valid_session_window(2_001, 3_000, 2_000));
         assert!(!valid_session_window(1_000, 2_000, 2_000));
+    }
+
+    #[test]
+    fn new_credential_password_max_is_128_utf16_units() {
+        // BA default `maxPasswordLength` (ERPX configures only the
+        // 12 minimum): exactly 128 JavaScript length units is
+        // accepted, 129 is refused before hashing.
+        let accepted = Password::new_credential("a".repeat(128)).unwrap();
+        assert_eq!(accepted.as_bytes().len(), 128);
+        let Err(error) = Password::new_credential("a".repeat(129)) else {
+            panic!("129-unit credential must be refused");
+        };
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "PASSWORD_TOO_LONG");
+        assert_eq!(error.message, "Use a password of at most 128 characters.");
+        // Astral characters count as two UTF-16 units, matching
+        // JavaScript `password.length`: 64 keys pass, 65 do not.
+        let key = "\u{1f511}";
+        assert!(Password::new_credential(key.repeat(64)).is_ok());
+        let Err(error) = Password::new_credential(key.repeat(65)) else {
+            panic!("130-unit credential must be refused");
+        };
+        assert_eq!(error.code, "PASSWORD_TOO_LONG");
+        // Minimum is twelve units: six astral keys reach it exactly.
+        assert!(Password::new_credential(key.repeat(6)).is_ok());
+        let Err(error) = Password::new_credential("a".repeat(11)) else {
+            panic!("11-unit credential must be refused");
+        };
+        assert_eq!(error.code, "PASSWORD_TOO_SHORT");
+    }
+
+    #[test]
+    fn sign_in_password_max_is_128_utf16_units() {
+        // BA sign-in asserts not-too-long before credential lookup,
+        // so an over-long presented password is this refusal rather
+        // than a failed verify against any stored credential.
+        assert!(Password::sign_in("a".repeat(128)).is_ok());
+        let Err(error) = Password::sign_in("a".repeat(129)) else {
+            panic!("129-unit sign-in password must be refused");
+        };
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "PASSWORD_TOO_LONG");
+        assert_eq!(error.message, "Use a password of at most 128 characters.");
+        let key = "\u{1f511}";
+        assert!(Password::sign_in(key.repeat(64)).is_ok());
+        let Err(error) = Password::sign_in(key.repeat(65)) else {
+            panic!("130-unit sign-in password must be refused");
+        };
+        assert_eq!(error.code, "PASSWORD_TOO_LONG");
+        let Err(error) = Password::sign_in(String::new()) else {
+            panic!("empty sign-in password must be refused");
+        };
+        assert_eq!(error.code, "INVALID_PASSWORD");
     }
 }
