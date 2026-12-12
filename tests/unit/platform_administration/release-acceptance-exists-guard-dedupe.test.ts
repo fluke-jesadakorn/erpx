@@ -33,9 +33,13 @@ describe('Platform Administration release-acceptance existence-guard parameteriz
     // wrapper delegates and no longer inlines the literal.
     expect(predicate).toContain("releaseTableExistsSql('company_release_acceptances', where)");
     expect(all.split('EXISTS(SELECT 1 FROM company_release_acceptances WHERE ').length - 1).toBe(0);
-    expect(acceptance).toContain("releaseAcceptanceExistsSql('company_id=? AND id=? AND version=? AND revoked_at IS NULL')");
-    expect(acceptance).toContain('releaseAcceptanceExistsSql(`company_id=? AND id=? AND id=${latestReleaseIdSql(\'?\',\'?\')}`)');
-    expect(attachment).toContain('releaseAcceptanceExistsSql("id=? AND company_id=? AND version=?")');
+    // Callers now select the Rust-owned guard kinds; the bytes live once in
+    // release-guard-plan-sources.json behind nativeReleaseGuard.
+    expect(acceptance).toContain("nativeReleaseGuard(db,key,'release-version','pl_guard_release_version',[actor.companyId,id,input.expectedVersion])");
+    expect(acceptance).toContain("nativeReleaseGuard(db,key,'release-latest','pl_guard_release_latest',[actor.companyId,id,actor.companyId,scope])");
+    expect(attachment).toContain("nativeReleaseGuard(db,commandId,`attachment-owner-${index}`,'pl_guard_attachment_owner_version',[targetId,companyId,version])");
+    expect(acceptance).not.toContain('releaseAcceptanceExistsSql(');
+    expect(attachment).not.toContain('releaseAcceptanceExistsSql(');
     for (const inline of [preVersionGuard, preLatestGuard, preAttachmentGuard]) {
       expect(acceptance).not.toContain(`'${inline}'`);
       expect(attachment).not.toContain(`"${inline}"`);

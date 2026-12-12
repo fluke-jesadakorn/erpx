@@ -40,8 +40,12 @@ describe('Platform Administration release-table EXISTS SELECT-head family dedupe
     expect(predicate).toContain('platformReadHeads.selectOneFromWhere');
     expect(predicate.split('`SELECT 1 FROM ${from}${gap}WHERE ${where}`').length - 1).toBe(0);
     expect(predicate).toContain('return `EXISTS(${selectOneFromWhereSql(from, where, gap)})`;');
-    expect(acceptance).toContain("releaseTableExistsSql(releaseRevisionTable(scope), 'company_id=? AND revision=?')");
-    expect(pms).toContain('releaseTableExistsSql(`company_release_acceptances r JOIN ${releaseRevisionTable(scope)} c ON c.company_id=r.company_id`');
+    // Both guards now select Rust-owned kinds via nativeReleaseGuard; the
+    // SELECT-head bytes live once in release-guard-plan-sources.json.
+    expect(acceptance).toContain("nativeReleaseGuard(db, key, 'release-configuration', scope===legalProductionScope.version?'pl_guard_legal_release_configuration':'pl_guard_release_configuration', [actor.companyId, revision])");
+    expect(pms).toContain("nativeReleaseGuard(db, key, 'feature-release', scope===legalProductionScope.version?'pl_guard_pms_legal_feature_release':'pl_guard_pms_feature_release', [release.release.id, actor.companyId, release.release.version, scope, artifact.softwareVersion])");
+    expect(acceptance).not.toContain('releaseTableExistsSql(');
+    expect(pms).not.toContain('releaseTableExistsSql(');
     expect(all).not.toContain(preConfiguration('${releaseRevisionTable(scope)}'));
   });
 

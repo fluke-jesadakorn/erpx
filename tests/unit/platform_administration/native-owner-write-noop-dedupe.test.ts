@@ -55,12 +55,15 @@ describe('platform administration native owner-write no-op dedupe', () => {
   it('keeps one canonical release-version guard and selects the row lock from the native contract', () => {
     const text = source('adapters/release-acceptance.ts');
     const versionGuardWhere = "company_id=? AND id=? AND version=? AND revoked_at IS NULL";
-    expect(text).toContain(`const RELEASE_VERSION_GUARD_SQL = releaseAcceptanceExistsSql('${versionGuardWhere}')`);
-    expect(text).not.toContain('export const RELEASE_VERSION_GUARD_SQL');
-    expect(text.match(/RELEASE_VERSION_GUARD_SQL/g)).toHaveLength(4); // declaration + review, revoke, evidence guards
+    // The guard bytes now live once in the Rust-owned JSON contract; the
+    // caller selects the single pl_guard_release_version kind.
+    expect(source('adapters/release-guard-plan-sources.json').split(versionGuardWhere).length - 1).toBe(1);
+    expect(text).not.toContain(versionGuardWhere);
+    expect(text).toContain("nativeReleaseGuard(db,key,'release-version','pl_guard_release_version',[actor.companyId,id,input.expectedVersion])");
+    expect(text).not.toContain('RELEASE_VERSION_GUARD_SQL');
+    expect(text.match(/'pl_guard_release_version'/g)).toHaveLength(3); // review, revoke, evidence guards
     expect(text.match(/nativePlatformLock\(db,"pl_lock_release_row"/g)).toHaveLength(2); // review and revoke
     expect(text).not.toContain('FOR UPDATE');
-    expect(text.match(new RegExp(versionGuardWhere.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(1);
   });
 
   it('keeps one canonical revision read and reuses it in the share-lock, PMS and release acceptance', () => {
@@ -93,7 +96,8 @@ describe('platform administration native owner-write no-op dedupe', () => {
     expect(`${predicate}\n${acceptance}`.split(latestBody).length - 1).toBe(0);
     expect(predicate).toContain("releaseAcceptanceRowSql('latest.id', `latest.company_id=${companyExpression} AND latest.scope_version=${scopeExpression}`");
     expect(predicate).toContain("latestReleaseIdSql('release.company_id', 'release.scope_version')");
-    expect(acceptance).toContain("latestReleaseIdSql('?','?')");
+    expect(acceptance).toContain("nativeReleaseGuard(db,key,'release-latest','pl_guard_release_latest',[actor.companyId,id,actor.companyId,scope])");
+    expect(acceptance).not.toContain("latestReleaseIdSql('?','?')");
     expect(acceptance).not.toContain('WHERE latest.company_id=?');
   });
 
@@ -105,7 +109,11 @@ describe('platform administration native owner-write no-op dedupe', () => {
     expect(predicate).toContain('projectionSourceHeadSql(count, organizationPlatformSources.organization_nodes,');
     expect(`${predicate}\n${acceptance}`.split("organization_nodes}) ${options.qualifier ?? 'organization_nodes'} WHERE").length - 1).toBe(0);
     expect(predicate).toContain("activeBranchCountSql('release.company_id', { qualifier: 'branch' })");
-    expect(acceptance).toContain("activeBranchCountSql('?')");
+    // The branch count now lives inside the Rust-owned establishment and
+    // currency guard kinds; the caller selects those kinds.
+    expect(acceptance).toContain("nativeReleaseGuard(db, key, 'release-establishment', 'pl_guard_release_establishment', [actor.companyId])");
+    expect(acceptance).toContain("nativeReleaseGuard(db, key, 'release-currency', 'pl_guard_release_currency', [actor.companyId])");
+    expect(acceptance).not.toContain("activeBranchCountSql('?')");
     expect(acceptance).not.toContain("activeBranchCountSql('?', { countAlias: 'count' })");
     expect(acceptance).not.toContain(branchBody);
     expect(predicate).not.toContain("branch WHERE branch.company_id=release.company_id");
@@ -119,7 +127,8 @@ describe('platform administration native owner-write no-op dedupe', () => {
     expect(predicate).toContain("projectionSourceHeadSql(columns, organizationPlatformSources.company_business_acceptance, 'company_business_acceptance'");
     expect(`${predicate}\n${acceptance}`.split(setupBody).length - 1).toBe(0);
     expect(predicate).toContain("businessAcceptanceSetupSql");
-    expect(acceptance).toContain("businessAcceptanceSetupSql('?', { acceptedVersion: '?' })");
+    expect(acceptance).toContain("nativeReleaseGuard(db, key, 'release-setup', 'pl_guard_release_setup', [actor.companyId, setupVersion])");
+    expect(acceptance).not.toContain("businessAcceptanceSetupSql('?', { acceptedVersion: '?' })");
     expect(acceptance).not.toContain("businessAcceptanceSetupSql('?', { columns: 'version,status' })");
     expect(acceptance).not.toContain("SELECT 1 FROM (${organizationPlatformSources.company_business_acceptance})");
     expect(acceptance).not.toContain("SELECT version,status FROM (${organizationPlatformSources.company_business_acceptance})");
