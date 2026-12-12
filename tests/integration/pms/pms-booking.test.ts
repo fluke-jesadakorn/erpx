@@ -1,7 +1,6 @@
 import { cancellationEligibility, localDeadline } from "@erpx/pms-server/public/rules/pms-booking";
 import {
   bookingPaymentStatus,
-  cancelPublicReservation,
   manageBooking,
   bookingCatalog,
   bookingSnapshot,
@@ -9,7 +8,6 @@ import {
   bookingSummary,
   deliverBookingEmails,
   bookingRateLimit,
-  recoverBooking,
   requestBookingRefund,
 } from "@erpx/pms-server/public/pms-booking";
 import {guestBookingDocument} from "@erpx/pms-server/public/pms/guest-document";
@@ -244,44 +242,11 @@ it("never exposes another Holding's booking through a token or confirmation", as
     manageBooking(env.H002_DB, await token(b.id), now),
   ).rejects.toThrow(/access link/);
 });
-it("cancels all rooms once and restores inventory without fees", async () => {
-  const b = await bookPublic(),
-    t = await token(b.id);
-  expect((await manageBooking(db, t, now)).cancellation.allowed).toBe(true);
-  const a = await cancelPublicReservation(db, "acme", t, delivery, now),
-    again = await cancelPublicReservation(db, "acme", t, delivery, now);
-  expect(a.state).toBe("cancelled");
-  expect(again.state).toBe("cancelled");
-  const s = await snapshot();
-  expect(availability(s, typeId, "2026-09-05").available).toBe(1);
-  expect(records(s, "entry")).toHaveLength(0);
-  expect(
-    await db
-      .prepare(
-        "SELECT count(*) n FROM pms_booking_emails WHERE reservation_id=? AND kind='cancellation'",
-      )
-      .bind(b.id)
-      .first("n"),
-  ).toBe(1);
-});
-it("rejects cancellation at the exact cutoff and after partial arrival or financial activity", async () => {
-  const b = await bookPublic(),
-    t = await token(b.id);
-  await expect(
-    cancelPublicReservation(db, "acme", t, delivery, b.policy!.deadline),
-  ).rejects.toThrow(/deadline/);
+it("guest eligibility refuses a stay that is no longer reserved", async () => {
+  const b = await bookPublic();
   const s = await snapshot();
   record(s, "stay", records(s, "stay")[0].id).data.state = "in_house";
   expect(cancellationEligibility(s, b.id, now).allowed).toBe(false);
-  const guestAccount = records(await snapshot(), "guest_account")[0];
-  await cmd("charge.add", {
-    guestAccountId: guestAccount.id,
-    description: "Extra service",
-    price: 100,
-  });
-  await expect(
-    cancelPublicReservation(db, "acme", t, delivery, now),
-  ).rejects.toThrow(/financial activity/);
 });
 it("filters inventory reads away from guest and financial history", async () => {
   await bookPublic();
@@ -327,26 +292,11 @@ it("delivers a queued confirmation in a release process without enabling live pa
   expect(send).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(send.mock.calls[0][1]?.body)).subject).toContain('Booking confirmation');
 });
-it("expires access links and provides non-enumerating email recovery", async () => {
+it("expires access links", async () => {
   const b = await bookPublic();
   await expect(
     manageBooking(db, await token(b.id), now + 8 * 86400000),
   ).rejects.toThrow(/access link/);
-  const a = await recoverBooking(
-      db,
-      "acme",
-      { number: b.number, email: "guest@example.test" },
-      delivery,
-      now + 8 * 86400000,
-    ),
-    other = await recoverBooking(
-      db,
-      "acme",
-      { number: b.number, email: "wrong@example.test" },
-      delivery,
-      now,
-    );
-  expect(a).toEqual(other);
   expect(
     (await manageBooking(db, await token(b.id), now + 8 * 86400000)).number,
   ).toBe(b.number);
@@ -468,14 +418,17 @@ it('package Booking retains a shorter stay and cancellation while draining witho
  await expect(publicChangeQuote(db,access,'change',{items:[{stayId:stay.id,room:selection({departure:'2026-09-08'})}]},delivery,now+1000)).rejects.toMatchObject({code:'PACKAGE_DRAINING'});
  const reduced=await publicChangeQuote(db,access,'change',{items:[{stayId:stay.id,room:selection({departure:'2026-09-06'})}]},delivery,now+1000),changeKey=key();
  await confirmBookingChange(db,'acme',access,reduced.token,changeKey,delivery,now+1001);await confirmBookingChange(db,'acme',access,reduced.token,changeKey,delivery,now+1002);
- expect(record(await snapshot(),'stay',stay.id).data.departure).toBe('2026-09-06');expect((await cancelPublicReservation(db,'acme',access,delivery,now+2000)).state).toBe('cancelled');
+ expect(record(await snapshot(),'stay',stay.id).data.departure).toBe('2026-09-06');
+const reserved = records(await snapshot(), "stay").filter(st => st.data.reservationId === booking.id && st.data.state === "reserved");
+const cancelQuote = await publicChangeQuote(db, access, "cancel", { items: reserved.map(st => ({ stayId: st.id })) }, delivery, now + 2000);
+await confirmBookingChange(db, "acme", access, cancelQuote.token, key(), delivery, now + 2000);
+expect((await manageBooking(db, access, now + 2000)).state).toBe("cancelled");
  expect((await readCompanyPackageGrants(db,f.company)).map(grant=>grant.packageId)).toEqual(['pms']);expect(await db.prepare('SELECT count(*) n FROM command_assertions').first()).toEqual({n:0});
 });
 it('package Booking retains unpaid mail and non-enumerating recovery until history is purchased',async()=>{
  const booking=await bookPublic(),access=await token(booking.id),send=vi.fn<typeof fetch>().mockImplementation(Object.assign(async()=>Response.json({id:'native-mail-only'}),{preconnect:fetch.preconnect}));
  const mail=await db.prepare('SELECT id,state,attempts FROM pms_booking_emails WHERE reservation_id=?').bind(booking.id).first<{id:string;state:string;attempts:number}>();
  vi.stubEnv('ERPX_PMS_PACKAGE_ENFORCEMENT','enforced');await expect(manageBooking(db,access,now+1000)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
- expect(await recoverBooking(db,'acme',{number:booking.number,email:'guest@example.test'},delivery,now+1000)).toEqual(await recoverBooking(db,'acme',{number:'missing',email:'nobody@example.test'},delivery,now+1000));
  expect(await db.prepare('SELECT count(*) n FROM pms_booking_emails WHERE reservation_id=?').bind(booking.id).first()).toEqual({n:1});
  await db.prepare('UPDATE pms_booking_emails SET next_attempt_at=0 WHERE id=?').bind(mail!.id).run();
  const ownedSends=()=>send.mock.calls.filter(([,init])=>new Headers(init?.headers).get('Idempotency-Key')===`pms-booking-${mail!.id}`);
@@ -485,7 +438,9 @@ it('package Booking retains unpaid mail and non-enumerating recovery until histo
 it('package Booking keeps private documents, recovery and failed receipt mail after normal Hotel inactivation',async()=>{
  await counterPackage();vi.stubEnv('ERPX_PMS_PACKAGE_ENFORCEMENT','enforced');
  const booking=await bookPublic(),access=await token(booking.id);await counterPackage('draining');
- await cancelPublicReservation(db,'acme',access,delivery,now+1000);
+const reserved = records(await snapshot(), "stay").filter(st => st.data.reservationId === booking.id && st.data.state === "reserved");
+const cancelQuote = await publicChangeQuote(db, access, "cancel", { items: reserved.map(st => ({ stayId: st.id })) }, delivery, now + 1000);
+await confirmBookingChange(db, "acme", access, cancelQuote.token, key(), delivery, now + 1000);
  const bills=records(await snapshot(),'guest_account').filter(row=>row.data.reservationId===booking.id);
  for(const bill of bills)await cmd('guest_account.close',{id:bill.id});
  const documents=await manageBooking(db,access,now+2000),document=await guestBookingDocument(db,access,{id:documents.documents[0].id},now+2000);
@@ -501,7 +456,6 @@ it('package Booking keeps private documents, recovery and failed receipt mail af
  const failed=(await db.prepare('SELECT id,state,attempts FROM pms_booking_emails WHERE reservation_id=?').bind(booking.id).all<{id:string;state:string;attempts:number}>()).results;
  expect(failed.length).toBeGreaterThan(0);expect(failed.every(mail=>mail.state==='failed'&&mail.attempts===8)).toBe(true);
  for(const mail of failed)await cmd('booking.retry_email',{id:mail.id});
- await recoverBooking(db,'acme',{number:booking.number,email:'guest@example.test'},delivery,now+20000);
  await db.prepare("UPDATE pms_booking_emails SET next_attempt_at=0 WHERE reservation_id=? AND state='pending'").bind(booking.id).run();
  const send=vi.fn<typeof fetch>().mockResolvedValue(Response.json({id:'retained-private-receipt'}));await deliverBookingEmails(db,delivery,send,now+21000);
  expect((await db.prepare('SELECT state FROM pms_booking_emails WHERE reservation_id=?').bind(booking.id).all<{state:string}>()).results.every(mail=>mail.state==='sent')).toBe(true);

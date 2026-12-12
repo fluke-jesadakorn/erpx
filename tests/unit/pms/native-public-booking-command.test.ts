@@ -556,6 +556,26 @@ describe('native public-booking manage/catalog/document/recover route + Rust mou
     expect(route).toContain('nativeGuestBookingDocumentCommand(request.headers,holdingSlug,token,body)');
     expect(route).toContain('nativeRecoverBookingCommand(request.headers, holdingSlug, body)');
     expect(route).not.toContain('manageBooking(');
+    expect(route).not.toContain('cancelPublicReservation(');
+    expect(route).not.toContain('recoverBooking(');
+    // Deleted route-dead TS guest fns (cancel/recover): barrel, adapter and
+    // application exports gone; native commands above are the only surface.
+    const barrel = read('modules/pms/server/src/public/pms-booking.ts');
+    expect(barrel).not.toContain('cancelPublicReservation,');
+    expect(barrel).not.toContain('recoverBooking,');
+    const adapter = read('modules/pms/server/src/adapters/pms-booking.ts');
+    expect(adapter).not.toContain('function cancelPublicReservation');
+    expect(adapter).not.toContain('function recoverBooking');
+    const application = read('modules/pms/server/src/application/pms-booking.ts');
+    expect(application).not.toContain('function cancelPublicReservation');
+    expect(application).not.toContain('function recoverBooking');
+    // Scope guards: still-live TS retained — catalog (SSR/directory),
+    // payment status (bookingCheckout delegate), manage (UI type), guards.
+    expect(barrel).toContain('bookingCatalog');
+    expect(barrel).toContain('bookingPaymentStatus');
+    expect(barrel).toContain('manageBooking');
+    expect(barrel).toContain('bookingSnapshot');
+    expect(barrel).toContain('persist');
     // Scope guard: the TS rate-limit orchestration is deliberately retained
     // (OC257 flip #4); this pin must not be read as covering it.
     expect(route).toContain('bookingRateLimit');

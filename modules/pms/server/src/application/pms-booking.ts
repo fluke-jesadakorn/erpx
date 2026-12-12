@@ -1,6 +1,6 @@
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { z } from "zod";
-import { bookingOffers as evaluateOffers, bookingQuote as evaluateQuote, cancellationEligibility, roomSelectionSchema, searchSchema, type BookingSearch } from "@erpx/pms-server/domain/pms-booking";
+import { cancellationEligibility, type BookingSearch } from "@erpx/pms-server/domain/pms-booking";
 import { availability as evaluateAvailability } from "@erpx/pms-server/domain/pms-inventory";
 import { record, records, type Kind, type Property, type Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms, PmsError, type Effects } from "@erpx/pms-ui/lib/pms-engine";
@@ -266,8 +266,6 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
     timeout(): AbortSignal;
 }) {
     // Expiring group reservations use an explicitly supplied application clock.
-    const bookingQuote: typeof evaluateQuote = (s, ...args) => evaluateQuote({ ...s, asOf: s.asOf ?? ports.clock.now() }, ...args);
-    const bookingOffers: typeof evaluateOffers = (s, ...args) => evaluateOffers({ ...s, asOf: s.asOf ?? ports.clock.now() }, ...args);
     const availability: typeof evaluateAvailability = (s, ...args) => evaluateAvailability({ ...s, asOf: s.asOf ?? ports.clock.now() }, ...args);
     async function bookingSnapshot(db: PmsBookingUnit<Effect>, propertyId: string, search?: BookingSearch, lock = false): Promise<Snapshot> {
         const row = await db.readPmsProperties1({ propertyId: propertyId, lock: lock });
@@ -561,66 +559,10 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             return { ...summary, purchases, editableRates: purchases.newWork || purchases.settleExisting ? records(s, "rate").filter(r => r.data.active && r.data.market === "public" && s.property.config.booking?.rateIds.includes(r.id) && (purchases.newWork || oldRates.has(r.id))).map(r => ({ id: r.id, typeId: r.data.typeId, name: r.data.name, roomName: record(s, "room_type", r.data.typeId).data.name })) : [], refundState: refunds[0]?.state ?? null, refunds, documents, dueAtHotel: Math.max(0, summary.total - summary.postedRoomTotal + summary.guestAccountDue - summary.advance), pendingChange: pending ? { attemptToken: paymentToken(pending.id, await ports.bookingEnv()), expiresAt: Number(pending.expires_at) } : null };
         }, async () => ({ propertyId: (await authorizedBooking(db, token, now)).s.property.id, purpose: "history", readOnly: true }));
     }
-    async function cancelPublicReservation(db: PmsBookingRepository<Effect>, slug: string, token: string, env: BookingEnv, now = ports.clock.now()) {
-        const current = await manageBooking(db, token, now);
-        if (current.state === 'cancelled')
-            return current;
-        const quote = await db.publicChangeQuote(token, 'cancel', { items: current.rooms.filter(st => st.state === 'reserved').map(st => ({ stayId: st.id })) }, env, now);
-        await db.confirmBookingChange(slug, token, quote.token, ports.uuid(), env, now);
-        return manageBooking(db, token, now);
-    }
-    async function recoverBooking(db: PmsBookingRepository<Effect>, slug: string, raw: unknown, env: BookingEnv, now = ports.clock.now()) {
-        const v = z
-            .object({
-            number: z.string().trim().min(1).max(100),
-            email: z.string().email().max(254),
-        })
-            .parse(raw);
-        await db.transaction(async (tx) => {
-            const matches = await tx.readPmsRecords3({ number: v.number, email: v.email });
-            if (matches[0] && await tx.purchaseAllowed(matches[0].property_id, "history")) {
-                const s = await bookingSnapshot(tx, matches[0].property_id);
-                await queueMail(tx, s, matches[0].id, slug, "access", env, now);
-            }
-        });
-        return {
-            message: "If these details match a booking, an access link will be emailed to you",
-        };
-    }
     async function bookingRateLimit(db: PmsBookingUnit<Effect>, key: string, limit = 30, now = ports.clock.now()) {
         const bucket = Math.floor(now / 60000), row = await db.readPmsBookingLimits1({ fact0: ports.hash(key), bucket: bucket });
         if (Number(row?.count) > limit)
             throw ports.error(429, "PMS_RATE_LIMIT", "Too many requests. Please wait a minute");
-    }
-    async function staffBookingSearch(actor: WorkContext, propertyId: string, operation: "availability" | "quote", input: unknown) {
-        ports.require(actor, "pms.reservations");
-        const write = await ports.forActor(actor);
-        if (actor.departmentId ||
-            actor.beta ||
-            !(await write.readPmsProperties2({ propertyId: propertyId, companyId: actor.companyId, fact2: (actor.branchId ? [actor.branchId] : []), actor: actor })))
-            throw ports.error(404, "PMS_NOT_FOUND", "Hotel not found in this workspace");
-        await write.requirePurchase({ propertyId, purpose: "history", actor, permission: "pms.reservations" });
-        if (operation === "availability") {
-            const search = searchSchema.parse(input), s = await bookingSnapshot(write, propertyId, search);
-            return bookingOffers(s, search, false, (input as {
-                blockId?: string;
-            }).blockId);
-        }
-        const v = z
-            .object({
-            rooms: z.array(roomSelectionSchema).min(1).max(50),
-            blockId: z.string().default(""),
-        })
-            .parse(input);
-        const search = {
-            ...v.rooms[0],
-            arrival: v.rooms.map((l) => l.arrival).sort()[0],
-            departure: v.rooms
-                .map((l) => l.departure)
-                .sort()
-                .at(-1)!,
-        };
-        return bookingQuote(await bookingSnapshot(write, propertyId, search), v.rooms, v.blockId);
     }
     function bookingError(error: unknown) {
         return error instanceof PmsError
@@ -661,5 +603,5 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             }
         }
     }
-    return { bookingSnapshot, bookingCatalog, persist, queueMail, bookingSummary, bookingCheckout, bookingPaymentStatus, reconcileBookingPayment, authorizedBooking, manageBooking, cancelPublicReservation, recoverBooking, bookingRateLimit, staffBookingSearch, bookingError, deliverBookingEmails };
+    return { bookingSnapshot, bookingCatalog, persist, queueMail, bookingSummary, bookingCheckout, bookingPaymentStatus, reconcileBookingPayment, authorizedBooking, manageBooking, bookingRateLimit, bookingError, deliverBookingEmails };
 }

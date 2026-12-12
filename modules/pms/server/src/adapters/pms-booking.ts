@@ -308,10 +308,7 @@ export function bookingCheckout(db: TransactionalSqlDatabase, slug: string, id: 
 export function bookingPaymentStatus(db: TransactionalSqlDatabase, token: string, env: BookingEnv, now = Date.now()) { return application.bookingPaymentStatus(repository(db), token, env, now); }
 export function authorizedBooking(db: SqlDatabase, token: string, now: number, lock = false) { return application.authorizedBooking(unit(db), token, now, lock); }
 export function manageBooking(db: TransactionalSqlDatabase, token: string, now = Date.now()) { return application.manageBooking(repository(db), token, now); }
-export function cancelPublicReservation(db: TransactionalSqlDatabase, slug: string, token: string, env: BookingEnv, now = Date.now()) { return application.cancelPublicReservation(repository(db), slug, token, env, now); }
-export function recoverBooking(db: TransactionalSqlDatabase, slug: string, raw: unknown, env: BookingEnv, now = Date.now()) { return application.recoverBooking(repository(db), slug, raw, env, now); }
 export function bookingRateLimit(db: SqlDatabase, key: string, limit = 30, now = Date.now()) { return application.bookingRateLimit(unit(db), key, limit, now); }
-export function staffBookingSearch(actor: WorkContext, propertyId: string, operation: "availability" | "quote", input: unknown) { return application.staffBookingSearch(actor, propertyId, operation, input); }
 export function bookingError(error: unknown) { return application.bookingError(error); }
 export function deliverBookingEmails(db: TransactionalSqlDatabase, env: BookingEnv, send: typeof fetch = fetch, now = Date.now()) { return application.deliverBookingEmails(repository(db), env, send, now); }
 export type { BookingEnv, BookingPaymentRow };
