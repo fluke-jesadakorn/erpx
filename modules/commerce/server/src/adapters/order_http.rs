@@ -1617,6 +1617,8 @@ mod tests {
 
     struct DeliveryProbe {
         seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+        bad: bool,
     }
 
     impl CommerceSalesDeliveryHttpBackend for DeliveryProbe {
@@ -1626,16 +1628,30 @@ mod tests {
         ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
             Box::pin(async move {
                 self.seen.lock().unwrap().push(format!(
-                    "deliver|{}|{}|{}|{}|{}|{}",
+                    "deliver|{}|{}|{}|{}|{}|{}|{}|{}",
                     request.host,
                     request.holding_slug,
                     request.order_id,
                     request.idempotency_key,
                     request.command.mode.as_str(),
-                    request.command.lines.len()
+                    request.command.lines.len(),
+                    request.command.reason.as_deref().unwrap_or(""),
+                    request
+                        .command
+                        .lines
+                        .iter()
+                        .map(|line| line.allocations.len())
+                        .sum::<usize>()
                 ));
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
                 Ok(CommerceOrderHttpResponse {
-                    data: serde_json::json!({"id":request.order_id,"fulfillmentId":"delivery-1","version":2,"state":"partially_fulfilled"}),
+                    data: if self.bad {
+                        serde_json::json!({"id":request.order_id})
+                    } else {
+                        serde_json::json!({"id":request.order_id,"fulfillmentId":"delivery-1","version":2,"state":"partially_fulfilled"})
+                    },
                     context: serde_json::json!({"userId":"user"}),
                 })
             })
@@ -1658,11 +1674,21 @@ mod tests {
     }
 
     fn delivery_target(host: &str, slug: &str, seen: Arc<Mutex<Vec<String>>>) -> CommerceSalesDeliveryHttpTarget {
+        delivery_target_with(host, slug, seen, None, false)
+    }
+
+    fn delivery_target_with(
+        host: &str,
+        slug: &str,
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+        bad: bool,
+    ) -> CommerceSalesDeliveryHttpTarget {
         CommerceSalesDeliveryHttpTarget {
             host: host.into(),
             holding_slug: slug.into(),
             origin: format!("https://{host}"),
-            backend: Arc::new(DeliveryProbe { seen }),
+            backend: Arc::new(DeliveryProbe { seen, fail, bad }),
         }
     }
 
@@ -1793,7 +1819,7 @@ mod tests {
         );
         assert_eq!(
             delivered.lock().unwrap().as_slice(),
-            ["deliver|acme.example.test|acme|order-1|commerce-deliver-0001|goods|1"]
+            ["deliver|acme.example.test|acme|order-1|commerce-deliver-0001|goods|1||1"]
         );
     }
 
@@ -1952,5 +1978,280 @@ mod tests {
             body,
             exact(serde_json::json!({"context":{"userId":"user"},"data":{"options":{"salespersons":[]}}}))
         );
+    }
+
+    #[tokio::test]
+    async fn sales_delivery_mixed_default_mode_and_error_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let delivered = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router_with_sales_delivery(
+            vec![target("acme.example.test", "acme", seen.clone(), None, false)],
+            vec![delivery_target("acme.example.test", "acme", delivered.clone())],
+        )
+        .unwrap();
+        let addr = server(router).await;
+        let base = "/api/v1/holdings/acme/commerce";
+        const REQUEST_INVALID: &str =
+            r#"{"error":{"code":"COMMERCE_ORDER_REQUEST_INVALID","message":"Use one bounded Commerce order request."}}"#;
+        const RECEIPT: &str = r#"{"context":{"userId":"user"},"data":{"fulfillmentId":"delivery-1","id":"order-1","state":"partially_fulfilled","version":2}}"#;
+
+        // Mixed delivery carries the retained reason and one available lot
+        // allocation to the delivery backend, never the order backend.
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/orders/order-1/fulfill"),
+                "acme.example.test",
+                None,
+                Some("commerce-deliver-0010"),
+                r#"{"completionMode":"mixed","expectedVersion":3,"date":"2026-11-12","reason":"Customer signed","lines":[{"lineId":"line-1","quantity":"1","allocations":[{"lotId":"lot-1","quantity":"1","disposition":"available"}]}]}"#,
+            ),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (200, RECEIPT));
+
+        // The retained fulfillment schema defaults completionMode to goods.
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/orders/order-1/fulfill"),
+                "acme.example.test",
+                None,
+                Some("commerce-deliver-0011"),
+                r#"{"expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1","allocations":[{"lotId":"lot-1","quantity":"1"}]}]}"#,
+            ),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (200, RECEIPT));
+
+        for (key, expected, request_body) in [
+            (
+                Some("short"),
+                (
+                    422,
+                    r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#,
+                ),
+                GOODS_BODY,
+            ),
+            (
+                Some("commerce-deliver-0012"),
+                (422, REQUEST_INVALID),
+                r#"{"completionMode":"express","expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1"}]}"#,
+            ),
+            (
+                Some("commerce-deliver-0013"),
+                (422, REQUEST_INVALID),
+                r#"{"completionMode":"goods","expectedVersion":3,"date":"2026-02-30","lines":[{"lineId":"line-1","quantity":"1"}]}"#,
+            ),
+            (
+                Some("commerce-deliver-0014"),
+                (
+                    422,
+                    r#"{"error":{"code":"COMMERCE_DELIVERY_REQUEST_INVALID","message":"Use one bounded current sales delivery request."}}"#,
+                ),
+                r#"{"completionMode":"goods","expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1"},{"lineId":"line-1","quantity":"1"}]}"#,
+            ),
+            (
+                Some("commerce-deliver-0015"),
+                (422, REQUEST_INVALID),
+                r#"{"completionMode":"goods","expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1.0000"}]}"#,
+            ),
+            (
+                Some("commerce-deliver-0016"),
+                (422, REQUEST_INVALID),
+                r#"{"completionMode":"goods","expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1","allocations":[{"lotId":"lot-1","quantity":"1","manufacturedDate":"2026-10-01"}]}]}"#,
+            ),
+            (
+                Some("commerce-deliver-0017"),
+                (
+                    422,
+                    r#"{"error":{"code":"QUARANTINE_DELIVERY_FORBIDDEN","message":"Release quality-held stock before delivering it; a delivery cannot move quarantined quantities."}}"#,
+                ),
+                r#"{"completionMode":"goods","expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1","allocations":[{"lotId":"lot-1","quantity":"1","disposition":"quarantine","quarantineReason":"Damaged carton","quarantineDueDate":"2026-11-20"}]}]}"#,
+            ),
+        ] {
+            let (status, body, _) = http(
+                addr,
+                post(
+                    &format!("{base}/orders/order-1/fulfill"),
+                    "acme.example.test",
+                    None,
+                    key,
+                    request_body,
+                ),
+            )
+            .await;
+            assert_eq!((status, body.as_str()), expected, "{request_body}");
+        }
+        assert_eq!(
+            delivered.lock().unwrap().as_slice(),
+            [
+                "deliver|acme.example.test|acme|order-1|commerce-deliver-0010|mixed|1|Customer signed|1",
+                "deliver|acme.example.test|acme|order-1|commerce-deliver-0011|goods|1||1",
+            ]
+        );
+        assert!(seen.lock().unwrap().is_empty());
+
+        // A delivery backend failure keeps its exact code, message and status.
+        let failing_seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router_with_sales_delivery(
+            vec![target("acme.example.test", "acme", seen.clone(), None, false)],
+            vec![delivery_target_with(
+                "acme.example.test",
+                "acme",
+                failing_seen.clone(),
+                Some(BusinessError::new(
+                    FailureKind::Conflict,
+                    "SALES_DELIVERY_CHANGED",
+                    "The order changed. Reload and try again.",
+                )),
+                false,
+            )],
+        )
+        .unwrap();
+        let addr = server(router).await;
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/orders/order-1/fulfill"),
+                "acme.example.test",
+                None,
+                Some("commerce-deliver-0018"),
+                GOODS_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (
+                409,
+                r#"{"error":{"code":"SALES_DELIVERY_CHANGED","message":"The order changed. Reload and try again."}}"#
+            )
+        );
+        assert_eq!(failing_seen.lock().unwrap().len(), 1);
+
+        // A malformed delivery receipt fails closed as a source failure.
+        let bad_seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router_with_sales_delivery(
+            vec![target("acme.example.test", "acme", seen.clone(), None, false)],
+            vec![delivery_target_with(
+                "acme.example.test",
+                "acme",
+                bad_seen,
+                None,
+                true,
+            )],
+        )
+        .unwrap();
+        let addr = server(router).await;
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/orders/order-1/fulfill"),
+                "acme.example.test",
+                None,
+                Some("commerce-deliver-0019"),
+                GOODS_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (
+                503,
+                r#"{"error":{"code":"COMMERCE_ORDER_SOURCE_INVALID","message":"The current Commerce order source is invalid."}}"#
+            )
+        );
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn sales_delivery_router_plan_routes_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router_with_sales_delivery(
+            vec![target("acme.example.test", "acme", seen.clone(), None, false)],
+            Vec::new(),
+        )
+        .unwrap();
+        let addr = server(router).await;
+        let base = "/api/v1/holdings/acme/commerce";
+        const NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        const REQUEST_INVALID: &str =
+            r#"{"error":{"code":"COMMERCE_ORDER_REQUEST_INVALID","message":"Use one bounded Commerce order request."}}"#;
+
+        let (status, body, headers) = http(
+            addr,
+            post(
+                &format!("{base}/command-plan"),
+                "acme.example.test",
+                None,
+                None,
+                r#"{"kind":"commerce_rd_pms_warehouse_active","values":["company-1"]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"data":{"statements":[{"sql":"SELECT 1 FROM commerce_warehouses WHERE company_id=? AND status='active' LIMIT 1","values":["company-1"]}]}}))
+        );
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/command-plan"),
+                "evil.example.test",
+                None,
+                None,
+                r#"{"kind":"commerce_rd_pms_warehouse_active","values":["company-1"]}"#,
+            ),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (404, NOT_FOUND));
+
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/command-plan?print=1"),
+                "acme.example.test",
+                None,
+                None,
+                r#"{"kind":"commerce_rd_pms_warehouse_active","values":["company-1"]}"#,
+            ),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/lock-plan"),
+                "acme.example.test",
+                None,
+                None,
+                r#"{"kind":"commerce_lock_orders_writer","values":[]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"data":{"statements":[{"sql":"LOCK TABLE commerce_orders IN SHARE ROW EXCLUSIVE MODE","values":[]}]}}))
+        );
+
+        let (status, body, _) = http(
+            addr,
+            post(
+                &format!("{base}/lock-plan"),
+                "acme.example.test",
+                None,
+                None,
+                r#"{"kind":"commerce_lock_orders_writer","values":["company-1"]}"#,
+            ),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+        assert!(seen.lock().unwrap().is_empty());
     }
 }
