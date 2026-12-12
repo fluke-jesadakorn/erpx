@@ -22,8 +22,9 @@ import { hospitalityOwnerProjectionSources as pmsProjectionSources } from '@erpx
 import { snapshotMoney, snapshotMoneyReversal } from '@erpx/finance-server/public/company-money';
 import { scaledAmount } from '@erpx/commerce-ui/lib/commerce-math';
 import {
-  businessDate as evaluateBusinessDate, money, portion, qty, saleAmounts, type PosAccounts,
+  businessDate as evaluateBusinessDate, type PosAccounts,
 } from '@erpx/pos-server/public/rules/pos';
+import { portion } from '@erpx/pos-server/domain/pos';
 import {
   audit, completeRefundPayment, config, enqueue, fail, id, num, openPeriod, pair, posting,
   receivePayment, releaseUnpaidReservations, reserve, scopeRow, str, type PosRow,
@@ -78,6 +79,17 @@ export function posSeedCommand(database: PostgresDatabase) {
   };
 }
 
+// Retired owner definitions (58dac1c709 removed the exports); kept verbatim.
+const money = z.number().int().min(0).max(99999999999);
+const qty = z.number().int().positive().max(999999999);
+function saleAmounts(quantity: number, price: number, taxBps: number, inclusive: boolean, discount = 0) {
+  const gross = scaledAmount(price, quantity, 1000);
+  if (discount > gross) throw new Error('DISCOUNT_EXCEEDS_PRICE');
+  const discounted = gross - discount;
+  const subtotal = inclusive ? scaledAmount(discounted, 10000, 10000 + taxBps) : discounted;
+  const tax = inclusive ? discounted - subtotal : scaledAmount(subtotal, taxBps, 10000);
+  return { subtotal, tax, total: subtotal + tax, discount };
+}
 const businessDate = (date = new Date(Date.now())) => evaluateBusinessDate('Asia/Bangkok', date);
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const keySchema = z.string().regex(/^[a-zA-Z0-9:_.-]{8,180}$/);
