@@ -28,7 +28,12 @@ pub use crate::adapters::calendar_read_pg::{
     CALENDAR_HISTORY_SQL, CalendarReadCommand, INTERVAL_BOUNDS_SQL, arity, execute_calendar_read,
     supported, validate,
 };
+pub use crate::adapters::calendar_task_ports::{
+    ClearanceAttachmentBinder, CollaborationTaskPorts, can_complete_clearance,
+    clearance_permission, execute_retirement_notice, require_clearance_completion_gates_on,
+    require_clearance_plan_on,
+};
 pub use crate::application::calendar::{
     CalendarActor, CalendarService, CalendarShiftReschedule, CalendarTaskPortFuture,
-    CalendarTaskPorts, CalendarTaskView, bangkok_today,
+    CalendarTaskPorts, CalendarTaskView, bangkok_today, command_unavailable,
 };

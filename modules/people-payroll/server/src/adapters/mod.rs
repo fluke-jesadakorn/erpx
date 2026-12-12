@@ -34,6 +34,7 @@ pub(crate) mod people_lifecycle_work;
 pub(crate) mod expense_ports;
 pub(crate) mod people_work_source;
 pub(crate) mod retirement_work;
+pub(crate) mod calendar_shift_reschedule;
 pub(crate) mod roster_position_exit_postgres;
 pub(crate) mod workforce;
 pub(crate) mod workforce_reference;

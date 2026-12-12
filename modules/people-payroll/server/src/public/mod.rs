@@ -78,6 +78,7 @@ pub mod people_lifecycle_work;
 pub mod expense_ports;
 pub mod people_work_source;
 pub mod retirement_work;
+pub mod calendar_shift_reschedule;
 
 /// Native Holding people-public-directory owner port and router.
 pub mod holding_directory {
