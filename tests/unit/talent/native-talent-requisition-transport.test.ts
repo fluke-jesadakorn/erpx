@@ -153,12 +153,19 @@ describe('native Talent requisition transport',()=>{
   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
   delete process.env.ERPX_NATIVE_TALENT_CONFIG;
   expect(nativeTalentAvailable()).toBe(false);
-  expect(await nativeTalentWorkspace(actor as never)).toBeUndefined();
-  expect(await nativeTalentRequisitionCommand(
+  await expect(nativeTalentWorkspace(actor as never)).rejects.toMatchObject({status:503,code:'NATIVE_TALENT_UNAVAILABLE'});
+  await expect(nativeTalentRequisitionCommand(
     actor as never,
     {entity:'requisition',jobTitle:'Service specialist',openings:2,targetStartDate:'2026-11-01',description:'Serve customer cases.'},
     'talent-requisition-command-9',
-  )).toBeUndefined();
+  )).rejects.toMatchObject({status:503,code:'NATIVE_TALENT_UNAVAILABLE'});
+  await expect(nativeTalentLifecycleCommand(
+    new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
+    actor as never,
+    'acme',
+    {entity:'candidate',legalName:'Candidate',email:'candidate@example.test',consentEvidence:'Consent',retentionUntil:'2027-01-01'},
+    'talent-lifecycle-command-9',
+  )).rejects.toMatchObject({status:503,code:'NATIVE_TALENT_UNAVAILABLE'});
   if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
  });
 
