@@ -335,15 +335,19 @@ mod tests {
 
     #[derive(Default)]
     struct FakeBackend {
-        seen: Mutex<Vec<(String, String)>>,
+        seen: Mutex<Vec<(String, String, bool, Option<String>, Option<String>, i64)>>,
     }
 
     impl OwnerWriteBackend for FakeBackend {
         fn statement<'a>(&'a self, request: OwnerWriteRequest<'a>) -> OwnerWriteFuture<'a> {
-            self.seen
-                .lock()
-                .unwrap()
-                .push((request.command.kind.clone(), request.key.to_owned()));
+            self.seen.lock().unwrap().push((
+                request.command.kind.clone(),
+                request.key.to_owned(),
+                request.system,
+                request.command.target.clone(),
+                request.command.predicate.clone(),
+                request.command.now,
+            ));
             Box::pin(async {
                 Ok(NotificationStatement {
                     sql: "UPDATE t SET v=? WHERE id=?".to_owned(),
@@ -434,7 +438,11 @@ mod tests {
             backend.seen.lock().unwrap().as_slice(),
             [(
                 "social_post_version_step".to_owned(),
-                "owner-key-0001".to_owned()
+                "owner-key-0001".to_owned(),
+                false,
+                None,
+                None,
+                1,
             )]
         );
     }
@@ -460,5 +468,380 @@ mod tests {
         .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    fn browser_state(backend: Arc<FakeBackend>) -> Arc<AppState> {
+        state(OwnerWriteTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend,
+        })
+    }
+
+    async fn status_and_bytes(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn error_bytes(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    #[tokio::test]
+    async fn browser_success_bytes_and_headers_match_the_retained_ts() {
+        let backend = Arc::new(FakeBackend::default());
+        let response = write(
+            State(browser_state(backend.clone())),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("owner-key-0010"),
+                r#"{"kind":"social_post_version_step","values":[1,"id",2],"now":1799999999000}"#,
+            ),
+        )
+        .await;
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(
+            response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let (status, bytes) = status_and_bytes(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            bytes,
+            r#"{"data":{"sql":"UPDATE t SET v=? WHERE id=?","values":[1,"id"]}}"#
+        );
+        assert_eq!(
+            backend.seen.lock().unwrap().as_slice(),
+            [(
+                "social_post_version_step".to_owned(),
+                "owner-key-0010".to_owned(),
+                false,
+                None,
+                None,
+                1799999999000,
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn browser_error_bytes_match_the_retained_ts_envelope() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = browser_state(backend.clone());
+        let good_key = Some("owner-key-0011");
+        let good_origin = Some("https://acme.example.test");
+        let valid_body = r#"{"kind":"social_post_version_step","values":[1]}"#;
+        let too_many = format!(
+            r#"{{"kind":"social_post_version_step","values":[{}]}}"#,
+            vec!["1"; 65].join(",")
+        );
+        let cases: Vec<(String, Option<&str>, Option<&str>, StatusCode, String)> = vec![
+            (
+                "other".into(),
+                good_origin,
+                good_key,
+                StatusCode::NOT_FOUND,
+                error_bytes("NOT_FOUND", "Not found."),
+            ),
+            (
+                "acme".into(),
+                Some("https://evil.test"),
+                good_key,
+                StatusCode::FORBIDDEN,
+                error_bytes("ORIGIN_FORBIDDEN", "Use the application origin."),
+            ),
+            (
+                "acme".into(),
+                good_origin,
+                None,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                error_bytes(
+                    "COMMAND_KEY_REQUIRED",
+                    "A valid Idempotency-Key is required.",
+                ),
+            ),
+            (
+                "acme".into(),
+                good_origin,
+                Some("short"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                error_bytes(
+                    "COMMAND_KEY_REQUIRED",
+                    "A valid Idempotency-Key is required.",
+                ),
+            ),
+        ];
+        for (slug, origin, key, expected_status, expected_bytes) in cases {
+            let response = write(
+                State(state.clone()),
+                Path(slug),
+                post(origin, key, valid_body),
+            )
+            .await;
+            assert_eq!(
+                status_and_bytes(response).await,
+                (expected_status, expected_bytes)
+            );
+        }
+        let body_cases: Vec<(&str, String)> = vec![
+            (
+                "not json",
+                error_bytes("INVALID_JSON", "Provide a valid collaboration command."),
+            ),
+            (
+                "[]",
+                error_bytes(
+                    "COLLABORATION_INPUT_INVALID",
+                    "Provide a valid collaboration value.",
+                ),
+            ),
+            (
+                r#"{"kind":"social_post_version_step","values":[1],"recordId":"x"}"#,
+                error_bytes(
+                    "COLLABORATION_OWNER_WRITE_INVALID",
+                    "Review the owner write request.",
+                ),
+            ),
+            (
+                r#"{"kind":"social_post_version_step","values":[]}"#,
+                error_bytes(
+                    "COLLABORATION_OWNER_WRITE_INVALID",
+                    "Review the owner write request.",
+                ),
+            ),
+            (
+                &too_many,
+                error_bytes(
+                    "COLLABORATION_OWNER_WRITE_INVALID",
+                    "Review the owner write request.",
+                ),
+            ),
+            (
+                r#"{"kind":"msg_rename","values":[1,2],"target":"evil"}"#,
+                error_bytes(
+                    "COLLABORATION_OWNER_WRITE_INVALID",
+                    "Review the owner write request.",
+                ),
+            ),
+            (
+                r#"{"kind":"social_post_version_step","values":[1],"predicate":"TRUE; DROP TABLE x"}"#,
+                error_bytes(
+                    "COLLABORATION_OWNER_WRITE_INVALID",
+                    "Review the owner write request.",
+                ),
+            ),
+        ];
+        for (body, expected_bytes) in body_cases {
+            let response = write(
+                State(state.clone()),
+                Path("acme".into()),
+                post(good_origin, good_key, body),
+            )
+            .await;
+            assert_eq!(
+                status_and_bytes(response).await,
+                (StatusCode::UNPROCESSABLE_ENTITY, expected_bytes)
+            );
+        }
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn duplicate_idempotency_key_is_rejected_like_the_retained_ts_surfaces() {
+        let backend = Arc::new(FakeBackend::default());
+        let request = Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("content-type", "application/json")
+            .header("origin", "https://acme.example.test")
+            .header("idempotency-key", "owner-key-0012")
+            .header("idempotency-key", "owner-key-0013")
+            .body(Body::from(
+                r#"{"kind":"social_post_version_step","values":[1]}"#,
+            ))
+            .unwrap();
+        let response = write(
+            State(browser_state(backend.clone())),
+            Path("acme".into()),
+            request,
+        )
+        .await;
+        assert_eq!(
+            status_and_bytes(response).await,
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                error_bytes(
+                    "COLLABORATION_REQUEST_INVALID",
+                    "Use one unambiguous request header value.",
+                )
+            )
+        );
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn company_route_matches_the_retained_ts_system_variant() {
+        let backend = Arc::new(FakeBackend::default());
+        let body = r#"{"kind":"msg_room_insert","values":[1],"now":5}"#;
+        let make_state = |default: Option<Arc<dyn OwnerWriteBackend>>| {
+            Arc::new(AppState {
+                targets: BTreeMap::new(),
+                company_targets: BTreeMap::from([(
+                    "acme-co".to_owned(),
+                    backend.clone() as Arc<dyn OwnerWriteBackend>,
+                )]),
+                system_backend: None,
+                default_company: default,
+            })
+        };
+        let response = company_write(
+            State(make_state(None)),
+            Path("acme-co".into()),
+            post(None, Some("owner-key-0014"), body),
+        )
+        .await;
+        let (status, bytes) = status_and_bytes(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            bytes,
+            r#"{"data":{"sql":"UPDATE t SET v=? WHERE id=?","values":[1,"id"]}}"#
+        );
+        let response = company_write(
+            State(make_state(None)),
+            Path("other-co".into()),
+            post(None, Some("owner-key-0014"), body),
+        )
+        .await;
+        assert_eq!(
+            status_and_bytes(response).await,
+            (
+                StatusCode::NOT_FOUND,
+                error_bytes("NOT_FOUND", "Not found.")
+            )
+        );
+        let fallback: Arc<dyn OwnerWriteBackend> = backend.clone();
+        let response = company_write(
+            State(make_state(Some(fallback))),
+            Path("other-co".into()),
+            post(None, Some("owner-key-0014"), body),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(
+            backend.seen.lock().unwrap().as_slice(),
+            [
+                (
+                    "msg_room_insert".to_owned(),
+                    "owner-key-0014".to_owned(),
+                    false,
+                    None,
+                    None,
+                    5,
+                ),
+                (
+                    "msg_room_insert".to_owned(),
+                    "owner-key-0014".to_owned(),
+                    false,
+                    None,
+                    None,
+                    5,
+                ),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn system_route_matches_the_retained_ts_unscoped_variant() {
+        let backend = Arc::new(FakeBackend::default());
+        let make_state = || {
+            Arc::new(AppState {
+                targets: BTreeMap::new(),
+                company_targets: BTreeMap::new(),
+                system_backend: Some(backend.clone() as Arc<dyn OwnerWriteBackend>),
+                default_company: None,
+            })
+        };
+        let response = system_write(
+            State(make_state()),
+            post(
+                None,
+                Some("owner-key-0015"),
+                r#"{"kind":"social_post_version_step","values":[1],"now":7}"#,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let response = system_write(
+            State(make_state()),
+            post(
+                None,
+                Some("owner-key-0015"),
+                r#"{"kind":"msg_room_insert","values":[1]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(
+            status_and_bytes(response).await,
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                error_bytes(
+                    "COLLABORATION_OWNER_WRITE_INVALID",
+                    "Review the owner write request.",
+                )
+            )
+        );
+        let response = system_write(
+            State(make_state()),
+            post(
+                None,
+                None,
+                r#"{"kind":"social_post_version_step","values":[1]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(
+            status_and_bytes(response).await,
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                error_bytes(
+                    "COMMAND_KEY_REQUIRED",
+                    "A valid Idempotency-Key is required.",
+                )
+            )
+        );
+        assert_eq!(
+            backend.seen.lock().unwrap().as_slice(),
+            [(
+                "social_post_version_step".to_owned(),
+                "owner-key-0015".to_owned(),
+                true,
+                None,
+                None,
+                7,
+            )]
+        );
+    }
+
+    #[test]
+    fn company_configuration_rejects_empty_or_duplicate_companies() {
+        let backend: Arc<dyn OwnerWriteBackend> = Arc::new(FakeBackend::default());
+        assert!(owner_write_company_router(vec![("acme-co".into(), backend.clone())]).is_ok());
+        assert!(owner_write_company_router(vec![("".into(), backend.clone())]).is_err());
+        assert!(
+            owner_write_company_router(vec![
+                ("acme-co".into(), backend.clone()),
+                ("acme-co".into(), backend),
+            ])
+            .is_err()
+        );
     }
 }
