@@ -87,6 +87,229 @@ impl erpx_collaboration_server::public::calendar_http::RosterShiftRescheduler
     }
 }
 
+/// People-payroll run read adapted to the collaboration
+/// `ClearancePayrollAccess` port: converts the calendar actor
+/// 1:1 into `PayrollReadActor` (expiry threaded by the session
+/// actor port, OC755 §4) and delegates to
+/// `require_payroll_run_access_on` on the caller's connection.
+/// Business errors pass through; a missing expiry fact or an
+/// invalid typed id fails closed unavailable.
+struct PeoplePayrollRunAccessChecker;
+
+impl erpx_collaboration_server::public::calendar_http::ClearancePayrollAccess
+    for PeoplePayrollRunAccessChecker
+{
+    fn require_payroll_run_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a erpx_collaboration_server::public::calendar_http::CalendarActor,
+        run_id: &'a str,
+        now: i64,
+    ) -> erpx_collaboration_server::public::calendar_http::CalendarTaskPortFuture<'a, ()> {
+        Box::pin(async move {
+            fn unavailable() -> BusinessError {
+                erpx_collaboration_server::public::calendar_http::command_unavailable()
+            }
+            let read_actor =
+                erpx_people_payroll_server::public::payroll_summary::PayrollReadActor {
+                    company_id: CompanyId::new(actor.company_id.clone())
+                        .map_err(|_| unavailable())?,
+                    branch_id: actor
+                        .branch_id
+                        .clone()
+                        .map(RecordId::new)
+                        .transpose()
+                        .map_err(|_| unavailable())?,
+                    department_id: actor
+                        .department_id
+                        .clone()
+                        .map(RecordId::new)
+                        .transpose()
+                        .map_err(|_| unavailable())?,
+                    permissions: actor.permissions.clone(),
+                    expires_at: actor.expires_at.ok_or_else(unavailable)?,
+                };
+            erpx_people_payroll_server::public::payroll_run::require_payroll_run_access_on(
+                connection,
+                &read_actor,
+                run_id,
+                TimestampMillis::new(now),
+            )
+            .await
+        })
+    }
+}
+
+/// Finance journal read adapted to the collaboration
+/// `ClearanceJournalAccess` port: converts the calendar actor
+/// 1:1 into the typed `FinanceActor` and delegates to
+/// `require_journal_exists_on` on the caller's connection, discarding
+/// the witness-bound detail. Business errors pass through;
+/// persistence and conversion failures fail closed unavailable.
+///
+/// B3 FLAG (OC755 §7): `require_journal_exists_on` is stricter than the
+/// TS `journalDetail` — its ancestry fence 404s non-manual root
+/// journals (e.g. payroll-posted/system). Completion is refused,
+/// never wrongly admitted; a generic finance existence fn was not
+/// sketched in OC755, so this binds `require_journal_exists_on` as-is.
+struct FinanceJournalAccessChecker;
+
+impl erpx_collaboration_server::public::calendar_http::ClearanceJournalAccess
+    for FinanceJournalAccessChecker
+{
+    fn require_journal_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a erpx_collaboration_server::public::calendar_http::CalendarActor,
+        journal_id: &'a str,
+        _now: i64,
+    ) -> erpx_collaboration_server::public::calendar_http::CalendarTaskPortFuture<'a, ()> {
+        Box::pin(async move {
+            fn unavailable() -> BusinessError {
+                erpx_collaboration_server::public::calendar_http::command_unavailable()
+            }
+            let finance_actor = erpx_finance_server::public::FinanceActor {
+                user_id: UserId::new(actor.user_id.clone()).map_err(|_| unavailable())?,
+                holding_id: HoldingId::new(
+                    actor.holding_id.clone().ok_or_else(unavailable)?,
+                )
+                .map_err(|_| unavailable())?,
+                company_id: CompanyId::new(actor.company_id.clone())
+                    .map_err(|_| unavailable())?,
+                assignment_id: AssignmentId::new(
+                    actor.assignment_id.clone().ok_or_else(unavailable)?,
+                )
+                .map_err(|_| unavailable())?,
+            };
+            let id = RecordId::new(journal_id.to_owned()).map_err(|_| unavailable())?;
+            let _detail = erpx_finance_server::public::journal_detail::require_journal_exists_on(
+                connection, &finance_actor, &id,
+            )
+            .await
+            .map_err(|error| match error {
+                PgTransactionError::Business(business) => business,
+                PgTransactionError::Persistence(_) => unavailable(),
+            })?;
+            Ok(())
+        })
+    }
+}
+
+/// Records linked-request + People spending-pool facts for the
+/// finance invoice payment-flow facade, bound 1:1 on the caller's
+/// connection (the two facts Finance cannot read itself).
+struct CalendarInvoiceExternalFacts;
+
+impl erpx_finance_server::public::invoice_payment_flow::InvoicePaymentExternalFactsPort
+    for CalendarInvoiceExternalFacts
+{
+    fn invoice_request<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a erpx_workflow_server::public::flow_resolution::FlowResolutionActor,
+        source_id: Option<&'a str>,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<
+        'a,
+        Option<erpx_workflow_server::public::flow_resolution::InvoiceRequestFact>,
+        BusinessError,
+    > {
+        Box::pin(async move {
+            let fact = erpx_records_server::public::flow_routing_request::read_definitions_request(
+                connection, &actor.company_id, source_id,
+            )
+            .await?;
+            Ok(fact.map(|fact| {
+                erpx_workflow_server::public::flow_resolution::InvoiceRequestFact {
+                    requester_user_id: fact.requester_user_id,
+                    created_by: fact.created_by,
+                    approval_json: fact.approval_json,
+                }
+            }))
+        })
+    }
+
+    fn invoice_spending_users<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a erpx_workflow_server::public::flow_resolution::FlowResolutionActor,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+        role: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError> {
+        Box::pin(async move {
+            erpx_people_payroll_server::public::spending_users::spending_user_ids(
+                connection, &actor.company_id, branch_id, department_id, role, now,
+            )
+            .await
+        })
+    }
+}
+
+/// Finance invoice flow read adapted to the collaboration
+/// `ClearanceInvoiceAccess` port: converts the calendar actor
+/// 1:1 into `FlowResolutionActor` and delegates to
+/// `resolve_invoice_payment_flow` (which binds
+/// `PgFinanceInvoiceFlowGuard` itself), discarding the outcome —
+/// clearance needs existence/visibility, not treasury `can_act`
+/// (blocker B4). Business errors pass through (404
+/// `FLOW_NOT_FOUND`, 503 fence); persistence fails closed.
+struct FinanceInvoiceAccessChecker;
+
+impl erpx_collaboration_server::public::calendar_http::ClearanceInvoiceAccess
+    for FinanceInvoiceAccessChecker
+{
+    fn require_invoice_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a erpx_collaboration_server::public::calendar_http::CalendarActor,
+        invoice_id: &'a str,
+        now: i64,
+    ) -> erpx_collaboration_server::public::calendar_http::CalendarTaskPortFuture<'a, ()> {
+        Box::pin(async move {
+            fn unavailable() -> BusinessError {
+                erpx_collaboration_server::public::calendar_http::command_unavailable()
+            }
+            let flow_actor =
+                erpx_workflow_server::public::flow_resolution::FlowResolutionActor {
+                    user_id: actor.user_id.clone(),
+                    company_id: actor.company_id.clone(),
+                    assignment_id: actor.assignment_id.clone().ok_or_else(unavailable)?,
+                    role: actor.role.clone().ok_or_else(unavailable)?,
+                    branch_id: actor.branch_id.clone(),
+                    department_id: actor.department_id.clone(),
+                    has_inventory_read: actor.has_permission("inventory.read"),
+                    has_commerce_read: actor.has_permission("commerce.read"),
+                    has_leave_evidence_read: actor.has_permission("leave.evidence.read"),
+                    has_authority_context: actor.authority,
+                    session_id: actor.session_id.clone(),
+                    authority_revision: actor.revision,
+                    assignment_version: actor.assignment_version,
+                    role_revision: actor.role_revision,
+                    identity_version: actor.identity_version,
+                    emergency_until: actor.emergency_until,
+                    hr_appointment_version: actor.hr_appointment_version,
+                    permissions: Some(actor.permissions.clone()),
+                    display_name: actor.snapshot_name.clone(),
+                };
+            let _outcome = erpx_finance_server::public::invoice_payment_flow::resolve_invoice_payment_flow(
+                connection,
+                &flow_actor,
+                invoice_id,
+                TimestampMillis::new(now),
+                &CalendarInvoiceExternalFacts,
+            )
+            .await
+            .map_err(|error| match error {
+                PgTransactionError::Business(business) => business,
+                PgTransactionError::Persistence(_) => unavailable(),
+            })?;
+            Ok(())
+        })
+    }
+}
+
 /// Merge every ready native lane router into the private API router.
 ///
 /// `pools[0]` is the control plane; `pools[i + 1]` is the pool for
@@ -1354,6 +1577,15 @@ pub fn mount(
                         ))
                         .with_roster_shift_rescheduler(Arc::new(
                             PeoplePayrollRosterShiftRescheduler,
+                        ))
+                        .with_clearance_payroll_access(Arc::new(
+                            PeoplePayrollRunAccessChecker,
+                        ))
+                        .with_clearance_journal_access(Arc::new(
+                            FinanceJournalAccessChecker,
+                        ))
+                        .with_clearance_invoice_access(Arc::new(
+                            FinanceInvoiceAccessChecker,
                         )),
                 )),
             );
