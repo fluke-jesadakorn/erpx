@@ -1,8 +1,6 @@
 import 'server-only';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { holdingResources } from '@erpx/platform-runtime-server/public/runtime';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { requireProjectPurchasedRead } from '@erpx/projects-server/public/purchases';
 import {
   nativeProjectWbs,
   nativeProjectsAvailable,
@@ -29,26 +27,12 @@ function unavailable(): never {
   );
 }
 
-/** Keep the retained Commercial project purchase and current Identity
- * authority preflight ahead of the native read. The native owner read still
- * enforces its own current actor scope; no silent TypeScript reader is used as
- * a fallback. */
-async function admission(actor: WorkContext, projectId: string) {
-  try {
-    const database = (await holdingResources(actor.holdingId)).write;
-    await requireProjectPurchasedRead(database, actor, projectId);
-  } catch (error) {
-    ownedFailure(error);
-  }
-}
-
 export async function ownedProjectWbs(
   actor: WorkContext,
   holdingSlug: string,
   projectId: string,
 ): Promise<NativeProjectWbs | undefined> {
   if (!nativeProjectsAvailable()) return undefined;
-  await admission(actor, projectId);
   try {
     const data = await nativeProjectWbs(
       nativeProjectsPageContext(actor),
