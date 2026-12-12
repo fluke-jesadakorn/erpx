@@ -74,12 +74,10 @@ async fn config_is_finance_base_currency_and_mapping_validation_remains_a_separa
     fixture::with_database(2,|p|async move{setup(&p).await;let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;
  sqlx::query("INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id)VALUES('company','chart','USD','inventory','inventory','inventory','inventory','inventory','expense','inventory','inventory','inventory')").execute(&mut *tx).await.unwrap();
  let source=read(&mut tx).await;
- // Execute the actual retained TypeScript owner's SQL template, rather than
+ // Execute the actual Finance owner's Rust SQL, rather than
  // inventing a new config rule in the Rust fixture. This is a test-only oracle.
- let finance_source=include_str!("../../../modules/finance/server/src/adapters/inventory-consumption-sources.ts");
- let commerce_source=include_str!("../../../modules/commerce/server/src/adapters/inventory-read-projections.ts");
- let projection=commerce_source.split("postingSettings: \"").nth(1).unwrap().split('"').next().unwrap();
- let sql=finance_source.split("db.prepare(`").nth(1).unwrap().split('`').next().unwrap().replace("${inventorycommerceProjection.postingSettings}",projection).replace('?',"$1");
+ let finance_source=include_str!("../../../modules/finance/server/src/adapters/native_finance_read_sql.rs");
+ let sql=finance_source.split("const SQL_RD_INVENTORY_CONSUMPTION_POSTING_CONFIG: &str = r#\"").nth(1).unwrap().split("\"#;").next().unwrap().replace('?',"$1");
  let original:(String,String,String,String,String)=sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind("company").fetch_one(&mut *tx).await.unwrap();
  assert_eq!(original,("chart".into(),"THB".into(),"inventory".into(),"expense".into(),"THB".into()));
  assert_eq!(source.config().unwrap().currency,"THB");assert_eq!(source.config().unwrap().base_currency,"THB");assert_eq!(source.period_ids(),[id("period")]);source.require_posting_mapping(&mut tx).await.unwrap();
