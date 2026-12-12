@@ -14,6 +14,7 @@ export {nativeSalesReceiptIssue} from '../adapters/server/native-sales-receipt';
 export {requireNativeSalesReceipt,requireNativeSalesReceiptExport} from '../adapters/server/native-sales-receipt';
 export {nativeSalesInvoiceEdit,nativeSalesInvoiceVoid} from '../adapters/server/native-sales-invoice-edit';
 export {nativeSupplierBillCreate,nativeSupplierBillEdit,nativeSupplierBillPost,nativeSupplierBillDetail,nativeSupplierBillVoid} from '../adapters/server/native-supplier-bill';
+export {nativeDueDraftSchedule,nativeDueDraftDecide} from '../adapters/server/native-due-draft';
 export {nativePeriodClose,nativePeriodCloseWorkspace} from '../adapters/server/native-period-close';
 export {nativeInvoicesPage,nativeInvoiceAging} from '../adapters/server/native-invoice-read';
 export {nativeChartAccounts,nativeFinanceSetupCommand,nativeFinanceSetupWorkspace,createNativeFinanceSetupWorkspaceReader} from '../adapters/server/native-finance-setup';

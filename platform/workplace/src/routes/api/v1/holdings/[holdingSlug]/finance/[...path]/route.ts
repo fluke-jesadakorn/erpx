@@ -5,7 +5,7 @@ import {nativeFinanceBankCommand} from '@erpx/finance-ui/lib/native-finance-bank
 import {nativeFinanceBankHttpGet} from '@erpx/finance-ui/lib/native-finance-bank-read';
 import {NativeFinanceReadError} from '@erpx/finance-ui/public/server';
 import {isNativeServicePaymentRequest,nativeServicePaymentCommand} from '@erpx/finance-ui/public/server';
-import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalBatch, nativeJournalEdit, nativeJournalEditReadback, nativeJournalCreate, nativeJournalCreateReadback, nativeJournalPost, nativeJournalPostReadback, nativeJournalReverse, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillCreate, nativeSupplierBillEdit, nativeSupplierBillPost, nativeSupplierBillDetail, nativeSupplierBillVoid, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeChartAccounts, nativeOpeningBalance, nativeRevenueRecognition } from "@erpx/finance-ui/public/server";
+import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalBatch, nativeJournalEdit, nativeJournalEditReadback, nativeJournalCreate, nativeJournalCreateReadback, nativeJournalPost, nativeJournalPostReadback, nativeJournalReverse, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillCreate, nativeSupplierBillEdit, nativeSupplierBillPost, nativeSupplierBillDetail, nativeSupplierBillVoid, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeChartAccounts, nativeOpeningBalance, nativeRevenueRecognition, nativeDueDraftSchedule, nativeDueDraftDecide } from "@erpx/finance-ui/public/server";
 import {expensePostingPrerequisites,createExpensePostingChart,createExpensePostingAccount,createExpensePostingPeriod,confirmExpensePostingRate,expensePostingPrerequisiteConfirmation,expensePostingChartSchema,expensePostingAccountSchema,expensePostingPeriodSchema,expensePostingRateSchema,expensePostingPrerequisiteConfirmationSchema} from '@erpx/finance-server/public/expense-posting-prerequisites';
 import {expensePostingSetup,initializeExpensePostingSetup,expensePostingSetupSchema} from '@erpx/commerce-server/public/expense-posting-setup';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
@@ -31,10 +31,10 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {createFinanceStarter,financeStarterSchema} from "@erpx/finance-server/public/finance-starter";
-import {createInvoice,createParty,createPayment,reversePayment,reversePaymentSchema,allocatePayment,exportPaymentFile,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,financeChartListNative,listInvoices,listPayments,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
+import {createInvoice,createParty,createPayment,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,financeChartListNative,listInvoices,listPayments,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
 import {nativeFinanceAging} from '@erpx/finance-server/public/finance-invoice-read';
 import { z } from "zod";
-import {financeDueWorkspace,financeDueDraftSchema,financeDueDecisionSchema,scheduleFinanceDraft,decideFinanceDueDraft} from "@erpx/finance-server/public/finance-due-drafts";
+import {financeDueWorkspace} from "@erpx/finance-server/public/finance-due-drafts";
 import {decideNoChargeBilling,prepareBusinessBillingRevision,billingRevisionSchema} from "@erpx/finance-server/public/finance-business-contracts";
 import { bookRuleSchema,dimensionSchema,financeReviewSchema,financeBookWorkspace,createFinanceDimension,prepareBookRule,decideBookRule } from "@erpx/finance-server/public/finance-books";
 import { budgetEditionSchema,forecastEditionSchema,financialReportSchema,prepareBudgetEdition,importBudgetCsv,prepareForecastEdition,prepareFinancialReport,decideFinancePlan,financePlanningWorkspace,budgetActuals,snapshotFinancialReport,exportFinancialReport } from "@erpx/finance-server/public/finance-planning";
@@ -326,6 +326,16 @@ export async function POST(request: Request, context: FinanceRouteContext) {
       if(response)return response;
       throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance revenue-recognition service is unavailable.");
     }
+    if(parts.length===1&&parts[0]==="due-drafts"){
+      const response=await nativeDueDraftSchedule(request.clone(),holdingSlug);
+      if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance due-draft schedule service is unavailable.");
+    }
+    if(parts.length===3&&parts[0]==="due-drafts"&&["retry","cancel"].includes(parts[2])){
+      const response=await nativeDueDraftDecide(request.clone(),holdingSlug,parts[1],parts[2] as "retry"|"cancel");
+      if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance due-draft decision service is unavailable.");
+    }
     const actor = requirePermission(await requireWorkContext(holdingSlug),"finance.read");
     if(parts[0]==="opening-balances"&&(parts[1]==="preview"||parts[1]==="import")){
       const native=await nativeOpeningBalance(request.clone(),holdingSlug,parts[1]);
@@ -362,8 +372,6 @@ export async function POST(request: Request, context: FinanceRouteContext) {
       return Response.json(canonicalDestinationLinks({data:result}),{status:parts[1]==='confirmations'?200:201,headers:{'Cache-Control':'private, no-store'}});
     }
     if(parts[0]==="zero-usage-bills"&&parts.length===3&&["approve","reject"].includes(parts[2]))return Response.json(canonicalDestinationLinks({data:await decideNoChargeBilling(actor,parts[1],businessDecisionSchema.parse(input),parts[2] as "approve"|"reject",needCommand(request))}));
-    if(parts[0]==="due-drafts"&&parts.length===1)return Response.json(canonicalDestinationLinks({data:await scheduleFinanceDraft(actor,financeDueDraftSchema.parse(input),needCommand(request))}),{status:201});
-    if(parts[0]==="due-drafts"&&parts.length===3&&["retry","cancel"].includes(parts[2]))return Response.json(canonicalDestinationLinks({data:await decideFinanceDueDraft(actor,parts[1],financeDueDecisionSchema.parse(input),parts[2] as "retry"|"cancel",needCommand(request))}));
     if(parts[0]==="instruments"&&parts.length===1)return Response.json(canonicalDestinationLinks({data:await prepareInstrument(actor,instrumentEditionSchema.parse(input),needCommand(request))}),{status:201});
     if(parts[0]==="instruments"&&parts.length===3&&["approve","reject"].includes(parts[2]))return Response.json(canonicalDestinationLinks({data:await decideInstrument(actor,parts[1],instrumentDecisionSchema.parse(input),parts[2] as "approve"|"reject",needCommand(request))}));
     if(parts[0]==="instruments"&&parts.length===3&&parts[2]==="runs")return Response.json(canonicalDestinationLinks({data:await prepareInstrumentRun(actor,parts[1],instrumentRunSchema.parse(input),needCommand(request))}),{status:201});
@@ -483,9 +491,9 @@ export async function POST(request: Request, context: FinanceRouteContext) {
     if (parts[0] === "parties" && parts.length === 1) { const parsed = partySchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Invalid party."); return Response.json(canonicalDestinationLinks({ data: await createParty(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
     if (parts[0] === "invoices" && parts.length === 1) { const parsed = invoiceSchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Invalid invoice."); return Response.json(canonicalDestinationLinks({ data: await createInvoice(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
     if (parts[0] === "payments" && parts.length === 1) { const parsed = z.object({ partyId: z.string().optional(), kind: z.enum(["payment", "receipt", "refund"]), paymentNumber: z.string(), paymentDate: z.string().date(), currency: z.string().length(3), amount: z.string(), bankAccount: z.string().optional(), settlementInvoiceId:z.string().min(1).max(128).optional(),correctionPaymentId:z.string().min(1).max(128).optional() }).safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Invalid payment."); return Response.json(canonicalDestinationLinks({ data: await createPayment(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
-    if (parts[0] === "payments" && parts[2] === "reverse") { const parsed = reversePaymentSchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", parsed.error.issues[0]?.message??"Payment correction evidence is required."); return Response.json(canonicalDestinationLinks({ data: await reversePayment(actor, parts[1], parsed.data, needCommand(request)) })); }
-    if (parts[0] === "payments" && parts[2] === "allocate") { const parsed = z.object({ invoiceId: z.string(), amount: z.string(), expectedVersion: z.number().int().positive() }).safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Payment allocation is invalid."); return Response.json(canonicalDestinationLinks({ data: await allocatePayment(actor, parts[1], parsed.data, needCommand(request)) })); }
-    if (parts[0] === "payments" && parts[1] === "export") { const parsed = z.object({ paymentIds: z.array(z.string()).min(1) }).safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Select released payments."); return Response.json(canonicalDestinationLinks({ data: await exportPaymentFile(actor, parsed.data.paymentIds, needCommand(request)) })); }
+    if (parts[0] === "payments" && parts[2] === "reverse") throw new ApiError(503, "NATIVE_SERVICE_PAYMENT_ACTION_UNAVAILABLE", "This payment action is currently unavailable. Your draft is retained.");
+    if (parts[0] === "payments" && parts[2] === "allocate") throw new ApiError(503, "NATIVE_SERVICE_PAYMENT_ACTION_UNAVAILABLE", "This payment action is currently unavailable. Your draft is retained.");
+    if (parts[0] === "payments" && parts[1] === "export") { const parsed = z.object({ paymentIds: z.array(z.string()).min(1) }).safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Select released payments."); throw new ApiError(503, "NATIVE_SERVICE_PAYMENT_ACTION_UNAVAILABLE", "This payment action is currently unavailable. Your draft is retained."); }
     if (parts[0] === "tax-codes" && parts.length === 1) { const parsed = taxCodeSchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Invalid tax code."); return Response.json(canonicalDestinationLinks({ data: await createTaxCode(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
     if (parts[0] === "assets" && parts.length === 1) { const parsed = assetSchema.safeParse(input); if (!parsed.success) throw new ApiError(422, "VALIDATION_FAILED", "Invalid asset."); return Response.json(canonicalDestinationLinks({ data: await createAsset(actor, parsed.data, needCommand(request)) }), { status: 201 }); }
     if(parts[0]==="assets"&&parts.length===3&&parts[2]==="edit")return Response.json(canonicalDestinationLinks({data:await editAsset(actor,parts[1],assetEditSchema.parse(input),needCommand(request))}));
