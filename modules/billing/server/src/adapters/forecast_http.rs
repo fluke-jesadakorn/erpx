@@ -342,6 +342,7 @@ mod tests {
         seen: Mutex<Vec<String>>,
         data: Value,
         context: Value,
+        error: Option<BusinessError>,
     }
 
     impl BillingForecastHttpBackend for Fake {
@@ -360,6 +361,9 @@ mod tests {
                         .map(HoldingId::as_str)
                         .unwrap_or("-")
                 ));
+                if let Some(error) = &self.error {
+                    return Err(error.clone());
+                }
                 Ok(BillingForecastHttpResponse {
                     data: self.data.clone(),
                     context: self.context.clone(),
@@ -387,6 +391,7 @@ mod tests {
             seen: Mutex::new(Vec::new()),
             data,
             context: json!({"userId": "admin"}),
+            error: None,
         });
         let state = BillingForecastHttpState::new(vec![BillingForecastHttpTarget {
             host: "holding.erpxbrowser.test:3102".into(),
@@ -398,13 +403,12 @@ mod tests {
         (state, fake)
     }
 
-    fn platform_state(
-        context: Value,
-    ) -> (BillingForecastHttpState, Arc<Fake>) {
+    fn platform_state(context: Value) -> (BillingForecastHttpState, Arc<Fake>) {
         let fake = Arc::new(Fake {
             seen: Mutex::new(Vec::new()),
             data: baseline_value(),
             context,
+            error: None,
         });
         let state = BillingForecastHttpState::new(vec![BillingForecastHttpTarget {
             host: "erpx-internal.jesadakorn.com".into(),
@@ -427,10 +431,7 @@ mod tests {
 
     fn platform_headers() -> HeaderMap {
         let mut headers = HeaderMap::new();
-        headers.insert(
-            "host",
-            "erpx-internal.jesadakorn.com".parse().unwrap(),
-        );
+        headers.insert("host", "erpx-internal.jesadakorn.com".parse().unwrap());
         headers.insert(
             "origin",
             "https://erpx-internal.jesadakorn.com".parse().unwrap(),
@@ -442,53 +443,157 @@ mod tests {
         tokio::runtime::Runtime::new().unwrap().block_on(future)
     }
 
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const REQUEST_INVALID: (&str, &str) = (
+        "BILLING_FORECAST_REQUEST_INVALID",
+        "Use one bounded Billing forecast request.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_FORECAST_SOURCE_INVALID",
+        "The native Billing forecast response is unavailable.",
+    );
+    const HOLDING_REQUIRED: (&str, &str) = ("HOLDING_REQUIRED", "Select a Customer Holding.");
+    const PLATFORM_FORBIDDEN: (&str, &str) = ("FORBIDDEN", "Platform billing permission required.");
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_FORECAST_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+    // `baseline(h001, 1_700_000_000_000, None, None, None)` in Bangkok time:
+    // sourceMonth 2023-11, forecastMonth 2023-12, measured seats/storage absent.
+    const BASELINE_BODY: &str = r#"{"forecastMonth":"2023-12","generatedAt":1700000000000,"model":"seat_what_if","price":null,"priceEffectiveForMonth":false,"seats":{"count":null,"observedAt":null},"sourceMonth":"2023-11","storage":{"coverage":"unavailable","observedAt":null,"originalBytes":null}}"#;
+    const HOLDING_OK_BODY: &str = "{\"context\":{\"userId\":\"admin\"},\"data\":BASELINE}";
+    const PLATFORM_OK_BODY: &str = "{\"context\":{\"assignmentId\":\"platform-assignment\",\"holdingId\":\"h003\",\"holdingSlug\":\"erpx\",\"platform\":true,\"role\":\"platform_admin\",\"userId\":\"operator\"},\"data\":BASELINE}";
+    const PLATFORM_AUDITOR_OK_BODY: &str =
+        "{\"context\":{\"platform\":true,\"role\":\"platform_auditor\"},\"data\":BASELINE}";
+
+    fn ok_body(template: &str) -> String {
+        template.replace("BASELINE", BASELINE_BODY)
+    }
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(
+            erpx_platform_runtime_server::public::http_support::body::to_bytes(
+                response.into_body(),
+                64 * 1024,
+            ),
+        )
+        .unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
+    fn assert_ok(response: Response, template: &str) {
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, ok_body(template));
+    }
+
     #[test]
     fn forecast_returns_the_complete_owner_payload() {
         let (state, fake) = state(baseline_value());
-        let response = block_on(state.forecast(
-            &headers(Some("http://127.0.0.1:3102")),
-            "acme",
-            None,
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_ok(
+            block_on(state.forecast(&headers(Some("http://127.0.0.1:3102")), "acme", None)),
+            HOLDING_OK_BODY,
+        );
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["holding.erpxbrowser.test:3102:acme:-"]
         );
-        let body = block_on(async {
-            let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
-                response.into_body(),
-                64 * 1024,
-            )
-            .await
-            .unwrap();
-            serde_json::from_slice::<Value>(&bytes).unwrap()
-        });
-        let data = body.get("data").unwrap();
-        assert_eq!(data.as_object().unwrap().len(), 8);
-        assert_eq!(data.get("model").unwrap(), &json!("seat_what_if"));
-        assert_eq!(
-            data.get("storage").unwrap().get("coverage").unwrap(),
-            &json!("unavailable")
-        );
     }
 
     #[test]
-    fn rejects_foreign_target_query_and_incomplete_payload() {
-        let (router_state, _) = state(baseline_value());
-        for (origin, slug, query) in [
-            (Some("https://evil.test"), "acme", None),
-            (Some("http://127.0.0.1:3102"), "other", None),
-            (Some("http://127.0.0.1:3102"), "acme", Some("month=2027-01")),
-        ] {
-            let response = block_on(router_state.forecast(&headers(origin), slug, query));
-            assert!(response.status().is_client_error());
-        }
-        let mut partial = baseline_value();
-        partial.as_object_mut().unwrap().remove("seats");
-        let (partial_state, _) = state(partial);
-        let response = block_on(partial_state.forecast(&headers(Some("http://127.0.0.1:3102")), "acme", None));
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    fn rejects_foreign_origin_unknown_holding_and_query_exact() {
+        let (router_state, fake) = state(baseline_value());
+        let origin = Some("http://127.0.0.1:3102");
+
+        assert_error(
+            block_on(router_state.forecast(&headers(Some("https://evil.test")), "acme", None)),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        assert_error(
+            block_on(router_state.forecast(&headers(Some("")), "acme", None)),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        assert_error(
+            block_on(router_state.forecast(&headers(origin), "other", None)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_error(
+            block_on(router_state.forecast(&headers(origin), "acme", Some("month=2027-01"))),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_transport_edges_exact() {
+        let (state, fake) = state(baseline_value());
+        let origin = Some("http://127.0.0.1:3102");
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+
+        // House convention across the billing routers: absent Origin is
+        // served, present Origin must be exact and unique.
+        assert_ok(
+            block_on(state.forecast(&headers(None), "acme", None)),
+            HOLDING_OK_BODY,
+        );
+
+        let mut duplicate_origin = headers(origin);
+        duplicate_origin.append("origin", "http://127.0.0.1:3102".parse().unwrap());
+        assert_error(
+            block_on(state.forecast(&duplicate_origin, "acme", None)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_host = headers(origin);
+        duplicate_host.append("host", "holding.erpxbrowser.test:3102".parse().unwrap());
+        assert_error(
+            block_on(state.forecast(&duplicate_host, "acme", None)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_host = headers(origin);
+        no_host.remove("host");
+        assert_error(
+            block_on(state.forecast(&no_host, "acme", None)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+
+        let mut empty_host = headers(origin);
+        empty_host.insert("host", "".parse().unwrap());
+        assert_error(
+            block_on(state.forecast(&empty_host, "acme", None)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -497,32 +602,24 @@ mod tests {
             "userId": "operator", "holdingId": "h003", "holdingSlug": "erpx",
             "platform": true, "role": "platform_admin", "assignmentId": "platform-assignment"
         }));
-        let response = block_on(state.forecast(
-            &platform_headers(),
-            "erpx",
-            Some("holdingId=h001"),
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
+        // The owner owns the envelope: exactly the canonical `{data, context}`
+        // object, with the complete 8-field baseline and no projection.
+        assert_ok(
+            block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=h001"))),
+            PLATFORM_OK_BODY,
+        );
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["erpx-internal.jesadakorn.com:erpx:h001"]
         );
-        assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "private, no-store");
-        let body = block_on(async {
-            let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
-                response.into_body(),
-                64 * 1024,
-            )
-            .await
-            .unwrap();
-            serde_json::from_slice::<Value>(&bytes).unwrap()
-        });
-        // The owner owns the envelope: exactly the canonical `{data, context}`
-        // object, with the complete 8-field baseline and no projection.
-        let object = body.as_object().unwrap();
-        assert_eq!(object.keys().map(String::as_str).collect::<Vec<_>>(), ["context", "data"]);
-        assert_eq!(object.get("data").unwrap().as_object().unwrap().len(), 8);
-        assert_eq!(object.get("context").unwrap().get("role").unwrap(), &json!("platform_admin"));
+
+        // The auditor role reaches the same customer forecast.
+        let (state, fake) = platform_state(json!({"platform": true, "role": "platform_auditor"}));
+        assert_ok(
+            block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=h001"))),
+            PLATFORM_AUDITOR_OK_BODY,
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -530,30 +627,60 @@ mod tests {
         let (state, fake) = platform_state(json!({
             "platform": true, "role": "platform_admin"
         }));
-        let reserved = block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=h003")));
-        assert_eq!(reserved.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_error(
+            block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=h003"))),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            HOLDING_REQUIRED,
+        );
         assert_eq!(fake.seen.lock().unwrap().len(), 0);
-        let malformed = block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=H001")));
-        assert!(malformed.status().is_client_error());
+        for query in [
+            "holdingId=H001",
+            "holdingId=",
+            "holdingId=h001&month=2027-01",
+            "month=2027-01",
+            "holdingId=h001 ",
+        ] {
+            assert_error(
+                block_on(state.forecast(&platform_headers(), "erpx", Some(query))),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            );
+        }
+        assert_error(
+            block_on(state.forecast(
+                &platform_headers(),
+                "erpx",
+                Some(&format!("holdingId={}", "h".repeat(65))),
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 0);
+
+        // The platform surface without a selector serves the ERPX workspace
+        // itself through the backend; only an explicit selector is bounded.
+        assert_ok(
+            block_on(state.forecast(&platform_headers(), "erpx", None)),
+            "{\"context\":{\"platform\":true,\"role\":\"platform_admin\"},\"data\":BASELINE}",
+        );
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["erpx-internal.jesadakorn.com:erpx:-"]
+        );
 
         for context in [
             json!({"platform": true, "role": "platform_support"}),
             json!({"platform": false, "role": "holding_owner"}),
             json!({"platform": true}),
+            json!({"role": "platform_admin"}),
+            json!({"platform": "true", "role": "platform_admin"}),
         ] {
             let (state, fake) = platform_state(context);
-            let response = block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=h001")));
-            assert_eq!(response.status(), StatusCode::FORBIDDEN);
-            let body = block_on(async {
-                let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
-                    response.into_body(),
-                    64 * 1024,
-                )
-                .await
-                .unwrap();
-                serde_json::from_slice::<Value>(&bytes).unwrap()
-            });
-            assert_eq!(body.get("error").unwrap().get("code").unwrap(), &json!("FORBIDDEN"));
+            assert_error(
+                block_on(state.forecast(&platform_headers(), "erpx", Some("holdingId=h001"))),
+                StatusCode::FORBIDDEN,
+                PLATFORM_FORBIDDEN,
+            );
             assert_eq!(fake.seen.lock().unwrap().len(), 1);
         }
     }
@@ -561,12 +688,355 @@ mod tests {
     #[test]
     fn rejects_a_customer_selector_outside_the_platform_surface() {
         let (state, fake) = state(baseline_value());
-        let response = block_on(state.forecast(
-            &headers(Some("http://127.0.0.1:3102")),
-            "acme",
-            Some("holdingId=h001"),
-        ));
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_error(
+            block_on(state.forecast(
+                &headers(Some("http://127.0.0.1:3102")),
+                "acme",
+                Some("holdingId=h001"),
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
         assert_eq!(fake.seen.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn source_mismatch_is_unavailable_exact() {
+        let origin = Some("http://127.0.0.1:3102");
+        let unavailable = StatusCode::SERVICE_UNAVAILABLE;
+
+        let mut partial = baseline_value();
+        partial.as_object_mut().unwrap().remove("seats");
+        let mut extra = baseline_value();
+        extra
+            .as_object_mut()
+            .unwrap()
+            .insert("extra".into(), json!(true));
+        let mut wrong_model = baseline_value();
+        wrong_model["model"] = json!("other_model");
+        let mut bad_coverage = baseline_value();
+        bad_coverage["storage"]["coverage"] = json!("complete");
+        for data in [
+            partial,
+            extra,
+            wrong_model,
+            bad_coverage,
+            json!(null),
+            json!([]),
+        ] {
+            let (state, fake) = state(data);
+            assert_error(
+                block_on(state.forecast(&headers(origin), "acme", None)),
+                unavailable,
+                SOURCE_INVALID,
+            );
+            assert_eq!(fake.seen.lock().unwrap().len(), 1);
+        }
+
+        // A non-object context fails closed before the payload is projected.
+        let fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            data: baseline_value(),
+            context: json!("admin"),
+            error: None,
+        });
+        let state = BillingForecastHttpState::new(vec![BillingForecastHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend: fake,
+        }])
+        .unwrap();
+        assert_error(
+            block_on(state.forecast(&headers(origin), "acme", None)),
+            unavailable,
+            SOURCE_INVALID,
+        );
+    }
+
+    #[test]
+    fn backend_error_propagates_exact() {
+        fn failing_state(error: BusinessError) -> (BillingForecastHttpState, Arc<Fake>) {
+            let fake = Arc::new(Fake {
+                seen: Mutex::new(Vec::new()),
+                data: baseline_value(),
+                context: json!({"userId": "admin"}),
+                error: Some(error),
+            });
+            let state = BillingForecastHttpState::new(vec![BillingForecastHttpTarget {
+                host: "holding.erpxbrowser.test:3102".into(),
+                holding_slug: "acme".into(),
+                origin: "http://127.0.0.1:3102".into(),
+                backend: fake.clone(),
+            }])
+            .unwrap();
+            (state, fake)
+        }
+        let origin = Some("http://127.0.0.1:3102");
+
+        let (state, fake) = failing_state(BusinessError::new(
+            FailureKind::Unavailable,
+            "BILLING_FORECAST_BACKEND_UNAVAILABLE",
+            "The native Billing forecast backend is unavailable.",
+        ));
+        assert_error(
+            block_on(state.forecast(&headers(origin), "acme", None)),
+            StatusCode::SERVICE_UNAVAILABLE,
+            (
+                "BILLING_FORECAST_BACKEND_UNAVAILABLE",
+                "The native Billing forecast backend is unavailable.",
+            ),
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 1);
+
+        let (state, _) = failing_state(BusinessError::new(
+            FailureKind::Unauthenticated,
+            "UNAUTHENTICATED",
+            "Sign in required.",
+        ));
+        assert_error(
+            block_on(state.forecast(&headers(origin), "acme", None)),
+            StatusCode::UNAUTHORIZED,
+            ("UNAUTHENTICATED", "Sign in required."),
+        );
+    }
+
+    #[test]
+    fn configuration_errors_pin_exact_code_and_message() {
+        fn target(host: &str, slug: &str, origin: &str) -> BillingForecastHttpTarget {
+            BillingForecastHttpTarget {
+                host: host.into(),
+                holding_slug: slug.into(),
+                origin: origin.into(),
+                backend: Arc::new(Fake {
+                    seen: Mutex::new(Vec::new()),
+                    data: baseline_value(),
+                    context: json!({"userId": "admin"}),
+                    error: None,
+                }),
+            }
+        }
+        const HOST: &str = "holding.erpxbrowser.test:3102";
+        const ORIGIN: &str = "http://127.0.0.1:3102";
+        let valid = || target(HOST, "acme", ORIGIN);
+        let cases = vec![
+            vec![valid(), valid()],
+            vec![target("", "acme", ORIGIN)],
+            vec![target(HOST, "", ORIGIN)],
+            vec![target(HOST, &"a".repeat(129), ORIGIN)],
+            vec![target(HOST, "Acme", ORIGIN)],
+            vec![target(HOST, "acme/x", ORIGIN)],
+            vec![target(HOST, "acme", "http://acme.example.test")],
+            vec![target(HOST, "acme", "https://acme.example.test:443")],
+            vec![target(HOST, "acme", "https://acme.example.test/path")],
+            vec![target(HOST, "acme", "http://127.0.0.1")],
+            vec![target(HOST, "acme", "http://127.0.0.1:123456")],
+            vec![target(HOST, "acme", "https://")],
+        ];
+        for targets in cases {
+            let error = billing_forecast_router(targets).unwrap_err();
+            assert_eq!((error.code, error.message), CONFIGURATION_INVALID);
+        }
+        assert!(billing_forecast_router(vec![valid()]).is_ok());
+        assert!(
+            billing_forecast_router(vec![
+                target(HOST, "acme", ORIGIN),
+                target(
+                    "erpx-internal.jesadakorn.com",
+                    "erpx",
+                    "https://erpx-internal.jesadakorn.com"
+                ),
+            ])
+            .is_ok()
+        );
+    }
+
+    const HOLDING_ROUTE: &str = "/api/v1/holdings/acme/billing/forecast";
+    const PLATFORM_ROUTE: &str = "/api/v1/holdings/erpx/billing/forecast?holdingId=h001";
+    const HOLDING_HOST: &str = "holding.erpxbrowser.test:3102";
+    const HOLDING_ORIGIN: &str = "http://127.0.0.1:3102";
+    const PLATFORM_HOST: &str = "erpx-internal.jesadakorn.com";
+    const PLATFORM_ORIGIN: &str = "https://erpx-internal.jesadakorn.com";
+
+    async fn serve_router(
+        holding_fake: Arc<Fake>,
+        platform_fake: Arc<Fake>,
+    ) -> std::net::SocketAddr {
+        let router = billing_forecast_router(vec![
+            BillingForecastHttpTarget {
+                host: HOLDING_HOST.into(),
+                holding_slug: "acme".into(),
+                origin: HOLDING_ORIGIN.into(),
+                backend: holding_fake,
+            },
+            BillingForecastHttpTarget {
+                host: PLATFORM_HOST.into(),
+                holding_slug: "erpx".into(),
+                origin: PLATFORM_ORIGIN.into(),
+                backend: platform_fake,
+            },
+        ])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    #[tokio::test]
+    async fn router_serves_both_surfaces_and_rejects_edges_exact() {
+        let holding_fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            data: baseline_value(),
+            context: json!({"userId": "admin"}),
+            error: None,
+        });
+        let platform_fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            data: baseline_value(),
+            context: json!({
+                "userId": "operator", "holdingId": "h003", "holdingSlug": "erpx",
+                "platform": true, "role": "platform_admin", "assignmentId": "platform-assignment"
+            }),
+            error: None,
+        });
+        let addr = serve_router(holding_fake.clone(), platform_fake.clone()).await;
+
+        for (path, host, origin, expected) in [
+            (
+                HOLDING_ROUTE,
+                HOLDING_HOST,
+                Some(HOLDING_ORIGIN),
+                ok_body(HOLDING_OK_BODY),
+            ),
+            (
+                PLATFORM_ROUTE,
+                PLATFORM_HOST,
+                Some(PLATFORM_ORIGIN),
+                ok_body(PLATFORM_OK_BODY),
+            ),
+        ] {
+            let (status, head, text) = http_raw(addr, raw_get(path, host, origin)).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(text, expected, "{path}");
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("cache-control: private, no-store"),
+                "{path}"
+            );
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("content-type: application/json"),
+                "{path}"
+            );
+        }
+
+        // Absent Origin is served; a present Origin must be exact and unique.
+        let (status, _, text) = http_raw(addr, raw_get(HOLDING_ROUTE, HOLDING_HOST, None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, ok_body(HOLDING_OK_BODY));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(HOLDING_ROUTE, HOLDING_HOST, Some("https://evil.test")),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let duplicate_origin = format!(
+            "GET {HOLDING_ROUTE} HTTP/1.1\r\nHost: {HOLDING_HOST}\r\nOrigin: {HOLDING_ORIGIN}\r\nOrigin: {HOLDING_ORIGIN}\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, text) = http_raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        // The URI query reaches the owner selector: a customer Holding
+        // rejects any holdingId, the platform surface rejects h003.
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/billing/forecast?holdingId=h001",
+                HOLDING_HOST,
+                Some(HOLDING_ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                "/api/v1/holdings/erpx/billing/forecast?holdingId=h003",
+                PLATFORM_HOST,
+                Some(PLATFORM_ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(HOLDING_REQUIRED.0, HOLDING_REQUIRED.1));
+
+        let post = format!(
+            "POST {HOLDING_ROUTE} HTTP/1.1\r\nHost: {HOLDING_HOST}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, text) = http_raw(addr, post).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/billing/unknown",
+                HOLDING_HOST,
+                Some(HOLDING_ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
+
+        assert_eq!(
+            holding_fake.seen.lock().unwrap().as_slice(),
+            [
+                "holding.erpxbrowser.test:3102:acme:-",
+                "holding.erpxbrowser.test:3102:acme:-",
+            ]
+        );
+        assert_eq!(
+            platform_fake.seen.lock().unwrap().as_slice(),
+            ["erpx-internal.jesadakorn.com:erpx:h001"]
+        );
     }
 }
