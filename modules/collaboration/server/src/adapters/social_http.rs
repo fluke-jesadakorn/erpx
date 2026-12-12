@@ -10,6 +10,7 @@ use crate::adapters::http_ingress::{
     bounded, command_key, content_invalid, error_response, json_body, json_body_with_source, unique_header, valid_origin,
 };
 use crate::adapters::social::{FeedFilter, FeedPost};
+use crate::adapters::handover_view::{HandoverViewData, HandoverViewFacts, project as project_handover_view};
 use crate::adapters::social_http_wire::decode_social_command;
 use crate::domain::social::{Change, FeedCursor, Receipt};
 use erpx_platform_runtime_server::public::http_support::{
@@ -170,8 +171,25 @@ pub struct SocialHttpRevisionsRequest<'a> {
     pub post_id: &'a str,
 }
 
+/// One post-detail read (`GET /posts/{post_id}`), mirroring the retained
+/// `betaHandler("post")` view branch (`postView`).
+pub struct SocialHttpPostDetailRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub post_id: &'a str,
+}
+
 /// One published-stories list read (`GET /stories`).
 pub struct SocialHttpStoriesRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+}
+
+/// One handover-view read (`GET /feed/handovers`). Composition supplies
+/// the snapshot/plan/directory facts; the retained projection runs here.
+pub struct SocialHttpHandoverViewRequest<'a> {
     pub host: &'a str,
     pub holding_slug: &'a str,
     pub headers: &'a HeaderMap,
@@ -251,6 +269,21 @@ pub trait SocialHttpBackend: Send + Sync {
         })
     }
 
+    /// One post-detail card for `GET /posts/{post_id}`, with the same
+    /// fail-closed default as the other auxiliary reads.
+    fn post_detail<'a>(
+        &'a self,
+        _request: SocialHttpPostDetailRequest<'a>,
+    ) -> SocialHttpFuture<'a, Value> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "SOCIAL_POST_DETAIL_PORT_UNAVAILABLE",
+                "The native Social post detail reader is unavailable.",
+            ))
+        })
+    }
+
     /// Published stories for `GET /stories`, with the same fail-closed
     /// default as the other auxiliary reads.
     fn stories<'a>(
@@ -262,6 +295,21 @@ pub trait SocialHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "SOCIAL_STORIES_PORT_UNAVAILABLE",
                 "The native Social story reader is unavailable.",
+            ))
+        })
+    }
+
+    /// Handover-view facts for `GET /feed/handovers`, with the same
+    /// fail-closed default as the other auxiliary reads.
+    fn handover_view<'a>(
+        &'a self,
+        _request: SocialHttpHandoverViewRequest<'a>,
+    ) -> SocialHttpFuture<'a, HandoverViewFacts> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "SOCIAL_HANDOVER_VIEW_PORT_UNAVAILABLE",
+                "The native handover view reader is unavailable.",
             ))
         })
     }
@@ -434,7 +482,7 @@ pub fn social_router(targets: Vec<SocialHttpTarget>) -> Result<Router, BusinessE
         )
         .route(
             "/api/v1/holdings/{holding_slug}/feed/handovers",
-            post(publish_handover),
+            get(read_handover_view).post(publish_handover),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/feed/drafts",
@@ -473,6 +521,10 @@ pub fn social_router(targets: Vec<SocialHttpTarget>) -> Result<Router, BusinessE
             post(archive_story),
         )
         .route("/api/v1/holdings/{holding_slug}/page", get(read_page))
+        .route(
+            "/api/v1/holdings/{holding_slug}/posts/{post_id}",
+            get(read_post_detail),
+        )
         .route(
             "/api/v1/holdings/{holding_slug}/posts/{post_id}/source-entry",
             get(read_source_entry),
@@ -613,6 +665,35 @@ pub async fn read_thread(
     }
 }
 
+/// Post detail for the current actor. Mirrors the retained
+/// `GET /posts/{id}` -> `betaHandler("post")` -> `postView` contract: one
+/// readable post card in the `{data}` envelope, `POST_NOT_FOUND` when the
+/// post is absent or unreadable, and no idempotency key or origin check.
+pub async fn read_post_detail(
+    State(state): State<Arc<SocialHttpState>>,
+    Path((slug, post_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        target
+            .backend
+            .post_detail(SocialHttpPostDetailRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                post_id: &post_id,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(post) => bounded(post),
+        Err(error) => error_response(error),
+    }
+}
+
 pub async fn read_post_comments(
     State(state): State<Arc<SocialHttpState>>,
     Path((slug, post_id)): Path<(String, String)>,
@@ -713,6 +794,35 @@ pub async fn read_stories(
     .await;
     match result {
         Ok(rows) => bounded(rows),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Handover view for the current actor. Mirrors the retained
+/// `GET /handover` -> `handoverView` contract in the `{data}` envelope;
+/// composition facts arrive through the backend port and the retained
+/// projection runs in [`crate::adapters::handover_view`].
+pub async fn read_handover_view(
+    State(state): State<Arc<SocialHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        let facts = target
+            .backend
+            .handover_view(SocialHttpHandoverViewRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+            })
+            .await?;
+        Ok::<_, BusinessError>(project_handover_view(&facts))
+    }
+    .await;
+    match result {
+        Ok(view) => bounded::<HandoverViewData>(view),
         Err(error) => error_response(error),
     }
 }
@@ -1242,6 +1352,8 @@ mod tests {
         command_inputs: Mutex<Vec<Value>>,
         pages: Mutex<Vec<(String, String, bool, bool, bool)>>,
         story_reads: Mutex<Vec<(String, String)>>,
+        post_detail_reads: Mutex<Vec<(String, String, String)>>,
+        handover_reads: Mutex<Vec<(String, String)>>,
         failure: Option<BusinessError>,
     }
 
@@ -1335,6 +1447,41 @@ mod tests {
             })
         }
 
+        fn post_detail<'a>(
+            &'a self,
+            request: SocialHttpPostDetailRequest<'a>,
+        ) -> SocialHttpFuture<'a, Value> {
+            self.post_detail_reads.lock().unwrap().push((
+                request.host.into(),
+                request.holding_slug.into(),
+                request.post_id.into(),
+            ));
+            let post_id = request.post_id.to_owned();
+            Box::pin(async move {
+                if let Some(error) = &self.failure {
+                    return Err(error.clone());
+                }
+                Ok(json!({
+                    "id": post_id,
+                    "version": 1,
+                    "audienceLabel": "Everyone in the company",
+                    "aiName": "AI",
+                    "commentCount": 1,
+                    "appreciationCount": 0,
+                    "appreciated": false,
+                    "followed": false,
+                    "mentions": [],
+                    "linkedSources": [],
+                    "comments": [{"id": "comment-1"}],
+                    "files": [],
+                    "agentReplies": [],
+                    "task": null,
+                    "trackingState": null,
+                    "hasTask": false,
+                }))
+            })
+        }
+
         fn stories<'a>(
             &'a self,
             request: SocialHttpStoriesRequest<'a>,
@@ -1358,6 +1505,50 @@ mod tests {
                     version: 1,
                     created_at: 42,
                 }])
+            })
+        }
+
+        fn handover_view<'a>(
+            &'a self,
+            request: SocialHttpHandoverViewRequest<'a>,
+        ) -> SocialHttpFuture<'a, HandoverViewFacts> {
+            self.handover_reads.lock().unwrap().push((
+                request.host.into(),
+                request.holding_slug.into(),
+            ));
+            Box::pin(async move {
+                if let Some(error) = &self.failure {
+                    return Err(error.clone());
+                }
+                use crate::adapters::handover_view::{
+                    HandoverPerson, HandoverSnapshotItem, HandoverStaffPerson,
+                };
+                Ok(HandoverViewFacts {
+                    company_id: "acme:001".into(),
+                    user_id: "u-1".into(),
+                    now_ms: 1_767_225_600_000,
+                    snapshot: vec![HandoverSnapshotItem {
+                        id: "task-1".into(),
+                        item_type: "staff_task".into(),
+                        title: "Task".into(),
+                        status: "open".into(),
+                        updated_at: 10,
+                        href: "/staff-tasks/task-1".into(),
+                        queue: "todo".into(),
+                        ..HandoverSnapshotItem::default()
+                    }],
+                    versions: vec![("task-1".into(), 3)],
+                    staff_people: vec![HandoverStaffPerson {
+                        user_id: "u-2".into(),
+                        legal_name: "Two".into(),
+                        ..HandoverStaffPerson::default()
+                    }],
+                    pms_people: vec![HandoverPerson {
+                        id: "u-3".into(),
+                        name: "Three".into(),
+                    }],
+                    ..HandoverViewFacts::default()
+                })
             })
         }
 
@@ -1862,5 +2053,182 @@ mod tests {
         let (status, value) = body(response).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(value["error"]["code"], "SOCIAL_STORIES_PORT_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn handover_view_returns_projected_view_for_the_bound_holding() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone()));
+        let response =
+            read_handover_view(State(state.clone()), Path("acme".into()), get_request()).await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["date"], "2026-01-01");
+        assert_eq!(value["data"]["ownerKey"], "[\"acme:001\",\"u-1\"]");
+        assert_eq!(value["data"]["items"][0]["id"], "task-1");
+        assert_eq!(value["data"]["items"][0]["sourceVersion"], 3);
+        assert_eq!(value["data"]["items"][0]["sourceKind"], "staff_task");
+        assert_eq!(value["data"]["defaultIds"], serde_json::json!(["task-1"]));
+        assert_eq!(value["data"]["people"][0]["id"], "u-2");
+        assert_eq!(value["data"]["people"][1]["id"], "u-3");
+        assert_eq!(value["data"]["unavailable"], false);
+        assert_eq!(
+            backend.handover_reads.lock().unwrap().as_slice(),
+            [("acme.example.test".into(), "acme".into())]
+        );
+
+        let response =
+            read_handover_view(State(state), Path("other".into()), get_request()).await;
+        assert_eq!(body(response).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(backend.handover_reads.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn handover_view_default_backend_fails_closed() {
+        #[derive(Default)]
+        struct MinimalBackend;
+        impl SocialHttpBackend for MinimalBackend {
+            fn read<'a>(
+                &'a self,
+                _request: SocialHttpReadRequest<'a>,
+            ) -> SocialHttpFuture<'a, SocialHttpReadReply> {
+                Box::pin(async { Err(BusinessError::new(FailureKind::Unavailable, "NO", "no")) })
+            }
+            fn command<'a>(
+                &'a self,
+                _request: SocialHttpCommandRequest<'a>,
+            ) -> SocialHttpFuture<'a, Receipt> {
+                Box::pin(async { Err(BusinessError::new(FailureKind::Unavailable, "NO", "no")) })
+            }
+        }
+        let state = http_state(SocialHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(MinimalBackend),
+        });
+        let response =
+            read_handover_view(State(state), Path("acme".into()), get_request()).await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["error"]["code"], "SOCIAL_HANDOVER_VIEW_PORT_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn post_detail_returns_single_card_for_the_bound_holding() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone()));
+        let response = read_post_detail(
+            State(state.clone()),
+            Path(("acme".into(), "post-9".into())),
+            get_request(),
+        )
+        .await;
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["id"], "post-9");
+        assert_eq!(value["data"]["audienceLabel"], "Everyone in the company");
+        assert_eq!(value["data"]["comments"][0]["id"], "comment-1");
+        assert_eq!(value["data"]["hasTask"], false);
+        assert!(value["data"].get("posts").is_none());
+        assert_eq!(
+            backend.post_detail_reads.lock().unwrap().as_slice(),
+            [("acme.example.test".into(), "acme".into(), "post-9".into())]
+        );
+
+        let response = read_post_detail(
+            State(state),
+            Path(("other".into(), "post-9".into())),
+            get_request(),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(backend.post_detail_reads.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn post_detail_passes_owner_not_found_through() {
+        let backend = Arc::new(FakeBackend::failing(
+            FailureKind::NotFound,
+            "POST_NOT_FOUND",
+        ));
+        let state = http_state(make_target(backend));
+        let response = read_post_detail(
+            State(state),
+            Path(("acme".into(), "post-missing".into())),
+            get_request(),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "POST_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn post_detail_default_backend_fails_closed() {
+        #[derive(Default)]
+        struct MinimalBackend;
+        impl SocialHttpBackend for MinimalBackend {
+            fn read<'a>(
+                &'a self,
+                _request: SocialHttpReadRequest<'a>,
+            ) -> SocialHttpFuture<'a, SocialHttpReadReply> {
+                Box::pin(async { Err(BusinessError::new(FailureKind::Unavailable, "NO", "no")) })
+            }
+            fn command<'a>(
+                &'a self,
+                _request: SocialHttpCommandRequest<'a>,
+            ) -> SocialHttpFuture<'a, Receipt> {
+                Box::pin(async { Err(BusinessError::new(FailureKind::Unavailable, "NO", "no")) })
+            }
+        }
+        let state = http_state(SocialHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(MinimalBackend),
+        });
+        let response = read_post_detail(
+            State(state),
+            Path(("acme".into(), "post-1".into())),
+            get_request(),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            value["error"]["code"],
+            "SOCIAL_POST_DETAIL_PORT_UNAVAILABLE"
+        );
+    }
+
+    #[tokio::test]
+    async fn post_detail_is_registered_on_the_social_router() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let backend = Arc::new(FakeBackend::default());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = social_router(vec![make_target(backend.clone())]).unwrap();
+        let task = tokio::spawn(async move {
+            erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                .await
+                .unwrap();
+        });
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let request = "GET /api/v1/holdings/acme/posts/post-9 HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n";
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).await.unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert!(reply.contains("\"id\":\"post-9\""), "{reply}");
+        assert_eq!(
+            backend.post_detail_reads.lock().unwrap().as_slice(),
+            [("acme.example.test".into(), "acme".into(), "post-9".into())]
+        );
+        task.abort();
     }
 }

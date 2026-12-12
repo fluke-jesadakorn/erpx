@@ -303,6 +303,27 @@ pub(super) async fn read_home_posts(
         .collect()
 }
 
+/// One readable post as the retained `postView` card: the Thread selection
+/// (latest 20 comments plus ancestors) projected to a single card, with the
+/// same `POST_NOT_FOUND` guard when the post is absent or unreadable.
+pub async fn read_post_detail(
+    connection: &mut PgConnection,
+    scope: &SocialScope,
+    post_id: &str,
+    policy: &mut dyn SocialHomePolicy,
+) -> Result<Value, Error> {
+    read_home_posts(
+        connection,
+        scope,
+        SocialHomeSelection::Thread { post_id },
+        policy,
+    )
+    .await?
+    .into_iter()
+    .next()
+    .ok_or_else(|| post_not_found().into())
+}
+
 fn audience(
     candidate: &SocialHomeCandidate,
     team: Option<String>,

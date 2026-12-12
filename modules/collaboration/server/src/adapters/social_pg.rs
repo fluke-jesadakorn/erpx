@@ -10,7 +10,7 @@ use crate::adapters::social::{
     CurrentSocialEffects, FeedComment, FeedFilter, FeedPost, apply_plan, read_comment,
     read_comments, read_feed, read_post, read_stories, read_thread, retain_effects,
 };
-use crate::adapters::social_home::{SocialHomePolicy, SocialHomeSelection, read_home_posts};
+use crate::adapters::social_home::{SocialHomePolicy, SocialHomeSelection, read_home_posts, read_post_detail};
 use crate::adapters::social_upload_files::{SocialUploadFilesPort, UnavailableSocialUploadFiles};
 use crate::application::social::{Access, SocialUnit};
 use crate::domain::social::{
@@ -374,6 +374,18 @@ impl<'c> PgSocialUnit<'c> {
         read_home_posts(self.connection, &self.scope, selection, policy).await
     }
 
+    /// One readable post card for `GET /posts/{id}`, mirroring the retained
+    /// `postView` projection (Thread selection, 20 comments) and its
+    /// `POST_NOT_FOUND` guard. Composition supplies the page policy.
+    pub async fn post_detail(
+        &mut self,
+        post_id: &str,
+        policy: &mut dyn SocialHomePolicy,
+    ) -> Result<Value, Error> {
+        self.verify_authority().await?;
+        read_post_detail(self.connection, &self.scope, post_id, policy).await
+    }
+
     pub async fn comments(
         &mut self,
         post_id: &str,
@@ -426,6 +438,21 @@ impl<'c> PgSocialUnit<'c> {
     ) -> Result<Vec<crate::adapters::social::StoryRow>, Error> {
         let actor = self.verify_authority().await?;
         read_stories(&mut *self.connection, &actor).await
+    }
+
+    /// Staff-task versions for the handover view, with the same
+    /// authority verification as a feed read.
+    pub async fn handover_versions(
+        &mut self,
+        ids: &[String],
+    ) -> Result<Vec<(String, i64)>, Error> {
+        let actor = self.verify_authority().await?;
+        crate::adapters::handover_view::read_handover_versions(
+            &mut *self.connection,
+            &actor.company_id,
+            ids,
+        )
+        .await
     }
 
     pub async fn post(&mut self, id: &str) -> Result<Option<PostSnapshot>, Error> {

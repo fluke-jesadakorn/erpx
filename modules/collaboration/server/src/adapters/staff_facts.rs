@@ -8,7 +8,9 @@
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis, UserId,
 };
-use sqlx::PgConnection;
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::{PgConnection, Row};
 
 /// The current published post identity and author.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -22,6 +24,22 @@ fn unavailable() -> BusinessError {
         FailureKind::Unavailable,
         "COLLABORATION_FACT_UNAVAILABLE",
         "The current Collaboration post fact is unavailable.",
+    )
+}
+
+fn notification_read_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "STAFF_NOTIFICATION_READ_UNAVAILABLE",
+        "The staff notification read is unavailable.",
+    )
+}
+
+fn approval_queue_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "COLLABORATION_APPROVAL_QUEUE_UNAVAILABLE",
+        "The current Collaboration approval queue is unavailable.",
     )
 }
 
@@ -194,4 +212,246 @@ pub async fn unread_home_count(
         .fetch_one(c)
         .await
         .map_err(|_| home_unread_unavailable())
+}
+
+/// TS-identical approvals queue statement behind
+/// `wf_native_work_ui_approval_queue` (`staff-api.ts` approvals branch via
+/// `facts.approvalQueue`): every `approval_instances` column (`a.*`) plus the
+/// current step's `approver_user_id`, company-scoped, beta tenants
+/// expense-only (`$2` is TS `actor.beta ? 1 : 0`), `pending`/`blocked` only,
+/// oldest first, `LIMIT 250`. No dedup or kind filter beyond TS.
+pub const STAFF_APPROVAL_QUEUE_SQL: &str = "SELECT a.*,s.approver_user_id FROM approval_instances a \
+ LEFT JOIN approval_steps s ON s.instance_id=a.id AND s.ordinal=a.current_step \
+ WHERE a.company_id=$1 AND ($2=0 OR a.record_type='expense') \
+ AND a.state IN ('pending','blocked') ORDER BY a.created_at LIMIT 250";
+
+/// Queue row keys in `a.*` plus `s.approver_user_id` column order.
+pub const STAFF_APPROVAL_QUEUE_FIELDS: &[&str] = &[
+    "id",
+    "company_id",
+    "branch_id",
+    "department_id",
+    "record_type",
+    "record_id",
+    "phase",
+    "cycle",
+    "requester_user_id",
+    "assignee_user_id",
+    "state",
+    "current_step",
+    "blocked_reason",
+    "version",
+    "created_at",
+    "updated_at",
+    "insertion_order",
+    "approver_user_id",
+];
+
+/// One approvals queue row: `approval_instances.*` plus the current step's
+/// approver. Declaration order is the TS wire order.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct StaffApprovalQueueRow {
+    pub id: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub record_type: String,
+    pub record_id: String,
+    pub phase: String,
+    pub cycle: i64,
+    pub requester_user_id: String,
+    pub assignee_user_id: Option<String>,
+    pub state: String,
+    pub current_step: i64,
+    pub blocked_reason: Option<String>,
+    pub version: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub insertion_order: i64,
+    pub approver_user_id: Option<String>,
+}
+
+/// TS payload: the service returns `.results` (the bare row array); the
+/// router's `{data}` envelope wraps it. No context/evaluated-at fields.
+pub fn staff_approval_queue_payload(rows: Vec<StaffApprovalQueueRow>) -> Value {
+    serde_json::json!(rows)
+}
+
+/// The retained `approvalQueue(companyId, beta ? 1 : 0)` owner read.
+/// `beta_expense_only` binds the TS `1`/`0` argument verbatim.
+pub async fn staff_approval_queue(
+    c: &mut PgConnection,
+    company_id: &str,
+    beta_expense_only: bool,
+) -> Result<Vec<StaffApprovalQueueRow>, BusinessError> {
+    let company = CompanyId::new(company_id)?;
+    let rows = sqlx::query(STAFF_APPROVAL_QUEUE_SQL)
+        .bind(company.as_str())
+        .bind(if beta_expense_only { 1_i64 } else { 0_i64 })
+        .fetch_all(&mut *c)
+        .await
+        .map_err(|_| approval_queue_unavailable())?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(StaffApprovalQueueRow {
+                id: row.try_get("id")?,
+                company_id: row.try_get("company_id")?,
+                branch_id: row.try_get("branch_id")?,
+                department_id: row.try_get("department_id")?,
+                record_type: row.try_get("record_type")?,
+                record_id: row.try_get("record_id")?,
+                phase: row.try_get("phase")?,
+                cycle: row.try_get("cycle")?,
+                requester_user_id: row.try_get("requester_user_id")?,
+                assignee_user_id: row.try_get("assignee_user_id")?,
+                state: row.try_get("state")?,
+                current_step: row.try_get("current_step")?,
+                blocked_reason: row.try_get("blocked_reason")?,
+                version: row.try_get("version")?,
+                created_at: row.try_get("created_at")?,
+                updated_at: row.try_get("updated_at")?,
+                insertion_order: row.try_get("insertion_order")?,
+                approver_user_id: row.try_get("approver_user_id")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(|_| approval_queue_unavailable())
+}
+
+/// Legacy staff-notification read update: the `inbox_staff_notification_read`
+/// owner literal (`UPDATE staff_notifications SET read_at=? WHERE id=? AND
+/// company_id=? AND user_id=?`) with `?` rendered to sqlx `$n` in order.
+/// Binds are TS `[now, id, companyId, userId]`. This is the write the TS
+/// `markStaffNotificationRead` runs for every id that is not a
+/// native-owned Field delivery; the affected-row count is ignored, so an
+/// unknown id still answers success `{id}` exactly as TS.
+pub const STAFF_NOTIFICATION_READ_SQL: &str =
+    "UPDATE staff_notifications SET read_at=$1 WHERE id=$2 AND company_id=$3 AND user_id=$4";
+
+/// Native-owned check behind the TS `deliveryNativeOwned(companyId, id,
+/// userId)` read: the `inbox_delivery_native_owned` owner literal with
+/// `?` rendered to sqlx `$n`. Binds are TS `[id, companyId, userId]`.
+/// `true` means the caller must delegate the read to the Field state
+/// port instead of running [`STAFF_NOTIFICATION_READ_SQL`].
+pub const STAFF_NOTIFICATION_NATIVE_OWNED_SQL: &str = "SELECT CASE WHEN e.source_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(e.source_type,e.source_id,e.company_id) THEN 1 ELSE 0 END FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id AND e.company_id=d.company_id WHERE d.id=$1 AND d.company_id=$2 AND d.user_id=$3";
+
+/// Whether `id` is a native-owned Field delivery for this user — the
+/// branch condition of TS `markStaffNotificationRead`. A miss (no
+/// delivery row) is `false`, so the legacy update decides.
+pub async fn staff_notification_native_owned(
+    c: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    id: &str,
+) -> Result<bool, BusinessError> {
+    let company = CompanyId::new(company_id)?;
+    let user = UserId::new(user_id)?;
+    let notification = RecordId::new(id)?;
+    let owned: Option<i32> = sqlx::query_scalar(STAFF_NOTIFICATION_NATIVE_OWNED_SQL)
+        .bind(notification.as_str())
+        .bind(company.as_str())
+        .bind(user.as_str())
+        .fetch_optional(&mut *c)
+        .await
+        .map_err(|_| notification_read_unavailable())?;
+    Ok(owned == Some(1))
+}
+
+/// The legacy branch of TS `markStaffNotificationRead`: stamp `read_at`
+/// on the caller's own staff notification. `now` is the caller's clock
+/// in epoch milliseconds (TS `Date.now()`), bound verbatim.
+pub async fn mark_staff_notification_read(
+    c: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    id: &str,
+    now: i64,
+) -> Result<(), BusinessError> {
+    let company = CompanyId::new(company_id)?;
+    let user = UserId::new(user_id)?;
+    let notification = RecordId::new(id)?;
+    sqlx::query(STAFF_NOTIFICATION_READ_SQL)
+        .bind(now)
+        .bind(notification.as_str())
+        .bind(company.as_str())
+        .bind(user.as_str())
+        .execute(&mut *c)
+        .await
+        .map_err(|_| notification_read_unavailable())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row() -> StaffApprovalQueueRow {
+        StaffApprovalQueueRow {
+            id: "inst-1".into(),
+            company_id: "company-1".into(),
+            branch_id: None,
+            department_id: Some("dept-1".into()),
+            record_type: "legal".into(),
+            record_id: "rec-1".into(),
+            phase: "request".into(),
+            cycle: 1,
+            requester_user_id: "user-1".into(),
+            assignee_user_id: None,
+            state: "pending".into(),
+            current_step: 0,
+            blocked_reason: None,
+            version: 2,
+            created_at: 10,
+            updated_at: 20,
+            insertion_order: 7,
+            approver_user_id: None,
+        }
+    }
+
+    #[test]
+    fn queue_sql_is_the_ts_statement_verbatim() {
+        assert_eq!(
+            STAFF_APPROVAL_QUEUE_SQL,
+            "SELECT a.*,s.approver_user_id FROM approval_instances a \
+             LEFT JOIN approval_steps s ON s.instance_id=a.id AND s.ordinal=a.current_step \
+             WHERE a.company_id=$1 AND ($2=0 OR a.record_type='expense') \
+             AND a.state IN ('pending','blocked') ORDER BY a.created_at LIMIT 250"
+        );
+        assert_eq!(STAFF_APPROVAL_QUEUE_FIELDS.len(), 18);
+        assert_eq!(STAFF_APPROVAL_QUEUE_FIELDS[17], "approver_user_id");
+    }
+
+    #[test]
+    fn queue_payload_is_the_bare_row_array_in_ts_shape() {
+        let value = staff_approval_queue_payload(vec![row()]);
+        assert!(value.is_array());
+        assert_eq!(value[0]["id"], "inst-1");
+        assert_eq!(value[0]["record_type"], "legal");
+        assert_eq!(value[0]["insertion_order"], 7);
+        assert_eq!(value[0]["approver_user_id"], Value::Null);
+        assert_eq!(value[0]["branch_id"], Value::Null);
+        assert_eq!(value[0]["department_id"], "dept-1");
+        let mut keys: Vec<&str> = value[0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        let mut fields: Vec<&str> = STAFF_APPROVAL_QUEUE_FIELDS.to_vec();
+        fields.sort_unstable();
+        assert_eq!(keys, fields);
+    }
+
+    #[test]
+    fn notification_read_sql_is_the_ts_owner_literal_with_dollar_binds() {
+        assert_eq!(
+            STAFF_NOTIFICATION_READ_SQL,
+            "UPDATE staff_notifications SET read_at=$1 WHERE id=$2 AND company_id=$3 AND user_id=$4"
+        );
+        assert_eq!(
+            STAFF_NOTIFICATION_NATIVE_OWNED_SQL,
+            "SELECT CASE WHEN e.source_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(e.source_type,e.source_id,e.company_id) THEN 1 ELSE 0 END FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id AND e.company_id=d.company_id WHERE d.id=$1 AND d.company_id=$2 AND d.user_id=$3"
+        );
+    }
 }

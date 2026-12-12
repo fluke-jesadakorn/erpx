@@ -10,19 +10,36 @@
 //! - GET `staff/settings` — native here (`staffSettings`).
 //! - Every other GET subpath — 404 `NOT_FOUND` "Staff resource not found.",
 //!   exactly as TS.
+//! - POST `staff/notifications/{id}/read` — native here
+//!   (`markStaffNotificationRead`): optional `Origin` must equal the
+//!   registered Holding origin, a non-empty unique `Idempotency-Key`
+//!   is required, the JSON body is parsed (any JSON value, as TS) and
+//!   the answer is `{data:{id}}`. Every other POST subpath — 404
+//!   `NOT_FOUND` "Staff action not found.", after the same origin/key/
+//!   body checks, exactly as the TS else-branch.
 //!
-//! Writes stay with the retained TS handler and are not routed here:
-//! POST `staff/notifications/{id}/read`, and (other catch-alls, other
-//! owners) projects create/save, milestone save/transition, work-log
-//! save/review, and approvals reroute.
+//! The sibling `approvals` catch-all (`staffHandler("approvals")` at
+//! `/api/v1/holdings/{holdingSlug}/approvals/[[...path]]`) shares this
+//! router's targets: GET (bare or any subpath, which TS ignores) runs
+//! the `companyAuthority` gate first — false falls through to the same
+//! staff 404 — then `facts.approvalQueue(companyId, beta ? 1 : 0)`,
+//! whose SQL lives in `staff_facts::staff_approval_queue`.
+//!
+//! Remaining writes stay with the retained TS handler and are not
+//! routed here: (other catch-alls, other owners) projects create/save,
+//! milestone save/transition, work-log save/review, and approvals
+//! reroute (task-kind already native via Operations).
 //!
 //! Transport facts only: exact registered Host/Holding target and the
 //! `{data}` envelope with `Cache-Control: private, no-store`. Work-context
-//! resolution and each owner read belong to the composition backend
-//! implementing [`StaffHttpBackend`]; the router never mints an actor.
+//! resolution, each owner read and the notification-read write belong
+//! to the composition backend implementing [`StaffHttpBackend`]; the
+//! router never mints an actor.
+use crate::adapters::http_ingress::{BODY_LIMIT, valid_origin};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router,
     State, StatusCode,
+    body::to_bytes,
     header,
     routing::get,
 };
@@ -41,6 +58,7 @@ pub enum StaffReadKind {
         level_id: Option<String>,
     },
     Settings,
+    Approvals,
 }
 
 pub struct StaffHttpReadRequest<'a> {
@@ -50,9 +68,27 @@ pub struct StaffHttpReadRequest<'a> {
     pub kind: StaffReadKind,
 }
 
+/// Validated POST `staff/notifications/{id}/read` transport facts. The
+/// composition backend resolves the signed actor and `now`, then runs
+/// the TS `markStaffNotificationRead` branch: native-owned Field
+/// deliveries delegate to the Field state port, every other id runs
+/// the legacy `staff_notifications` read update (see
+/// `staff_facts::mark_staff_notification_read`).
+pub struct StaffHttpWriteRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub id: &'a str,
+    pub key: &'a str,
+}
+
 /// Composition-owned Work context, gate and owner reads. `require_active_staff`
 /// mirrors the TS `activeStaff(companyId, userId)` await that precedes the
 /// people list; the router calls it before the people read and never after.
+/// `require_company_authority` mirrors the TS `companyAuthority(actor)`
+/// boolean (default `organization.manage` role) gating the approvals
+/// queue branch; the router calls it before the queue read, and a `false`
+/// answer falls through to the staff 404 exactly as the TS branch does.
 pub trait StaffHttpBackend: Send + Sync {
     fn require_active_staff<'a>(
         &'a self,
@@ -60,10 +96,24 @@ pub trait StaffHttpBackend: Send + Sync {
         holding_slug: &'a str,
         headers: &'a HeaderMap,
     ) -> StaffHttpFuture<'a, ()>;
+    fn require_company_authority<'a>(
+        &'a self,
+        host: &'a str,
+        holding_slug: &'a str,
+        headers: &'a HeaderMap,
+    ) -> StaffHttpFuture<'a, bool>;
     fn read<'a>(
         &'a self,
         request: StaffHttpReadRequest<'a>,
     ) -> StaffHttpFuture<'a, Value>;
+    /// The TS `markNotificationRead(actor, id, key, now)` port. The
+    /// router has already checked origin, key and JSON body in TS
+    /// order; the backend owns the actor, the clock and the
+    /// native-owned/legacy branch. Success always answers `{id}`.
+    fn mark_staff_notification_read<'a>(
+        &'a self,
+        request: StaffHttpWriteRequest<'a>,
+    ) -> StaffHttpFuture<'a, ()>;
 }
 
 #[derive(Clone)]
@@ -90,6 +140,14 @@ fn staff_not_found() -> BusinessError {
         FailureKind::NotFound,
         "NOT_FOUND",
         "Staff resource not found.",
+    )
+}
+
+fn staff_action_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Staff action not found.",
     )
 }
 
@@ -129,11 +187,19 @@ pub fn staff_router(targets: Vec<StaffHttpTarget>) -> Result<Router, BusinessErr
     Ok(Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/staff",
-            get(read_staff_bare),
+            get(read_staff_bare).post(write_staff_bare),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/staff/{*path}",
-            get(read_staff),
+            get(read_staff).post(write_staff),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/approvals",
+            get(read_approvals_bare),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/approvals/{*path}",
+            get(read_approvals),
         )
         .with_state(Arc::new(StaffHttpState {
             targets: configured,
@@ -270,6 +336,159 @@ async fn read_staff(
     }
 }
 
+/// Approvals queue dispatch, mirroring the TS GET branch: the
+/// `companyAuthority` await gates the queue read, a false answer falls
+/// through to the staff 404, and no path segment or query is consulted.
+/// The backend resolves the actor (company, beta) inside the gate/read
+/// and runs `staff_facts::staff_approval_queue`; POST reroute is not
+/// routed here.
+async fn dispatch_approvals(
+    state: &StaffHttpState,
+    headers: &HeaderMap,
+    slug: &str,
+) -> Result<Value, BusinessError> {
+    let target = target(state, headers, slug)?;
+    if !target
+        .backend
+        .require_company_authority(&target.host, &target.holding_slug, headers)
+        .await?
+    {
+        return Err(staff_not_found());
+    }
+    target
+        .backend
+        .read(StaffHttpReadRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            headers,
+            kind: StaffReadKind::Approvals,
+        })
+        .await
+}
+
+async fn read_approvals_bare(
+    State(state): State<Arc<StaffHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    match dispatch_approvals(&state, &headers, &slug).await {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn read_approvals(
+    State(state): State<Arc<StaffHttpState>>,
+    Path((slug, _path)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    match dispatch_approvals(&state, &headers, &slug).await {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
+/// TS else-branch order: optional Origin against the registered
+/// public origin, then a present non-empty Idempotency-Key, then the
+/// JSON body (`request.json()` accepts any JSON value; the read
+/// branch ignores it). Only then does the notifications/read branch
+/// dispatch; every other POST subpath is the TS 404 action answer.
+fn check_write_origin(target: &StaffHttpTarget, headers: &HeaderMap) -> Result<(), BusinessError> {
+    match unique_header(headers, header::ORIGIN)? {
+        None => Ok(()),
+        Some(value) if valid_origin(&target.host, value) => Ok(()),
+        Some(_) => Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ORIGIN_FORBIDDEN",
+            "Use the application origin.",
+        )),
+    }
+}
+
+fn command_key(headers: &HeaderMap) -> Result<String, BusinessError> {
+    unique_header(headers, HeaderName::from_static("idempotency-key"))?
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Idempotency-Key is required.",
+            )
+        })
+}
+
+async fn write_input(request: Request) -> Result<Value, BusinessError> {
+    let bytes = to_bytes(request.into_body(), BODY_LIMIT).await.map_err(|_| {
+        BusinessError::invalid("INPUT_TOO_LARGE", "Shorten the content before saving.")
+    })?;
+    serde_json::from_slice(&bytes).map_err(|_| {
+        BusinessError::invalid("INVALID_JSON", "Use valid JSON.")
+    })
+}
+
+async fn write_dispatch(
+    state: &StaffHttpState,
+    headers: &HeaderMap,
+    slug: &str,
+    path: Option<String>,
+    request: Request,
+) -> Result<String, BusinessError> {
+    let target = target(state, headers, slug)?;
+    check_write_origin(target, headers)?;
+    let key = command_key(headers)?;
+    let _input = write_input(request).await?;
+    let mut segments = path
+        .as_deref()
+        .map(|value| value.split('/'))
+        .into_iter()
+        .flatten();
+    let id = match (
+        segments.next().filter(|segment| *segment == "notifications"),
+        segments.next().filter(|segment| !segment.is_empty()),
+        segments.next().filter(|segment| *segment == "read"),
+    ) {
+        (Some(_), Some(id), Some(_)) => id.to_owned(),
+        _ => return Err(staff_action_not_found()),
+    };
+    target
+        .backend
+        .mark_staff_notification_read(StaffHttpWriteRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            headers,
+            id: &id,
+            key: &key,
+        })
+        .await?;
+    Ok(id)
+}
+
+async fn write_staff_bare(
+    State(state): State<Arc<StaffHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    match write_dispatch(&state, &headers, &slug, None, request).await {
+        Ok(id) => bounded(json!({ "id": id })),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn write_staff(
+    State(state): State<Arc<StaffHttpState>>,
+    Path((slug, path)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    match write_dispatch(&state, &headers, &slug, Some(path), request).await {
+        Ok(id) => bounded(json!({ "id": id })),
+        Err(error) => error_response(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +500,10 @@ mod tests {
         calls: Mutex<Vec<String>>,
         failure: Option<BusinessError>,
         gate_failure: Option<BusinessError>,
+        writes: Mutex<Vec<String>>,
+        write_failure: Option<BusinessError>,
+        authority_denied: bool,
+        authority_failure: Option<BusinessError>,
     }
 
     impl StaffHttpBackend for FakeBackend {
@@ -314,12 +537,44 @@ mod tests {
                     level_id.as_deref().unwrap_or("-")
                 ),
                 StaffReadKind::Settings => "settings".to_owned(),
+                StaffReadKind::Approvals => "approvals".to_owned(),
             };
             self.calls.lock().unwrap().push(label);
             Box::pin(async move {
                 match &self.failure {
                     Some(error) => Err(error.clone()),
                     None => Ok(json!({"ok": true})),
+                }
+            })
+        }
+
+        fn require_company_authority<'a>(
+            &'a self,
+            _host: &'a str,
+            _holding_slug: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> StaffHttpFuture<'a, bool> {
+            self.calls.lock().unwrap().push("authority".into());
+            Box::pin(async move {
+                match &self.authority_failure {
+                    Some(error) => Err(error.clone()),
+                    None => Ok(!self.authority_denied),
+                }
+            })
+        }
+
+        fn mark_staff_notification_read<'a>(
+            &'a self,
+            request: StaffHttpWriteRequest<'a>,
+        ) -> StaffHttpFuture<'a, ()> {
+            self.writes
+                .lock()
+                .unwrap()
+                .push(format!("read:{}:{}", request.id, request.key));
+            Box::pin(async move {
+                match &self.write_failure {
+                    Some(error) => Err(error.clone()),
+                    None => Ok(()),
                 }
             })
         }
@@ -343,6 +598,16 @@ mod tests {
             .method("GET")
             .header("host", "acme.example.test")
             .body(Body::empty())
+            .unwrap()
+    }
+
+    fn post(body: &str) -> Request {
+        Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("idempotency-key", "key-1")
+            .body(Body::from(body.to_owned()))
             .unwrap()
     }
 
@@ -448,7 +713,7 @@ mod tests {
         .await;
         assert_eq!(body(response).await.0, StatusCode::OK);
 
-        for path in ["levels", "notifications2"] {
+        for path in ["levels", "notifications2", "approvals"] {
             let response = read_staff(
                 State(shared.clone()),
                 Path(("acme".into(), path.into())),
@@ -520,5 +785,238 @@ mod tests {
         let (status, value) = body(response).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(value["error"]["code"], "STAFF_READ_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn notification_read_returns_id_envelope_and_reaches_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let response = write_staff(
+            State(state(backend.clone())),
+            Path(("acme".into(), "notifications/n-1/read".into())),
+            post("{}"),
+        )
+        .await;
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"], json!({"id": "n-1"}));
+        assert_eq!(backend.writes.lock().unwrap().as_slice(), ["read:n-1:key-1"]);
+        assert!(backend.calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn notification_read_accepts_any_json_body_and_extra_tail_segment() {
+        let backend = Arc::new(FakeBackend::default());
+        let shared = state(backend.clone());
+        // TS `request.json()` accepts any JSON value and the read
+        // branch checks only p[0]/p[2]; a trailing segment still reads.
+        let response = write_staff(
+            State(shared),
+            Path(("acme".into(), "notifications/n-2/read/extra".into())),
+            post("[]"),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::OK);
+        assert_eq!(backend.writes.lock().unwrap().as_slice(), ["read:n-2:key-1"]);
+    }
+
+    #[tokio::test]
+    async fn write_origin_failure_precedes_the_key_check() {
+        let backend = Arc::new(FakeBackend::default());
+        let request = Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("origin", "https://evil.test")
+            .body(Body::from("{}"))
+            .unwrap();
+        let response = write_staff(
+            State(state(backend.clone())),
+            Path(("acme".into(), "notifications/n-1/read".into())),
+            request,
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        assert_eq!(value["error"]["message"], "Use the application origin.");
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn write_without_key_is_command_key_required() {
+        let backend = Arc::new(FakeBackend::default());
+        let mut request = post("{}");
+        request.headers_mut().remove("idempotency-key");
+        let response = write_staff(
+            State(state(backend.clone())),
+            Path(("acme".into(), "notifications/n-1/read".into())),
+            request,
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "COMMAND_KEY_REQUIRED");
+        assert_eq!(
+            value["error"]["message"],
+            "Idempotency-Key is required."
+        );
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn write_with_invalid_json_is_invalid_json_before_dispatch() {
+        let backend = Arc::new(FakeBackend::default());
+        let response = write_staff(
+            State(state(backend.clone())),
+            Path(("acme".into(), "notifications/n-1/read".into())),
+            post("not json"),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "INVALID_JSON");
+        assert_eq!(value["error"]["message"], "Use valid JSON.");
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn other_post_subpaths_are_staff_action_not_found() {
+        let backend = Arc::new(FakeBackend::default());
+        let shared = state(backend.clone());
+        for path in ["notifications/n-1", "notifications/read", "projects/p-1"] {
+            let response = write_staff(
+                State(shared.clone()),
+                Path(("acme".into(), path.into())),
+                post("{}"),
+            )
+            .await;
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(value["error"]["code"], "NOT_FOUND", "{path}");
+            assert_eq!(
+                value["error"]["message"], "Staff action not found.",
+                "{path}"
+            );
+        }
+        let response = write_staff_bare(
+            State(shared),
+            Path("acme".into()),
+            post("{}"),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::NOT_FOUND);
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn write_backend_failure_maps_through_error_envelope() {
+        let backend = Arc::new(FakeBackend {
+            write_failure: Some(BusinessError::new(
+                FailureKind::Unavailable,
+                "STAFF_NOTIFICATION_READ_UNAVAILABLE",
+                "down",
+            )),
+            ..FakeBackend::default()
+        });
+        let response = write_staff(
+            State(state(backend)),
+            Path(("acme".into(), "notifications/n-1/read".into())),
+            post("{}"),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            value["error"]["code"],
+            "STAFF_NOTIFICATION_READ_UNAVAILABLE"
+        );
+    }
+
+    #[tokio::test]
+    async fn write_to_unregistered_target_is_staff_not_found() {
+        let backend = Arc::new(FakeBackend::default());
+        let response = write_staff(
+            State(state(backend.clone())),
+            Path(("other".into(), "notifications/n-1/read".into())),
+            post("{}"),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["message"], "Staff resource not found.");
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn approvals_queue_gates_on_company_authority_then_reads() {
+        let backend = Arc::new(FakeBackend::default());
+        let shared = state(backend.clone());
+        // Bare and any subpath both read the queue, as the TS branch
+        // consults no path segment.
+        for response in [
+            read_approvals_bare(State(shared.clone()), Path("acme".into()), get()).await,
+            read_approvals(
+                State(shared.clone()),
+                Path(("acme".into(), "inst-1/reroute".into())),
+                get(),
+            )
+            .await,
+        ] {
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "private, no-store"
+            );
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(value["data"]["ok"], true);
+        }
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            ["authority", "approvals", "authority", "approvals"]
+        );
+    }
+
+    #[tokio::test]
+    async fn approvals_without_company_authority_is_staff_not_found() {
+        let backend = Arc::new(FakeBackend {
+            authority_denied: true,
+            ..FakeBackend::default()
+        });
+        let response = read_approvals_bare(
+            State(state(backend.clone())),
+            Path("acme".into()),
+            get(),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        assert_eq!(value["error"]["message"], "Staff resource not found.");
+        assert_eq!(backend.calls.lock().unwrap().as_slice(), ["authority"]);
+    }
+
+    #[tokio::test]
+    async fn approvals_authority_failure_short_circuits_the_read() {
+        let backend = Arc::new(FakeBackend {
+            authority_failure: Some(BusinessError::new(
+                FailureKind::Unavailable,
+                "STAFF_AUTHORITY_UNAVAILABLE",
+                "down",
+            )),
+            ..FakeBackend::default()
+        });
+        let response = read_approvals(
+            State(state(backend.clone())),
+            Path(("acme".into(), "anything".into())),
+            get(),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["error"]["code"], "STAFF_AUTHORITY_UNAVAILABLE");
+        assert_eq!(backend.calls.lock().unwrap().as_slice(), ["authority"]);
     }
 }
