@@ -339,8 +339,13 @@ mod tests {
         )
         .await;
         assert_eq!(status, 200);
-        assert!(body["data"].is_array());
-        assert_eq!(body["data"][0]["record_type"], "legal");
+        assert_eq!(
+            body,
+            serde_json::json!({"data": [{
+                "id": "inst-1", "record_type": "legal", "insertion_order": 7,
+                "approver_user_id": null, "phase": "request"
+            }]})
+        );
         assert!(body.get("context").is_none());
         assert!(body.get("evaluatedAt").is_none());
         let (status, body) = http(
@@ -357,8 +362,8 @@ mod tests {
         .await;
         assert_eq!(status, 200);
         assert_eq!(
-            body["data"],
-            serde_json::json!({"id": "rec-1", "instanceId": "inst-1", "version": 5})
+            body,
+            serde_json::json!({"data": {"id": "rec-1", "instanceId": "inst-1", "version": 5}})
         );
         assert_eq!(
             *seen.lock().unwrap(),
@@ -377,12 +382,17 @@ mod tests {
         // Missing key (TS checks before parsing the body).
         let (status, body) = http(addr, &post(path, &[], GOOD)).await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
-        assert_eq!(body["error"]["message"], "Idempotency-Key is required.");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "COMMAND_KEY_REQUIRED", "message": "Idempotency-Key is required."}})
+        );
         // Unparseable JSON.
         let (status, body) = http(addr, &post(path, &[("Idempotency-Key", "k")], "{nope")).await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "INVALID_JSON");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "INVALID_JSON", "message": "Use valid JSON."}})
+        );
         // Zod-shaped failures, first issue only.
         let (status, body) = http(
             addr,
@@ -390,8 +400,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "VALIDATION_FAILED");
-        assert_eq!(body["error"]["message"], "Number must be greater than 0");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "VALIDATION_FAILED", "message": "Number must be greater than 0"}})
+        );
         // Foreign origin and unknown target fail before the backend.
         let (status, body) = http(
             addr,
@@ -406,13 +418,46 @@ mod tests {
         )
         .await;
         assert_eq!(status, 403);
-        assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
-        let (status, _) = http(
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "ORIGIN_FORBIDDEN", "message": "Use the application origin."}})
+        );
+        // Foreign origin is rejected before the key check (TS order).
+        let (status, body) = http(
+            addr,
+            &post(
+                path,
+                &[("Origin", "https://evil.example.test")],
+                GOOD,
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "ORIGIN_FORBIDDEN", "message": "Use the application origin."}})
+        );
+        let (status, body) = http(
             addr,
             "GET /api/v1/holdings/other/approvals HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n",
         )
         .await;
         assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
+        // Unknown target resolves before the command-key check.
+        let (status, body) = http(
+            addr,
+            &post("/api/v1/holdings/other/approvals/inst-1/reroute", &[], GOOD),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
         assert!(seen.lock().unwrap().is_empty());
     }
 }
