@@ -648,7 +648,9 @@ fn valid_origin(origin: &str) -> bool {
                 .bytes()
                 .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
             && port.is_none_or(|port| {
-                (1..=5).contains(&port.len()) && port.bytes().all(|byte| byte.is_ascii_digit())
+                (1..=5).contains(&port.len())
+                    && port.bytes().all(|byte| byte.is_ascii_digit())
+                    && port.parse::<u16>().is_ok_and(|value| value > 0)
             })
     })
 }
@@ -876,4 +878,71 @@ fn bounded(value: Value) -> Response {
             .insert(name, HeaderValue::from_static(value));
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn specification_origin_validation_requires_exact_https_browser_origin() {
+        for valid in [
+            "https://acme.example.test",
+            "https://acme.example.test:8443",
+            "https://acme.example.test:1",
+            "https://acme.example.test:65535",
+        ] {
+            assert!(valid_origin(valid), "{valid}");
+        }
+        for invalid in [
+            "http://acme.example.test",
+            "HTTPS://acme.example.test",
+            "https://",
+            "https://:8443",
+            "https://acme.example.test/",
+            "https://acme.example.test?view=all",
+            "https://acme.example.test#frag",
+            "https://user@acme.example.test",
+            "https://acme.example.test:0",
+            "https://acme.example.test:65536",
+            "https://acme.example.test:abc",
+            "https://acme.example.test:443:8443",
+            "acme.example.test",
+            "",
+        ] {
+            assert!(!valid_origin(invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn specification_unique_header_rejects_duplicates_and_non_text_values() {
+        fn outcome(headers: &HeaderMap) -> Result<Option<String>, (FailureKind, &'static str)> {
+            unique_header(headers, "host")
+                .map(|value| value.map(str::to_owned))
+                .map_err(|error| (error.kind, error.code))
+        }
+        assert_eq!(outcome(&HeaderMap::new()).unwrap(), None);
+
+        let mut single = HeaderMap::new();
+        single.insert("host", HeaderValue::from_static("acme.example.test"));
+        assert_eq!(
+            outcome(&single).unwrap(),
+            Some("acme.example.test".to_owned())
+        );
+
+        let mut duplicate = HeaderMap::new();
+        duplicate.append("host", HeaderValue::from_static("acme.example.test"));
+        duplicate.append("host", HeaderValue::from_static("acme.example.test"));
+        assert_eq!(
+            outcome(&duplicate),
+            Err((FailureKind::InvalidInput, "MANUFACTURING_REQUEST_INVALID"))
+        );
+
+        let mut binary = HeaderMap::new();
+        binary.insert("host", HeaderValue::from_bytes(&[0xff]).unwrap());
+        assert_eq!(
+            outcome(&binary),
+            Err((FailureKind::InvalidInput, "MANUFACTURING_REQUEST_INVALID"))
+        );
+    }
 }
