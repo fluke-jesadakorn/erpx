@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ const request = (path: string, body: unknown, headers: Record<string, string> = 
   },
   body: JSON.stringify(body),
 });
-const listen = async (handler: Parameters<typeof createServer>[0]) => {
+const listen = async (handler: RequestListener) => {
   const server = createServer(handler);
   await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
   const address = server.address();
@@ -55,12 +55,12 @@ describe('finance catch-all invoices edit/void cutover (row7)', () => {
     // TS fn stays exported for non-route callers.
     expect(route()).not.toContain('voidDraftInvoice');
     expect(route()).not.toContain('createInvoice(actor,parsed.data,needCommand(request),parts[1])');
-    // Scope guards: standalone invoices create (2a) stays TS, and
-    // reverse/allocate/export (2e/2f) stay — no mounted Rust lane yet.
+    // Scope guards: standalone invoices create (2a) stays TS; reverse/
+    // allocate/export (2e/2f) are deleted and fail closed (payments-reverse pin).
     expect(route()).toContain('createInvoice(actor, parsed.data, needCommand(request))');
-    expect(route()).toContain('reversePayment(actor');
-    expect(route()).toContain('allocatePayment(actor');
-    expect(route()).toContain('exportPaymentFile(actor');
+    expect(route()).not.toContain('reversePayment(actor');
+    expect(route()).not.toContain('allocatePayment(actor');
+    expect(route()).not.toContain('exportPaymentFile(actor');
   });
 
   it('pins the mounted Rust edit/void routes, journal-read router and the absent gateway template', () => {

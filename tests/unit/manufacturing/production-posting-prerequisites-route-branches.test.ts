@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,7 @@ const view = {
   periods: [{ id: 'per', name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', state: 'open', version: 0 }],
   rates: [{ id: 'rate', currency: 'USD', effectiveDate: '2026-01-01', currencyPerUsd: '36.5', confirmedAt: 100 }],
 };
-const listen = async (handler: Parameters<typeof createServer>[0]) => {
+const listen = async (handler: RequestListener) => {
   const server = createServer(handler);
   await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
   const address = server.address();
@@ -75,7 +75,7 @@ describe('OC66 C1 manufacturing posting prerequisites (client prep, swap pending
   });
 
   it('reads the exact Rust prerequisites route over loopback and returns the retained view', async () => {
-    const seen: { method?: string; url?: string; host?: string; company?: string; assignment?: string; revision?: string; assignmentVersion?: string; cookie?: string } = {};
+    const seen: { method?: string; url?: string; host?: string; company?: string | string[]; assignment?: string | string[]; revision?: string | string[]; assignmentVersion?: string | string[]; cookie?: string } = {};
     const { server, port } = await listen((req, res) => {
       seen.method = req.method;
       seen.url = req.url;

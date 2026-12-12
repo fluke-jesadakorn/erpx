@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,7 +49,7 @@ const config = (port: number) => JSON.stringify({
 const request = (id = payment.id) => new Request(`https://acme.example.test/api/v1/holdings/acme/finance/payments/${id}`, {
   headers: { host: 'acme.example.test', cookie: 'opaque' },
 });
-const listen = async (handler: Parameters<typeof createServer>[0]) => {
+const listen = async (handler: RequestListener) => {
   const server = createServer(handler);
   await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
   const address = server.address();

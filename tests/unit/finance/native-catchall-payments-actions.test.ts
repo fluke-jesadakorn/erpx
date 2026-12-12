@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,7 @@ const request = (action = 'approve', id = paymentId, headers: Record<string, str
   body: JSON.stringify(body),
 });
 const parts = (action = 'approve', id = paymentId) => ['payments', id, action];
-const listen = async (handler: Parameters<typeof createServer>[0]) => {
+const listen = async (handler: RequestListener) => {
   const server = createServer(handler);
   await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
   const address = server.address();
@@ -60,10 +60,10 @@ describe('finance catch-all payments approve/release/confirm cutover (2d)', () =
     expect(route()).not.toContain('approvePayment');
     expect(route()).not.toContain('releasePayment');
     expect(route()).not.toContain('confirmPayment');
-    // 2e/2f arms stay: reverse/allocate/export have no mounted Rust lane yet.
-    expect(route()).toContain('reversePayment(actor');
-    expect(route()).toContain('allocatePayment(actor');
-    expect(route()).toContain('exportPaymentFile(actor');
+    // 2e/2f arms deleted: reverse/allocate/export fail closed (payments-reverse pin).
+    expect(route()).not.toContain('reversePayment(actor');
+    expect(route()).not.toContain('allocatePayment(actor');
+    expect(route()).not.toContain('exportPaymentFile(actor');
   });
 
   it('pins the mounted Rust decision route, gated receipt router and the absent gateway template', () => {
