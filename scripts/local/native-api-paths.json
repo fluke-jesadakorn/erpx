@@ -424,6 +424,10 @@
       "path": "people/payroll/runs/{id}/post"
     },
     {
+      "method": "POST",
+      "path": "people/payroll/runs/{id}/approve"
+    },
+    {
       "method": "GET",
       "path": "messaging/people"
     },

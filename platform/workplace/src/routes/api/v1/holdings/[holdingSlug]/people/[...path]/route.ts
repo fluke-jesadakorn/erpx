@@ -56,7 +56,6 @@ import {
   payGroupSchema,
   paymentBatchSchema,
   paymentConfirmationSchema,
-  approvePayrollRun,
   prepareFinalPay,
   finalPayPreparationSchema,
   requestPayrollCorrection,
@@ -270,7 +269,7 @@ export async function POST(request: Request, context: Context) {
       throw new ApiError(404,'NOT_FOUND','Payroll remittance resource not found.');
     }
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "remit") return Response.json(canonicalDestinationLinks({data:await remitPayrollLiability(actor,p[2],parsed(payrollRemittanceSchema.safeParse(input)),id)}));
-    if (p[0] === "payroll" && p[1] === "runs" && p[3] === "approve") { const data=parsed(z.object({expectedVersion:z.number().int().positive()}).safeParse(input)); return Response.json(canonicalDestinationLinks({data:await approvePayrollRun(actor,p[2],data.expectedVersion,id)})); }
+    // approve arm deleted: gateway pin owns POST people/payroll/runs/{id}/approve (Rust payroll_run).
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "corrections" && p.length===4) return Response.json(canonicalDestinationLinks({data:await requestPayrollCorrection(actor,p[2],parsed(payrollCorrectionRequestSchema.safeParse(input)),id)}));
     if (p[0] === "payroll" && p[1] === "corrections" && p[2] && p[3] === "decide") return Response.json(canonicalDestinationLinks({data:await decidePayrollCorrection(actor,p[2],parsed(payrollCorrectionDecisionSchema.safeParse(input)),id)}));
     if (p[0] === "payroll" && p[1] === "runs" && p[3] === "export-review") return Response.json(canonicalDestinationLinks({data:await exportPayrollReview(actor,p[2],id)}));
