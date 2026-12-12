@@ -20,8 +20,12 @@ use erpx_files_server::public::attachment_http::{
     AttachmentReadHttpListRequest, AttachmentReadHttpReply, AttachmentReadHttpStatusRequest,
 };
 #[cfg(feature = "existing-business")]
+use erpx_files_server::public::attachment_content::{
+    AttachmentContentAuthority, ContentFacts, ContentVariant, PgContentPorts,
+};
+#[cfg(feature = "existing-business")]
 use erpx_files_server::public::{
-    attachment_http::{AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, PmsRecordBindHttpError, PmsRecordBindHttpRequest},
+    attachment_http::{AttachmentContentHttpByAttachmentRequest, AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, PmsRecordBindHttpError, PmsRecordBindHttpRequest, content_http_reply},
     canonical_original::LocalOriginalStore,
     project_attachment::{ProjectAttachmentContentVariant, project_attachment_link_target_id},
 };
@@ -791,6 +795,8 @@ pub struct FilesService<C> {
     brand_content: Option<crate::brand_attachment_content::BrandAttachmentContentConfiguration>,
     #[cfg(feature = "existing-business")]
     support_ticket_content: Option<crate::support_ticket_attachment_content::SupportTicketAttachmentContentConfiguration>,
+    #[cfg(feature = "existing-business")]
+    generic_content_store: Option<Arc<crate::files_object_store::HoldingOriginalStore>>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesService<C> {
@@ -818,6 +824,8 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             support_ticket_content: None,
             #[cfg(feature = "existing-business")]
             brand_content: None,
+            #[cfg(feature = "existing-business")]
+            generic_content_store: None,
         }
     }
 
@@ -879,6 +887,15 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         configuration: crate::brand_attachment_content::BrandAttachmentContentConfiguration,
     ) -> Self {
         self.brand_content = Some(configuration);
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_generic_content_store(
+        mut self,
+        store: Option<Arc<crate::files_object_store::HoldingOriginalStore>>,
+    ) -> Self {
+        self.generic_content_store = store;
         self
     }
 
@@ -1877,6 +1894,194 @@ impl AttachmentTargetAuthority for PortalAttachmentReadAuthority {
     }
 }
 
+#[cfg(feature = "existing-business")]
+fn generic_link_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "ATTACHMENT_LINK_NOT_FOUND",
+        "File link not found.",
+    )
+}
+
+/// The generic reader serves only the Files descriptor targets: the
+/// `records.read` class of `withdraw_owner_access`, minus every target with
+/// a specialized native owner (the shared content readers, the Field and
+/// Finance namespaced readers, Legal, Portal and the employee-evidence
+/// readers). Unknown specialized prefixes stay fail-closed.
+#[cfg(feature = "existing-business")]
+fn generic_content_target(target_type: &str) -> bool {
+    if withdraw_owner_access(target_type) != WithdrawOwnerAccess::RecordsRead {
+        return false;
+    }
+    !target_type.starts_with("finance_")
+        && !matches!(
+            target_type,
+            "supplier_bill"
+                | "support_incident"
+                | "support_ticket"
+                | "project"
+                | "field_service_visit"
+                | "invoice_payment"
+                | "employee_request"
+                | "expense_claim"
+                | "leave_request"
+                | "expense_payment"
+        )
+}
+
+/// Generic owner authority for the Files content use cases. The routing
+/// fence runs per candidate link, so canonical attachment reads fence every
+/// resolved link exactly like the by-link read.
+#[cfg(feature = "existing-business")]
+struct GenericContentAuthority<'a> {
+    current: &'a AuthorizedWorkContext,
+    company: CompanyId,
+}
+
+#[cfg(feature = "existing-business")]
+impl AttachmentContentAuthority for GenericContentAuthority<'_> {
+    fn authorize<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        facts: &'a ContentFacts,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            if !generic_content_target(&facts.target_type) {
+                return Err(PgTransactionError::Business(generic_link_not_found()));
+            }
+            let routing = crate::field_attachment_link_routing::inspect_withdraw_link_routing(
+                connection,
+                &self.company,
+                &facts.link_id,
+            )
+            .await?;
+            if routing.route() != crate::field_attachment_link_routing::WithdrawLinkRoute::Generic {
+                return Err(PgTransactionError::Business(generic_link_not_found()));
+            }
+            self.current
+                .require_permission("records.read")
+                .map_err(|_| PgTransactionError::Business(owner_denied()))
+        })
+    }
+}
+
+/// Generic link read in the caller's Holding unit. `None` is the shared
+/// dispatcher's outside-owner signal; specialized targets and non-Generic
+/// lineage never reach the byte store here. Business denials return as
+/// values so their access audit commits; persistence and changed-source
+/// failures roll the unit back.
+#[cfg(feature = "existing-business")]
+async fn read_generic_link_content(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    company: &CompanyId,
+    store: &crate::files_object_store::HoldingOriginalStore,
+    clock: &impl Clock,
+    link_id: &str,
+    variant: ContentVariant,
+    deny_outside: bool,
+) -> Result<Result<Option<AttachmentContentHttpReply>, BusinessError>, Error> {
+    use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+    use erpx_files_server::public::attachment_content::{
+        read_attachment_content, read_private_attachment_source,
+    };
+
+    let id = RecordId::new(link_id)?;
+    let Some(witness) = read_private_attachment_source(connection, company, &id).await? else {
+        return Ok(Ok(None));
+    };
+    if !generic_content_target(&witness.target_type) {
+        return Ok(Ok(None));
+    }
+    let routing = inspect_withdraw_link_routing(connection, company, link_id).await?;
+    if routing.route() != WithdrawLinkRoute::Generic {
+        return if deny_outside {
+            Ok(Err(generic_link_not_found()))
+        } else {
+            Ok(Ok(None))
+        };
+    }
+    routing.require_current(connection).await?;
+    let ports = PgContentPorts::new(GenericContentAuthority {
+        current,
+        company: company.clone(),
+    });
+    let result = read_attachment_content(
+        connection,
+        &ports,
+        store,
+        company.as_str(),
+        current.user_id().as_str(),
+        link_id,
+        variant,
+        clock.now().get(),
+    )
+    .await;
+    require_selected_actor_current(connection, current, clock.now().get())
+        .await
+        .map_err(|error| match error {
+            PgTransactionError::Business(_) => attachment_read_changed().into(),
+            error => error,
+        })?;
+    routing.require_current(connection).await.map_err(|error| {
+        if matches!(&error, PgTransactionError::Business(reason) if reason.code == "FIELD_LINK_ROUTE_CHANGED") {
+            attachment_read_changed().into()
+        } else {
+            error
+        }
+    })?;
+    if read_private_attachment_source(connection, company, &id).await?.as_ref() != Some(&witness) {
+        return Err(attachment_read_changed().into());
+    }
+    match result {
+        Ok(read) => Ok(Ok(Some(content_http_reply(read)))),
+        Err(PgTransactionError::Business(error)) => Ok(Err(error)),
+        Err(error) => Err(error),
+    }
+}
+
+/// Generic canonical attachment read. Every resolved candidate link passes
+/// the same routing and target fence inside the use case authority.
+#[cfg(feature = "existing-business")]
+async fn read_generic_attachment_content(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    company: &CompanyId,
+    store: &crate::files_object_store::HoldingOriginalStore,
+    clock: &impl Clock,
+    attachment_id: &str,
+    variant: ContentVariant,
+) -> Result<Result<AttachmentContentHttpReply, BusinessError>, Error> {
+    use erpx_files_server::public::attachment_content::read_canonical_attachment_content;
+
+    let ports = PgContentPorts::new(GenericContentAuthority {
+        current,
+        company: company.clone(),
+    });
+    let result = read_canonical_attachment_content(
+        connection,
+        &ports,
+        store,
+        company.as_str(),
+        current.user_id().as_str(),
+        attachment_id,
+        variant,
+        clock.now().get(),
+    )
+    .await;
+    require_selected_actor_current(connection, current, clock.now().get())
+        .await
+        .map_err(|error| match error {
+            PgTransactionError::Business(_) => attachment_read_changed().into(),
+            error => error,
+        })?;
+    match result {
+        Ok(read) => Ok(Ok(content_http_reply(read))),
+        Err(PgTransactionError::Business(error)) => Ok(Err(error)),
+        Err(error) => Err(error),
+    }
+}
+
 pub struct FilesBackend<C> {
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
@@ -2455,6 +2660,187 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                     })
                 },
             ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_generic_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            // No mounted generic authority behind this seam: the shared
+            // dispatcher keeps its fallback, never bytes (trait contract).
+            let Some(store) = self.service.generic_content_store.clone() else {
+                return Ok(None);
+            };
+            let holding = self.service.configuration.holding.clone();
+            let configured_company = self.service.configuration.company.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let configured_company = configured_company.clone();
+                    let store = store.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        if company != &configured_company {
+                            return Ok(Ok(None));
+                        }
+                        read_generic_link_content(
+                            connection, current, company, &store, clock.as_ref(), &link_id,
+                            variant, false,
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn content_by_link<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentContentHttpReply> {
+        Box::pin(async move {
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let store = self.service.generic_content_store.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let configured_company = self.service.configuration.company.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let variant = ContentVariant::parse(request.variant)?;
+            let inner = self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let configured_company = configured_company.clone();
+                    let store = store.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        if company != &configured_company {
+                            return Err(scope().into());
+                        }
+                        read_generic_link_content(
+                            connection, current, company, &store, clock.as_ref(), &link_id,
+                            variant, true,
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?;
+            match inner {
+                Ok(Some(reply)) => Ok(reply),
+                Ok(None) => Err(generic_link_not_found()),
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn content_by_attachment<'a>(
+        &'a self,
+        request: AttachmentContentHttpByAttachmentRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentContentHttpReply> {
+        Box::pin(async move {
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let store = self.service.generic_content_store.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let configured_company = self.service.configuration.company.clone();
+            let clock = self.service.clock.clone();
+            let attachment_id = request.attachment_id.to_owned();
+            let variant = ContentVariant::parse(request.variant)?;
+            let inner = self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let configured_company = configured_company.clone();
+                    let store = store.clone();
+                    let clock = clock.clone();
+                    let attachment_id = attachment_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        if company != &configured_company {
+                            return Err(scope().into());
+                        }
+                        read_generic_attachment_content(
+                            connection, current, company, &store, clock.as_ref(), &attachment_id,
+                            variant,
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?;
+            inner
         })
     }
 
