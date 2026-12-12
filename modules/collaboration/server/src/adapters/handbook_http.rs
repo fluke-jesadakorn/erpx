@@ -1079,4 +1079,258 @@ mod tests {
         assert_eq!(reads[0].2, "article");
         assert_eq!(reads[1].2, "editors");
     }
+
+    async fn start_router(backend: Arc<FakeBackend>) -> std::net::SocketAddr {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let router = handbook_router(vec![make_target(backend)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: String) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn raw_body(resp: &str) -> &str {
+        resp.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn raw_status(resp: &str) -> u16 {
+        resp.lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    fn raw_get(path: &str, host: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    }
+
+    fn raw_post(path: &str, body: &str, origin: Option<&str>, key: Option<&str>) -> String {
+        let mut raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+            body.len()
+        );
+        if let Some(origin) = origin {
+            raw.push_str(&format!("Origin: {origin}\r\n"));
+        }
+        if let Some(key) = key {
+            raw.push_str(&format!("Idempotency-Key: {key}\r\n"));
+        }
+        raw.push_str("\r\n");
+        raw.push_str(body);
+        raw
+    }
+
+    const BOUNDED_HEADERS: [&str; 4] = [
+        "cache-control: private, no-store",
+        "referrer-policy: no-referrer",
+        "x-content-type-options: nosniff",
+        "content-type: application/json",
+    ];
+
+    #[tokio::test]
+    async fn router_success_bodies_are_byte_exact_with_bounded_headers() {
+        let addr = start_router(Arc::new(FakeBackend::default())).await;
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/handbook", "acme.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        for header in BOUNDED_HEADERS {
+            assert!(resp.contains(header), "missing {header} in {resp}");
+        }
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"data":{"access":{"editor":true},"articles":[],"hasMore":true,"nextCursor":"1:article","previousCursor":null}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/handbook/article-1?edit=1&revision=2",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        for header in BOUNDED_HEADERS {
+            assert!(resp.contains(header), "missing {header} in {resp}");
+        }
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"data":{"access":{"editor":true},"article":{"archived":0,"draft_revision":2,"id":"article-1","published_revision":1,"version":2},"history":[],"revision":{"body":"Body","category":"policy","created_at":1,"created_by":"editor","published_at":null,"published_by":null,"revision":2,"title":"Policy"}}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/handbook/editors",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        assert_eq!(raw_body(&resp), r#"{"data":{"editors":[],"version":0}}"#);
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/handbook",
+                r#"{"title":" Policy ","body":"Body"}"#,
+                Some("https://acme.example.test"),
+                Some("handbook-key-1001"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        for header in BOUNDED_HEADERS {
+            assert!(resp.contains(header), "missing {header} in {resp}");
+        }
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"data":{"id":"article-key","revision":1,"status":"draft","version":1}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn router_error_bodies_are_byte_exact() {
+        let addr = start_router(Arc::new(FakeBackend::default())).await;
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/handbook", "other.example.test"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 404, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/handbook?limit=0",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"HANDBOOK_LIMIT_INVALID","message":"Choose a smaller page."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/handbook/article-1?revision=0",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 404, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"ARTICLE_NOT_FOUND","message":"Article revision not found."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/handbook",
+                r#"{"title":"Policy","body":"Body"}"#,
+                None,
+                Some("handbook-key-1002"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 403, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/handbook",
+                r#"{"title":"Policy","body":"Body"}"#,
+                Some("https://acme.example.test"),
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"A valid Idempotency-Key is required."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/handbook",
+                "{",
+                Some("https://acme.example.test"),
+                Some("handbook-key-1003"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"INVALID_JSON","message":"Provide a valid handbook command."}}"#
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/handbook/article-1",
+                r#"{"title":"Policy","body":"Body"}"#,
+                Some("https://acme.example.test"),
+                Some("handbook-key-1004"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"HANDBOOK_INPUT_INVALID","message":"Provide a valid handbook value."}}"#
+        );
+
+        let conflict_addr = start_router(Arc::new(FakeBackend::failing(
+            FailureKind::Conflict,
+            "VERSION_CONFLICT",
+        )))
+        .await;
+        let resp = raw_http(
+            conflict_addr,
+            raw_post(
+                "/api/v1/holdings/acme/handbook/article-1",
+                r#"{"title":"Policy","body":"Body","expectedVersion":2}"#,
+                Some("https://acme.example.test"),
+                Some("handbook-key-1005"),
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 409, "{resp}");
+        assert_eq!(
+            raw_body(&resp),
+            r#"{"error":{"code":"VERSION_CONFLICT","message":"denied"}}"#
+        );
+    }
 }
