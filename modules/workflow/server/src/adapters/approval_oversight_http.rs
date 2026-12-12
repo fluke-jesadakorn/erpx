@@ -276,3 +276,278 @@ async fn read_evidence(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use std::sync::Mutex;
+
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const ORIGIN_BODY: &str = r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"This browser origin is not registered for the Holding."}}"#;
+    const INVALID_BODY: &str = r#"{"error":{"code":"APPROVAL_EVIDENCE_REQUEST_INVALID","message":"Review the approval evidence request and try again."}}"#;
+    const QUEUE_BODY: &str = r#"{"context":{"userId":"actor"},"data":{"approvals":[{"id":"approval-1","record_id":"expense-1","record_type":"expense","state":"pending","version":1}],"evaluatedAt":500}}"#;
+    const EVIDENCE_BODY: &str = r#"{"context":{"userId":"actor"},"data":{"approval":{"history":[],"instance":{"id":"approval-1","record_id":"expense-1","record_type":"expense","state":"pending","version":2},"steps":[]},"evaluatedAt":500}}"#;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Arc<Mutex<Option<BusinessError>>>,
+    }
+    impl ApprovalOversightHttpBackend for Probe {
+        fn execute<'a>(
+            &'a self,
+            request: ApprovalOversightHttpRequest<'a>,
+        ) -> ApprovalOversightHttpFuture<'a, ApprovalOversightHttpResponse> {
+            Box::pin(async move {
+                let command = match &request.command {
+                    ApprovalOversightHttpCommand::Queue => "queue".to_owned(),
+                    ApprovalOversightHttpCommand::Evidence { query } => {
+                        format!("evidence:{}:{}", query.kind.as_str(), query.record_id)
+                    }
+                };
+                self.seen.lock().unwrap().push(command);
+                if let Some(error) = self.fail.lock().unwrap().clone() {
+                    return Err(error);
+                }
+                Ok(ApprovalOversightHttpResponse {
+                    data: match request.command {
+                        ApprovalOversightHttpCommand::Queue => serde_json::json!({
+                            "evaluatedAt": 500,
+                            "approvals": [{
+                                "id": "approval-1",
+                                "record_type": "expense",
+                                "record_id": "expense-1",
+                                "state": "pending",
+                                "version": 1
+                            }]
+                        }),
+                        ApprovalOversightHttpCommand::Evidence { query } => serde_json::json!({
+                            "evaluatedAt": 500,
+                            "approval": {
+                                "instance": {
+                                    "id": "approval-1",
+                                    "record_type": query.kind.as_str(),
+                                    "record_id": query.record_id,
+                                    "state": "pending",
+                                    "version": 2
+                                },
+                                "steps": [],
+                                "history": []
+                            }
+                        }),
+                    },
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+    }
+
+    fn state(
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Arc<Mutex<Option<BusinessError>>>,
+    ) -> Arc<ApprovalOversightHttpState> {
+        Arc::new(ApprovalOversightHttpState {
+            targets: BTreeMap::from([(
+                ("acme.example.test".to_owned(), "acme".to_owned()),
+                ApprovalOversightHttpTarget {
+                    host: "acme.example.test".into(),
+                    holding_slug: "acme".into(),
+                    origin: "https://acme.example.test".into(),
+                    backend: Arc::new(Probe { seen, fail }),
+                },
+            )]),
+        })
+    }
+    fn request(uri: &str, origin: Option<&str>, body: &str) -> Request {
+        let mut builder = Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header("host", "acme.example.test");
+        if let Some(origin) = origin {
+            builder = builder.header("origin", origin);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+    async fn body_text(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn oversight_exact_queue_and_evidence_bodies_and_headers() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let fail = Arc::new(Mutex::new(None));
+        let shared = state(seen.clone(), fail);
+        let response = read_queue(
+            State(shared.clone()),
+            Path("acme".into()),
+            request(
+                "/api/v1/holdings/acme/workflow/approvals",
+                Some("https://acme.example.test"),
+                "",
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/json"
+        );
+        for (name, value) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ] {
+            assert_eq!(response.headers().get(name).unwrap(), value);
+        }
+        assert_eq!(body_text(response).await, (StatusCode::OK, QUEUE_BODY.to_owned()));
+
+        let response = read_evidence(
+            State(shared),
+            Path(("acme".into(), "expense".into(), "expense-1".into())),
+            request(
+                "/api/v1/holdings/acme/workflow/approvals/expense/expense-1/evidence",
+                None,
+                "",
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::OK, EVIDENCE_BODY.to_owned())
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                "queue".to_owned(),
+                "evidence:expense:expense-1".to_owned()
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn oversight_exact_pre_backend_rejections() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let fail = Arc::new(Mutex::new(None));
+        let shared = state(seen.clone(), fail);
+        let response = read_queue(
+            State(shared.clone()),
+            Path("other".into()),
+            request("/api/v1/holdings/other/workflow/approvals", None, ""),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::NOT_FOUND, NOT_FOUND_BODY.to_owned())
+        );
+        let response = read_queue(
+            State(shared.clone()),
+            Path("acme".into()),
+            request(
+                "/api/v1/holdings/acme/workflow/approvals",
+                Some("https://evil.example.test"),
+                "",
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::FORBIDDEN, ORIGIN_BODY.to_owned())
+        );
+        let response = read_queue(
+            State(shared.clone()),
+            Path("acme".into()),
+            request(
+                "/api/v1/holdings/acme/workflow/approvals?kind=expense",
+                None,
+                "",
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+        let response = read_queue(
+            State(shared.clone()),
+            Path("acme".into()),
+            request(
+                "/api/v1/holdings/acme/workflow/approvals",
+                None,
+                "{\"id\":\"injected\"}",
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+        let response = read_evidence(
+            State(shared),
+            Path(("acme".into(), "legal".into(), "record-1".into())),
+            request(
+                "/api/v1/holdings/acme/workflow/approvals/legal/record-1/evidence",
+                None,
+                "",
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn oversight_exact_backend_error_status_mapping() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let fail = Arc::new(Mutex::new(None));
+        let shared = state(seen, fail.clone());
+        for (kind, status) in [
+            (FailureKind::InvalidInput, StatusCode::UNPROCESSABLE_ENTITY),
+            (FailureKind::Unauthenticated, StatusCode::UNAUTHORIZED),
+            (FailureKind::Forbidden, StatusCode::FORBIDDEN),
+            (FailureKind::NotFound, StatusCode::NOT_FOUND),
+            (FailureKind::Conflict, StatusCode::CONFLICT),
+            (FailureKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            *fail.lock().unwrap() =
+                Some(BusinessError::new(kind, "SYNTHETIC", "Synthetic failure."));
+            let response = read_queue(
+                State(shared.clone()),
+                Path("acme".into()),
+                request("/api/v1/holdings/acme/workflow/approvals", None, ""),
+            )
+            .await;
+            assert_eq!(
+                body_text(response).await,
+                (
+                    status,
+                    r#"{"error":{"code":"SYNTHETIC","message":"Synthetic failure."}}"#
+                        .to_owned()
+                )
+            );
+        }
+        let backend: Arc<dyn ApprovalOversightHttpBackend> = Arc::new(Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+            fail: Arc::new(Mutex::new(None)),
+        });
+        let target = || ApprovalOversightHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: backend.clone(),
+        };
+        let error = approval_oversight_http_router(vec![target(), target()]).unwrap_err();
+        assert_eq!(error.code, "APPROVAL_EVIDENCE_CONFIGURATION_INVALID");
+        assert_eq!(
+            error.message,
+            "Use exact distinct registered Holding targets."
+        );
+    }
+}
+
