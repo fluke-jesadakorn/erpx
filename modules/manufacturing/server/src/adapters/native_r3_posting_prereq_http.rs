@@ -5,8 +5,8 @@
 //! scope, Finance authority, purchased-package admission, locks, the
 //! `contextKey` image and the owner SQL read stay behind the backend trait.
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderValue, IntoResponse, Json, Path, Response, Router, State, StatusCode, header,
-    routing::get, serde_json,
+    HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
+    header, routing::get, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -131,10 +131,13 @@ fn bounded(value: Value) -> Response {
 async fn read_prerequisites(
     State(state): State<Arc<PrereqHttpState>>,
     Path(slug): Path<String>,
-    headers: HeaderMap,
+    request: Request,
 ) -> Response {
-    let result = async {
-        let host = unique_header(&headers, "host")?
+    let result = async move {
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let host = unique_header(request.headers(), "host")?
             .filter(|value| !value.is_empty())
             .ok_or_else(missing)?
             .to_owned();
@@ -197,5 +200,68 @@ mod tests {
         fn prerequisites<'a>(&'a self, _: PrereqHttpRequest<'a>) -> PrereqHttpFuture<'a, Value> {
             Box::pin(async { Ok(serde_json::json!({"charts":[],"accounts":[],"periods":[],"rates":[]})) })
         }
+    }
+
+    fn probe_router() -> Router {
+        prerequisites_router(vec![PrereqHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            backend: Arc::new(Noop),
+        }])
+        .unwrap()
+    }
+
+    async fn call(router: Router, raw: String) -> (u16, String, String) {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { let _ = serve(listener, router).await; });
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        server.abort();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status: u16 = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body, text)
+    }
+
+    const HOST: &str = "Host: acme.example.test\r\n";
+    const PATH: &str = "/api/v1/holdings/acme/production/posting-setup/prerequisites";
+
+    #[tokio::test]
+    async fn get_success_exact_body() {
+        let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, head) = call(probe_router(), raw).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"data":{"accounts":[],"charts":[],"periods":[],"rates":[]}}"#);
+        assert!(head.to_lowercase().contains("cache-control: private, no-store"));
+    }
+
+    #[tokio::test]
+    async fn get_with_query_is_422_exact_body() {
+        let raw = format!("GET {PATH}?x=1 HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, _) = call(probe_router(), raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"MANUFACTURING_POSTING_REQUEST_INVALID","message":"Use one unambiguous Manufacturing posting prerequisites request."}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn unregistered_host_is_404_exact_body() {
+        let raw = format!("GET {PATH} HTTP/1.1\r\nHost: attacker.example.test\r\nConnection: close\r\n\r\n");
+        let (status, body, head) = call(probe_router(), raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+        assert!(head.to_lowercase().contains("cache-control: private, no-store"));
     }
 }
