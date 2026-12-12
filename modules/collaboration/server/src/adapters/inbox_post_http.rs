@@ -115,6 +115,9 @@ fn command_key(headers: &HeaderMap) -> Result<String, BusinessError> {
 fn check_origin(target: &InboxWriteTarget, headers: &HeaderMap) -> Result<(), BusinessError> {
     match unique_header(headers, header::ORIGIN)? {
         None => Ok(()),
+        // The retained guard tests truthiness (`if (origin && ...)`), so an
+        // empty Origin value passes exactly like an absent one.
+        Some(value) if value.is_empty() => Ok(()),
         Some(value) if value == target.origin => Ok(()),
         Some(_) => Err(BusinessError::new(
             FailureKind::Forbidden,
@@ -177,9 +180,25 @@ async fn execute(
 ) -> Response {
     let headers = request.headers().clone();
     let result = async {
+        // Retained order: Origin, then Idempotency-Key, then holding
+        // resolution (the route guards run before `requireWorkContext`).
+        let host = unique_header(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?;
+        match unique_header(&headers, header::ORIGIN)? {
+            None | Some("") => {}
+            Some(value) if valid_origin(host, value) => {}
+            Some(_) => {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ORIGIN_FORBIDDEN",
+                    "Use the application origin.",
+                ));
+            }
+        }
+        let key = command_key(&headers)?;
         let target = target(&state, &headers, &slug)?.clone();
         check_origin(&target, &headers)?;
-        let key = command_key(&headers)?;
         let body = json_body(request).await?;
         let kind = build(body)?;
         target
@@ -416,5 +435,185 @@ mod tests {
         assert_eq!(backend.writes.lock().unwrap().as_slice(), ["state:d-1"]);
         assert_eq!(StatusCode::TOO_MANY_REQUESTS.as_u16(), 429);
         let _ = json!({});
+    }
+
+    #[tokio::test]
+    async fn notice_success_exact_body_without_origin_and_with_short_key() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend.clone()));
+        let payload = r#"{"title":"Hi","body":"B","recipients":["u-2"]}"#;
+        // Retained route: absent Origin passes; the key only needs to be
+        // non-empty (no length bound), so `k1` is a valid key.
+        let mut request = post_request(payload, Some("k1"));
+        request.headers_mut().remove(header::ORIGIN);
+        let response = send_notice(State(state.clone()), Path("acme".into()), request).await;
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL].to_str().unwrap(),
+            "private, no-store"
+        );
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value, json!({"data":{"id":"notice-k1","recipientCount":1}}));
+        // An empty Origin value is falsy in the retained guard and passes.
+        let mut request = post_request(payload, Some("k1"));
+        request
+            .headers_mut()
+            .insert(header::ORIGIN, HeaderValue::from_static(""));
+        let (status, value) = body(
+            send_notice(State(state), Path("acme".into()), request).await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value, json!({"data":{"id":"notice-k1","recipientCount":1}}));
+        assert_eq!(
+            backend.writes.lock().unwrap().as_slice(),
+            ["notice:Hi:k1", "notice:Hi:k1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn change_state_success_exact_body() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend));
+        let (status, value) = body(
+            change_state(
+                State(state),
+                Path(("acme".into(), "d-1".into())),
+                post_request(r#"{"read":true,"archived":false}"#, Some("key-0004")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            value,
+            json!({"data":{"id":"d-1","readAt":5,"archivedAt":null}})
+        );
+    }
+
+    #[tokio::test]
+    async fn origin_and_key_guards_run_before_holding_resolution() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend.clone()));
+        let payload = r#"{"title":"t","body":"b","recipients":["u"]}"#;
+        // Retained order: a bad Origin wins over an unknown holding.
+        let mut request = post_request(payload, Some("key-0005"));
+        request.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.test"),
+        );
+        let (status, value) = body(
+            send_notice(State(state.clone()), Path("ghost".into()), request).await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}})
+        );
+        // A missing key also wins over an unknown holding.
+        let (status, value) = body(
+            send_notice(
+                State(state.clone()),
+                Path("ghost".into()),
+                post_request(payload, None),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"IDEMPOTENCY_KEY_REQUIRED","message":"Idempotency-Key is required."}})
+        );
+        // Only then does holding resolution fail.
+        let (status, value) = body(
+            send_notice(
+                State(state),
+                Path("ghost".into()),
+                post_request(payload, Some("key-0005")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"NOT_FOUND","message":"Not found."}})
+        );
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn empty_key_is_required_error_exact_body() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(make_target(backend));
+        let (status, value) = body(
+            send_notice(
+                State(state),
+                Path("acme".into()),
+                post_request(r#"{"title":"t","body":"b","recipients":["u"]}"#, Some("")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"IDEMPOTENCY_KEY_REQUIRED","message":"Idempotency-Key is required."}})
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_rate_limit_and_forbidden_map_exactly() {
+        // The application emits NOTICE_RATE_LIMIT as InvalidInput; the
+        // retained envelope status for it is 429.
+        let limited = Arc::new(FakeBackend {
+            failure: Some(BusinessError::invalid(
+                "NOTICE_RATE_LIMIT",
+                "Try again after your notice limit resets.",
+            )),
+            ..FakeBackend::default()
+        });
+        let (status, value) = body(
+            send_notice(
+                State(state(make_target(limited))),
+                Path("acme".into()),
+                post_request(
+                    r#"{"title":"t","body":"b","recipients":["u"]}"#,
+                    Some("key-0006"),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"NOTICE_RATE_LIMIT","message":"Try again after your notice limit resets."}})
+        );
+
+        let forbidden = Arc::new(FakeBackend {
+            failure: Some(BusinessError::new(
+                FailureKind::Forbidden,
+                "BROADCAST_FORBIDDEN",
+                "Your role cannot broadcast notices.",
+            )),
+            ..FakeBackend::default()
+        });
+        let (status, value) = body(
+            change_state(
+                State(state(make_target(forbidden))),
+                Path(("acme".into(), "d-1".into())),
+                post_request(r#"{"read":true}"#, Some("key-0007")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"BROADCAST_FORBIDDEN","message":"Your role cannot broadcast notices."}})
+        );
     }
 }
