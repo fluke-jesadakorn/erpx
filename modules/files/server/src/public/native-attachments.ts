@@ -125,11 +125,11 @@ export class NativeAttachmentReadError extends Error {
   }
 }
 
-class NativeProjectLinkContentError extends NativeAttachmentReadError {}
+export class NativeProjectLinkContentError extends NativeAttachmentReadError {}
 export class NativeSupplierBillLinkContentError extends NativeAttachmentReadError {}
-class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
-class NativeIncidentLinkContentError extends NativeAttachmentReadError {}
-class NativeSupportTicketLinkContentError extends NativeAttachmentReadError {}
+export class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
+export class NativeIncidentLinkContentError extends NativeAttachmentReadError {}
+export class NativeSupportTicketLinkContentError extends NativeAttachmentReadError {}
 export class NativeBrandLinkContentError extends NativeAttachmentReadError {}
 
 const failure = (code: string, status?: number, message?: string): never => {
