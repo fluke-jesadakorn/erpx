@@ -194,7 +194,7 @@ it('Manufacturing canonical server pages preserve branch-aware owner base, exact
 });
 
 import {ManufacturingPostingSetup} from '@erpx/manufacturing-ui/components/posting-setup';
-import type {ManufacturingPostingSetupView} from '@erpx/manufacturing-server/public/posting-setup';
+import type {ManufacturingPostingSetupView} from '@erpx/commerce-server/domain/manufacturing-posting-setup';
 it.each([false,true])('Manufacturing saved setup offers initial Count only with the explicit server-derived Stock entry flag %s',allowed=>{
  const network=vi.fn();vi.stubGlobal('fetch',network);const configuration={chartId:'chart',currency:'USD',receivableAccountId:'ar',payableAccountId:'ap',revenueAccountId:'revenue',inventoryAccountId:'inventory',clearingAccountId:'clearing',cogsAccountId:'cogs',inputTaxAccountId:'input-tax',outputTaxAccountId:'output-tax',cashAccountId:'cash'},setup:ManufacturingPostingSetupView={companyId:'company',available:true,configured:true,version:1,canConfigure:false,contextKey:'a'.repeat(64),configuration,charts:[],accounts:[],expectedSalesDefaults:null,requiresApprovedDefaults:false,unsupportedExistingMapping:false,unavailableReason:null},html=renderToStaticMarkup(createElement(ManufacturingPostingSetup,{base:source.base,initial:setup,canPrepareInitialStock:allowed}));expect(html.includes(`href="${source.base}/production/manufacturing/settings/initial-stock"`)).toBe(allowed);expect(html).toContain('Saved Manufacturing mapping');expect(html).not.toContain('/customers-sales/');expect(network).not.toHaveBeenCalled();
 });

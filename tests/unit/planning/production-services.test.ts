@@ -90,7 +90,7 @@ test('Manufacturing server content provides current-page editor triggers without
 
 import {ManufacturingPostingSetup,ManufacturingPostingFields} from '@erpx/manufacturing-ui/components/posting-setup';
 import {createManufacturingPostingCommands,manufacturingPostingAccountFields,validManufacturingPostingSetup,type ManufacturingPostingSource} from '@erpx/manufacturing-ui/lib/posting-setup-command';
-import type {ManufacturingPostingSetupInput,ManufacturingPostingSetupView} from '@erpx/manufacturing-server/public/posting-setup';
+import type {ManufacturingPostingSetupInput,ManufacturingPostingSetupView} from '@erpx/commerce-server/domain/manufacturing-posting-setup';
 import {setContextSwitching} from '@erpx/work-projection-ui/lib/context-switch';
 const mfgPostingInput:ManufacturingPostingSetupInput={expectedVersion:0,contextKey:'a'.repeat(64),expectedSalesDefaults:null,chartId:'mfg-chart',currency:'THB',reason:'Reviewed actual Company production accounts',receivableAccountId:'ar',payableAccountId:'ap',revenueAccountId:'revenue',inventoryAccountId:'inventory',clearingAccountId:'clearing',cogsAccountId:'cogs',inputTaxAccountId:'input-tax',outputTaxAccountId:'output-tax',cashAccountId:'cash'};
 function mfgPostingView(configured=false):ManufacturingPostingSetupView{
@@ -165,26 +165,23 @@ test('Manufacturing THB functional profile preserves original USD document mappi
 
 
 // HTTP/page composition uses controlled named owner ports; native authority is tested separately.
-const mfgSetupPorts=vi.hoisted(()=>({actor:vi.fn(),read:vi.fn(),initialize:vi.fn(),prerequisites:vi.fn(),chart:vi.fn(),account:vi.fn(),period:vi.fn(),rate:vi.fn(),profiles:vi.fn(),prepare:vi.fn(),decide:vi.fn()}));
-vi.mock("@erpx/manufacturing-server/public/posting-setup",async()=>({manufacturingPostingSetup:mfgSetupPorts.read,initializeManufacturingPostingSetup:mfgSetupPorts.initialize,manufacturingPostingSetupSchema:(await import('@erpx/commerce-server/domain/sales-goods-posting-setup')).salesGoodsPostingSetupSchema}));
+const mfgSetupPorts=vi.hoisted(()=>({actor:vi.fn(),prerequisites:vi.fn(),chart:vi.fn(),account:vi.fn(),period:vi.fn(),rate:vi.fn(),profiles:vi.fn(),prepare:vi.fn(),decide:vi.fn()}));
 vi.mock("@erpx/finance-server/public/manufacturing-posting-prerequisites",async()=>({...await import('@erpx/finance-server/domain/manufacturing-posting-prerequisites'),manufacturingPostingPrerequisites:mfgSetupPorts.prerequisites,createManufacturingPostingChart:mfgSetupPorts.chart,createManufacturingPostingAccount:mfgSetupPorts.account,createManufacturingPostingPeriod:mfgSetupPorts.period,confirmManufacturingPostingRate:mfgSetupPorts.rate}));
 vi.mock("@erpx/manufacturing-server/public/posting-profiles",async()=>({...await import('@erpx/manufacturing-server/domain/posting-profiles'),manufacturingPostingProfiles:mfgSetupPorts.profiles,prepareManufacturingPostingProfile:mfgSetupPorts.prepare,decideManufacturingPostingProfile:mfgSetupPorts.decide}));
 vi.mock("@erpx/identity-access-server/public/authorization",()=>({requireWorkContext:mfgSetupPorts.actor,publicScope:(value:{scope:unknown})=>value.scope}));
 vi.mock("@erpx/manage-erpx-server/public/public-origin",()=>({requestPublicOrigin:(request:Request)=>new URL(request.url).origin}));
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
 import ManufacturingSetupPage from '@erpx/manufacturing-ui/routes/holdings/[holdingSlug]/production/manufacturing/settings/posting/page';
-import {GET as mfgPostingGET,POST as mfgPostingPOST} from '@erpx/manufacturing-ui/routes/api/v1/holdings/[holdingSlug]/production/posting-setup/route';
 import {GET as mfgPreparationGET,POST as mfgPreparationPOST} from '@erpx/manufacturing-ui/routes/api/v1/holdings/[holdingSlug]/production/posting-setup/[...path]/route';
-function mfgSetupController(){for(const port of Object.values(mfgSetupPorts))port.mockReset();mfgSetupPorts.actor.mockResolvedValue(actor);mfgSetupPorts.read.mockResolvedValue(mfgPostingView());mfgSetupPorts.prerequisites.mockResolvedValue(mfgPrerequisites());mfgSetupPorts.profiles.mockResolvedValue(mfgProfiles());}
+function mfgSetupController(){for(const port of Object.values(mfgSetupPorts))port.mockReset();mfgSetupPorts.actor.mockResolvedValue(actor);mfgSetupPorts.prerequisites.mockResolvedValue(mfgPrerequisites());mfgSetupPorts.profiles.mockResolvedValue(mfgProfiles());}
 const mfgSetupContext=(path:string[]=[])=>({params:Promise.resolve({holdingSlug:'acme',path})});
 const mfgSetupRequest=(body:unknown,origin='https://manufacturing.example.test',key='original-key')=>new Request('https://manufacturing.example.test/api/v1/holdings/acme/production/posting-setup',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:JSON.stringify(body)});
-test('Manufacturing dedicated page and exact GET compose three owner views directly with private cache and no generic workspace',async()=>{
- mfgSetupController();const page=await ManufacturingSetupPage({params:Promise.resolve({holdingSlug:'acme'})});expect(page.props.initial).toEqual(mfgPostingView());expect(page.props.initialPrerequisites).toEqual(mfgPrerequisites());expect(page.props.initialProfiles).toEqual(mfgProfiles());for(const port of [mfgSetupPorts.read,mfgSetupPorts.prerequisites,mfgSetupPorts.profiles])expect(port).toHaveBeenCalledExactlyOnceWith(actor);
- const response=await mfgPostingGET(new Request('https://manufacturing.example.test/'),mfgSetupContext());expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toBe('private, no-store');expect(await response.json()).toEqual({data:mfgPostingView()});
+test('Manufacturing dedicated page surfaces the explicit native-unavailable error while catch-all GET composes owner views with private cache',async()=>{
+ mfgSetupController();await expect(ManufacturingSetupPage({params:Promise.resolve({holdingSlug:'acme'})})).rejects.toMatchObject({status:503,code:'NATIVE_MANUFACTURING_UNAVAILABLE'});expect(mfgSetupPorts.actor).toHaveBeenCalledExactlyOnceWith('acme');
  for(const part of ['prerequisites','profiles']){const response=await mfgPreparationGET(new Request('https://manufacturing.example.test/'),mfgSetupContext([part]));expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toBe('private, no-store');}
 });
-test('Manufacturing exact POST preserves mapping/profile body-key and original independent review envelope; invalid selectors/origin/schema never call owners',async()=>{
- mfgSetupController();const nativeActor={...actor,authority:{sessionId:'session',revision:1,assignmentVersion:1},iam:{permissions:['finance.write','finance.approve']}};mfgSetupPorts.actor.mockResolvedValue(nativeActor);mfgSetupPorts.initialize.mockResolvedValue({id:'company',status:'configured',version:1});const mapping=await mfgPostingPOST(mfgSetupRequest(mfgPostingInput),mfgSetupContext());expect(mapping.status).toBe(201);expect(mfgSetupPorts.initialize).toHaveBeenCalledExactlyOnceWith(nativeActor,mfgPostingInput,'original-key');
+test('Manufacturing catch-all POST preserves profile body-key and original independent review envelope; invalid selectors/origin/schema never call owners',async()=>{
+ mfgSetupController();const nativeActor={...actor,authority:{sessionId:'session',revision:1,assignmentVersion:1},iam:{permissions:['finance.write','finance.approve']}};mfgSetupPorts.actor.mockResolvedValue(nativeActor);
  const profile={contextKey:'d'.repeat(64),input:mfgProfileInput},decision={contextKey:'d'.repeat(64),input:{expectedVersion:2,action:'retire',reason:'Independent existing closure'}};
  const native=vi.fn<(url:RequestInfo|URL,init?:RequestInit)=>Promise<Response>>(async(url,init)=>Response.json({data:String(url).endsWith('/profile')?{id:'profile',status:'retired',version:3}:{id:`mfg-accounting-${new Headers(init?.headers).get('idempotency-key')}`,status:'draft',version:1}}));
  vi.stubGlobal('fetch',native);process.env.ERPX_NATIVE_MANUFACTURING_WAVE3_CONFIG=JSON.stringify({baseUrl:'http://127.0.0.1:3197',host:'manufacturing.example.test',origin:'https://manufacturing.example.test',timeoutMs:1000});

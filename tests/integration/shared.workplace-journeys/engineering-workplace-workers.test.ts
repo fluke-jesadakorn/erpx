@@ -15,10 +15,6 @@ import {addBusinessTime,type BusinessCalendar} from "@erpx/platform-shared-ui/li
 import {seedSupportClock,seedSupportPolicy} from "../../support/helpers/support-sla-seed";
 import {savePostDraft,publishPost,postView} from '@erpx/collaboration-server/public/social-home';
 import {drainSocialAgent} from "@erpx/collaboration-server/public/social-agent";
-import {createReport,reportView} from "@erpx/platform-runtime-server/public/executive/reports";
-import {queueGeneration,drainExecutiveGeneration} from "@erpx/platform-runtime-server/public/executive/generation";
-import {generateSchema,emptyDefinition} from "@erpx/platform-shared-ui/lib/executive/canvas";
-import {seedAiSelection} from "../agent/ai-provider-seed";
 
 const run=randomBytes(6).toString('hex'),source='a'.repeat(64),version=`release-${source}`,directory=resolve('.runtime/browser',run),databaseName=`erpx_browser_${run}_h001_db`,key=()=>crypto.randomUUID();
 const aiEnv={AI_BASE_URL:'https://opencode.ai/zen/go/v1',AI_MODEL:'muse-spark-1.3-contributor',AI_API_KEY:'declared-no-network-worker-fixture'};
@@ -51,9 +47,7 @@ async function social(company:typeof f){
  const draft=await savePostDraft(db,company.owner,null,{body:'@ERPX assistant Help with this fictional manual question',mentions:[{kind:'agent',targetId:'erpx-assistant',label:'ERPX assistant',start:0,end:15}],branchId:company.branch,expectedVersion:1},key()),post=await publishPost(db,company.owner,String(draft.id),Number(draft.version),key());
  return {id:String(post.id),reply:(await postView(db,company.owner,String(post.id))).agentReplies[0].id};
 }
-async function executive(company:typeof f){await seedAiSelection(db,company.owner,{mode:'deployment',imageMode:'disabled'});const report=await createReport(db,company.owner,key(),'Fictional manual report'),job=key();await queueGeneration(db,company.owner,aiEnv,report.id,generateSchema.parse({question:'Propose a fictional layout for explicit human review'}),job);return {report:report.id,job};}
 const reply=()=>({result:{body:'Declared fixture reply; a person decides the next step.'},inputTokens:4,outputTokens:3});
-const proposal=()=>({result:{message:'Declared fixture proposal; review before applying.',definition:emptyDefinition('Fictional proposal'),followUps:[]},inputTokens:4,outputTokens:3});
 
 it('publishes one explicitly requested Social reply with a single usage receipt while disabled claims and lease recovery remain frozen',async()=>{
  const post=await social(f),blocked=await social(disabled),absent=await social(unenrolled);await db.prepare("UPDATE social_agent_replies SET state='running',lease_until=1 WHERE id=?").bind(blocked.reply).run();const before=await db.prepare('SELECT * FROM social_agent_replies WHERE id=?').bind(blocked.reply).first();await production();const provider=vi.fn(async()=>reply());
@@ -71,16 +65,7 @@ it('keeps current Social IAM revocation effective after inference while enrolled
  const post=await social(f);await production();const provider=vi.fn(async()=>{await db.prepare('UPDATE assignments SET revoked_at=? WHERE id=?').bind(Date.now(),f.owner.assignmentId).run();return reply();});await drainSocialAgent(db,aiEnv,post.id,provider);expect(provider).toHaveBeenCalledTimes(1);
  expect(await db.prepare('SELECT state,error_code FROM social_agent_replies WHERE id=?').bind(post.reply).first()).toEqual({state:'failed',error_code:'ACCESS_CHANGED'});expect(await db.prepare('SELECT count(*) n FROM social_comments WHERE post_id=?').bind(post.id).first('n')).toBe(0);
 });
-it('retains one reviewed Executive proposal without changing its native report and blocks disabled and unenrolled queued or expired jobs',async()=>{
- const own=await executive(f),blocked=await executive(disabled),absent=await executive(unenrolled),before=await reportView(db,f.owner,own.report);await db.prepare("UPDATE executive_generation_jobs SET state='running',lease_until=1 WHERE id=?").bind(blocked.job).run();const paused=await db.prepare('SELECT * FROM executive_generation_jobs WHERE id=?').bind(blocked.job).first();await production();const provider=vi.fn(async()=>proposal());
- await Promise.all([drainExecutiveGeneration(db,aiEnv,provider),drainExecutiveGeneration(db,aiEnv,provider)]);await drainExecutiveGeneration(db,aiEnv,provider);expect(provider).toHaveBeenCalledTimes(1);expect(await db.prepare('SELECT state FROM executive_generation_jobs WHERE id=?').bind(own.job).first('state')).toBe('ready');expect(await reportView(db,f.owner,own.report)).toEqual(before);
- expect(await db.prepare('SELECT * FROM executive_generation_jobs WHERE id=?').bind(blocked.job).first()).toEqual(paused);expect(await db.prepare('SELECT state,attempts FROM executive_generation_jobs WHERE id=?').bind(absent.job).first()).toEqual({state:'queued',attempts:0});expect(await db.prepare('SELECT count(*) n FROM company_release_acceptances').first('n')).toBe(0);
-});
-it('rejects an Executive proposal after Company withdrawal and preserves the saved report and its queued evidence',async()=>{
- const own=await executive(f),before=await reportView(db,f.owner,own.report);await production();const provider=vi.fn(async()=>{await db.prepare('UPDATE engineering_verification_contexts SET enabled=false WHERE company_id=? AND run_id=?').bind(f.company,run).run();return proposal();});await expect(drainExecutiveGeneration(db,aiEnv,provider)).rejects.toThrow();expect(provider).toHaveBeenCalledTimes(1);
- expect(await db.prepare('SELECT state,proposal_json FROM executive_generation_jobs WHERE id=?').bind(own.job).first()).toEqual({state:'running',proposal_json:null});expect(await reportView(db,f.owner,own.report)).toEqual(before);
-});
 it('keeps the ordinary compiled production boundary closed when the engineering attestation is absent',async()=>{
- const post=await social(f),report=await executive(f);await production();vi.stubEnv('ERPX_ENGINEERING_VERIFICATION_RUN','');const provider=vi.fn();expect(await drainSocialAgent(db,aiEnv,post.id,provider)).toBe(false);expect(await drainExecutiveGeneration(db,aiEnv,provider)).toBe(false);expect(provider).not.toHaveBeenCalled();
- expect(await db.prepare('SELECT state,attempt FROM social_agent_replies WHERE id=?').bind(post.reply).first()).toEqual({state:'pending',attempt:0});expect(await db.prepare('SELECT state,attempts FROM executive_generation_jobs WHERE id=?').bind(report.job).first()).toEqual({state:'queued',attempts:0});
+ const post=await social(f);await production();vi.stubEnv('ERPX_ENGINEERING_VERIFICATION_RUN','');const provider=vi.fn();expect(await drainSocialAgent(db,aiEnv,post.id,provider)).toBe(false);expect(provider).not.toHaveBeenCalled();
+ expect(await db.prepare('SELECT state,attempt FROM social_agent_replies WHERE id=?').bind(post.reply).first()).toEqual({state:'pending',attempt:0});
 });
