@@ -1,7 +1,8 @@
 //! Owner-local HTTP ingress for native Commerce fulfillment invoicing
 //! and invoice settlement (`fulfillments/{id}/invoice`,
 //! `invoices/{id}/settle` successor). Transport facts only: exact
-//! registered Host/Holding target, exact origin, no query string, one
+//! registered Host/Holding target, exact Origin when present (TS route
+//! parity), no query string, one
 //! Idempotency-Key, bounded exact JSON body. Session, `finance.write`,
 //! payment-slip binding, journal creation and purchased-capability
 //! gates remain composition responsibilities via the backend trait.
@@ -166,8 +167,8 @@ async fn run(state: Arc<State2>, slug: String, id: String, request: Request, is_
             .ok_or_else(missing)?
             .to_owned();
         let target = state.targets.get(&(host, slug.clone())).ok_or_else(missing)?;
-        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        if origin != target.origin {
+        let origin = unique_header(&headers, ORIGIN_HEADER)?;
+        if origin.is_some_and(|value| value != target.origin) {
             return Err(forbidden());
         }
         let key = unique_header(&headers, KEY_HEADER)?
@@ -238,6 +239,115 @@ mod tests {
         }
     }
 
+    use std::sync::Mutex;
+
+    const INVOICE_ROUTE: &str =
+        "/api/v1/holdings/acme/commerce/fulfillments/fulfillment-1/invoice";
+    const SETTLE_ROUTE: &str = "/api/v1/holdings/acme/commerce/invoices/invoice-1/settle";
+    const INVOICE_BODY: &str =
+        r#"{"expectedVersion":2,"date":"2026-12-01","dueDate":"2026-12-31"}"#;
+    const SETTLE_BODY: &str =
+        r#"{"expectedVersion":1,"date":"2026-12-02","amount":"25.50","reference":"PAY-1"}"#;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+    }
+
+    impl Probe {
+        fn call(&self, op: &str, request: &CommerceInvoicingHttpRequest<'_>) {
+            let key = request.key.map_or("", |k| k.as_str());
+            let version = request
+                .body
+                .and_then(|b| b.get("expectedVersion"))
+                .and_then(Value::as_i64)
+                .unwrap_or_default();
+            self.seen.lock().unwrap().push(format!(
+                "{op}|{}|{}|{}|{key}|{version}",
+                request.host, request.holding_slug, request.id
+            ));
+        }
+    }
+
+    impl CommerceInvoicingHttpBackend for Probe {
+        fn invoice_fulfillment<'a>(
+            &'a self,
+            request: CommerceInvoicingHttpRequest<'a>,
+        ) -> CommerceInvoicingHttpFuture<'a, Value> {
+            self.call("invoice", &request);
+            Box::pin(async move {
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                Ok(serde_json::json!({"id":"order-1","invoiceId":"invoice-inv-key-0001"}))
+            })
+        }
+        fn settle_invoice<'a>(
+            &'a self,
+            request: CommerceInvoicingHttpRequest<'a>,
+        ) -> CommerceInvoicingHttpFuture<'a, Value> {
+            self.call("settle", &request);
+            Box::pin(async move {
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                Ok(serde_json::json!({
+                    "id":"order-1","paymentId":"payment-settle-key-0001","outstandingMinor":0
+                }))
+            })
+        }
+    }
+
+    async fn server(probe: Probe) -> std::net::SocketAddr {
+        let router = commerce_invoicing_http_router(vec![CommerceInvoicingHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(probe),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                    .await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        (status, serde_json::from_str(body).unwrap_or(Value::Null), text)
+    }
+
+    fn post(
+        path: &str,
+        host: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        body: &str,
+    ) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        let key = key.map_or_else(String::new, |v| format!("Idempotency-Key: {v}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
     #[test]
     fn target_configuration_requires_distinct_exact_holdings() {
         let backend: Arc<dyn CommerceInvoicingHttpBackend> = Arc::new(Noop);
@@ -256,5 +366,282 @@ mod tests {
             }])
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn invoice_and_settle_success_exact_bodies_without_origin() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })
+        .await;
+
+        // TS route parity: absent Origin is served; present Origin must be exact.
+        let (status, body, headers) = http(
+            addr,
+            post(
+                INVOICE_ROUTE,
+                "acme.example.test",
+                None,
+                Some("inv-key-0001"),
+                INVOICE_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data":{"id":"order-1","invoiceId":"invoice-inv-key-0001"}})
+        );
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+
+        let (status, body, _) = http(
+            addr,
+            post(
+                SETTLE_ROUTE,
+                "acme.example.test",
+                Some("https://acme.example.test"),
+                Some("settle-key-0001"),
+                SETTLE_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data":{"id":"order-1","paymentId":"payment-settle-key-0001","outstandingMinor":0}})
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "invoice|acme.example.test|acme|fulfillment-1|inv-key-0001|2",
+                "settle|acme.example.test|acme|invoice-1|settle-key-0001|1",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_rejections_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })
+        .await;
+        let malformed = serde_json::json!({
+            "error":{"code":"COMMERCE_INVOICING_REQUEST_INVALID","message":"Use one bounded Commerce invoicing request."}
+        });
+        for (request, expected_status, expected_body) in [
+            (
+                post(
+                    INVOICE_ROUTE,
+                    "evil.example.test",
+                    Some("https://acme.example.test"),
+                    Some("inv-key-0001"),
+                    INVOICE_BODY,
+                ),
+                404,
+                serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}}),
+            ),
+            (
+                post(
+                    "/api/v1/holdings/other/commerce/fulfillments/fulfillment-1/invoice",
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("inv-key-0001"),
+                    INVOICE_BODY,
+                ),
+                404,
+                serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}}),
+            ),
+            (
+                post(
+                    INVOICE_ROUTE,
+                    "acme.example.test",
+                    Some("https://evil.example.test"),
+                    Some("inv-key-0001"),
+                    INVOICE_BODY,
+                ),
+                403,
+                serde_json::json!({"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}),
+            ),
+            (
+                post(
+                    &format!("{INVOICE_ROUTE}?print=1"),
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("inv-key-0001"),
+                    INVOICE_BODY,
+                ),
+                422,
+                malformed.clone(),
+            ),
+            (
+                post(
+                    INVOICE_ROUTE,
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    None,
+                    INVOICE_BODY,
+                ),
+                422,
+                serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}),
+            ),
+            (
+                post(
+                    INVOICE_ROUTE,
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("bad key"),
+                    INVOICE_BODY,
+                ),
+                422,
+                serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}),
+            ),
+            (
+                post(
+                    INVOICE_ROUTE,
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("inv-key-0001"),
+                    "not-json",
+                ),
+                422,
+                malformed.clone(),
+            ),
+            (
+                post(
+                    SETTLE_ROUTE,
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some("settle-key-0001"),
+                    "[1,2]",
+                ),
+                422,
+                malformed,
+            ),
+        ] {
+            let (status, body, _) = http(addr, request).await;
+            assert_eq!(status, expected_status, "{body}");
+            assert_eq!(body, expected_body);
+        }
+        let (status, _, _) = http(
+            addr,
+            format!(
+                "GET {INVOICE_ROUTE} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 405);
+        assert_eq!(seen.lock().unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn backend_error_branches_exact_bodies() {
+        // TS sources: errorResponse mappings (UNAUTHENTICATED/PERMISSION_REQUIRED),
+        // application ports.error codes, and the native unavailable suffix.
+        for (error, route, body, key, expected_status) in [
+            (
+                BusinessError::new(
+                    FailureKind::Unauthenticated,
+                    "UNAUTHENTICATED",
+                    "Sign in to continue.",
+                ),
+                INVOICE_ROUTE,
+                INVOICE_BODY,
+                "inv-key-0001",
+                401,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Forbidden,
+                    "PERMISSION_REQUIRED",
+                    "Your selected role does not grant this permission.",
+                ),
+                SETTLE_ROUTE,
+                SETTLE_BODY,
+                "settle-key-0001",
+                403,
+            ),
+            (
+                BusinessError::invalid(
+                    "INVALID_DATES",
+                    "Invoice and due dates must follow every completion date.",
+                ),
+                INVOICE_ROUTE,
+                INVOICE_BODY,
+                "inv-key-0001",
+                422,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::NotFound,
+                    "DELIVERY_NOT_FOUND",
+                    "Delivery or service completion not found.",
+                ),
+                INVOICE_ROUTE,
+                INVOICE_BODY,
+                "inv-key-0001",
+                404,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::NotFound,
+                    "INVOICE_NOT_FOUND",
+                    "Connected workflow invoice not found.",
+                ),
+                SETTLE_ROUTE,
+                SETTLE_BODY,
+                "settle-key-0001",
+                404,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Conflict,
+                    "VERSION_CONFLICT",
+                    "A completion changed or is already invoiced. Refresh the order.",
+                ),
+                INVOICE_ROUTE,
+                INVOICE_BODY,
+                "inv-key-0001",
+                409,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "COMMERCE_INVOICING_UNAVAILABLE",
+                    "The Commerce invoicing service is unavailable.",
+                ),
+                SETTLE_ROUTE,
+                SETTLE_BODY,
+                "settle-key-0001",
+                503,
+            ),
+        ] {
+            let expected = serde_json::json!({
+                "error":{"code":error.code,"message":error.message}
+            });
+            let addr = server(Probe {
+                seen: Arc::new(Mutex::new(Vec::new())),
+                fail: Some(error),
+            })
+            .await;
+            let (status, body, _) = http(
+                addr,
+                post(
+                    route,
+                    "acme.example.test",
+                    Some("https://acme.example.test"),
+                    Some(key),
+                    body,
+                ),
+            )
+            .await;
+            assert_eq!(status, expected_status, "{body}");
+            assert_eq!(body, expected);
+        }
     }
 }
