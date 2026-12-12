@@ -5082,6 +5082,8 @@ async fn assemble_checked(
         let mut crm_collaboration_lead_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_attachment_policy_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut crm_work_targets = Vec::new();
         let mut manage_erpx_targets = Vec::new();
         let mut manage_erpx_command_targets = Vec::new();
         let onboarding_holdings: BTreeMap<
@@ -5721,6 +5723,23 @@ async fn assemble_checked(
                         ),
                     },
                 );
+                crm_work_targets.push(erpx_crm_server::public::crm_work_http::CrmWorkHttpTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: Arc::new(crate::crm_work::CrmWorkBackend::new(
+                        config.policy.clone(),
+                        Arc::new(FinanceJournalReadScopeHeaders),
+                        Arc::new(crate::crm_work::CrmWorkService::new(
+                            authorizer.clone(),
+                            crate::crm_work::CrmWorkConfiguration::new(
+                                holding.registration.holding_id.clone(),
+                                company.clone(),
+                            ),
+                            Arc::new(SharedClock(clock.clone())),
+                        )),
+                    )),
+                });
                 #[cfg(feature = "existing-business")]
                 {
                     let marketing_backend = Arc::new(crate::marketing::MarketingBackend::new(
@@ -10043,6 +10062,13 @@ async fn assemble_checked(
                     crm_attachment_policy_targets,
                 )
                 .map_err(|_| "PRIVATE_API_CRM_ATTACHMENT_POLICY_ROUTER_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !crm_work_targets.is_empty() {
+            router = router.merge(
+                crate::crm_work::crm_work_router(crm_work_targets)
+                    .map_err(|_| "PRIVATE_API_CRM_WORK_ROUTER_INVALID")?,
             );
         }
         if !manage_erpx_targets.is_empty() {

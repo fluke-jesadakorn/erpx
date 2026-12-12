@@ -146,11 +146,15 @@ pub mod crm_activity_workspace;
 #[cfg(feature = "existing-business")]
 pub mod crm_attachment_policy;
 #[cfg(feature = "existing-business")]
+pub mod crm_intake;
+#[cfg(feature = "existing-business")]
 pub mod crm_calendar_lead_facts;
 #[cfg(feature = "existing-business")]
 pub mod crm_collaboration_lead;
 #[cfg(feature = "existing-business")]
 pub mod crm_sales_projection;
+#[cfg(feature = "existing-business")]
+pub mod crm_work;
 pub mod planning_evidence;
 #[cfg(feature = "existing-business")]
 pub mod crm_reassign_wire;
