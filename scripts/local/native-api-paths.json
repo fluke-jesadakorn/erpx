@@ -997,6 +997,10 @@
     {
       "method": "POST",
       "path": "operations"
+    },
+    {
+      "method": "GET",
+      "path": "reports/crm-marketing"
     }
   ],
   "platform": [
