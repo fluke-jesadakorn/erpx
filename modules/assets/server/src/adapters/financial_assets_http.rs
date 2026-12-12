@@ -237,6 +237,7 @@ pub struct PgFinancialAssetsBackend {
     pub pool: DatabasePool,
     pub company_id: String,
     pub user_id: String,
+    pub person_user_ids: Vec<String>,
     pub context_key: Option<String>,
     pub workspace_reason: Option<&'static str>,
     pub prerequisites_reason: Option<&'static str>,
@@ -292,6 +293,7 @@ impl PgFinancialAssetsBackend {
             pool,
             company_id: company_id.into(),
             user_id: user_id.into(),
+            person_user_ids: Vec::new(),
             context_key: None,
             workspace_reason: None,
             prerequisites_reason: None,
@@ -356,6 +358,17 @@ impl PgFinancialAssetsBackend {
         self.branch_id = branch_id;
         self.department_id = department_id;
         self
+    }
+
+    /// Bind the other user ids of the same person (TS `iam.personUserIds`)
+    /// for the recognition/disposal same-person gates.
+    pub fn with_person_user_ids(mut self, person_user_ids: Vec<String>) -> Self {
+        self.person_user_ids = person_user_ids;
+        self
+    }
+
+    fn same_person(&self, user_id: &str) -> bool {
+        self.user_id == user_id || self.person_user_ids.iter().any(|id| id == user_id)
     }
 }
 
@@ -445,7 +458,7 @@ impl PgFinancialAssetsBackend {
                     "proceedsMinor": int(item, "proceeds_minor"),
                     "journalId": opt_text(item, "journal_id"),
                     "canPost": is_draft && self.can_approve && self.disposal_settled
-                        && text(item, "created_by") != self.user_id,
+                        && !self.same_person(&text(item, "created_by")),
                     "canCancel": is_draft && self.can_write && self.disposal_settled,
                 })
             })
@@ -515,7 +528,7 @@ impl PgFinancialAssetsBackend {
             && self.can_approve
             && self.recognition_settled
             && self.independent
-            && text(&row, "created_by") != self.user_id;
+            && !self.same_person(&text(&row, "created_by"));
         Ok(json!({
             "asset": {
                 "id": text(&row, "id"),

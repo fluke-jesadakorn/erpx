@@ -116,7 +116,12 @@ use erpx_identity_access_server::public::{
     account_sso::{
         AccountSso, PostgresAccountSso, SsoPolicy, SystemSsoCryptography, account_sso_router,
     },
-    effective_authority::HoldingWorkAuthorizer,
+    effective_authority::{
+        HoldingWorkAuthorizer, WorkAuthorizationRequest, WorkPermissionRequirement,
+    },
+};
+use erpx_identity_access_server::public::{
+    command_metadata::project_queued_command_iam, work_context::HoldingWorkspaceRequest,
 };
 use erpx_platform_runtime_server::public::{
     foundation_router, foundation_router_without_ready,
@@ -3830,6 +3835,320 @@ async fn directory_routers(
     }))
 }
 
+/// Verified-session mint for the Assets financial-assets reads and the
+/// Finance asset-accounting commands (OC815). Mirrors the posting
+/// prerequisites session adapter: inbound Account proof -> Holding work
+/// authorization -> session actor for the registered target Company.
+/// Permission, scope and purchase gates stay soft-empty at the read layer
+/// exactly as in TS (`requireWorkContext` mints, the workflow gates).
+#[cfg(feature = "existing-business")]
+fn fa_unauthenticated() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "UNAUTHENTICATED",
+        "Sign in to continue.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn fa_read_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ASSETS_FINANCIAL_READ_UNAVAILABLE",
+        "The native Assets financial read is unavailable.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn fa_header_str<'a>(
+    headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+    name: &str,
+) -> Option<&'a str> {
+    headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+#[cfg(feature = "existing-business")]
+fn fa_optional_slug(
+    headers: &erpx_platform_runtime_server::public::http_support::HeaderMap,
+    name: &str,
+) -> Result<Option<String>, BusinessError> {
+    match fa_header_str(headers, name) {
+        None => Ok(None),
+        Some(value)
+            if !value.is_empty()
+                && value.len() <= 128
+                && value.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'-' | b'_')
+                }) =>
+        {
+            Ok(Some(value.to_owned()))
+        }
+        Some(_) => Err(fa_read_unavailable()),
+    }
+}
+
+#[cfg(feature = "existing-business")]
+struct FinancialAssetsSessionSource {
+    authorizer: Arc<HoldingWorkAuthorizer>,
+    policy: Arc<AccountPolicy>,
+}
+
+#[cfg(feature = "existing-business")]
+impl FinancialAssetsSessionSource {
+    fn new(authorizer: Arc<HoldingWorkAuthorizer>, policy: Arc<AccountPolicy>) -> Self {
+        Self { authorizer, policy }
+    }
+
+    async fn mint(
+        &self,
+        company: &str,
+        headers: &erpx_platform_runtime_server::public::http_support::HeaderMap,
+    ) -> Result<
+        erpx_assets_server::public::financial_assets_authority::FinancialAssetsSessionActor,
+        BusinessError,
+    > {
+        use erpx_assets_server::public::financial_assets_authority::FinancialAssetsSessionActor;
+        let host = fa_header_str(headers, "host")
+            .ok_or_else(fa_unauthenticated)?
+            .to_owned();
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+            return Err(fa_unauthenticated());
+        }
+        let header_company = fa_header_str(headers, "x-erpx-context-company")
+            .ok_or_else(fa_unauthenticated)?;
+        if header_company != company {
+            return Err(fa_unauthenticated());
+        }
+        let workspace = HoldingWorkspaceRequest {
+            company_id: CompanyId::new(header_company.to_owned())
+                .map_err(|_| fa_unauthenticated())?,
+            branch_slug: fa_optional_slug(headers, "x-erpx-workspace-branch")?,
+            department_slug: fa_optional_slug(headers, "x-erpx-workspace-department")?,
+            expected: None,
+            mutation: false,
+        };
+        let target_company = company.to_owned();
+        self.authorizer
+            .execute(
+                &host,
+                inbound.into_proof(),
+                workspace,
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "assets/financial-assets".to_owned(),
+                    api: true,
+                },
+                move |_connection, current| {
+                    let target_company = target_company.clone();
+                    Box::pin(async move {
+                        let iam = serde_json::to_value(
+                            project_queued_command_iam(current)
+                                .map_err(|_| fa_read_unavailable())?,
+                        )
+                        .map_err(|_| fa_read_unavailable())?;
+                        let object = iam.as_object().ok_or_else(fa_read_unavailable)?;
+                        let strings = |key: &str| -> Vec<String> {
+                            object
+                                .get(key)
+                                .and_then(|value| value.as_array())
+                                .map(|values| {
+                                    values
+                                        .iter()
+                                        .filter_map(|value| value.as_str().map(str::to_owned))
+                                        .collect()
+                                })
+                                .unwrap_or_default()
+                        };
+                        let selected = current.selection();
+                        let resolved = selected.workspace();
+                        if resolved.company_id.as_str() != target_company {
+                            return Err(PgTransactionError::Business(fa_unauthenticated()));
+                        }
+                        Ok(FinancialAssetsSessionActor {
+                            user_id: current.user_id().as_str().to_owned(),
+                            company_id: resolved.company_id.as_str().to_owned(),
+                            person_user_ids: strings("personUserIds"),
+                            beta: current.beta(),
+                            holding_scoped: true,
+                            branch_id: resolved
+                                .branch_id
+                                .clone()
+                                .map(|id| id.as_str().to_owned()),
+                            department_id: resolved
+                                .department_id
+                                .clone()
+                                .map(|id| id.as_str().to_owned()),
+                            permissions: strings("permissions"),
+                            modules: current.modules().to_vec(),
+                        })
+                    })
+                },
+            )
+            .await
+            .map_err(|error| match error {
+                PgTransactionError::Business(error) => error,
+                PgTransactionError::Persistence(_) => fa_unauthenticated(),
+            })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+impl erpx_assets_server::public::financial_assets_authority::FinancialAssetsSessionPort
+    for FinancialAssetsSessionSource
+{
+    fn session_actor<'a>(
+        &'a self,
+        company: &'a str,
+        headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+    ) -> erpx_assets_server::public::financial_assets_http::FinancialAssetsFuture<
+        'a,
+        erpx_assets_server::public::financial_assets_authority::FinancialAssetsSessionActor,
+    > {
+        Box::pin(async move { self.mint(company, headers).await })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+impl erpx_finance_server::public::asset_accounting::AssetAccountingAuthorityPort
+    for FinancialAssetsSessionSource
+{
+    fn actor<'a>(
+        &'a self,
+        company: &'a str,
+        headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<
+                        erpx_finance_server::public::asset_accounting::AssetAccountingActor,
+                        BusinessError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let session = self.mint(company, headers).await?;
+            let mut actor = erpx_finance_server::public::asset_accounting::AssetAccountingActor::new(
+                session.user_id,
+                session.company_id,
+            );
+            actor.person_user_ids = session.person_user_ids;
+            Ok(actor)
+        })
+    }
+}
+
+/// Commercial purchased-access reads for the financial-assets gates
+/// (OC815): `assets.register`, `finance.asset-recognition` and
+/// `finance.asset-disposal` purposes on the Holding pool, enforced mode,
+/// mirroring the posting prerequisites purchase adapter. Unreadable
+/// purchase facts error; access is never fabricated.
+#[cfg(feature = "existing-business")]
+struct FinancialAssetsPurchaseSource {
+    holding: HoldingId,
+    pool: DatabasePool,
+}
+
+#[cfg(feature = "existing-business")]
+impl erpx_assets_server::public::financial_assets_authority::FinancialAssetsPurchasePort
+    for FinancialAssetsPurchaseSource
+{
+    fn purchased_accesses<'a>(
+        &'a self,
+        company: &'a str,
+    ) -> erpx_assets_server::public::financial_assets_http::FinancialAssetsFuture<
+        'a,
+        erpx_assets_server::public::financial_assets_authority::FinancialPurchasedAccess,
+    > {
+        Box::pin(async move {
+            use erpx_assets_server::public::financial_assets_authority::{
+                FinancialPurchasedAccess, PurchasedCapability,
+            };
+            const CAPABILITIES: [&str; 3] = [
+                "assets.register",
+                "finance.asset-recognition",
+                "finance.asset-disposal",
+            ];
+            let catalogue =
+                current_package_catalogue().map_err(|_| fa_read_unavailable())?;
+            let company_id = CompanyId::new(company.to_owned())
+                .map_err(|_| fa_read_unavailable())?;
+            let mut connection = self
+                .pool
+                .raw()
+                .acquire()
+                .await
+                .map_err(|_| fa_read_unavailable())?;
+            let mut reader = erpx_commercial_server::public::purchases::PgCompanyPurchaseReader::new(
+                self.holding.clone(),
+                company_id,
+                &mut connection,
+                &catalogue,
+            );
+            let now = TimestampMillis::new(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_millis().min(i64::MAX as u128) as i64)
+                    .unwrap_or(0),
+            );
+            let wanted: Vec<String> = CAPABILITIES.iter().map(|value| (*value).to_owned()).collect();
+            let mut flags: BTreeMap<(String, &'static str), bool> = BTreeMap::new();
+            for (purpose, axis) in [
+                (
+                    erpx_commercial_server::public::purchases::CapabilityPurpose::History,
+                    "history",
+                ),
+                (
+                    erpx_commercial_server::public::purchases::CapabilityPurpose::NewWork,
+                    "new_work",
+                ),
+                (
+                    erpx_commercial_server::public::purchases::CapabilityPurpose::SettleExisting,
+                    "settle_existing",
+                ),
+            ] {
+                let inspection = reader
+                    .inspect(
+                        &erpx_commercial_server::public::purchases::PurchaseRequest {
+                            capabilities: wanted.clone(),
+                            purpose,
+                            mode: erpx_commercial_server::public::purchases::PackageEnforcementMode::Enforced,
+                        },
+                        now,
+                    )
+                    .await
+                    .map_err(|_| fa_read_unavailable())?;
+                for access in &inspection.access {
+                    flags.insert((access.capability.clone(), axis), access.allowed_by_mode);
+                }
+            }
+            let capability = |name: &str| -> Result<PurchasedCapability, BusinessError> {
+                let get = |axis: &'static str| {
+                    flags
+                        .get(&(name.to_owned(), axis))
+                        .copied()
+                        .ok_or_else(fa_read_unavailable)
+                };
+                Ok(PurchasedCapability {
+                    new_work: get("new_work")?,
+                    settle_existing: get("settle_existing")?,
+                    history: get("history")?,
+                })
+            };
+            Ok(FinancialPurchasedAccess {
+                register: capability("assets.register")?,
+                recognition: capability("finance.asset-recognition")?,
+                disposal: capability("finance.asset-disposal")?,
+            })
+        })
+    }
+}
+
 async fn assemble_checked(
     config: &DevelopmentApiConfiguration,
     pools: &[DatabasePool],
@@ -5645,7 +5964,7 @@ async fn assemble_checked(
                         holding_slug: holding.registration.slug.clone(),
                         actor: Arc::new(crate::asset_http::NativeAssetReadActorSource::new(
                             config.policy.clone(),
-                            authorizer,
+                            authorizer.clone(),
                             holding.registration.holding_id.clone(),
                             company.clone(),
                         )),
@@ -5656,35 +5975,80 @@ async fn assemble_checked(
                 );
                 // Financial-assets reads/commands (OC518 §4): both routers
                 // key targets by (host, holding_slug), so the first Company
-                // only. Backends stay stubbed until the per-request
-                // authority (GET) and Finance ports (POST) are wired: GET
-                // answers unavailable with no SQL, POST fails closed 503.
-                asset_financial_targets.push(
-                    erpx_assets_server::public::financial_assets_http::FinancialAssetsTarget::new(
-                        holding.host.clone(),
-                        holding.registration.slug.clone(),
-                        company.as_str().to_owned(),
-                        Arc::new(
-                            erpx_assets_server::public::financial_assets_http::PgFinancialAssetsBackend::new(
-                                pools[i + 1].clone(),
-                                company.as_str().to_owned(),
-                                String::new(),
-                            )
-                            .with_unavailable_reasons(
-                                Some("authority-required"),
-                                Some("authority-required"),
+                // only. GET resolves the actor per request (verified
+                // session + Commercial purchased access) over the live
+                // company-scoped SQL reads. POST mounts the Finance owner
+                // backend over the same Holding pool with the verified
+                // session authority and the composition financial-asset
+                // ports (authorization, journal, money, policy, decision,
+                // posting-setup).
+                #[cfg(feature = "existing-business")]
+                {
+                    let session_source = Arc::new(FinancialAssetsSessionSource::new(
+                        authorizer.clone(),
+                        config.policy.clone(),
+                    ));
+                    let authority: Arc<
+                        dyn erpx_assets_server::public::financial_assets_authority::FinancialAssetsAuthorityPort,
+                    > = Arc::new(
+                        erpx_assets_server::public::financial_assets_authority::PgFinancialAssetsAuthority::new(
+                            session_source.clone(),
+                            Arc::new(FinancialAssetsPurchaseSource {
+                                holding: holding.registration.holding_id.clone(),
+                                pool: pools[i + 1].clone(),
+                            }),
+                        ),
+                    );
+                    asset_financial_targets.push(
+                        erpx_assets_server::public::financial_assets_http::FinancialAssetsTarget::new(
+                            holding.host.clone(),
+                            holding.registration.slug.clone(),
+                            company.as_str().to_owned(),
+                            Arc::new(
+                                erpx_assets_server::public::financial_assets_authority::AuthorizingFinancialAssetsBackend::new(
+                                    authority,
+                                    pools[i + 1].clone(),
+                                ),
                             ),
                         ),
-                    ),
-                );
-                asset_accounting_targets.push(
-                    erpx_assets_server::public::asset_accounting_http::AssetAccountingTarget::fail_closed(
-                        holding.host.clone(),
-                        holding.registration.slug.clone(),
-                        company.as_str().to_owned(),
-                        format!("https://{}", holding.host),
-                    ),
-                );
+                    );
+                    let asset_ports = Arc::new(crate::financial_asset_ports::FinancialAssetPorts::new(
+                        holding.registration.holding_id.clone(),
+                        company.clone(),
+                        clock.clone(),
+                        pools[i + 1].raw().clone(),
+                    ));
+                    let accounting_backend: Arc<
+                        dyn erpx_assets_server::public::asset_accounting_http::AssetAccountingBackend,
+                    > = Arc::new(
+                        erpx_finance_server::public::asset_accounting::FinanceAssetAccountingBackend::new(
+                            session_source,
+                            Arc::new(
+                                erpx_finance_server::public::asset_accounting::PgAssetAccountingPorts::new(
+                                    pools[i + 1].raw().clone(),
+                                    erpx_finance_server::public::asset_accounting::PgAssetAccountingPortsOptions {
+                                        authorization: Some(asset_ports.clone()),
+                                        journal: Some(asset_ports.clone()),
+                                        money: Some(asset_ports.clone()),
+                                        policy: Some(asset_ports.clone()),
+                                        decision: Some(asset_ports.clone()),
+                                        fixed_now: None,
+                                    },
+                                ),
+                            ),
+                            asset_ports,
+                        ),
+                    );
+                    asset_accounting_targets.push(
+                        erpx_assets_server::public::asset_accounting_http::AssetAccountingTarget::new(
+                            holding.host.clone(),
+                            holding.registration.slug.clone(),
+                            company.as_str().to_owned(),
+                            format!("https://{}", holding.host),
+                            accounting_backend,
+                        ),
+                    );
+                }
             }
         }
         for (i, holding) in config.holdings.iter().enumerate() {

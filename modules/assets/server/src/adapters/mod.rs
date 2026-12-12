@@ -19,6 +19,7 @@ pub (crate) mod record_source;
 
 pub mod retirement_work;
 pub mod native_lane_39;
+pub(crate) mod financial_assets_authority;
 pub(crate) mod financial_assets_http;
 pub(crate) mod asset_accounting_http;
 pub(crate) mod asset_accounting_unavailable;

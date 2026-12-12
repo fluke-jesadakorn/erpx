@@ -11,12 +11,13 @@ pub use crate::adapters::asset_accounting_backend::{
 };
 pub use crate::adapters::asset_accounting_memory::InMemoryAssetAccountingPorts;
 pub use crate::adapters::asset_accounting_postgres::{
-    PgAssetAccountingPorts, PgAssetAccountingPortsOptions,
+    AssetAuthorizationPort, AssetDecisionPort, AssetJournalPort, AssetMoneyPort,
+    AssetPolicyDisposalPort, PgAssetAccountingPorts, PgAssetAccountingPortsOptions,
 };
 pub use crate::application::assets_accounting::{
     AssetAccountingActor, AssetAccountingAuthorityPort, AssetAccountingPorts,
-    AssetAccountingService, AssetPermission, AssetPostingPrerequisitePort, CommitActivate,
-    CommitCancel, CommitCreate, CommitDepreciation, CommitDisposal, CommitEdit,
+    AssetAccountingService, AssetPermission, AssetPortFuture, AssetPostingPrerequisitePort,
+    CommitActivate, CommitCancel, CommitCreate, CommitDepreciation, CommitDisposal, CommitEdit,
     CommitPrepareDisposal, DepreciationHistoryRow, DisposalAction, JournalPreparationInput,
     JournalPreparationLine, MoneySnapshotInput, PolicyDisposalStatus, PreparedJournal,
 };
