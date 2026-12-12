@@ -4936,6 +4936,7 @@ async fn assemble_checked(
                         read_only,
                     },
                 );
+                files_service = files_service.with_generic_content_store(store.clone());
                 files_service = files_service.with_supplier_bill_content(
                     crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration {
                         store,
@@ -8961,6 +8962,23 @@ async fn assemble_checked(
                         .map(|product| (product.host.clone(), product.audience.clone()))
                         .collect(),
                 );
+                #[cfg(feature = "existing-business")]
+                let files_service = {
+                    #[cfg(feature = "files-scan-worker")]
+                    let local =
+                        project_files_stores.get(&holding.registration.holding_id).cloned();
+                    #[cfg(not(feature = "files-scan-worker"))]
+                    let local = None;
+                    let store = crate::files_object_store::HoldingOriginalStore::from_runtime(
+                        &holding.registration.holding_id,
+                        &attachment_storage_environment,
+                        local,
+                        config.profile != Profile::Test,
+                    )
+                    .ok()
+                    .flatten();
+                    files_service.with_generic_content_store(store)
+                };
                 let files_backend = Arc::new(crate::files::FilesBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
@@ -12159,6 +12177,23 @@ async fn assemble_checked(
         if !files_targets.is_empty() && !field_files_router_owned {
             router = router.merge(
                 erpx_files_server::public::attachment_http::attachment_read_router_without_withdraw(files_targets)
+                    .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
+            );
+        } else if field_files_router_owned && !files_targets.is_empty() {
+            // Duplicate-status gate (77ce4c0ed4): when Field/Finance reads
+            // own the namespaced attachment routes, the generic list and
+            // status routes must stay unmounted here. Only the bare-path
+            // content GETs mount, deduped to one backend per
+            // (host, holding_slug) because the finance loop above pushes
+            // one target per configured company and the router rejects
+            // duplicate keys.
+            let mut seen = BTreeSet::new();
+            let content_targets: Vec<_> = files_targets
+                .into_iter()
+                .filter(|target| seen.insert((target.host.clone(), target.holding_slug.clone())))
+                .collect();
+            router = router.merge(
+                erpx_files_server::public::attachment_http::attachment_content_router(content_targets)
                     .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
             );
         }

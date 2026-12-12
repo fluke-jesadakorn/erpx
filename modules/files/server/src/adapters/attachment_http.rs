@@ -825,19 +825,30 @@ fn ordinary_content_response(
 pub fn attachment_read_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, true, false, false, false, false, false)
+    routes(targets, true, true, false, false, false, false, false, false)
 }
 
 pub fn attachment_read_router_without_withdraw(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, false, false, false, false, false, false)
+    routes(targets, true, false, false, false, false, false, false, false)
+}
+
+/// Bare-path content GETs only (`attachment-links/{id}/content` and
+/// `attachments/{id}/content`). Kept separate from the reads router so
+/// composition can mount content beside the Field/Finance namespaced
+/// routers without re-registering the generic list and status routes
+/// those owners already claim.
+pub fn attachment_content_router(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, false, false, false, false, false, false, false, true)
 }
 
 pub fn attachment_withdraw_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, true, true, false, false, false, false)
+    routes(targets, false, true, true, false, false, false, false, false)
 }
 
 /// Bare-path generic `POST /attachment-sets` create. Kept on its own router
@@ -846,7 +857,7 @@ pub fn attachment_withdraw_router(
 pub fn attachment_create_set_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, false, true, false, false)
+    routes(targets, false, false, false, false, true, false, false, false)
 }
 
 /// Generic `POST /attachment-sets/{setId}/links` reuse. Kept on its own
@@ -854,7 +865,7 @@ pub fn attachment_create_set_router(
 pub fn attachment_link_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, false, false, true, false)
+    routes(targets, false, false, false, false, false, true, false, false)
 }
 
 /// Generic bare `PUT /uploads/{uploadId}/content` completion (Stage 1
@@ -866,13 +877,13 @@ pub fn attachment_link_router(
 pub fn attachment_upload_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, false, false, false, true)
+    routes(targets, false, false, false, false, false, false, true, false)
 }
 
 pub fn pms_record_bind_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, true, false, false, false)
+    routes(targets, false, false, false, true, false, false, false, false)
 }
 
 fn routes(
@@ -884,6 +895,7 @@ fn routes(
     create_set: bool,
     link_existing: bool,
     upload: bool,
+    content: bool,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -963,7 +975,10 @@ fn routes(
         .route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/status",
             get(status_of_link),
-        )
+        );
+    }
+    if reads || content {
+        router = router
         .route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/content",
             get(content_by_link),
