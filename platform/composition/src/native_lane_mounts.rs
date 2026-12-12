@@ -1299,7 +1299,10 @@ pub fn mount(
                 )
                 .with_purchase_holding(holding.registration.holding_id.clone())
                 .with_task_ports(Arc::new(
-                    erpx_collaboration_server::public::calendar_http::CollaborationTaskPorts,
+                    erpx_collaboration_server::public::calendar_http::CollaborationTaskPorts::default()
+                        .with_clearance_attachment_binder(Arc::new(
+                            erpx_files_server::public::clearance_evidence::FilesClearanceAttachmentBinder,
+                        )),
                 )),
             );
             calendar_targets.push(
