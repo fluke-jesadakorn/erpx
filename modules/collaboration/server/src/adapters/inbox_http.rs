@@ -278,7 +278,10 @@ pub async fn read_notifications(
                 query.cursor.as_deref().filter(|value| !value.is_empty()),
                 crate::public::inbox::MAX_INBOX_CURSOR_LENGTH,
                 "INVALID_CURSOR",
-            )?,
+            )
+            // Same code/message the retained TS cursor decode and the
+            // native backend (`cursor_invalid` in inbox_pg) return.
+            .map_err(|_| BusinessError::invalid("INVALID_CURSOR", "Restart the Inbox list."))?,
             limit: read_limit(query.limit.as_deref())?,
         })
     })() {
@@ -373,6 +376,7 @@ mod tests {
     #[derive(Default)]
     struct FakeBackend {
         reads: Mutex<Vec<(String, String, &'static str)>>,
+        details: Mutex<Vec<String>>,
         failure: Option<BusinessError>,
     }
 
@@ -393,6 +397,21 @@ mod tests {
                 request.holding_slug.into(),
                 kind,
             ));
+            match &request.kind {
+                InboxReadKind::Notifications {
+                    view,
+                    category,
+                    search,
+                    cursor,
+                    limit,
+                } => self.details.lock().unwrap().push(format!(
+                    "notifications|view={view:?}|category={category:?}|search={search:?}|cursor={cursor:?}|limit={limit}"
+                )),
+                InboxReadKind::People { query } => {
+                    self.details.lock().unwrap().push(format!("people|q={query:?}"))
+                }
+                _ => {}
+            }
             Box::pin(async move {
                 if let Some(error) = &self.failure {
                     return Err(error.clone());
@@ -673,5 +692,381 @@ mod tests {
 
     fn state_target(backend: Arc<FakeBackend>) -> Arc<InboxHttpState> {
         state(make_target(backend))
+    }
+
+    async fn exact(response: Response) -> (StatusCode, Vec<u8>) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, bytes.to_vec())
+    }
+
+    fn error_triple(error: &BusinessError) -> (FailureKind, &'static str, &'static str) {
+        (error.kind, error.code, error.message)
+    }
+
+    #[tokio::test]
+    async fn success_routes_pin_exact_bytes_and_security_headers() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(make_target(backend.clone()));
+        let response = read_summary(State(st.clone()), Path("acme".into()), get_request()).await;
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
+        assert_eq!(
+            response.headers().get(header::REFERRER_POLICY).unwrap(),
+            "no-referrer"
+        );
+        assert_eq!(
+            response.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+            "nosniff"
+        );
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::OK,
+                br#"{"data":{"categories":{"calendar":0,"mention":2,"notice":0,"system":0,"work":0},"unread":2}}"#.to_vec()
+            )
+        );
+
+        let response = read_notifications(
+            State(st.clone()),
+            Path("acme".into()),
+            Query(InboxQuery {
+                category: Some("mention".into()),
+                ..query()
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::OK,
+                br#"{"data":{"hasMore":true,"items":[{"archivedAt":null,"category":"mention","createdAt":5,"eventId":"event-1","href":"/feed","id":"delivery-1","message":"You were mentioned","readAt":null,"source":null,"sourceId":"comment-1","sourceType":"social_comment"}],"nextCursor":"cursor-1"}}"#.to_vec()
+            )
+        );
+
+        let response = read_notices(State(st.clone()), Path("acme".into()), get_request()).await;
+        assert_eq!(
+            exact(response).await,
+            (StatusCode::OK, br#"{"data":[]}"#.to_vec())
+        );
+
+        let response = read_people(
+            State(st.clone()),
+            Path("acme".into()),
+            Query(InboxQuery {
+                q: Some("User".into()),
+                ..query()
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::OK,
+                br#"{"data":[{"id":"user-1","name":"User"}]}"#.to_vec()
+            )
+        );
+
+        let response = read_notice(
+            State(st),
+            Path(("acme".into(), "notice-1".into())),
+            get_request(),
+        )
+        .await;
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::OK,
+                br#"{"data":{"acceptedCount":1,"id":"notice-1"}}"#.to_vec()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn errors_pin_exact_status_and_bytes_and_skip_the_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(make_target(backend.clone()));
+        let not_found = br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#.to_vec();
+
+        // Unknown slug, unknown host and missing host all collapse to the
+        // same 404 (`missing()`), matching the retained handler's 404 shape.
+        let response = read_summary(State(st.clone()), Path("other".into()), get_request()).await;
+        assert_eq!(exact(response).await, (StatusCode::NOT_FOUND, not_found.clone()));
+
+        let mut wrong_host = get_request();
+        wrong_host
+            .headers_mut()
+            .insert("host", "other.example.test".parse().unwrap());
+        let response = read_summary(State(st.clone()), Path("acme".into()), wrong_host).await;
+        assert_eq!(exact(response).await, (StatusCode::NOT_FOUND, not_found.clone()));
+
+        let no_host = Request::builder()
+            .method("GET")
+            .body(Body::empty())
+            .unwrap();
+        let response = read_summary(State(st.clone()), Path("acme".into()), no_host).await;
+        assert_eq!(exact(response).await, (StatusCode::NOT_FOUND, not_found));
+
+        // Duplicate host header is a 422 request-shape error.
+        let duplicate = Request::builder()
+            .method("GET")
+            .header("host", "acme.example.test")
+            .header("host", "acme.example.test")
+            .body(Body::empty())
+            .unwrap();
+        let response = read_summary(State(st.clone()), Path("acme".into()), duplicate).await;
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                br#"{"error":{"code":"COLLABORATION_REQUEST_INVALID","message":"Use one unambiguous request header value."}}"#.to_vec()
+            )
+        );
+
+        // Missing notice: same code/message as the retained TS proxy.
+        let response = read_notice(
+            State(st.clone()),
+            Path(("acme".into(), "missing".into())),
+            get_request(),
+        )
+        .await;
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::NOT_FOUND,
+                br#"{"error":{"code":"NOTICE_NOT_FOUND","message":"Notice unavailable."}}"#.to_vec()
+            )
+        );
+
+        for (query, expected) in [
+            (
+                InboxQuery {
+                    category: Some("bogus".into()),
+                    ..query()
+                },
+                br#"{"error":{"code":"INBOX_CATEGORY_INVALID","message":"Choose a valid Inbox category."}}"#.to_vec(),
+            ),
+            (
+                InboxQuery {
+                    limit: Some("0".into()),
+                    ..query()
+                },
+                br#"{"error":{"code":"INBOX_LIMIT_INVALID","message":"Choose a smaller page."}}"#.to_vec(),
+            ),
+            (
+                InboxQuery {
+                    limit: Some("101".into()),
+                    ..query()
+                },
+                br#"{"error":{"code":"INBOX_LIMIT_INVALID","message":"Choose a smaller page."}}"#.to_vec(),
+            ),
+            (
+                InboxQuery {
+                    limit: Some("abc".into()),
+                    ..query()
+                },
+                br#"{"error":{"code":"INBOX_LIMIT_INVALID","message":"Choose a smaller page."}}"#.to_vec(),
+            ),
+            (
+                InboxQuery {
+                    view: Some("v".repeat(41)),
+                    ..query()
+                },
+                br#"{"error":{"code":"INBOX_VIEW_INVALID","message":"Shorten the Inbox selection."}}"#.to_vec(),
+            ),
+            (
+                InboxQuery {
+                    cursor: Some("x".repeat(crate::public::inbox::MAX_INBOX_CURSOR_LENGTH + 1)),
+                    ..query()
+                },
+                br#"{"error":{"code":"INVALID_CURSOR","message":"Restart the Inbox list."}}"#.to_vec(),
+            ),
+        ] {
+            let response = read_notifications(
+                State(st.clone()),
+                Path("acme".into()),
+                Query(query),
+                get_request(),
+            )
+            .await;
+            assert_eq!(
+                exact(response).await,
+                (StatusCode::UNPROCESSABLE_ENTITY, expected)
+            );
+        }
+        // Only the notice read above reached the backend; every rejection
+        // above was decided by this router.
+        assert_eq!(backend.reads.lock().unwrap().len(), 1);
+
+        let denied = Arc::new(FakeBackend {
+            failure: Some(BusinessError::new(
+                FailureKind::Forbidden,
+                "MEMBERSHIP_REQUIRED",
+                "denied",
+            )),
+            ..FakeBackend::default()
+        });
+        let response = read_notices(
+            State(state_target(denied)),
+            Path("acme".into()),
+            get_request(),
+        )
+        .await;
+        assert_eq!(
+            exact(response).await,
+            (
+                StatusCode::FORBIDDEN,
+                br#"{"error":{"code":"MEMBERSHIP_REQUIRED","message":"denied"}}"#.to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn filter_helpers_pin_exact_codes_messages_and_bounds() {
+        assert_eq!(
+            error_triple(&category(Some("bogus")).unwrap_err()),
+            (
+                FailureKind::InvalidInput,
+                "INBOX_CATEGORY_INVALID",
+                "Choose a valid Inbox category."
+            )
+        );
+        assert_eq!(category(None).unwrap(), None);
+        assert_eq!(category(Some("")).unwrap(), None);
+        for valid in ["work", "calendar", "mention", "notice", "system"] {
+            assert_eq!(category(Some(valid)).unwrap(), Some(valid.to_owned()));
+        }
+
+        assert_eq!(read_limit(None).unwrap(), DEFAULT_PAGE);
+        assert_eq!(read_limit(Some("1")).unwrap(), 1);
+        assert_eq!(read_limit(Some("100")).unwrap(), 100);
+        for invalid in ["0", "101", "abc", "", "-1", " 30"] {
+            assert_eq!(
+                error_triple(&read_limit(Some(invalid)).unwrap_err()),
+                (
+                    FailureKind::InvalidInput,
+                    "INBOX_LIMIT_INVALID",
+                    "Choose a smaller page."
+                ),
+                "{invalid:?}"
+            );
+        }
+
+        assert_eq!(
+            error_triple(&bounded_text(Some(&"v".repeat(41)), 40, "INBOX_VIEW_INVALID").unwrap_err()),
+            (
+                FailureKind::InvalidInput,
+                "INBOX_VIEW_INVALID",
+                "Shorten the Inbox selection."
+            )
+        );
+        assert_eq!(
+            bounded_text(Some(&"v".repeat(40)), 40, "INBOX_VIEW_INVALID").unwrap(),
+            Some("v".repeat(40))
+        );
+
+        assert_eq!(
+            error_triple(&missing()),
+            (FailureKind::NotFound, "NOT_FOUND", "Not found.")
+        );
+    }
+
+    #[test]
+    fn configuration_errors_pin_exact_code_message_and_kind() {
+        let expected = (
+            FailureKind::InvalidInput,
+            "INBOX_HTTP_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        );
+        let backend = Arc::new(FakeBackend::default());
+        let mut bad_origin = make_target(backend.clone());
+        bad_origin.origin = "http://acme.example.test".into();
+        assert_eq!(
+            error_triple(&inbox_router(vec![bad_origin]).unwrap_err()),
+            expected
+        );
+        let mut empty_host = make_target(backend.clone());
+        empty_host.host = String::new();
+        assert_eq!(
+            error_triple(&inbox_router(vec![empty_host]).unwrap_err()),
+            expected
+        );
+        let mut empty_slug = make_target(backend.clone());
+        empty_slug.holding_slug = String::new();
+        assert_eq!(
+            error_triple(&inbox_router(vec![empty_slug]).unwrap_err()),
+            expected
+        );
+        assert_eq!(
+            error_triple(
+                &inbox_router(vec![make_target(backend.clone()), make_target(backend)])
+                    .unwrap_err()
+            ),
+            expected
+        );
+    }
+
+    #[tokio::test]
+    async fn notifications_and_people_forward_the_normalized_filters() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(make_target(backend.clone()));
+        let response = read_notifications(
+            State(st.clone()),
+            Path("acme".into()),
+            Query(InboxQuery {
+                view: Some("all".into()),
+                category: Some("".into()),
+                search: Some("  mentioned  ".into()),
+                cursor: Some(String::new()),
+                limit: None,
+                q: None,
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(exact(response).await.0, StatusCode::OK);
+        let response = read_notifications(
+            State(st.clone()),
+            Path("acme".into()),
+            Query(InboxQuery {
+                view: Some("unread".into()),
+                category: Some("work".into()),
+                search: None,
+                cursor: Some("cursor-1".into()),
+                limit: Some("7".into()),
+                q: None,
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(exact(response).await.0, StatusCode::OK);
+
+        let long = format!("  {}  ", "u".repeat(200));
+        let response = read_people(
+            State(st),
+            Path("acme".into()),
+            Query(InboxQuery {
+                q: Some(long),
+                ..query()
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(exact(response).await.0, StatusCode::OK);
+
+        assert_eq!(
+            backend.details.lock().unwrap().as_slice(),
+            [
+                r#"notifications|view=Some("all")|category=None|search="mentioned"|cursor=None|limit=30"#
+                    .to_owned(),
+                r#"notifications|view=Some("unread")|category=Some("work")|search=""|cursor=Some("cursor-1")|limit=7"#
+                    .to_owned(),
+                format!("people|q={:?}", "u".repeat(160)),
+            ]
+        );
     }
 }
