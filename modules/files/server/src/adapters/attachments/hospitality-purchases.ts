@@ -47,7 +47,7 @@ export async function authorizeHospitalityAttachmentPurchase(database: SqlDataba
   });
 }
 
-/** Both raw Files batches and its normal executeCommand use these guards in
+/** Both raw Files batches and its normal commitCommand use these guards in
  * their original transaction, including the final post-receipt purchase clock. */
 async function hospitalityBoundary(database: SqlDatabase, scopes: readonly HospitalityAttachmentPurchase[]) {
   if (!scopes.length) return undefined;

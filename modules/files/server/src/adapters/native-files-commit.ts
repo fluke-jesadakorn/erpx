@@ -58,7 +58,7 @@ async function fingerprint(actor: WorkContext, operation: string, recordId: stri
  * Native Files commit. Replay and caller guards stay in TypeScript; the
  * business effects are owner-native statements, and the workflow receipt /
  * audit / outbox executes in Rust under the caller Idempotency-Key. There is
- * no TypeScript `executeCommand` fallback.
+ * no TypeScript `commitCommand` fallback.
  */
 type NativeFilesBoundary = Readonly<{
   before?: SqlStatement[];
