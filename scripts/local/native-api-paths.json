@@ -502,6 +502,26 @@
     {
       "method": "GET",
       "path": "stories"
+    },
+    {
+      "method": "POST",
+      "path": "stories"
+    },
+    {
+      "method": "POST",
+      "path": "pms/stripe-payments"
+    },
+    {
+      "method": "POST",
+      "path": "media-publications/order"
+    },
+    {
+      "method": "POST",
+      "path": "media-publications/{id}/approve"
+    },
+    {
+      "method": "POST",
+      "path": "media-publications/{id}/revoke"
     }
   ],
   "platform": [
