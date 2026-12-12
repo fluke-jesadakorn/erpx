@@ -541,9 +541,9 @@ mod tests {
             "INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES \
              ('chart-1','company','Main chart','THB','system',0,0),\
              ('chart-foreign','other-company','Foreign chart','THB','system',0,0);\
-             INSERT INTO finance_periods(id,company_id,name,start_date,end_date,created_at,updated_at) VALUES \
-             ('period-1','company','2026-01','2026-01-01','2026-01-31',1,1),\
-             ('period-foreign','other-company','2026-01','2026-01-01','2026-01-31',1,1);\
+             INSERT INTO finance_periods(id,company_id,name,start_date,end_date,created_at) VALUES \
+             ('period-1','company','2026-01','2026-01-01','2026-01-31',1),\
+             ('period-foreign','other-company','2026-01','2026-01-01','2026-01-31',1);\
              INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,status,created_by,created_at,updated_at) VALUES \
              ('journal-manual','company','chart-1','period-1','J1','2026-01-15','THB','manual','draft','creator-user',1,1),\
              ('journal-nonmanual','company','chart-1','period-1','J2','2026-01-15','THB','field_service_parts','draft','creator-user',1,1),\
