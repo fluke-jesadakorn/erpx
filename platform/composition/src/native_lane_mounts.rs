@@ -1145,11 +1145,20 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_WORK_CALENDAR_READ_INVALID")?,
     );
 
-    // Collaboration: calendar GET reads. Owner-local backend over the
-    // Holding pool with session-backed actor resolution; POST commands
-    // stay with the retained TypeScript handler (no gateway template).
+    // Collaboration: calendar GET reads and announcement commands
+    // (POST, Slice 1). One owner-local backend per Holding over the
+    // Holding pool with session-backed actor resolution, bound with
+    // the registered Holding id via `with_purchase_holding` so the
+    // manual purchase boundary can attach in non-disabled modes.
+    // Product stamp per registered host kind (retained
+    // `productHostForHost`): the Holding host is no product host, so
+    // `Other`; a registered `people` product origin for the same
+    // Holding keeps `People`, which 404s announcement/appointment
+    // actions exactly as retained. The appointments route and the
+    // POST catch-all stay gateway-unflipped (no templates).
     {
         let mut calendar_targets = Vec::new();
+        let mut calendar_post_targets = Vec::new();
         for (i, holding) in config.holdings.iter().enumerate() {
             let authorizer = Arc::new(
                 HoldingWorkAuthorizer::new(
@@ -1176,20 +1185,47 @@ pub fn mount(
                 )
                 .map_err(|_| "PRIVATE_API_CALENDAR_CONFIGURATION_INVALID")?,
             );
+            let backend = Arc::new(
+                erpx_collaboration_server::public::calendar_http::CalendarBackend::new(
+                    pools[i + 1].clone(),
+                    actors,
+                    Arc::new(SystemAccountClock),
+                )
+                .with_purchase_holding(holding.registration.holding_id.clone()),
+            );
             calendar_targets.push(
                 erpx_collaboration_server::public::calendar_http::CalendarHttpTarget {
                     host: holding.host.clone(),
                     holding_slug: holding.registration.slug.clone(),
                     origin: format!("https://{}", holding.host),
-                    backend: Arc::new(
-                        erpx_collaboration_server::public::calendar_http::CalendarBackend::new(
-                            pools[i + 1].clone(),
-                            actors,
-                            Arc::new(SystemAccountClock),
-                        ),
-                    ),
+                    backend: backend.clone(),
                 },
             );
+            calendar_post_targets.push(
+                erpx_collaboration_server::public::calendar_post_http::CalendarPostTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    product:
+                        erpx_collaboration_server::public::calendar_post_http::CalendarProduct::Other,
+                    backend: backend.clone(),
+                },
+            );
+            for product in config.account_policy().products.iter().filter(|product| {
+                product.audience == "people"
+                    && product.holding_id == holding.registration.holding_id
+            }) {
+                calendar_post_targets.push(
+                    erpx_collaboration_server::public::calendar_post_http::CalendarPostTarget {
+                        host: product.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", product.host),
+                        product:
+                            erpx_collaboration_server::public::calendar_post_http::CalendarProduct::People,
+                        backend: backend.clone(),
+                    },
+                );
+            }
         }
         if !calendar_targets.is_empty() {
             router = router.merge(
