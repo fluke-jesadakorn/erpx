@@ -10000,7 +10000,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 37080,
+    "revision": 37081,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -10168,7 +10168,7 @@
         "id": "G0",
         "title": "Establish durable coordination",
         "planRef": "docs/production-plan.md#rust-migration-current",
-        "status": "in_progress",
+        "status": "done",
         "successCriteria": "Plan, goals, protected WIP, atomic claims and registered checks are integrated and pushed.",
         "acceptance": false,
         "category": "migration"
@@ -363580,22 +363580,28 @@
           "coordination-ledger",
           "shared-git"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261212-muse-lead-r4",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T18:01:05.740Z",
-          "heartbeatAt": "2026-12-12T18:01:05.740Z",
-          "expiresAt": "2026-12-12T18:31:05.740Z",
-          "generation": 352
-        },
+        "status": "done",
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "4bcb6ac083759dee001a81ccb85d4bb7f1090703",
+        "lastPushedSha": "4bcb6ac083759dee001a81ccb85d4bb7f1090703",
+        "checks": [
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "4bcb6ac083759dee001a81ccb85d4bb7f1090703",
+            "note": "valid:true after muse-40 policy merge (revision 37080)."
+          },
+          {
+            "command": "git ls-remote origin codex/rust-backend-migration",
+            "result": "passed",
+            "sourceSha": "4bcb6ac083759dee001a81ccb85d4bb7f1090703",
+            "note": "remote SHA equals 4bcb6ac083 (G0 policy commit) at close time."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead applies coordination.muse-40: merge the muse-40 coordinationPolicy and agentGoalTemplate into docs/status/rust-delivery-bundles.json, sync the coordination text in AGENTS.md and docs/production-plan.md, run bun scripts/testing/rust-migration-work.ts validate, then commit and push to origin/codex/rust-backend-migration and close this task with source-bound checks.",
+        "nextAction": "muse-40 policy active: lead claims scopes, up to 40 direct subagents, continuous refill",
         "handoff": null,
         "scopeRefinementRequired": false,
         "procedureRef": "executionPlan.sliceProcedure"
@@ -363621,7 +363627,7 @@
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T18:01:06.328Z",
+    "updatedAt": "2026-12-12T18:01:43.503Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
