@@ -89,6 +89,14 @@ fn changed() -> Error {
     )
     .into()
 }
+fn not_found() -> Error {
+    BusinessError::new(
+        erpx_platform_shared_server::public::FailureKind::NotFound,
+        "INBOX_ITEM_NOT_FOUND",
+        "This update is unavailable.",
+    )
+    .into()
+}
 type Unit = (String, i32, String, String);
 async fn unit(c: &mut PgConnection) -> Result<Unit, Error> {
     if !c.is_in_transaction()
@@ -138,24 +146,21 @@ impl CurrentFieldInboxDelivery {
         Ok(())
     }
 }
-pub async fn read_field_inbox_delivery(
-    c: &mut PgConnection,
+/// Unknown and oversize ids are misses, as in the retained candidate
+/// lookup (404 `INBOX_ITEM_NOT_FOUND`); only a well-formed id is queried.
+fn delivery_id(id: &str) -> Result<(), Error> {
+    if id.is_empty() || id.len() > 512 {
+        return Err(not_found());
+    }
+    Ok(())
+}
+fn candidate_from_image(
+    image: &str,
     company: &CompanyId,
     user: &UserId,
     id: &str,
-) -> Result<CurrentFieldInboxDelivery, Error> {
-    if id.is_empty() || id.len() > 512 {
-        return Err(BusinessError::invalid("INVALID_INBOX_STATE", "Choose an Inbox item.").into());
-    }
-    let token = unit(c).await?;
-    let image = delivery_image(c, company, user, id).await?.ok_or_else(|| {
-        BusinessError::new(
-            erpx_platform_shared_server::public::FailureKind::NotFound,
-            "INBOX_ITEM_NOT_FOUND",
-            "This update is unavailable.",
-        )
-    })?;
-    let v: serde_json::Value = serde_json::from_str(&image).map_err(|_| changed())?;
+) -> Result<FieldInboxCandidate, Error> {
+    let v: serde_json::Value = serde_json::from_str(image).map_err(|_| changed())?;
     let mut value = v["delivery"].clone();
     for key in [
         "source_type",
@@ -181,6 +186,20 @@ pub async fn read_field_inbox_delivery(
         preview: value["preview"].as_str().ok_or_else(changed)?.into(),
     };
     candidate.validate()?;
+    Ok(candidate)
+}
+pub async fn read_field_inbox_delivery(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    user: &UserId,
+    id: &str,
+) -> Result<CurrentFieldInboxDelivery, Error> {
+    delivery_id(id)?;
+    let token = unit(c).await?;
+    let image = delivery_image(c, company, user, id)
+        .await?
+        .ok_or_else(not_found)?;
+    let candidate = candidate_from_image(&image, company, user, id)?;
     Ok(CurrentFieldInboxDelivery {
         unit: token,
         company: company.clone(),
@@ -196,6 +215,17 @@ fn optional_time(v: &serde_json::Value, key: &str) -> Result<Option<i64>, Error>
         v => v.as_i64().map(Some).ok_or_else(changed),
     }
 }
+/// The exact image the writes must produce: delivery state always, and the
+/// legacy staff read timestamp only when a staff row is part of the image.
+fn expected_after(old: &serde_json::Value, state: &FieldInboxState) -> serde_json::Value {
+    let mut expected = old.clone();
+    expected["delivery"]["read_at"] = serde_json::json!(state.read_at);
+    expected["delivery"]["archived_at"] = serde_json::json!(state.archived_at);
+    if !old["staff"].is_null() {
+        expected["staff"]["read_at"] = serde_json::json!(state.read_at);
+    }
+    expected
+}
 pub async fn apply_field_inbox_state(
     c: &mut PgConnection,
     before: &CurrentFieldInboxDelivery,
@@ -206,12 +236,7 @@ pub async fn apply_field_inbox_state(
         return Err(changed());
     }
     let old: serde_json::Value = serde_json::from_str(&before.image).map_err(|_| changed())?;
-    let mut expected = old.clone();
-    expected["delivery"]["read_at"] = serde_json::json!(state.read_at);
-    expected["delivery"]["archived_at"] = serde_json::json!(state.archived_at);
-    if !old["staff"].is_null() {
-        expected["staff"]["read_at"] = serde_json::json!(state.read_at);
-    }
+    let expected = expected_after(&old, state);
     let marker: Option<String> =
         sqlx::query_scalar("SELECT current_setting('erpx.inbox_state_runtime',true)")
             .fetch_one(&mut *c)
@@ -240,4 +265,181 @@ pub async fn apply_field_inbox_state(
         return Err(changed());
     }
     Ok(after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_shared_server::public::FailureKind;
+
+    fn business(error: Error) -> BusinessError {
+        match error {
+            PgTransactionError::Business(error) => error,
+            PgTransactionError::Persistence(error) => panic!("persistence error: {error:?}"),
+        }
+    }
+    fn delivery() -> serde_json::Value {
+        serde_json::json!({
+            "id": "d-1",
+            "event_id": "e-1",
+            "company_id": "co-1",
+            "user_id": "u-1",
+            "delivered_at": 1_700_000_000_000_i64,
+            "read_at": null,
+            "archived_at": null,
+            "preview": "stale-delivery-preview"
+        })
+    }
+    fn event() -> serde_json::Value {
+        serde_json::json!({
+            "id": "e-1",
+            "source_type": "field_service_order",
+            "source_id": "order-1",
+            "source_version": 3,
+            "category": "work",
+            "preview": "Order updated"
+        })
+    }
+    fn image(delivery: serde_json::Value, event: serde_json::Value) -> String {
+        serde_json::json!({"delivery": delivery, "event": event, "staff": null}).to_string()
+    }
+    fn candidate(delivery: serde_json::Value, event: serde_json::Value) -> FieldInboxCandidate {
+        candidate_from_image(
+            &image(delivery, event),
+            &CompanyId::new("co-1").unwrap(),
+            &UserId::new("u-1").unwrap(),
+            "d-1",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn changed_is_the_exact_conflict_parity() {
+        let error = business(changed());
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "INBOX_SOURCE_CHANGED");
+        assert_eq!(error.message, "Refresh the Inbox and retry.");
+    }
+
+    #[test]
+    fn missing_or_oversize_id_is_not_found_never_invalid_state() {
+        // Retained TS: an unknown id (any length) is a candidate miss, so
+        // 404 INBOX_ITEM_NOT_FOUND, not 422 INVALID_INBOX_STATE.
+        for id in ["".to_string(), "a".repeat(513), "é".repeat(257)] {
+            let error = business(delivery_id(&id).unwrap_err());
+            assert_eq!(error.kind, FailureKind::NotFound, "id: {id:?}");
+            assert_eq!(error.code, "INBOX_ITEM_NOT_FOUND");
+            assert_eq!(error.message, "This update is unavailable.");
+        }
+        assert!(delivery_id("d-1").is_ok());
+        assert!(delivery_id(&"a".repeat(512)).is_ok());
+    }
+
+    #[test]
+    fn optional_time_is_the_retained_nullable_integer() {
+        assert_eq!(optional_time(&serde_json::json!({"v": null}), "v").unwrap(), None);
+        assert_eq!(optional_time(&serde_json::json!({}), "v").unwrap(), None);
+        assert_eq!(
+            optional_time(&serde_json::json!({"v": 0}), "v").unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            optional_time(&serde_json::json!({"v": 9_007_199_254_740_991_i64}), "v").unwrap(),
+            Some(9_007_199_254_740_991)
+        );
+        for value in [
+            serde_json::json!({"v": 1.5}),
+            serde_json::json!({"v": "5"}),
+            serde_json::json!({"v": true}),
+        ] {
+            let error = business(optional_time(&value, "v").unwrap_err());
+            assert_eq!(error.kind, FailureKind::Conflict);
+            assert_eq!(error.code, "INBOX_SOURCE_CHANGED");
+        }
+    }
+
+    #[test]
+    fn candidate_from_image_merges_event_fields_over_delivery() {
+        let candidate = candidate(delivery(), event());
+        assert_eq!(candidate.id, "d-1");
+        assert_eq!(candidate.event_id, "e-1");
+        assert_eq!(candidate.company_id, "co-1");
+        assert_eq!(candidate.user_id, "u-1");
+        assert_eq!(candidate.delivered_at, 1_700_000_000_000);
+        assert_eq!(candidate.read_at, None);
+        assert_eq!(candidate.archived_at, None);
+        assert_eq!(candidate.source_type, "field_service_order");
+        assert_eq!(candidate.source_id, "order-1");
+        assert_eq!(candidate.source_version, 3);
+        assert_eq!(candidate.category, "work");
+        // The event preview is the candidate preview, never the delivery's.
+        assert_eq!(candidate.preview, "Order updated");
+    }
+
+    #[test]
+    fn candidate_from_image_splits_changed_from_domain_invalid() {
+        // Unparseable or misshapen witness images are source-changed conflicts.
+        let company = CompanyId::new("co-1").unwrap();
+        let user = UserId::new("u-1").unwrap();
+        let error = business(candidate_from_image("not-json", &company, &user, "d-1").unwrap_err());
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "INBOX_SOURCE_CHANGED");
+
+        let mut misshapen = event();
+        misshapen["source_version"] = serde_json::json!("3");
+        let error = business(
+            candidate_from_image(&image(delivery(), misshapen), &company, &user, "d-1")
+                .unwrap_err(),
+        );
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "INBOX_SOURCE_CHANGED");
+
+        // Well-shaped but domain-invalid rows keep the 422 source code.
+        let mut zero_version = event();
+        zero_version["source_version"] = serde_json::json!(0);
+        let error = business(
+            candidate_from_image(&image(delivery(), zero_version), &company, &user, "d-1")
+                .unwrap_err(),
+        );
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "INBOX_SOURCE_INVALID");
+
+        let mut negative_read = delivery();
+        negative_read["read_at"] = serde_json::json!(-1);
+        let error = business(
+            candidate_from_image(&image(negative_read, event()), &company, &user, "d-1")
+                .unwrap_err(),
+        );
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "INBOX_SOURCE_INVALID");
+    }
+
+    #[test]
+    fn expected_after_patches_delivery_and_legacy_staff_read_only() {
+        let state = FieldInboxState {
+            id: "d-1".into(),
+            read_at: Some(9),
+            archived_at: None,
+        };
+        let legacy = serde_json::json!({
+            "delivery": {"read_at": null, "archived_at": 5},
+            "staff": {"read_at": null, "message": "hi"}
+        });
+        let expected = expected_after(&legacy, &state);
+        assert_eq!(expected["delivery"]["read_at"], 9);
+        assert_eq!(expected["delivery"]["archived_at"], serde_json::Value::Null);
+        assert_eq!(expected["staff"]["read_at"], 9);
+        assert_eq!(expected["staff"]["message"], "hi");
+        // The witness image itself is not mutated.
+        assert_eq!(legacy["delivery"]["read_at"], serde_json::Value::Null);
+
+        let native = serde_json::json!({
+            "delivery": {"read_at": null, "archived_at": 5},
+            "staff": null
+        });
+        let expected = expected_after(&native, &state);
+        assert_eq!(expected["delivery"]["read_at"], 9);
+        assert_eq!(expected["delivery"]["archived_at"], serde_json::Value::Null);
+        assert_eq!(expected["staff"], serde_json::Value::Null);
+    }
 }
