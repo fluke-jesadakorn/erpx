@@ -21,6 +21,8 @@ pub mod work_card_availability_source;
 pub mod work_card_preferences;
 pub mod work_card_preferences_http;
 pub mod work_home_unread_http;
+pub mod work_intake_review_http;
+pub mod work_intake_review_postgres;
 pub mod work_navigation_execution;
 pub mod work_navigation_http;
 pub mod work_navigation_read;
