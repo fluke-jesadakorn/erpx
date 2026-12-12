@@ -127,7 +127,7 @@ pub fn talent_workspace_record_read_sql(
     permitted: bool,
 ) -> String {
     let scope_where = format!(
-        "EXISTS({clock} SELECT 1 FROM ({sources}) talent_source CROSS JOIN {actor_cte} talent_viewer CROSS JOIN talent_source_clock WHERE talent_source.id=workspace_records.id AND talent_source.company_id=workspace_records.company_id AND talent_source.company_id=talent_viewer.company_id AND {permission}  AND (talent_source.kind='candidate' OR (talent_viewer.branch_id IS NULL OR talent_source.branch_id=talent_viewer.branch_id) AND (talent_viewer.department_id IS NULL OR talent_source.department_id=talent_viewer.department_id)) AND {records_read} AND {records_review} AND ({purchase}))",
+        "EXISTS({clock} SELECT 1 FROM ({sources}) talent_source CROSS JOIN {actor_cte} talent_viewer CROSS JOIN talent_source_clock WHERE talent_source.id=workspace_records.id AND talent_source.company_id=workspace_records.company_id AND talent_source.company_id=talent_viewer.company_id AND {permission} AND (talent_source.kind='candidate' OR (talent_viewer.branch_id IS NULL OR talent_source.branch_id=talent_viewer.branch_id) AND (talent_viewer.department_id IS NULL OR talent_source.department_id=talent_viewer.department_id)) AND {records_read} AND {records_review} AND ({purchase}))",
         clock = TALENT_SOURCE_CLOCK_CTE,
         sources = TALENT_SOURCES_SQL,
         actor_cte = TALENT_ACTOR_SCOPE_CTE,
@@ -228,18 +228,18 @@ pub fn talent_source_read_scope(
         TalentRecordScopeSurface::Staff => (
             "staff_notifications.record_id",
             "staff_notifications.company_id",
-            "AND talent_source.kind='application'",
+            " AND talent_source.kind='application'",
             Some("staff_notifications.record_type"),
         ),
         TalentRecordScopeSurface::Inbox => (
             "e.source_id",
             "e.company_id",
-            "AND talent_source.kind='application'",
+            " AND talent_source.kind='application'",
             Some("e.source_type"),
         ),
     };
     let scope_where = format!(
-        "EXISTS({clock} SELECT 1 FROM ({sources}) talent_source CROSS JOIN {actor_cte} talent_viewer CROSS JOIN talent_source_clock WHERE talent_source.id={id} AND talent_source.company_id={company} AND talent_source.company_id=talent_viewer.company_id AND {permission} {kind_clause} AND (talent_source.kind='candidate' OR (talent_viewer.branch_id IS NULL OR talent_source.branch_id=talent_viewer.branch_id) AND (talent_viewer.department_id IS NULL OR talent_source.department_id=talent_viewer.department_id)) AND {records_read} AND {records_review} AND ({purchase}))",
+        "EXISTS({clock} SELECT 1 FROM ({sources}) talent_source CROSS JOIN {actor_cte} talent_viewer CROSS JOIN talent_source_clock WHERE talent_source.id={id} AND talent_source.company_id={company} AND talent_source.company_id=talent_viewer.company_id AND {permission}{kind_clause} AND (talent_source.kind='candidate' OR (talent_viewer.branch_id IS NULL OR talent_source.branch_id=talent_viewer.branch_id) AND (talent_viewer.department_id IS NULL OR talent_source.department_id=talent_viewer.department_id)) AND {records_read} AND {records_review} AND ({purchase}))",
         clock = TALENT_SOURCE_CLOCK_CTE,
         sources = TALENT_SOURCES_SQL,
         actor_cte = TALENT_ACTOR_SCOPE_CTE,
@@ -324,7 +324,7 @@ mod tests {
             .where_clause
             .contains("talent_source.company_id=workspace_records.company_id"));
         assert!(!scope.where_clause.contains("talent_source.kind='application'"));
-        assert!(scope.where_clause.contains("AND TRUE  AND"));
+        assert!(scope.where_clause.contains("AND TRUE AND"));
     }
 
     #[test]
@@ -469,7 +469,7 @@ mod tests {
         assert!(source.ends_with("actual_talent_source WHERE id=? LIMIT 1"));
         assert_eq!(source.matches("UNION ALL").count(), 4);
         assert_eq!(source.matches('?').count(), TALENT_WORKSPACE_RECORD_SOURCE_BIND_COUNT);
-        for (permitted, literal) in [(true, "AND TRUE  AND"), (false, "AND FALSE AND")] {
+        for (permitted, literal) in [(true, "AND TRUE AND"), (false, "AND FALSE AND")] {
             let sql = talent_workspace_record_read_sql(&actor(), permitted);
             assert!(sql.starts_with(
                 "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH talent_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT r.id,"

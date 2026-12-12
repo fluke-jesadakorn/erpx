@@ -1455,7 +1455,7 @@ mod wire_parity_tests {
         assert!(scope
             .where_clause
             .starts_with("(NOT(module_id='talent' AND EXISTS(SELECT "));
-        assert!(scope.where_clause.contains("AND TRUE  AND"));
+        assert!(scope.where_clause.contains("AND TRUE AND"));
         let (surface, permitted) =
             talent_source_scope_fragment_kind(FRAG_TALENT_SOURCE_STAFF_UNPERMITTED)
                 .expect("staff kind");
@@ -1532,7 +1532,7 @@ mod wire_parity_tests {
         assert!(sql.starts_with(
             "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH "
         ));
-        assert!(sql.contains("AND TRUE  AND"));
+        assert!(sql.contains("AND TRUE AND"));
         assert_eq!(sql.matches('?').count(), count);
         let (sql, _) = talent_workspace_record_point_from_values(
             RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED,
