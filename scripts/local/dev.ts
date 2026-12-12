@@ -7,6 +7,7 @@ import { appDefinition } from "@erpx/platform-contracts/apps";
 import {holdingRoutingEnabled,activeHoldingHosts,accountDevelopmentOrigin} from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { prepareNextDevelopment } from "./prepare-next-development";
 import { expandNativeApiPaths, loadNativeApiPaths } from "./native-api-paths";
+import { nativeApiBase } from "./native-api-proxy";
 import { pinnedNode } from "./app-task";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -57,6 +58,15 @@ try {
       if (expanded.paths) process.env.ERPX_DEV_NATIVE_PATHS = expanded.paths;
       if (expanded.rewrites && !process.env.ERPX_DEV_NATIVE_REWRITES) process.env.ERPX_DEV_NATIVE_REWRITES = expanded.rewrites;
     }
+  }
+  const portalBase = nativeApiBase(process.env);
+  if (portalBase && portalBase.hostname === "127.0.0.1" && portalBase.port && !portalBase.username && !portalBase.password) {
+    const portalHoldings = activeHoldingHosts().filter(holding => holding.holdingId === "h001")
+      .map(({ hostname, holdingSlug, holdingId }) => ({ origin: `https://${hostname}`, holdingSlug, holdingId }));
+    if (!process.env.ERPX_NATIVE_LEGAL_PORTAL_CONFIG && portalHoldings.length)
+      process.env.ERPX_NATIVE_LEGAL_PORTAL_CONFIG = JSON.stringify({ privateBaseUrl: portalBase.origin, timeoutMs: 10000, holdings: portalHoldings });
+    if (!process.env.ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG && portalHoldings.length)
+      process.env.ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG = JSON.stringify({ privateBaseUrl: portalBase.origin, timeoutMs: 10000, holdings: portalHoldings });
   }
   const styles=await import('../assets/workspace-styles');
   styleWatcher=(await import('./workspace-style-watcher')).watchWorkspaceStyleSources(root,styles.refreshWorkspaceStyles().files);
