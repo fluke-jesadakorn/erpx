@@ -817,6 +817,62 @@
     {
       "method": "POST",
       "path": "billing/jobs/retry"
+    },
+    {
+      "method": "GET",
+      "path": "assets/financial-assets"
+    },
+    {
+      "method": "GET",
+      "path": "assets/financial-assets/prerequisites"
+    },
+    {
+      "method": "GET",
+      "path": "assets/financial-assets/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/charts"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/accounts"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/periods"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/rates"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/{id}/edit"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/{id}/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/{id}/recognize"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/{id}/disposals"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/disposals/{id}/post"
+    },
+    {
+      "method": "POST",
+      "path": "assets/financial-assets/disposals/{id}/cancel"
     }
   ],
   "platform": [

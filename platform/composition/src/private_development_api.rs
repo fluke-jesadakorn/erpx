@@ -5313,6 +5313,8 @@ async fn assemble_checked(
         let mut workforce_targets = Vec::new();
         let mut asset_targets = Vec::new();
         let mut asset_read_targets = Vec::new();
+        let mut asset_financial_targets = Vec::new();
+        let mut asset_accounting_targets = Vec::new();
         let mut bank_targets = Vec::new();
         let mut generic_payment_targets = Vec::new();
         let mut bank_workspace_targets = Vec::new();
@@ -5415,6 +5417,37 @@ async fn assemble_checked(
                             pools[i + 1].clone(),
                         ),
                     },
+                );
+                // Financial-assets reads/commands (OC518 §4): both routers
+                // key targets by (host, holding_slug), so the first Company
+                // only. Backends stay stubbed until the per-request
+                // authority (GET) and Finance ports (POST) are wired: GET
+                // answers unavailable with no SQL, POST fails closed 503.
+                asset_financial_targets.push(
+                    erpx_assets_server::public::financial_assets_http::FinancialAssetsTarget::new(
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        company.as_str().to_owned(),
+                        Arc::new(
+                            erpx_assets_server::public::financial_assets_http::PgFinancialAssetsBackend::new(
+                                pools[i + 1].clone(),
+                                company.as_str().to_owned(),
+                                String::new(),
+                            )
+                            .with_unavailable_reasons(
+                                Some("authority-required"),
+                                Some("authority-required"),
+                            ),
+                        ),
+                    ),
+                );
+                asset_accounting_targets.push(
+                    erpx_assets_server::public::asset_accounting_http::AssetAccountingTarget::fail_closed(
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        company.as_str().to_owned(),
+                        format!("https://{}", holding.host),
+                    ),
                 );
             }
         }
@@ -11899,6 +11932,22 @@ async fn assemble_checked(
                     asset_read_targets,
                 )
                 .map_err(|_| "PRIVATE_API_ASSETS_READ_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !asset_financial_targets.is_empty() {
+            router = router.merge(
+                erpx_assets_server::public::financial_assets_http::financial_assets_router(
+                    asset_financial_targets,
+                )
+                .map_err(|_| "PRIVATE_API_ASSETS_FINANCIAL_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !asset_accounting_targets.is_empty() {
+            router = router.merge(
+                erpx_assets_server::public::asset_accounting_http::asset_accounting_router(
+                    asset_accounting_targets,
+                )
+                .map_err(|_| "PRIVATE_API_ASSETS_ACCOUNTING_CONFIGURATION_INVALID")?,
             );
         }
     }
