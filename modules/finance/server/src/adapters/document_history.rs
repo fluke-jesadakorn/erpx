@@ -1014,7 +1014,15 @@ mod tests {
              INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status) VALUES ('pos-wh-1','company','b1','POSW1','Main','active');\
              INSERT INTO pos_registers(id,company_id,branch_id,warehouse_id,name,mode,active) VALUES ('pos-reg-1','company','b1','pos-wh-1','Alpha','retail',true);\
              INSERT INTO pos_shifts(id,register_id,company_id,branch_id,opened_by,opened_at,opening_minor) VALUES ('pos-shift-1','pos-reg-1','company','b1','fixture',0,0);\
-             INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,created_by,created_at,updated_at,accounts_json,invoice_id) VALUES ('pos-sale-1','company','b1','pos-reg-1','pos-shift-1','S-1','THB','2026-09-02','fixture',0,0,'{}','invoice-pos');",
+             INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,created_by,created_at,updated_at,accounts_json,invoice_id) VALUES ('pos-sale-1','company','b1','pos-reg-1','pos-shift-1','S-1','THB','2026-09-02','fixture',0,0,'{}','invoice-pos');\
+             INSERT INTO finance_periods(id,company_id,name,start_date,end_date,created_at) VALUES \
+             ('period-1','company','2026-01','2026-01-01','2026-01-31',1);\
+             INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,status,posted_by,created_by,created_at,updated_at) VALUES \
+             ('journal-initial','company','chart-1','period-1','J-INIT','2026-01-15','THB','stock_count','posted','poster-user','creator-user',1,1);\
+             INSERT INTO inventory_counts(id,company_id,branch_id,warehouse_id,number,count_date,reason,status,version,net_value_minor,journal_id,created_by,prepared_by,created_at,updated_at) VALUES \
+             ('count-initial','company','b1','pos-wh-1','CNT-INIT','2026-01-15','Opening physical count','posted',1,0,'journal-initial','maker','maker',1,1);\
+             INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) VALUES \
+             ('cmd-count-initial','inventory.count.create','maker','hash-count-initial','count-initial','{\"_initialPhysicalStockCount\":{\"kind\":\"initial-physical-stock-count\"}}',1000,'{\"companyId\":\"company\"}');",
         )
         .execute(pool.raw())
         .await
@@ -1191,8 +1199,556 @@ mod tests {
             assert_eq!(outcome.capability, "finance.accounting");
             assert!(!outcome.can_settle);
 
+            // Strict purchase forces enforced mode without reading
+            // the configured mode (TS ternary): a disabled stub
+            // still runs authority and the enforced direct return.
+            let mut ports = StubPorts::with(&["finance.accounting"], true);
+            ports.mode = Some(FinanceEnforcementMode::Disabled);
+            let outcome = require_finance_document_history(
+                &mut tx,
+                &ports,
+                &reader,
+                FinanceDocumentKind::Invoice,
+                "invoice-plain",
+                history,
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome.capability, "finance.accounting");
+            assert!(outcome.can_settle);
+            assert_eq!(ports.mode_calls.load(Ordering::SeqCst), 0);
+            assert_eq!(ports.authority_calls.load(Ordering::SeqCst), 1);
+
+            // Strict purchase with nothing granted denies through
+            // the enforced capability check despite disabled mode.
+            let mut ports = StubPorts::with(&[], false);
+            ports.mode = Some(FinanceEnforcementMode::Disabled);
+            let error = business(
+                require_finance_document_history(
+                    &mut tx,
+                    &ports,
+                    &reader,
+                    FinanceDocumentKind::Invoice,
+                    "invoice-plain",
+                    history,
+                    true,
+                )
+                .await
+                .unwrap_err(),
+            );
+            assert_eq!(error.code, "PACKAGE_REQUIRED");
+            assert_eq!(ports.mode_calls.load(Ordering::SeqCst), 0);
+
+            // Payment kinds base on finance.banking; the direct
+            // grant early-returns with banking first in the read.
+            let ports = StubPorts::with(&["finance.banking"], true);
+            let outcome = require_finance_document_history(
+                &mut tx,
+                &ports,
+                &reader,
+                FinanceDocumentKind::Payment,
+                "invoice-plain",
+                history,
+                false,
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome.capability, "finance.banking");
+            assert!(outcome.can_settle);
+            assert_eq!(ports.check_calls.load(Ordering::SeqCst), 0);
+            {
+                let wanted = ports.last_capabilities.lock().unwrap();
+                assert_eq!(wanted.len(), 11);
+                assert_eq!(wanted[0], "finance.banking");
+            }
+
+            // Journal direct grant: the initial-stock marker read
+            // misses and the base grant early-returns.
+            let ports = StubPorts::with(&["finance.accounting"], false);
+            let outcome = require_finance_document_history(
+                &mut tx,
+                &ports,
+                &reader,
+                FinanceDocumentKind::Journal,
+                "invoice-plain",
+                history,
+                false,
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome.capability, "finance.accounting");
+            assert!(!outcome.can_settle);
+
+            // Purpose selects the decision code: history granted
+            // but settle-existing denied cannot take the direct
+            // return for settle-existing, and canSettle still
+            // reads the base access flag for history.
+            let mut ports = StubPorts::with(&["finance.accounting"], true);
+            ports.accesses.insert(
+                "finance.accounting".to_owned(),
+                FinancePurchasedAccess {
+                    new_work: false,
+                    settle_existing: false,
+                    history: true,
+                    revision: "test".into(),
+                    codes: FinancePurchaseCodes {
+                        new_work: "PACKAGE_REQUIRED".into(),
+                        settle_existing: "PACKAGE_REQUIRED".into(),
+                        history: "GRANTED".into(),
+                    },
+                },
+            );
+            let outcome = require_finance_document_history(
+                &mut tx,
+                &ports,
+                &reader,
+                FinanceDocumentKind::Invoice,
+                "invoice-plain",
+                history,
+                false,
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome.capability, "finance.accounting");
+            assert!(!outcome.can_settle);
+            let error = business(
+                require_finance_document_history(
+                    &mut tx,
+                    &ports,
+                    &reader,
+                    FinanceDocumentKind::Invoice,
+                    "invoice-plain",
+                    FinanceCapabilityPurpose::SettleExisting,
+                    false,
+                )
+                .await
+                .unwrap_err(),
+            );
+            assert_eq!(error.code, "PACKAGE_REQUIRED");
+
+            // Initial sales journal: authority runs first, then
+            // the enforced sales capability list, then the fixed
+            // owner guard answers 404 when its proof is absent.
+            let ports = StubPorts::with(&[], false);
+            let error = business(
+                require_finance_document_history(
+                    &mut tx,
+                    &ports,
+                    &reader,
+                    FinanceDocumentKind::Journal,
+                    "journal-initial",
+                    history,
+                    false,
+                )
+                .await
+                .unwrap_err(),
+            );
+            assert_eq!(error.code, "PACKAGE_REQUIRED");
+            assert_eq!(ports.authority_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(ports.mode_calls.load(Ordering::SeqCst), 0);
+
+            let ports = StubPorts::with(
+                &[
+                    "sales.orders",
+                    "inventory.stock-core",
+                    "finance.sales-posting",
+                ],
+                false,
+            );
+            let error = business(
+                require_finance_document_history(
+                    &mut tx,
+                    &ports,
+                    &reader,
+                    FinanceDocumentKind::Journal,
+                    "journal-initial",
+                    history,
+                    false,
+                )
+                .await
+                .unwrap_err(),
+            );
+            assert_eq!(error.kind, FailureKind::NotFound);
+            assert_eq!(error.code, "JOURNAL_NOT_FOUND");
+            assert_eq!(
+                error.message,
+                "The original Initial Physical Stock Count journal is unavailable."
+            );
+
+            // A marked initial journal forces enforced mode even
+            // when the configured mode is disabled: no disabled
+            // early return and no mode read.
+            let mut ports = StubPorts::with(
+                &[
+                    "sales.orders",
+                    "inventory.stock-core",
+                    "finance.sales-posting",
+                ],
+                false,
+            );
+            ports.mode = Some(FinanceEnforcementMode::Disabled);
+            let error = business(
+                require_finance_document_history(
+                    &mut tx,
+                    &ports,
+                    &reader,
+                    FinanceDocumentKind::Journal,
+                    "journal-initial",
+                    history,
+                    false,
+                )
+                .await
+                .unwrap_err(),
+            );
+            assert_eq!(error.code, "JOURNAL_NOT_FOUND");
+            assert_eq!(ports.mode_calls.load(Ordering::SeqCst), 0);
+            assert_eq!(ports.authority_calls.load(Ordering::SeqCst), 1);
+
             tx.rollback().await.unwrap();
         })
         .await;
+    }
+
+    #[test]
+    fn kind_wire_spellings_match_typescript_union() {
+        use FinanceDocumentKind::*;
+        assert_eq!(FinanceDocumentKind::from_wire("invoice"), Some(Invoice));
+        assert_eq!(FinanceDocumentKind::from_wire("journal"), Some(Journal));
+        assert_eq!(FinanceDocumentKind::from_wire("payment"), Some(Payment));
+        assert_eq!(FinanceDocumentKind::from_wire("refund"), Some(Refund));
+        assert_eq!(
+            FinanceDocumentKind::from_wire("supplier-batch"),
+            Some(SupplierBatch)
+        );
+        for unknown in [
+            "supplier_batch",
+            "Invoice",
+            "INVOICE",
+            "",
+            "invoices",
+            " invoice",
+        ] {
+            assert_eq!(FinanceDocumentKind::from_wire(unknown), None, "{unknown:?}");
+        }
+        assert_eq!(SupplierBatch.base_capability(), "finance.banking");
+    }
+
+    #[test]
+    fn purpose_spellings_and_granted_codes_match_typescript() {
+        use FinanceCapabilityPurpose::*;
+        assert_eq!(NewWork.as_str(), "new-work");
+        assert_eq!(SettleExisting.as_str(), "settle-existing");
+        assert_eq!(History.as_str(), "history");
+        // TS compares the decision code to the exact string "GRANTED".
+        let codes = FinancePurchaseCodes {
+            new_work: "GRANTED".into(),
+            settle_existing: "PACKAGE_REQUIRED".into(),
+            history: "granted".into(),
+        };
+        assert!(codes.granted(NewWork));
+        assert!(!codes.granted(SettleExisting));
+        assert!(!codes.granted(History));
+        let empty = FinancePurchaseCodes {
+            new_work: String::new(),
+            settle_existing: String::new(),
+            history: String::new(),
+        };
+        assert!(!empty.granted(History));
+    }
+
+    #[test]
+    fn foundations_match_typescript_order() {
+        assert_eq!(
+            FINANCE_DOCUMENT_FOUNDATIONS,
+            [
+                "finance.pos-posting",
+                "finance.hotel-posting",
+                "finance.asset-recognition",
+                "finance.asset-disposal",
+                "people.payroll",
+                "finance.sales-posting",
+                "finance.inventory-valuation",
+                "assets.parts-costs",
+                "finance.production-costing",
+                "finance.service-invoice",
+            ]
+        );
+    }
+
+    #[test]
+    fn commerce_proofs_match_typescript() {
+        use FinanceDocumentKind::*;
+        let both = vec![Some(CommerceProof::Ordinary), Some(CommerceProof::Retained)];
+        for capability in ["finance.sales-posting", "finance.inventory-valuation"] {
+            assert_eq!(commerce_proofs(Journal, capability), both, "{capability}");
+            assert_eq!(commerce_proofs(Payment, capability), both, "{capability}");
+            for kind in [Invoice, Refund, SupplierBatch] {
+                assert_eq!(
+                    commerce_proofs(kind, capability),
+                    vec![None],
+                    "{capability}"
+                );
+            }
+        }
+        for capability in [
+            "finance.pos-posting",
+            "finance.hotel-posting",
+            "finance.service-invoice",
+            "people.payroll",
+        ] {
+            for kind in [Invoice, Journal, Payment, Refund, SupplierBatch] {
+                assert_eq!(
+                    commerce_proofs(kind, capability),
+                    vec![None],
+                    "{capability}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn document_history_kind_matches_typescript_for_every_combination() {
+        use FinanceDocumentKind::*;
+        // Expected plan kinds in [Invoice, Journal, Payment, Refund,
+        // SupplierBatch] order for the default (non-ordinary) proof,
+        // transcribed from `documentHistoryKind` in
+        // `document-purchases.ts`.
+        let defaults: &[(&str, [&str; 5])] = &[
+            (
+                "finance.service-invoice",
+                [
+                    "finance_rd_document_history_invoice_service",
+                    "finance_rd_document_history_journal_service",
+                    "finance_rd_document_history_payment_service",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.sales-posting",
+                [
+                    "finance_rd_document_history_invoice_sales",
+                    "finance_rd_document_history_journal_sales_default",
+                    "finance_rd_document_history_payment_sales_default",
+                    "finance_rd_document_history_refund_sales",
+                    "finance_rd_document_history_supplier_batch_sales",
+                ],
+            ),
+            (
+                "finance.inventory-valuation",
+                [
+                    "finance_rd_document_history_invoice_inventory",
+                    "finance_rd_document_history_journal_inventory_default",
+                    "finance_rd_document_history_payment_inventory_default",
+                    "finance_rd_document_history_refund_inventory",
+                    "finance_rd_document_history_supplier_batch_inventory",
+                ],
+            ),
+            (
+                "assets.parts-costs",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_assets",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.production-costing",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_production_costing",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.pos-posting",
+                [
+                    "finance_rd_document_history_invoice_pos",
+                    "finance_rd_document_history_journal_pos",
+                    "finance_rd_document_history_payment_pos",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.hotel-posting",
+                [
+                    "finance_rd_document_history_invoice_hotel",
+                    "finance_rd_document_history_journal_hotel",
+                    "finance_rd_document_history_payment_hotel",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.asset-recognition",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_asset_recognition",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.asset-disposal",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_asset_disposal",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "people.payroll",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_payroll",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.accounting",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_payroll",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+            (
+                "finance.unknown",
+                [
+                    "finance_rd_document_history_invoice_false",
+                    "finance_rd_document_history_journal_payroll",
+                    "finance_rd_document_history_payment_false",
+                    "finance_rd_document_history_refund_false",
+                    "finance_rd_document_history_supplier_batch_false",
+                ],
+            ),
+        ];
+        let kinds = [Invoice, Journal, Payment, Refund, SupplierBatch];
+        for (capability, expected) in defaults {
+            for (kind, want) in kinds.iter().zip(expected.iter()) {
+                assert_eq!(
+                    document_history_kind(*kind, capability, None),
+                    *want,
+                    "{capability} {kind:?} default"
+                );
+                assert_eq!(
+                    document_history_kind(*kind, capability, Some(CommerceProof::Retained)),
+                    *want,
+                    "{capability} {kind:?} retained"
+                );
+                let ordinary_overridden = matches!(
+                    *capability,
+                    "finance.sales-posting" | "finance.inventory-valuation"
+                ) && matches!(*kind, Journal | Payment);
+                if !ordinary_overridden {
+                    assert_eq!(
+                        document_history_kind(*kind, capability, Some(CommerceProof::Ordinary)),
+                        *want,
+                        "{capability} {kind:?} ordinary"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            document_history_kind(
+                Journal,
+                "finance.sales-posting",
+                Some(CommerceProof::Ordinary)
+            ),
+            "finance_rd_document_history_journal_sales_ordinary"
+        );
+        assert_eq!(
+            document_history_kind(
+                Payment,
+                "finance.sales-posting",
+                Some(CommerceProof::Ordinary)
+            ),
+            "finance_rd_document_history_payment_sales_ordinary"
+        );
+        assert_eq!(
+            document_history_kind(
+                Journal,
+                "finance.inventory-valuation",
+                Some(CommerceProof::Ordinary)
+            ),
+            "finance_rd_document_history_journal_inventory_ordinary"
+        );
+        assert_eq!(
+            document_history_kind(
+                Payment,
+                "finance.inventory-valuation",
+                Some(CommerceProof::Ordinary)
+            ),
+            "finance_rd_document_history_payment_inventory_ordinary"
+        );
+    }
+
+    #[test]
+    fn gate_plan_sql_renumbers_every_registered_statement() {
+        use FinanceDocumentKind::*;
+        let mut kinds: std::collections::BTreeSet<&'static str> = Default::default();
+        for kind in [Invoice, Journal, Payment, Refund, SupplierBatch] {
+            for capability in FINANCE_DOCUMENT_FOUNDATIONS
+                .iter()
+                .copied()
+                .chain(["finance.accounting", "finance.banking"])
+            {
+                for proof in [
+                    None,
+                    Some(CommerceProof::Ordinary),
+                    Some(CommerceProof::Retained),
+                ] {
+                    kinds.insert(document_history_kind(kind, capability, proof));
+                }
+            }
+        }
+        kinds.extend([
+            FINANCE_RD_DOCUMENT_INITIAL_STOCK_MARKED,
+            FINANCE_RD_SERVICE_INITIAL_STOCK_JOURNAL_MARKED,
+            FINANCE_RD_POS_INITIAL_STOCK_JOURNAL_MARKED,
+            FINANCE_RD_MANUFACTURING_INITIAL_STOCK_JOURNAL_MARKED,
+            FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
+            FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
+            FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
+            FINANCE_RD_DOCUMENT_SALES_STOCK_GUARD,
+            FINANCE_RD_DOCUMENT_SERVICE_PARTS_JOURNAL,
+        ]);
+        assert!(kinds.len() >= 40, "plan census shrank: {}", kinds.len());
+        for kind in kinds {
+            let statement =
+                read_statement(kind).unwrap_or_else(|| panic!("{kind} must be registered"));
+            assert_eq!(statement.bind_count, 2, "{kind}");
+            let sql = plan_sql(kind);
+            assert!(
+                !sql.contains('?'),
+                "{kind} keeps an unrenumbered placeholder"
+            );
+            assert!(
+                sql.contains("$1") && sql.contains("$2"),
+                "{kind} renumbering"
+            );
+            assert!(!sql.contains("$3"), "{kind} renumbering");
+        }
+    }
+
+    #[test]
+    fn actor_permission_check_is_exact_match() {
+        assert!(actor(&["finance.read"]).has_permission("finance.read"));
+        assert!(!actor(&["finance.read"]).has_permission("finance.write"));
+        assert!(!actor(&[]).has_permission("finance.read"));
+        assert!(!actor(&["finance.read "]).has_permission("finance.read"));
     }
 }
