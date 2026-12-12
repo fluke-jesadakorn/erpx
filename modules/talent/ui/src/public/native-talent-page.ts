@@ -177,15 +177,16 @@ async function purchasePreflight(
 }
 
 /**
- * Native requisition workspace rows. An unset configuration retains the
- * TypeScript reader; once configured, an invalid or failed native read is
- * surfaced and never silently replaced.
+ * Native requisition workspace rows. An unset configuration fails closed;
+ * once configured, an invalid or failed native read is surfaced and never
+ * silently replaced.
  */
 export async function nativeTalentWorkspace(
   actor: WorkContext,
-): Promise<NativeTalentWorkspace | undefined> {
+): Promise<NativeTalentWorkspace> {
   const native = client();
-  if (!native) return undefined;
+  if (!native)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
   const context = nativeTalentPageContext(actor);
   const input = readInput(context);
   try {
@@ -226,9 +227,10 @@ export async function nativeTalentWorkspacePage(
 
 /**
  * Native requisition create/change command. Returns undefined when the
- * configuration is unset or the input belongs to another retained Talent
- * action (candidate, application, proposal, offer, privacy). A configured
- * eligible command never falls back to the retained command on failure.
+ * input belongs to another retained Talent action (candidate, application,
+ * proposal, offer, privacy); an unset configuration fails closed for the
+ * requisition entity. A configured eligible command never falls back on
+ * failure.
  */
 export async function nativeTalentRequisitionCommand(
   actor: WorkContext,
@@ -237,7 +239,8 @@ export async function nativeTalentRequisitionCommand(
 ): Promise<NativeTalentReceipt | undefined> {
   if (input.entity !== 'requisition') return undefined;
   const native = client();
-  if (!native) return undefined;
+  if (!native)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
   const context = nativeTalentPageContext(actor);
   const readContext = readInput(context);
   const id = typeof input.id === 'string' ? input.id : undefined;
@@ -404,7 +407,8 @@ export async function nativeTalentLifecycleCommand(
       'Your work role changed. Reload and review before retrying.',
     );
   const native = client();
-  if (!native) return undefined;
+  if (!native)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
   const action = typeof input.action === 'string' ? input.action : undefined;
   await lifecyclePurchasePreflight(actor, entity, action);
   const { entity: _entity, id: _id, ...body } = input;

@@ -3,14 +3,17 @@ import {captureWorkCommandContext} from '@erpx/work-projection-ui/lib/command-co
 import {retainWorkCommandCompletion} from '@erpx/work-projection-ui/lib/command-completion';
 import {announceWorkChange} from '@erpx/work-projection-ui/lib/work-refresh';
 import {commerceCommandContext,commerceFormUnchanged} from '@erpx/commerce-ui/lib/commerce-command-fetch';
-import {salesServiceProductSchema,type SalesServiceProductInput,type SalesServiceProductResult} from '@erpx/commerce-server/public/rules/sales-service-products';
+export type SalesServiceProductInput={itemType:'service';trackingMode:'none';sku:string;name:string;unit:string;price:string;taxBps:number;status:'active'|'archived'};
+export type SalesServiceProductResult={id:string;version:1};
+export type SalesServiceProductsView={companyId:string;available:boolean;contextKey:string|null;currency:string|null;canCreate:boolean;products:{id:string;sku:string;name:string;unit:string;priceMinor:number;taxBps:number;status:'active'|'archived';version:number}[];unavailableReason:'authority-required'|'purchase-required'|'sales-posting-required'|null};
 export type SalesServiceProductSource={base:string;companyId:string;contextKey:string|null};
 export type SalesServiceProductDraft={sku:string;name:string;unit:string;price:string;taxPercent:string};
 export const emptySalesServiceProductDraft=():SalesServiceProductDraft=>({sku:'',name:'',unit:'each',price:'',taxPercent:'0'});
+/** Native PDA owns strict validation (422 COMMERCE_SALES_SERVICE_PRODUCT_INVALID, surfaced in run); only the draft tax-percent conversion stays client-side. */
 export function salesServiceProductInput(draft:SalesServiceProductDraft):SalesServiceProductInput{
  if(!/^\d+(?:\.\d{1,2})?$/.test(draft.taxPercent))throw Error('Use a tax percentage with at most two decimal places.');
  const [whole,fraction='']=draft.taxPercent.split("."),taxBps=Number(whole)*100+Number(fraction.padEnd(2,'0'));
- return salesServiceProductSchema.parse({itemType:'service',trackingMode:'none',sku:draft.sku,name:draft.name,unit:draft.unit,price:draft.price,taxBps,status:'active'});
+ return {itemType:'service',trackingMode:'none',sku:draft.sku,name:draft.name,unit:draft.unit,price:draft.price,taxBps,status:'active'};
 }
 const same=(a:SalesServiceProductSource,b:SalesServiceProductSource)=>a.base===b.base&&a.companyId===b.companyId;
 type Attempt={source:SalesServiceProductSource;work:string;input:SalesServiceProductInput;body:string;key:string;uncertain:boolean;completion:ReturnType<typeof retainWorkCommandCompletion>;hadCompletion:boolean};
@@ -34,5 +37,5 @@ export function createSalesServiceProductCommands(current:()=>SalesServiceProduc
    }};
   }catch(error){if(attempt===captured)captured.uncertain=true;throw error;}finally{busy=false;}
  }
- return {submit(raw:SalesServiceProductInput,completion?:WorkCommandCompletion){const source=current();if(!source?.contextKey)throw Error('Review current Sales posting before creating a service item.');const input=salesServiceProductSchema.parse(raw),body=JSON.stringify(input);if(attempt&&(attempt.body!==body||!same(source,attempt.source)||commerceCommandContext()!==attempt.work))throw Error('Confirm the original service item first. Your newer fields remain.');attempt??={source:{...source},work:commerceCommandContext(),input,body,key:crypto.randomUUID(),uncertain:false,hadCompletion:!!completion,completion:retainWorkCommandCompletion(completion)};return run(attempt);},retry(){if(!attempt)throw Error('There is no original service item request to confirm.');return run(attempt);},pending:()=>attempt!==null};
+ return {submit(raw:SalesServiceProductInput,completion?:WorkCommandCompletion){const source=current();if(!source?.contextKey)throw Error('Review current Sales posting before creating a service item.');const input=raw,body=JSON.stringify(input);if(attempt&&(attempt.body!==body||!same(source,attempt.source)||commerceCommandContext()!==attempt.work))throw Error('Confirm the original service item first. Your newer fields remain.');attempt??={source:{...source},work:commerceCommandContext(),input,body,key:crypto.randomUUID(),uncertain:false,hadCompletion:!!completion,completion:retainWorkCommandCompletion(completion)};return run(attempt);},retry(){if(!attempt)throw Error('There is no original service item request to confirm.');return run(attempt);},pending:()=>attempt!==null};
 }

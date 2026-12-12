@@ -6,8 +6,7 @@ import {Button,Card,Field,InlineNotice,TextInput} from '@erpx/platform-ui/compon
 import {DraftFormDrawer} from '@erpx/platform-ui/components/draft-form-drawer';
 import {CommerceDraftBoundary,CommerceForm} from '@erpx/commerce-ui/components/commerce-draft-boundary';
 import {useAccountPreferences} from '@erpx/identity-access-ui/components/account-preferences-context';
-import {createSalesServiceProductCommands,emptySalesServiceProductDraft,salesServiceProductInput,type SalesServiceProductSource,type SalesServiceProductDraft} from '@erpx/sales-ui/lib/service-product-command';
-import type {SalesServiceProductsView} from '@erpx/commerce-server/public/sales-service-products';
+import {createSalesServiceProductCommands,emptySalesServiceProductDraft,salesServiceProductInput,type SalesServiceProductSource,type SalesServiceProductDraft,type SalesServiceProductsView} from '@erpx/sales-ui/lib/service-product-command';
 const identity=(source:SalesServiceProductSource)=>JSON.stringify([source.base,source.companyId]);
 /** Server seed is authoritative. Opening or mounting never loads a collection. */
 export function SalesServiceProducts({base,initial}:{base:string;initial:SalesServiceProductsView}){
