@@ -327,6 +327,9 @@ describe('People catch-all node-change cutover', () => {
   it('removes the preview fallback and keeps other command families', () => {
     expect(route).not.toContain('previewOrganizationNodeChange');
     expect(route).toContain('submitCompanyBusinessAcceptance(');
-    expect(route).toContain('savePositionPayDefault(');
+    // default-pay and spending-template are native-routed (gateway + Rust
+    // mount, N135); no TypeScript fallback remains in the catch-all.
+    expect(route).not.toContain('savePositionPayDefault(');
+    expect(route).not.toContain('saveSpendingTemplate(');
   });
 });

@@ -10,7 +10,6 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import { directoryOperationsApi } from "@erpx/identity-access-server/public/directory-operations-api";
 import { peopleTemplatesData,saveHoldingTemplate,adoptHoldingTemplate,adoptTemplateInput } from "@erpx/people-payroll-server/public/people-templates";
 import { iamActorFromWork } from "@erpx/identity-access-server/public/iam-context";
-import {saveSpendingTemplate,spendingTemplateSchema} from '@erpx/people-payroll-server/public/spending-templates';
 import { expenseRoute } from "@erpx/people-payroll-server/public/expense-routing";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
@@ -30,7 +29,7 @@ import { consumeHireHandoff,hireConsumptionSchema,hireHandoffQueue } from "@erpx
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { getPayrollSchedule, payrollScheduleSchema, payrollReadiness, submitPayrollReview, payrollSubmitReviewSchema } from "@erpx/people-payroll-server/public/payroll-readiness";
 import { getPayrollLiabilities, remitPayrollLiability, payrollRemittanceSchema } from "@erpx/people-payroll-server/public/payroll-remittance";
-import { positionPayInput, levelLeaveInput, savePositionPayDefault, saveLevelLeaveDefault } from "@erpx/organization-server/public/staff-defaults";
+import { levelLeaveInput, saveLevelLeaveDefault } from "@erpx/organization-server/public/staff-defaults";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
@@ -215,9 +214,7 @@ export async function POST(request: Request, context: Context) {
       if(p[1]==="positions" && p.length<=3)throw new ApiError(503,"NATIVE_ORGANIZATION_UNAVAILABLE","The native organization position service is unavailable.");
       if(p[1]==="templates" && (p.length===2 || p.length===3 || (p.length===4 && p[3]==="apply")))throw new ApiError(503,"NATIVE_ORGANIZATION_UNAVAILABLE","The native organization template service is unavailable.");
       const {write}=await holdingResources(actor.holdingId);
-      if(p[1]==="positions" && p[2] && p[3]==="default-pay")return Response.json(canonicalDestinationLinks({data:await savePositionPayDefault(write,actor,p[2],parsed(positionPayInput.safeParse(input)),id)}));
       if(p[1]==="levels" && p[2] && p[3]==="default-leave")return Response.json(canonicalDestinationLinks({data:await saveLevelLeaveDefault(write,actor,p[2],parsed(levelLeaveInput.safeParse(input)),id)}));
-      if(p[1]==="spending-template")return Response.json(canonicalDestinationLinks({data:await saveSpendingTemplate(write,actor,parsed(spendingTemplateSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="submit") return Response.json(canonicalDestinationLinks({data:await submitCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceSubmitSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="review") return Response.json(canonicalDestinationLinks({data:await decideCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceDecisionSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="revoke") return Response.json(canonicalDestinationLinks({data:await revokeCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceRevokeSchema.safeParse(input)),id)}));

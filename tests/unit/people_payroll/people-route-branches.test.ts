@@ -31,6 +31,12 @@ const deletedBranches = [
   'runs/${p[2]}/calculate',
   'runs/${p[2]}/cancel',
   'runs/${p[2]}/post',
+  // N135: organization default-pay + spending-template saves, proven by
+  // exact Rust routes + composition mounts + gateway catalogue entries.
+  'savePositionPayDefault(',
+  'saveSpendingTemplate(',
+  'positionPayInput',
+  'spendingTemplateSchema',
 ];
 
 // Browser paths whose TS branches were deleted; each must be served by the
@@ -43,6 +49,8 @@ const nativePaths = [
   ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/calculate'],
   ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/cancel'],
   ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/post'],
+  ['POST', '/api/v1/holdings/{slug}/people/organization/spending-template'],
+  ['POST', '/api/v1/holdings/{slug}/people/organization/positions/{positionId}/default-pay'],
 ] as const;
 
 describe('people catch-all retired payroll branches are native transport', () => {
@@ -64,6 +72,12 @@ describe('people catch-all retired payroll branches are native transport', () =>
     expect(run).toContain('post(calculate_run)');
     expect(run).toContain('post(cancel_run)');
     expect(run).toContain('post(post_run)');
+    const spending = read('modules/organization/server/src/adapters/native_spending_template/http.rs');
+    expect(spending).toContain('"/api/v1/holdings/{holding_slug}/people/organization/spending-template"');
+    expect(spending).toContain('post(save)');
+    const defaultPay = read('modules/organization/server/src/adapters/native_default_pay/http.rs');
+    expect(defaultPay).toContain('"/api/v1/holdings/{holding_slug}/people/organization/positions/{position_id}/default-pay"');
+    expect(defaultPay).toContain('post(save)');
   });
 
   it('mounts both native payroll routers and gates people/payroll to Holding audiences', () => {
@@ -74,6 +88,8 @@ describe('people catch-all retired payroll branches are native transport', () =>
     expect(gate).toContain('people_payroll_command_targets');
     expect(gate).toContain('"people", "payroll", ..');
     expect(gate).toContain('state.policy.audience(host).is_some()');
+    expect(gate).toContain('native_spending_template::router_for_holdings(');
+    expect(gate).toContain('native_default_pay::router_for_holdings(');
   });
 
   it('keeps the catch-all and access route files for the branches that remain TS-owned', () => {
@@ -124,7 +140,8 @@ describe('people catch-all retired payroll branches are native transport', () =>
       for (const [method, template] of nativePaths) {
         const path = template
           .replace('{slug}', holdingSlug)
-          .replace('{runId}', 'run-1');
+          .replace('{runId}', 'run-1')
+          .replace('{positionId}', 'pos-1');
         expect(nativeApiPath(gatewayEnv, path, hostname, method), `${method} ${path}`).toBe(true);
         // The runs collection serves both GET (list) and POST (create); every
         // other retired path is single-method.
