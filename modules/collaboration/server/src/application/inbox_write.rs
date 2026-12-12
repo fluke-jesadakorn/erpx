@@ -12,10 +12,9 @@
 
 use crate::adapters::command_ledger::fingerprint;
 use crate::domain::inbox_write::{
-    AudienceNode, InboxActor, InboxStateInput, InboxStateReceipt, NoticeInput, NoticeReceipt,
-    STAFF_NOTIFICATION_SOURCE_TYPES, audience_json, broadcast_scope_allowed, field_required,
-    item_not_found, named_audience_json, normalize_recipients, notice_preview,
-    project_timestamps,
+    Audience, AudienceNode, InboxActor, InboxStateInput, InboxStateReceipt, NoticeInput,
+    NoticeReceipt, STAFF_NOTIFICATION_SOURCE_TYPES, broadcast_scope_allowed, field_required,
+    item_not_found, normalize_recipients, notice_preview, project_timestamps,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -29,6 +28,28 @@ pub type InboxWriteFuture<'a, T> = Pin<Box<dyn Future<Output = InboxWriteResult<
 
 fn business<T>(kind: FailureKind, code: &'static str, message: &'static str) -> InboxWriteResult<T> {
     Err(BusinessError::new(kind, code, message).into())
+}
+
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+}
+
+/// Retained `JSON.stringify(input.audience ?? { kind: "named", ids })`
+/// text, in the retained key order (`kind` first). Rendering through
+/// the domain helpers would sort the keys (`id`/`ids` before `kind`);
+/// the persisted jsonb canonicalizes either text, but the string
+/// crossing the repository port mirrors the retained one exactly.
+fn audience_text(audience: &Audience) -> String {
+    format!(
+        "{{\"kind\":{},\"id\":{}}}",
+        json_string(audience.kind.as_str()),
+        json_string(&audience.id)
+    )
+}
+
+fn named_audience_text(recipients: &[String]) -> String {
+    let ids: Vec<String> = recipients.iter().map(|id| json_string(id)).collect();
+    format!("{{\"kind\":\"named\",\"ids\":[{}]}}", ids.join(","))
 }
 
 /// One delivery candidate row as the retained `candidate` read returns it.
@@ -333,8 +354,8 @@ pub async fn send_notice<R: InboxWriteRepository>(
         recipient_count: ids.len() as i64,
     };
     let audience_json = match &input.audience {
-        Some(audience) => audience_json(audience.clone()),
-        None => named_audience_json(&ids),
+        Some(audience) => audience_text(audience),
+        None => named_audience_text(&ids),
     };
     repository
         .insert_notice(
@@ -526,6 +547,7 @@ mod tests {
         appointment: bool,
         recipient: bool,
         candidate_reads: usize,
+        recipient_reads: usize,
         delivery_writes: Vec<(Option<i64>, Option<i64>)>,
         legacy_writes: Vec<Option<i64>>,
     }
@@ -690,7 +712,10 @@ mod tests {
             _a: &'a InboxActor,
             _sid: &'a str,
         ) -> InboxWriteFuture<'a, bool> {
-            Box::pin(async move { Ok(self.recipient) })
+            Box::pin(async move {
+                self.recipient_reads += 1;
+                Ok(self.recipient)
+            })
         }
         fn change_delivery_state<'a>(
             &'a mut self,
@@ -1026,5 +1051,840 @@ mod tests {
         assert_eq!(error.kind, FailureKind::Unavailable);
         assert!(repo.delivery_writes.is_empty());
         assert!(field.seen.is_empty());
+    }
+
+    #[tokio::test]
+    async fn calendar_removed_needs_the_appointment_only() {
+        let (mut repo, mut visibility, mut field) = fakes();
+        repo.candidate = Some(candidate("calendar_removed", "ev-1"));
+        let state = InboxStateInput {
+            read: Some(true),
+            archived: None,
+        };
+        let error = business(
+            change_inbox_state(
+                None,
+                &mut repo,
+                &mut visibility,
+                &mut field,
+                &actor(),
+                "d-1",
+                state,
+                "key-1",
+                100,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "INBOX_ITEM_NOT_FOUND");
+        assert_eq!(repo.recipient_reads, 0);
+
+        // The recipient row stays absent: a removed appointment resolves
+        // on the appointment read alone, unlike calendar_appointment.
+        repo.appointment = true;
+        let receipt = change_inbox_state(
+            None,
+            &mut repo,
+            &mut visibility,
+            &mut field,
+            &actor(),
+            "d-1",
+            state,
+            "key-1",
+            100,
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt.read_at, Some(100));
+        assert_eq!(receipt.archived_at, Some(9));
+        assert_eq!(repo.delivery_writes, [(Some(100), Some(9))]);
+        assert_eq!(repo.recipient_reads, 0);
+    }
+
+    #[tokio::test]
+    async fn calendar_appointment_with_recipient_changes_state() {
+        let (mut repo, mut visibility, mut field) = fakes();
+        repo.candidate = Some(candidate("calendar_appointment", "ev-1"));
+        repo.appointment = true;
+        repo.recipient = true;
+        let receipt = change_inbox_state(
+            None,
+            &mut repo,
+            &mut visibility,
+            &mut field,
+            &actor(),
+            "d-1",
+            InboxStateInput {
+                read: Some(true),
+                archived: None,
+            },
+            "key-1",
+            100,
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt.read_at, Some(100));
+        assert_eq!(repo.delivery_writes, [(Some(100), Some(9))]);
+        assert_eq!(repo.recipient_reads, 1);
+    }
+
+    #[tokio::test]
+    async fn existing_notice_source_changes_state() {
+        let (mut repo, mut visibility, mut field) = fakes();
+        repo.candidate = Some(candidate("notice", "ev-1"));
+        repo.notice = true;
+        let receipt = change_inbox_state(
+            None,
+            &mut repo,
+            &mut visibility,
+            &mut field,
+            &actor(),
+            "d-1",
+            InboxStateInput {
+                read: Some(false),
+                archived: Some(true),
+            },
+            "key-1",
+            100,
+        )
+        .await
+        .unwrap();
+        // read clears; archived was already stamped at 9 and keeps it.
+        assert_eq!(receipt.read_at, None);
+        assert_eq!(receipt.archived_at, Some(9));
+        assert_eq!(repo.delivery_writes, [(None, Some(9))]);
+        assert_eq!(visibility.calls, 0);
+    }
+
+    #[tokio::test]
+    async fn staff_source_the_resolver_cannot_see_is_not_found() {
+        let (mut repo, mut visibility, mut field) = fakes();
+        visibility.visible = false;
+        repo.candidate = Some(candidate("task", "ev-1"));
+        let error = business(
+            change_inbox_state(
+                None,
+                &mut repo,
+                &mut visibility,
+                &mut field,
+                &actor(),
+                "d-1",
+                InboxStateInput {
+                    read: Some(true),
+                    archived: None,
+                },
+                "key-1",
+                100,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "INBOX_ITEM_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(visibility.calls, 1);
+        assert!(repo.delivery_writes.is_empty());
+        assert!(field.seen.is_empty());
+    }
+
+    fn broadcast_actor() -> InboxActor {
+        InboxActor {
+            can_broadcast: true,
+            ..actor()
+        }
+    }
+
+    fn named_input(recipients: &[&str]) -> NoticeInput {
+        NoticeInput {
+            title: "Hi".into(),
+            body: "Body".into(),
+            recipients: recipients.iter().map(|id| id.to_string()).collect(),
+            audience: None,
+        }
+    }
+
+    fn branch_input() -> NoticeInput {
+        use crate::domain::inbox_write::{Audience, AudienceKind};
+        NoticeInput {
+            title: "Hi".into(),
+            body: "Body".into(),
+            recipients: Vec::new(),
+            audience: Some(Audience {
+                kind: AudienceKind::Branch,
+                id: "b-1".into(),
+            }),
+        }
+    }
+
+    /// Recording repository for the `send_notice` path. The state-only
+    /// reads stay unreachable, as in `FakeRepo`.
+    #[derive(Default)]
+    struct SendRepo {
+        replay: Option<NoticeReceipt>,
+        broadcast_allowed: bool,
+        node: Option<AudienceNode>,
+        recent: i64,
+        audience: Vec<String>,
+        active: Vec<String>,
+        event_id: Option<String>,
+        replay_calls: usize,
+        permission_calls: usize,
+        node_calls: usize,
+        recent_after: Vec<i64>,
+        audience_calls: usize,
+        active_calls: Vec<Vec<String>>,
+        notices: Vec<(String, String, String, String, i64, i64)>,
+        events: Vec<(String, String, String, String, i64)>,
+        deliveries: Vec<(String, String, String, i64)>,
+        targets: Vec<(String, String)>,
+        commits: Vec<(String, String, String, i64, i64)>,
+    }
+
+    impl SendRepo {
+        fn ready_named() -> Self {
+            Self {
+                recent: 0,
+                active: vec!["u-2".into(), "u-3".into()],
+                event_id: Some("ev-1".into()),
+                ..Self::default()
+            }
+        }
+    }
+
+    impl InboxWriteRepository for SendRepo {
+        fn replay<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _k: &'a str,
+            _o: &'a str,
+            _r: &'a str,
+            _f: &'a str,
+        ) -> InboxWriteFuture<'a, Option<NoticeReceipt>> {
+            Box::pin(async move {
+                self.replay_calls += 1;
+                Ok(self.replay.clone())
+            })
+        }
+        fn commit_notice<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            key: &'a str,
+            operation: &'a str,
+            _f: &'a str,
+            result: &'a NoticeReceipt,
+            now: i64,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move {
+                self.commits.push((
+                    key.to_owned(),
+                    operation.to_owned(),
+                    result.id.clone(),
+                    result.recipient_count,
+                    now,
+                ));
+                Ok(())
+            })
+        }
+        fn broadcast_permission<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+        ) -> InboxWriteFuture<'a, bool> {
+            Box::pin(async move {
+                self.permission_calls += 1;
+                Ok(self.broadcast_allowed)
+            })
+        }
+        fn audience_node<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _id: &'a str,
+        ) -> InboxWriteFuture<'a, Option<AudienceNode>> {
+            Box::pin(async move {
+                self.node_calls += 1;
+                Ok(self.node.clone())
+            })
+        }
+        fn recent_notice_count<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            after: i64,
+        ) -> InboxWriteFuture<'a, i64> {
+            Box::pin(async move {
+                self.recent_after.push(after);
+                Ok(self.recent)
+            })
+        }
+        fn audience_recipients<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _kind: &'static str,
+            _id: &'a str,
+            _now: i64,
+        ) -> InboxWriteFuture<'a, Vec<String>> {
+            Box::pin(async move {
+                self.audience_calls += 1;
+                Ok(self.audience.clone())
+            })
+        }
+        fn active_recipients<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            ids: &'a [String],
+            _now: i64,
+        ) -> InboxWriteFuture<'a, Vec<String>> {
+            Box::pin(async move {
+                self.active_calls.push(ids.to_vec());
+                Ok(self.active.clone())
+            })
+        }
+        fn insert_notice<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            id: &'a str,
+            _a: &'a InboxActor,
+            title: &'a str,
+            body: &'a str,
+            audience_json: &'a str,
+            recipient_count: i64,
+            now: i64,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move {
+                self.notices.push((
+                    id.to_owned(),
+                    title.to_owned(),
+                    body.to_owned(),
+                    audience_json.to_owned(),
+                    recipient_count,
+                    now,
+                ));
+                Ok(())
+            })
+        }
+        fn insert_event<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            event_id: &'a str,
+            _a: &'a InboxActor,
+            key: &'a str,
+            source_id: &'a str,
+            preview: &'a str,
+            now: i64,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move {
+                self.events.push((
+                    event_id.to_owned(),
+                    key.to_owned(),
+                    source_id.to_owned(),
+                    preview.to_owned(),
+                    now,
+                ));
+                Ok(())
+            })
+        }
+        fn event_id_by_key<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _k: &'a str,
+        ) -> InboxWriteFuture<'a, Option<String>> {
+            Box::pin(async move { Ok(self.event_id.clone()) })
+        }
+        fn insert_delivery<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            delivery_id: &'a str,
+            event_id: &'a str,
+            _a: &'a InboxActor,
+            user_id: &'a str,
+            now: i64,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move {
+                self.deliveries.push((
+                    delivery_id.to_owned(),
+                    event_id.to_owned(),
+                    user_id.to_owned(),
+                    now,
+                ));
+                Ok(())
+            })
+        }
+        fn insert_target<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            notice_id: &'a str,
+            _a: &'a InboxActor,
+            user_id: &'a str,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move {
+                self.targets
+                    .push((notice_id.to_owned(), user_id.to_owned()));
+                Ok(())
+            })
+        }
+        fn candidate<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _id: &'a str,
+        ) -> InboxWriteFuture<'a, Option<CandidateFacts>> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+        fn delivery_native_owned<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _id: &'a str,
+        ) -> InboxWriteFuture<'a, bool> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+        fn notice_exists<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _sid: &'a str,
+        ) -> InboxWriteFuture<'a, bool> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+        fn calendar_appointment_exists<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _sid: &'a str,
+        ) -> InboxWriteFuture<'a, bool> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+        fn calendar_recipient_exists<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _sid: &'a str,
+        ) -> InboxWriteFuture<'a, bool> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+        fn change_delivery_state<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _id: &'a str,
+            _read_at: Option<i64>,
+            _archived_at: Option<i64>,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+        fn change_legacy_state<'a>(
+            &'a mut self,
+            _c: Option<&'a mut PgConnection>,
+            _a: &'a InboxActor,
+            _id: &'a str,
+            _read_at: Option<i64>,
+        ) -> InboxWriteFuture<'a, ()> {
+            Box::pin(async move { unreachable!("state path is not exercised here") })
+        }
+    }
+
+    #[test]
+    fn audience_text_mirrors_json_stringify_including_escapes() {
+        assert_eq!(
+            named_audience_text(&["a\"b".to_owned(), "c\\d".to_owned()]),
+            "{\"kind\":\"named\",\"ids\":[\"a\\\"b\",\"c\\\\d\"]}"
+        );
+        assert_eq!(named_audience_text(&[]), "{\"kind\":\"named\",\"ids\":[]}");
+        use crate::domain::inbox_write::{Audience, AudienceKind};
+        assert_eq!(
+            audience_text(&Audience {
+                kind: AudienceKind::Company,
+                id: "c\"1".into(),
+            }),
+            "{\"kind\":\"company\",\"id\":\"c\\\"1\"}"
+        );
+    }
+
+    #[tokio::test]
+    async fn send_replay_returns_the_committed_receipt_first() {
+        let mut repo = SendRepo::default();
+        repo.replay = Some(NoticeReceipt {
+            id: "notice-key-1".into(),
+            recipient_count: 7,
+        });
+        let receipt = send_notice(
+            None,
+            &mut repo,
+            &broadcast_actor(),
+            &branch_input(),
+            "key-1",
+            10_000_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt, repo.replay.clone().unwrap());
+        assert_eq!(repo.replay_calls, 1);
+        assert_eq!(repo.permission_calls, 0);
+        assert!(repo.recent_after.is_empty());
+        assert!(repo.notices.is_empty());
+        assert!(repo.commits.is_empty());
+    }
+
+    #[tokio::test]
+    async fn broadcast_without_the_role_permission_is_forbidden() {
+        // `actor()` lacks the broadcast permission flag: the retained
+        // `hasPermission(...) && broadcastPermission(...)` conjunction
+        // short-circuits, so the role-allow read is never consulted.
+        let mut repo = SendRepo::default();
+        let error = business(
+            send_notice(None, &mut repo, &actor(), &branch_input(), "key-1", 10_000_000)
+                .await
+                .unwrap_err(),
+        );
+        assert_eq!(error.code, "BROADCAST_FORBIDDEN");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.message, "Your role cannot broadcast notices.");
+        assert_eq!(repo.permission_calls, 0);
+        assert_eq!(repo.node_calls, 0);
+        assert!(repo.recent_after.is_empty());
+        assert!(repo.notices.is_empty());
+
+        // The signed context carries the permission but the role-allow
+        // read denies it: same code, read consulted exactly once.
+        let mut repo = SendRepo::default();
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &broadcast_actor(),
+                &branch_input(),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "BROADCAST_FORBIDDEN");
+        assert_eq!(repo.permission_calls, 1);
+        assert_eq!(repo.node_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn broadcast_outside_the_actor_scope_is_forbidden() {
+        let mut repo = SendRepo {
+            broadcast_allowed: true,
+            ..SendRepo::default()
+        };
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &broadcast_actor(),
+                &branch_input(),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "BROADCAST_SCOPE");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(
+            error.message,
+            "Choose an audience inside your current scope."
+        );
+        assert_eq!(repo.permission_calls, 1);
+        assert_eq!(repo.node_calls, 1);
+        assert!(repo.recent_after.is_empty());
+        assert!(repo.notices.is_empty());
+        assert!(repo.commits.is_empty());
+    }
+
+    #[tokio::test]
+    async fn hourly_notice_limit_trips_at_twenty() {
+        let mut repo = SendRepo::ready_named();
+        repo.recent = 20;
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &actor(),
+                &named_input(&["u-2"]),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "NOTICE_RATE_LIMIT");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(
+            error.message,
+            "Try again after your notice limit resets."
+        );
+        // The retained window reads notices after `now - 3600000`.
+        assert_eq!(repo.recent_after, [10_000_000 - 3_600_000]);
+        assert_eq!(repo.audience_calls, 0);
+        assert!(repo.active_calls.is_empty());
+        assert!(repo.notices.is_empty());
+        assert!(repo.commits.is_empty());
+
+        // Nineteen recent notices still send.
+        let mut repo = SendRepo::ready_named();
+        repo.recent = 19;
+        repo.active = vec!["u-2".into()];
+        let receipt = send_notice(
+            None,
+            &mut repo,
+            &actor(),
+            &named_input(&["u-2"]),
+            "key-1",
+            10_000_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt.recipient_count, 1);
+    }
+
+    #[tokio::test]
+    async fn audience_over_ten_thousand_is_rejected_before_any_write() {
+        let mut repo = SendRepo {
+            broadcast_allowed: true,
+            node: Some(AudienceNode {
+                kind: "branch".into(),
+                branch_id: None,
+            }),
+            audience: (0..10_001).map(|n| format!("u-{n}")).collect(),
+            ..SendRepo::default()
+        };
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &broadcast_actor(),
+                &branch_input(),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "AUDIENCE_TOO_LARGE");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.message, "Choose a smaller audience.");
+        assert_eq!(repo.audience_calls, 1);
+        assert!(repo.active_calls.is_empty());
+        assert!(repo.notices.is_empty());
+        assert!(repo.commits.is_empty());
+    }
+
+    #[tokio::test]
+    async fn no_recipients_left_after_dropping_the_sender() {
+        let mut repo = SendRepo::ready_named();
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &actor(),
+                &named_input(&["u-1", "u-1"]),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "NO_RECIPIENTS");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.message, "Choose at least one colleague.");
+        assert!(repo.active_calls.is_empty());
+        assert!(repo.notices.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_inactive_recipient_is_unavailable() {
+        let mut repo = SendRepo::ready_named();
+        repo.active = vec!["u-2".into()];
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &actor(),
+                &named_input(&["u-2", "u-3"]),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "RECIPIENT_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(
+            error.message,
+            "Choose active accounts in this Company."
+        );
+        assert_eq!(
+            repo.active_calls,
+            [[ "u-2".to_owned(), "u-3".to_owned() ]]
+        );
+        assert!(repo.notices.is_empty());
+        assert!(repo.events.is_empty());
+        assert!(repo.commits.is_empty());
+    }
+
+    #[tokio::test]
+    async fn named_send_writes_notice_event_and_direct_deliveries() {
+        let mut repo = SendRepo::ready_named();
+        let receipt = send_notice(
+            None,
+            &mut repo,
+            &actor(),
+            &named_input(&["u-2", "u-3", "u-2", "u-1"]),
+            "key-1",
+            10_000_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            receipt,
+            NoticeReceipt {
+                id: "notice-key-1".into(),
+                recipient_count: 2,
+            }
+        );
+        // Sender dropped and the duplicate collapsed before validation.
+        assert_eq!(
+            repo.active_calls,
+            [[ "u-2".to_owned(), "u-3".to_owned() ]]
+        );
+        assert_eq!(
+            repo.notices,
+            [(
+                "notice-key-1".to_owned(),
+                "Hi".to_owned(),
+                "Body".to_owned(),
+                "{\"kind\":\"named\",\"ids\":[\"u-2\",\"u-3\"]}".to_owned(),
+                2,
+                10_000_000,
+            )]
+        );
+        assert_eq!(
+            repo.events,
+            [(
+                "notice-event-notice-key-1".to_owned(),
+                "notice:notice-key-1".to_owned(),
+                "notice-key-1".to_owned(),
+                "Hi \u{2014} Body".to_owned(),
+                10_000_000,
+            )]
+        );
+        assert_eq!(
+            repo.deliveries,
+            [
+                (
+                    "ev-1-u-2".to_owned(),
+                    "ev-1".to_owned(),
+                    "u-2".to_owned(),
+                    10_000_000,
+                ),
+                (
+                    "ev-1-u-3".to_owned(),
+                    "ev-1".to_owned(),
+                    "u-3".to_owned(),
+                    10_000_000,
+                ),
+            ]
+        );
+        assert!(repo.targets.is_empty());
+        assert_eq!(
+            repo.commits,
+            [(
+                "key-1".to_owned(),
+                "inbox.notice.send".to_owned(),
+                "notice-key-1".to_owned(),
+                2,
+                10_000_000,
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn broadcast_send_writes_pending_targets_not_deliveries() {
+        let mut repo = SendRepo {
+            broadcast_allowed: true,
+            node: Some(AudienceNode {
+                kind: "branch".into(),
+                branch_id: None,
+            }),
+            audience: vec![
+                "u-2".into(),
+                "u-1".into(),
+                "u-3".into(),
+                "u-2".into(),
+            ],
+            active: vec!["u-2".into(), "u-3".into()],
+            event_id: Some("ev-1".into()),
+            ..SendRepo::default()
+        };
+        let receipt = send_notice(
+            None,
+            &mut repo,
+            &broadcast_actor(),
+            &branch_input(),
+            "key-1",
+            10_000_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt.recipient_count, 2);
+        assert_eq!(
+            repo.notices,
+            [(
+                "notice-key-1".to_owned(),
+                "Hi".to_owned(),
+                "Body".to_owned(),
+                "{\"kind\":\"branch\",\"id\":\"b-1\"}".to_owned(),
+                2,
+                10_000_000,
+            )]
+        );
+        assert_eq!(
+            repo.targets,
+            [
+                ("notice-key-1".to_owned(), "u-2".to_owned()),
+                ("notice-key-1".to_owned(), "u-3".to_owned()),
+            ]
+        );
+        assert!(repo.deliveries.is_empty());
+        assert_eq!(repo.commits.len(), 1);
+        assert_eq!(repo.commits[0].3, 2);
+    }
+
+    #[tokio::test]
+    async fn missing_published_event_stops_before_deliveries_and_commit() {
+        let mut repo = SendRepo::ready_named();
+        repo.active = vec!["u-2".into()];
+        repo.event_id = None;
+        let error = business(
+            send_notice(
+                None,
+                &mut repo,
+                &actor(),
+                &named_input(&["u-2"]),
+                "key-1",
+                10_000_000,
+            )
+            .await
+            .unwrap_err(),
+        );
+        assert_eq!(error.code, "INBOX_EVENT_MISSING");
+        assert_eq!(error.kind, FailureKind::Unavailable);
+        // The notice and event inserts already ran, exactly as the
+        // retained publish step inserts before its lookup; nothing
+        // downstream of the lookup is written.
+        assert_eq!(repo.notices.len(), 1);
+        assert_eq!(repo.events.len(), 1);
+        assert!(repo.deliveries.is_empty());
+        assert!(repo.targets.is_empty());
+        assert!(repo.commits.is_empty());
     }
 }
