@@ -665,3 +665,60 @@ async fn generic_payment_detects_invoice_drift_after_prepare_and_after_write() {
         assert_eq!(persisted,(0,0,0));
     }).await;
 }
+
+#[tokio::test]
+async fn generic_payment_unlinked_prepare_persist_retain_and_replay() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping unlinked generic payment: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
+    account::with_system(|system| async move {
+        let p = setup(system).await;
+        let pool = &p.system.holdings[0];
+        seed(pool).await;
+        let clock = p.system.scenario.clock.clone();
+        let maker = actor("fixture-a");
+        let id = "pay-unlinked-generic";
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let plan = prepare_generic_payment(
+            &mut tx,
+            &maker,
+            id,
+            &payment("payment", "", "supplier"),
+            clock.as_ref(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(plan.amount(), 1000);
+        let first = plan.result().unwrap();
+        assert_eq!(first["id"], id);
+        assert_eq!(first["amount"], "10.00");
+        assert_eq!(first["outstanding"], "10.00");
+        assert_eq!(first["status"], "draft");
+        assert_eq!(first["version"], 1);
+        assert!(first.get("settlementInvoiceId").is_none());
+        let retained = plan.persist(&mut tx).await.unwrap();
+        retained.require_current(&mut tx).await.unwrap();
+        assert_eq!(retained.result().unwrap(), first);
+        sqlx::query("UPDATE finance_invoices SET updated_at=updated_at+1 WHERE id='bill-open' AND company_id='company'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        retained.require_current(&mut tx).await.unwrap();
+        assert_eq!(retained.result().unwrap(), first);
+        tx.commit().await.unwrap();
+        let (status, amount): (String, i64) = sqlx::query_as(
+            "SELECT status,amount_minor FROM finance_payments WHERE id=$1 AND company_id='company'",
+        )
+        .bind(id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!((status.as_str(), amount), ("draft", 1000));
+    })
+    .await;
+}

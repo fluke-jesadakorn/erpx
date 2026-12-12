@@ -131,6 +131,10 @@ where
 
 #[test]
 fn active_product_is_company_scoped_and_status_guarded() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping Ecommerce listing source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     with_database(|pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
@@ -158,6 +162,10 @@ fn active_product_is_company_scoped_and_status_guarded() {
 
 #[test]
 fn functional_currency_uses_company_settings_and_chart_base() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping Ecommerce listing source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     with_database(|pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
@@ -184,6 +192,10 @@ fn functional_currency_uses_company_settings_and_chart_base() {
 
 #[test]
 fn source_reads_fail_closed_without_a_transaction() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping Ecommerce listing source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     with_database(|pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
