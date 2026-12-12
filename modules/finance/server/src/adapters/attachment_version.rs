@@ -63,6 +63,23 @@ fn resolve(target_type: &str) -> Result<AttachmentVersionTarget, Error> {
         .ok_or_else(|| crate::domain::attachment_version::unsupported_target().into())
 }
 
+/// The guard and the step fence the target id identically: an empty or
+/// over-long id can never name an allow-listed row in the mounted command
+/// (Files `validate` bounds it to 400), so both fail closed as not found
+/// before any receipt or row read, never as a fabricated version.
+fn require_target_id(target_id: &str) -> Result<(), Error> {
+    if target_id.is_empty() || target_id.len() > 400 {
+        return Err(crate::domain::attachment_version::target_not_found().into());
+    }
+    Ok(())
+}
+
+/// Audit/outbox record type for an operation: its first two dot segments,
+/// e.g. `finance.attachment.version-step` -> `finance_attachment`.
+fn record_type(operation: &str) -> String {
+    operation.split('.').take(2).collect::<Vec<_>>().join("_")
+}
+
 /// Lock and read the live version of an allow-listed target under the caller's
 /// Company scope. A foreign or missing row is absent, never a fabricated
 /// version. All SQL fragments come from the owner allow-list.
@@ -135,11 +152,7 @@ async fn retain(
     .bind(authority)
     .execute(&mut *c)
     .await?;
-    let record_type = VERSION_STEP_OPERATION
-        .split('.')
-        .take(2)
-        .collect::<Vec<_>>()
-        .join("_");
+    let record_type = record_type(VERSION_STEP_OPERATION);
     sqlx::query(
         "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
          VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,$7,$4,$8,$9)",
@@ -200,6 +213,7 @@ pub async fn assert_attachment_version(
     if expected_version <= 0 {
         return Err(crate::domain::attachment_version::invalid_expected_version().into());
     }
+    require_target_id(target_id)?;
     let Some(version) = current_version(c, target, &actor.company_id, target_id).await? else {
         return Err(target_not_found().into());
     };
@@ -234,9 +248,7 @@ pub async fn bump_attachment_version(
     if expected_version <= 0 {
         return Err(crate::domain::attachment_version::invalid_expected_version().into());
     }
-    if target_id.is_empty() || target_id.len() > 400 {
-        return Err(crate::domain::attachment_version::target_not_found().into());
-    }
+    require_target_id(target_id)?;
     let request_hash = version_fingerprint(
         &actor.user_id,
         &actor.assignment_id,
@@ -326,4 +338,109 @@ pub async fn bump_attachment_version(
     )
     .await?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actor() -> AttachmentVersionActor {
+        AttachmentVersionActor {
+            user_id: "user-1".to_owned(),
+            assignment_id: "grant-1".to_owned(),
+            company_id: "co".to_owned(),
+            role: "finance_writer".to_owned(),
+            scope_kind: "company".to_owned(),
+        }
+    }
+
+    fn business_code(error: Error) -> &'static str {
+        match error {
+            Error::Business(error) => error.code,
+            other => panic!("expected a business refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn resolve_fails_closed_for_unknown_or_injected_targets() {
+        for target in [
+            "finance_unknown",
+            "",
+            "finance_journal; DROP TABLE finance_journals",
+            "FINANCE_JOURNAL",
+        ] {
+            assert_eq!(
+                business_code(resolve(target).unwrap_err()),
+                "ATTACHMENT_TARGET_UNSUPPORTED",
+                "{target} must fail closed"
+            );
+        }
+        let journal = resolve("finance_journal").unwrap();
+        assert_eq!(journal.table, "finance_journals");
+        assert_eq!(journal.column, "version");
+        assert_eq!(journal.capability, "finance.write");
+        let payment = resolve("finance_payment").unwrap();
+        assert_eq!(payment.table, "finance_payments");
+        assert_eq!(payment.capability, "finance.pay");
+        let period = resolve("finance_period").unwrap();
+        assert_eq!(period.column, "close_version");
+        assert!(!period.updated_at);
+    }
+
+    #[test]
+    fn guard_and_step_share_the_same_target_id_fence() {
+        assert_eq!(
+            business_code(require_target_id("").unwrap_err()),
+            "ATTACHMENT_TARGET_NOT_FOUND"
+        );
+        assert_eq!(
+            business_code(require_target_id(&"x".repeat(401)).unwrap_err()),
+            "ATTACHMENT_TARGET_NOT_FOUND"
+        );
+        assert!(require_target_id("journal-1").is_ok());
+        assert!(require_target_id(&"x".repeat(400)).is_ok());
+    }
+
+    #[test]
+    fn authority_json_carries_exact_actor_and_capability_facts() {
+        let value: serde_json::Value =
+            serde_json::from_str(&authority_json(&actor(), "finance.pay")).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "userId": "user-1",
+                "assignmentId": "grant-1",
+                "companyId": "co",
+                "role": "finance_writer",
+                "scopeKind": "company",
+                "capability": "finance.pay",
+            })
+        );
+    }
+
+    #[test]
+    fn operation_and_record_type_keep_the_retained_receipt_shape() {
+        assert_eq!(VERSION_STEP_OPERATION, "finance.attachment.version-step");
+        assert_eq!(record_type(VERSION_STEP_OPERATION), "finance_attachment");
+        let step = AttachmentVersionStep {
+            target_type: "finance_journal".to_owned(),
+            target_id: "journal-1".to_owned(),
+            changed: true,
+            version: 2,
+        };
+        let stored = serde_json::to_string(&step).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&stored).unwrap(),
+            json!({
+                "target_type": "finance_journal",
+                "target_id": "journal-1",
+                "changed": true,
+                "version": 2,
+            })
+        );
+        assert_eq!(
+            serde_json::from_str::<AttachmentVersionStep>(&stored).unwrap(),
+            step
+        );
+    }
 }
