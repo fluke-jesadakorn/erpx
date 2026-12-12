@@ -35,7 +35,7 @@ const stillOwned = [
   'decideCommerceReturn', 'completeCommerceReturn', 'saveMaster',
   // POST native delegates owned by other modules. The Next branch is their
   // only browser transport, so it stays until a gateway arm replaces it.
-  'nativeReorderCommand', 'nativePostingPrerequisites', "nativePricing(actor,'create'",
+  'nativeReorderCommand', "nativePricing(actor,'create'",
   "nativePricing(actor,'update'", "nativePricing(actor,'decide'",
   'nativeQueueDeliveryNotification', 'nativeUpdateCustomerNotificationSettings',
   'nativeSalesNotificationReconcile', 'nativeRetryCustomerNotification',
@@ -87,9 +87,10 @@ describe('commerce catch-all route branch ownership', () => {
     expect(route).not.toContain('initializeSalesGoodsPostingSetup');
     expect(route).not.toContain('commercePostingSetupSchema');
     expect(route).not.toContain('salesGoodsPostingSetupSchema');
-    // Finance-owned prerequisites rows stay on the TS proxy.
-    expect(route).toContain('nativePostingPrerequisites');
-    expect(route).toContain('ERPX_NATIVE_FINANCE_SETUP_CONFIG');
+    // Finance-owned prerequisites rows were deleted from the TS proxy
+    // (N102/OC794): the native posting_prerequisites_router owns them.
+    expect(route).not.toContain('nativePostingPrerequisites');
+    expect(route).not.toContain('ERPX_NATIVE_FINANCE_SETUP_CONFIG');
     const http = read('modules/commerce/server/src/adapters/posting_setup_http.rs');
     expect(http).toContain('"/api/v1/holdings/{holding_slug}/commerce/posting-setup"');
     expect(http).toContain('"/api/v1/holdings/{holding_slug}/commerce/sales-goods-posting-setup"');
@@ -119,8 +120,8 @@ describe('commerce catch-all route branch ownership', () => {
       'confirmSupplyPostingRate', 'confirmSalesPostingRate',
       'prepareSalesPostingDefaults', 'decideSalesPostingDefaults',
     ]) expect(route, token).not.toContain(token);
-    expect(route).toContain('nativePostingPrerequisites');
-    expect(route).toContain("ERPX_NATIVE_FINANCE_SETUP_CONFIG");
+    expect(route).not.toContain('nativePostingPrerequisites');
+    expect(route).not.toContain("ERPX_NATIVE_FINANCE_SETUP_CONFIG");
     for (const path of [
       "'commerce/posting-setup/prerequisites'",
       "'commerce/posting-setup/charts'",
@@ -133,8 +134,8 @@ describe('commerce catch-all route branch ownership', () => {
       "'commerce/posting-setup/rates'",
       "'commerce/sales-posting-setup/rates'",
       "'commerce/sales-posting-setup/defaults'",
-    ]) expect(route, path).toContain(path);
-    expect(route).toContain('commerce/sales-posting-setup/defaults/${p[2]}/decide');
+    ]) expect(route, path).not.toContain(path);
+    expect(route).not.toContain('commerce/sales-posting-setup/defaults/${p[2]}/decide');
     const http = read('modules/finance/server/src/adapters/native_r3_posting_prereq_http.rs');
     for (const path of [
       '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/prerequisites"',
