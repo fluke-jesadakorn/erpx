@@ -229,10 +229,63 @@ async fn read_views(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_runtime_server::public::http_support::{body::Body, body::to_bytes};
+    use std::sync::Mutex;
 
-    #[test]
-    fn duplicate_targets_are_refused() {
-        let target = || HandoffViewHttpTarget {
+    const HANDOFFS_URI: &str = "/api/v1/holdings/acme/projects/project-1/handoffs";
+    const GOOD_HEADERS: [(&str, &str); 3] = [
+        ("host", "acme.jesadakorn.com"),
+        ("x-erpx-context-company", "company-1"),
+        ("x-erpx-context-user", "user-1"),
+    ];
+    const NOT_FOUND_BODY: &[u8] = br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const REQUEST_INVALID_BODY: &[u8] = br#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Projects handoff request."}}"#;
+
+    #[derive(Clone, Copy)]
+    enum FakeMode {
+        Ok,
+        Conflict,
+    }
+
+    struct Fake {
+        mode: FakeMode,
+        seen: Arc<Mutex<Vec<(String, String, String, String, String)>>>,
+    }
+
+    impl HandoffViewHttpBackend for Fake {
+        fn read<'a>(
+            &'a self,
+            _: &'a HandoffViewActor,
+            request: HandoffViewHttpRequest<'a>,
+        ) -> HandoffViewHttpFuture<'a, HandoffViewHttpResponse> {
+            self.seen.lock().unwrap().push((
+                request.host.to_owned(),
+                request.holding_slug.to_owned(),
+                request.company.to_owned(),
+                request.user.to_owned(),
+                request.project_id.to_owned(),
+            ));
+            Box::pin(async move {
+                match self.mode {
+                    FakeMode::Ok => Ok(HandoffViewHttpResponse {
+                        data: serde_json::json!([{"id": "handoff-1"}]),
+                        context: serde_json::json!({
+                            "companyId": "company-1",
+                            "userId": "user-1"
+                        }),
+                    }),
+                    FakeMode::Conflict => Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "PROJECT_HANDOFF_CHANGED",
+                        "Synthetic changed handoff.",
+                    )),
+                }
+            })
+        }
+    }
+
+    fn target_with(backend: Arc<dyn HandoffViewHttpBackend>) -> HandoffViewHttpTarget {
+        HandoffViewHttpTarget {
             host: "acme.jesadakorn.com".into(),
             holding_slug: "acme".into(),
             origin: "https://acme.jesadakorn.com".into(),
@@ -240,30 +293,246 @@ mod tests {
                 can_read_costs: false,
                 same_person: Arc::new(|_| false),
             },
-            backend: Arc::new(Empty) as Arc<dyn HandoffViewHttpBackend>,
-        };
+            backend,
+        }
+    }
+
+    fn fake_state(
+        mode: FakeMode,
+    ) -> (
+        Arc<Mutex<Vec<(String, String, String, String, String)>>>,
+        Arc<HandoffViewHttpState>,
+    ) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let target = target_with(Arc::new(Fake {
+            mode,
+            seen: seen.clone(),
+        }));
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            (target.host.clone(), target.holding_slug.clone()),
+            target,
+        );
+        (seen, Arc::new(HandoffViewHttpState { targets }))
+    }
+
+    fn target() -> HandoffViewHttpTarget {
+        target_with(Arc::new(Fake {
+            mode: FakeMode::Ok,
+            seen: Arc::new(Mutex::new(Vec::new())),
+        }))
+    }
+
+    fn get_request(uri: &str, headers: &[(&str, &str)]) -> Request {
+        let mut builder = Request::builder().method("GET").uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::empty()).unwrap()
+    }
+
+    async fn call(
+        state: Arc<HandoffViewHttpState>,
+        slug: &str,
+        project_id: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, Vec<u8>) {
+        let response = read_views(
+            State(state),
+            Path((slug.to_owned(), project_id.to_owned())),
+            get_request(uri, headers),
+        )
+        .await;
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, bytes.to_vec())
+    }
+
+    #[test]
+    fn configuration_pins_exact_error() {
+        let expected = BusinessError::invalid(
+            "PROJECTS_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        );
         assert_eq!(
-            handoff_views_router(vec![target(), target()])
-                .err()
-                .unwrap()
-                .code,
-            "PROJECTS_CONFIGURATION_INVALID"
+            handoff_views_router(vec![target(), target()]).err().unwrap(),
+            expected
+        );
+        assert_eq!(
+            handoff_views_router(vec![HandoffViewHttpTarget {
+                host: String::new(),
+                ..target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            handoff_views_router(vec![HandoffViewHttpTarget {
+                holding_slug: String::new(),
+                ..target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            handoff_views_router(vec![HandoffViewHttpTarget {
+                origin: "http://acme.jesadakorn.com".into(),
+                ..target()
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert!(valid_origin("https://acme.jesadakorn.com"));
+        assert!(valid_origin("https://acme.jesadakorn.com:8443"));
+        assert!(!valid_origin("http://acme.jesadakorn.com"));
+        assert!(!valid_origin("https://acme.jesadakorn.com/path"));
+        assert!(!valid_origin("https://acme.jesadakorn.com?view=all"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:0"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:99999"));
+        assert!(!valid_origin("https://user@acme.jesadakorn.com"));
+        assert!(!valid_origin("https://"));
+    }
+
+    #[tokio::test]
+    async fn handoff_views_success_pins_exact_body_and_headers() {
+        let (seen, state) = fake_state(FakeMode::Ok);
+        let response = read_views(
+            State(state),
+            Path(("acme".to_owned(), "project-1".to_owned())),
+            get_request(HANDOFFS_URI, &GOOD_HEADERS),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_TYPE, "application/json"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(
+            &bytes[..],
+            br#"{"context":{"companyId":"company-1","userId":"user-1"},"data":[{"id":"handoff-1"}]}"#
+                as &[u8]
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [(
+                "acme.jesadakorn.com".to_owned(),
+                "acme".to_owned(),
+                "company-1".to_owned(),
+                "user-1".to_owned(),
+                "project-1".to_owned()
+            )]
         );
     }
 
-    struct Empty;
-    impl HandoffViewHttpBackend for Empty {
-        fn read<'a>(
-            &'a self,
-            _: &'a HandoffViewActor,
-            _: HandoffViewHttpRequest<'a>,
-        ) -> HandoffViewHttpFuture<'a, HandoffViewHttpResponse> {
-            Box::pin(async {
-                Ok(HandoffViewHttpResponse {
-                    data: serde_json::json!([]),
-                    context: serde_json::json!({}),
-                })
-            })
-        }
+    #[tokio::test]
+    async fn handoff_views_backend_error_pins_exact_body() {
+        let (_seen, state) = fake_state(FakeMode::Conflict);
+        let (status, bytes) =
+            call(state, "acme", "project-1", HANDOFFS_URI, &GOOD_HEADERS).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"error":{"code":"PROJECT_HANDOFF_CHANGED","message":"Synthetic changed handoff."}}"#
+                as &[u8]
+        );
+    }
+
+    #[tokio::test]
+    async fn handoff_views_transport_rejections_pin_exact_bodies() {
+        let (_seen, state) = fake_state(FakeMode::Ok);
+        let (status, bytes) = call(
+            state.clone(),
+            "other",
+            "project-1",
+            "/api/v1/holdings/other/projects/project-1/handoffs",
+            &GOOD_HEADERS,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let no_host: [(&str, &str); 2] = [
+            ("x-erpx-context-company", "company-1"),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let (status, bytes) = call(state.clone(), "acme", "project-1", HANDOFFS_URI, &no_host).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let (status, bytes) = call(
+            state.clone(),
+            "acme",
+            "project-1",
+            "/api/v1/holdings/acme/projects/project-1/handoffs?view=all",
+            &GOOD_HEADERS,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let duplicate_host: [(&str, &str); 4] = [
+            ("host", "acme.jesadakorn.com"),
+            ("host", "other.jesadakorn.com"),
+            ("x-erpx-context-company", "company-1"),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let (status, bytes) =
+            call(state.clone(), "acme", "project-1", HANDOFFS_URI, &duplicate_host).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let no_company: [(&str, &str); 2] = [
+            ("host", "acme.jesadakorn.com"),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let (status, bytes) =
+            call(state.clone(), "acme", "project-1", HANDOFFS_URI, &no_company).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let no_user: [(&str, &str); 2] = [
+            ("host", "acme.jesadakorn.com"),
+            ("x-erpx-context-company", "company-1"),
+        ];
+        let (status, bytes) =
+            call(state.clone(), "acme", "project-1", HANDOFFS_URI, &no_user).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let duplicate_company: [(&str, &str); 4] = [
+            ("host", "acme.jesadakorn.com"),
+            ("x-erpx-context-company", "company-1"),
+            ("x-erpx-context-company", "company-2"),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let (status, bytes) =
+            call(state.clone(), "acme", "project-1", HANDOFFS_URI, &duplicate_company).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let (seen, state) = fake_state(FakeMode::Ok);
+        let (status, bytes) =
+            call(state, "acme", "bad\u{1}id", HANDOFFS_URI, &GOOD_HEADERS).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+        assert!(seen.lock().unwrap().is_empty());
+
+        let long_id = "a".repeat(201);
+        let (_seen, state) = fake_state(FakeMode::Ok);
+        let (status, bytes) = call(state, "acme", &long_id, HANDOFFS_URI, &GOOD_HEADERS).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
     }
 }
