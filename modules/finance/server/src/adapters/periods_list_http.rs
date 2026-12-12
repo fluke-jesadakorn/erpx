@@ -9,7 +9,7 @@
 //! Company scope or permission.
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, get, header, serde_json,
+    StatusCode, get, header, serde_json, to_bytes,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -313,5 +313,232 @@ mod tests {
             Err(error) => error,
         };
         assert_eq!(error.code, "FINANCE_PERIODS_HTTP_CONFIGURATION_INVALID");
+    }
+
+    struct FakeBackend {
+        rows: Vec<Value>,
+        error: Option<(FailureKind, &'static str, &'static str)>,
+    }
+
+    impl FinancePeriodsListHttpBackend for FakeBackend {
+        fn periods_list<'a>(
+            &'a self,
+            _request: FinancePeriodsListHttpRequest<'a>,
+        ) -> FinancePeriodsListHttpFuture<'a, Vec<Value>> {
+            match self.error {
+                Some((kind, code, message)) => {
+                    Box::pin(async move { Err(BusinessError::new(kind, code, message)) })
+                }
+                None => Box::pin(async move { Ok(self.rows.clone()) }),
+            }
+        }
+    }
+
+    fn fake_target(backend: FakeBackend) -> FinancePeriodsListHttpTarget {
+        FinancePeriodsListHttpTarget {
+            host: "acme.jesadakorn.com".to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: "https://acme.jesadakorn.com".to_owned(),
+            backend: Arc::new(backend),
+        }
+    }
+
+    fn fake_state(backend: FakeBackend) -> FinancePeriodsListHttpState {
+        FinancePeriodsListHttpState::new(vec![fake_target(backend)]).unwrap()
+    }
+
+    fn headers(host: Option<&str>, origin: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        if let Some(host) = host {
+            headers.insert("host", HeaderValue::from_str(host).unwrap());
+        }
+        if let Some(origin) = origin {
+            headers.insert("origin", HeaderValue::from_str(origin).unwrap());
+        }
+        headers
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, HeaderMap, String) {
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, headers, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    const GOOD_HOST: Option<&str> = Some("acme.jesadakorn.com");
+    const GOOD_ORIGIN: Option<&str> = Some("https://acme.jesadakorn.com");
+
+    #[test]
+    fn router_constructs_and_rejects_duplicate_targets() {
+        let backend = || FakeBackend {
+            rows: Vec::new(),
+            error: None,
+        };
+        assert!(finance_periods_list_http_router(vec![fake_target(backend())]).is_ok());
+        let duplicate = match finance_periods_list_http_router(vec![
+            fake_target(backend()),
+            fake_target(backend()),
+        ]) {
+            Ok(_) => panic!("duplicate target accepted"),
+            Err(error) => error,
+        };
+        assert_eq!(duplicate.code, "FINANCE_PERIODS_HTTP_CONFIGURATION_INVALID");
+    }
+
+    #[tokio::test]
+    async fn success_pins_exact_body_and_no_store_headers() {
+        let state = fake_state(FakeBackend {
+            rows: vec![serde_json::json!({
+                "id": "period-1",
+                "name": "Jan 2026",
+                "start_date": "2026-01-01",
+                "end_date": "2026-01-31",
+                "state": "open"
+            })],
+            error: None,
+        });
+        let (status, headers, body) = body_text(
+            state
+                .periods_list(&headers(GOOD_HOST, GOOD_ORIGIN), "acme", None)
+                .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"data":[{"end_date":"2026-01-31","id":"period-1","name":"Jan 2026","start_date":"2026-01-01","state":"open"}]}"#
+        );
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
+
+    #[tokio::test]
+    async fn success_without_origin_and_empty_rows_pin_exact_body() {
+        let state = fake_state(FakeBackend {
+            rows: Vec::new(),
+            error: None,
+        });
+        let (status, _headers, body) = body_text(
+            state
+                .periods_list(&headers(GOOD_HOST, None), "acme", Some(""))
+                .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, r#"{"data":[]}"#);
+    }
+
+    #[tokio::test]
+    async fn transport_errors_pin_exact_status_and_body() {
+        let state = fake_state(FakeBackend {
+            rows: Vec::new(),
+            error: None,
+        });
+        let not_found = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        let query_invalid = r#"{"error":{"code":"FINANCE_PERIODS_QUERY_INVALID","message":"The periods list uses the current Company without a query selector."}}"#;
+        let cases: Vec<(HeaderMap, &str, Option<&str>, StatusCode, &str)> = vec![
+            (headers(GOOD_HOST, GOOD_ORIGIN), "other", None, StatusCode::NOT_FOUND, not_found),
+            (headers(None, GOOD_ORIGIN), "acme", None, StatusCode::NOT_FOUND, not_found),
+            (
+                headers(Some("other.jesadakorn.com"), GOOD_ORIGIN),
+                "acme",
+                None,
+                StatusCode::NOT_FOUND,
+                not_found,
+            ),
+            (
+                headers(GOOD_HOST, Some("https://evil.example.com")),
+                "acme",
+                None,
+                StatusCode::FORBIDDEN,
+                r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#,
+            ),
+            (
+                headers(GOOD_HOST, GOOD_ORIGIN),
+                "acme",
+                Some("status=open"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                query_invalid,
+            ),
+        ];
+        for (request_headers, slug, query, want_status, want_body) in cases {
+            let (status, _headers, body) = body_text(
+                state.periods_list(&request_headers, slug, query).await,
+            )
+            .await;
+            assert_eq!(status, want_status, "{body}");
+            assert_eq!(body, want_body);
+        }
+        let mut duplicate = headers(GOOD_HOST, GOOD_ORIGIN);
+        duplicate.append("host", HeaderValue::from_static("acme.jesadakorn.com"));
+        let (status, _headers, body) =
+            body_text(state.periods_list(&duplicate, "acme", None).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, query_invalid);
+    }
+
+    #[tokio::test]
+    async fn backend_errors_pass_through_with_kind_status_mapping() {
+        let cases: Vec<
+            ((FailureKind, &'static str, &'static str), StatusCode, &str),
+        > = vec![
+            (
+                (FailureKind::InvalidInput, "BACKEND_INVALID", "Backend invalid."),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                r#"{"error":{"code":"BACKEND_INVALID","message":"Backend invalid."}}"#,
+            ),
+            (
+                (
+                    FailureKind::Unauthenticated,
+                    "UNAUTHENTICATED",
+                    "Sign in to continue.",
+                ),
+                StatusCode::UNAUTHORIZED,
+                r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}"#,
+            ),
+            (
+                (
+                    FailureKind::Forbidden,
+                    "FINANCE_READ_PERMISSION_REQUIRED",
+                    "Finance read permission is required.",
+                ),
+                StatusCode::FORBIDDEN,
+                r#"{"error":{"code":"FINANCE_READ_PERMISSION_REQUIRED","message":"Finance read permission is required."}}"#,
+            ),
+            (
+                (FailureKind::NotFound, "NOT_FOUND", "Backend missing."),
+                StatusCode::NOT_FOUND,
+                r#"{"error":{"code":"NOT_FOUND","message":"Backend missing."}}"#,
+            ),
+            (
+                (FailureKind::Conflict, "BACKEND_CONFLICT", "Backend conflict."),
+                StatusCode::CONFLICT,
+                r#"{"error":{"code":"BACKEND_CONFLICT","message":"Backend conflict."}}"#,
+            ),
+            (
+                (
+                    FailureKind::Unavailable,
+                    "FINANCE_PERIODS_LIST_UNAVAILABLE",
+                    "The periods list is unavailable.",
+                ),
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":{"code":"FINANCE_PERIODS_LIST_UNAVAILABLE","message":"The periods list is unavailable."}}"#,
+            ),
+        ];
+        for (error, want_status, want_body) in cases {
+            let state = fake_state(FakeBackend {
+                rows: Vec::new(),
+                error: Some(error),
+            });
+            let (status, _headers, body) = body_text(
+                state
+                    .periods_list(&headers(GOOD_HOST, GOOD_ORIGIN), "acme", None)
+                    .await,
+            )
+            .await;
+            assert_eq!(status, want_status, "{body}");
+            assert_eq!(body, want_body);
+        }
     }
 }
