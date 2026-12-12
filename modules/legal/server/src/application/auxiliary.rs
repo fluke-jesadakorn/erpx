@@ -82,6 +82,11 @@ pub trait LegalAuxiliaryReadPorts {
         actor: &'a LegalAuxiliaryActor,
         now: i64,
     ) -> LegalAuxiliaryFuture<'a, Value>;
+    fn release_acceptance<'a>(
+        &'a mut self,
+        actor: &'a LegalAuxiliaryActor,
+        now: i64,
+    ) -> LegalAuxiliaryFuture<'a, Value>;
     fn people<'a>(
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
@@ -170,6 +175,9 @@ pub async fn read_auxiliary<P: LegalAuxiliaryReadPorts>(
         LegalAuxiliaryRead::Trust => ports.trust(actor).await,
         LegalAuxiliaryRead::RuntimeHealth => {
             ports.runtime_health(actor, clock.now().get()).await
+        }
+        LegalAuxiliaryRead::ReleaseAcceptance => {
+            ports.release_acceptance(actor, clock.now().get()).await
         }
         LegalAuxiliaryRead::People {
             purpose,
@@ -272,6 +280,7 @@ pub fn parse_auxiliary_path(
         [one] if one == "reports" => LegalAuxiliaryRead::Reports,
         [one] if one == "trust" => LegalAuxiliaryRead::Trust,
         [one] if one == "runtime-health" => LegalAuxiliaryRead::RuntimeHealth,
+        [one] if one == "release-acceptance" => LegalAuxiliaryRead::ReleaseAcceptance,
         [one] if one == "people" => LegalAuxiliaryRead::People {
             purpose: get("purpose"),
             item_id: get("itemId"),
@@ -330,7 +339,7 @@ mod tests {
     use super::*;
     use crate::domain::auxiliary::*;
     use erpx_platform_shared_server::public::{
-        AssignmentId, CompanyId, FailureKind, HoldingId, TimestampMillis, UserId,
+        AssignmentId, CompanyId, FailureKind, HoldingId, RecordId, TimestampMillis, UserId,
     };
 
     struct Fake {
@@ -445,6 +454,15 @@ mod tests {
             self.calls.push("runtime_health");
             self.seen.push(now.to_string());
             Box::pin(async { Ok(serde_json::json!({"companyReady": true})) })
+        }
+        fn release_acceptance<'a>(
+            &'a mut self,
+            _: &'a LegalAuxiliaryActor,
+            now: i64,
+        ) -> LegalAuxiliaryFuture<'a, Value> {
+            self.calls.push("release_acceptance");
+            self.seen.push(now.to_string());
+            Box::pin(async { Ok(serde_json::json!({"state": "pending"})) })
         }
         fn people<'a>(
             &'a mut self,
@@ -942,5 +960,72 @@ mod tests {
         .unwrap_err();
         assert_eq!(business_code(&failure), Some("PERMISSION_REQUIRED"));
         assert!(denied.calls.is_empty());
+    }
+
+    #[test]
+    fn release_acceptance_path_is_the_bounded_read() {
+        assert_eq!(
+            parse_auxiliary_path(&["release-acceptance".into()], &[]),
+            Some(LegalAuxiliaryRead::ReleaseAcceptance)
+        );
+        assert_eq!(
+            parse_auxiliary_path(&["release-acceptance".into(), "x".into()], &[]),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn release_acceptance_dispatch_gates_then_reaches_the_port() {
+        let mut first = ports();
+        let manager = actor(&["legal.manage"]);
+        let path = parse_auxiliary_path(&["release-acceptance".into()], &[]).unwrap();
+        read_auxiliary(&mut first, &manager, path, &Fixed(1_700_000_000_000))
+            .await
+            .unwrap();
+        assert_eq!(first.calls, vec!["release_acceptance"]);
+        assert_eq!(first.seen, vec!["1700000000000".to_owned()]);
+        // organization.manage alone also admits, exactly as retained.
+        let mut org = ports();
+        read_auxiliary(
+            &mut org,
+            &actor(&["organization.manage"]),
+            LegalAuxiliaryRead::ReleaseAcceptance,
+            &Fixed(0),
+        )
+        .await
+        .unwrap();
+        assert_eq!(org.calls, vec!["release_acceptance"]);
+        // The general Legal read permission alone never admitted this read.
+        let mut denied = ports();
+        let failure = read_auxiliary(
+            &mut denied,
+            &actor(&["legal.read"]),
+            LegalAuxiliaryRead::ReleaseAcceptance,
+            &Fixed(0),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            business_code(&failure),
+            Some("RELEASE_REVIEW_AUTHORITY_REQUIRED")
+        );
+        assert!(denied.calls.is_empty());
+        // A branch-scoped Company actor is outside the Company workspace.
+        let mut scoped_actor = actor(&["legal.manage"]);
+        scoped_actor.branch_id = Some(RecordId::new("branch-one").unwrap());
+        let mut scoped = ports();
+        let failure = read_auxiliary(
+            &mut scoped,
+            &scoped_actor,
+            LegalAuxiliaryRead::ReleaseAcceptance,
+            &Fixed(0),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            business_code(&failure),
+            Some("RELEASE_REVIEW_AUTHORITY_REQUIRED")
+        );
+        assert!(scoped.calls.is_empty());
     }
 }

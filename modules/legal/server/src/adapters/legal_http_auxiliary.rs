@@ -361,13 +361,7 @@ pub fn legal_auxiliary_router(
 
 /// The exact action set this router does not serve. Kept next to the router so
 /// a mount cannot accidentally select an unported read.
-pub const UNPORTED_READS: [&str; 5] = [
-    "release-acceptance",
-    "features",
-    "export",
-    "evidence",
-    "hold-preview",
-];
+pub const UNPORTED_READS: [&str; 4] = ["features", "export", "evidence", "hold-preview"];
 
 #[cfg(test)]
 mod tests {
@@ -547,7 +541,7 @@ mod tests {
     #[tokio::test]
     async fn people_read_reaches_the_backend_and_is_ported() {
         assert!(!UNPORTED_READS.contains(&"people"));
-        assert_eq!(UNPORTED_READS.len(), 5);
+        assert_eq!(UNPORTED_READS.len(), 4);
         let (service, backend) = service();
         let wire = LegalAuxiliaryQueryWire {
             purpose: Some("reviewer".into()),
@@ -574,7 +568,7 @@ mod tests {
     #[tokio::test]
     async fn runtime_health_read_reaches_the_backend_and_is_ported() {
         assert!(!UNPORTED_READS.contains(&"runtime-health"));
-        assert_eq!(UNPORTED_READS.len(), 5);
+        assert_eq!(UNPORTED_READS.len(), 4);
         let (service, backend) = service();
         let response = service
             .read(
@@ -592,6 +586,30 @@ mod tests {
         assert_eq!(
             backend.0.lock().unwrap().as_slice(),
             ["legal.runtime-health.read"]
+        );
+    }
+
+    #[tokio::test]
+    async fn release_acceptance_read_reaches_the_backend_and_is_ported() {
+        assert!(!UNPORTED_READS.contains(&"release-acceptance"));
+        assert_eq!(UNPORTED_READS.len(), 4);
+        let (service, backend) = service();
+        let response = service
+            .read(
+                "",
+                "acme",
+                &headers("acme.example"),
+                "release-acceptance",
+                LegalAuxiliaryQueryWire::default(),
+            )
+            .await;
+        let (parts, body) = response.into_parts();
+        assert_eq!(parts.status, StatusCode::OK);
+        let value: Value = serde_json::from_slice(&to_bytes(body, 4096).await.unwrap()).unwrap();
+        assert_eq!(value["read"], "legal.release-acceptance.read");
+        assert_eq!(
+            backend.0.lock().unwrap().as_slice(),
+            ["legal.release-acceptance.read"]
         );
     }
 }

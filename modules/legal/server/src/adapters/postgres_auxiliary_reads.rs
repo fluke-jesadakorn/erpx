@@ -88,6 +88,223 @@ const AI_HISTORY_PURCHASE_SQL: &str = "SELECT EXISTS( \
        AND h.package_id='legal' AND h.package_version=1 AND h.retained_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint \
        AND h.retained_at>=0 AND h.retained_at<=9007199254740991 AND h.source_grant_version>0 AND h.source_event_id<>'')";
 
+/// Latest Legal release row, byte-identical to the retired TypeScript
+/// `latestReleaseRowSql('*', 'AND scope_version=?')` statement with its
+/// `?` binds rendered as `$1` (Company) and `$2` (Legal scope version).
+const RELEASE_ROW_SQL: &str = "SELECT * FROM company_release_acceptances \
+     WHERE company_id=$1 AND scope_version=$2 ORDER BY created_at DESC,id DESC LIMIT 1";
+
+/// Legal configuration revision fact of the retained `inputFacts` read;
+/// binds only the selected Company.
+const RELEASE_REVISION_SQL: &str =
+    "SELECT revision FROM company_legal_release_revisions WHERE company_id=$1";
+
+/// Company setup fact of the retained `businessAcceptanceSetupSql` read
+/// (`version,status` columns over the owner projection head).
+const RELEASE_SETUP_SQL: &str = "SELECT version,status FROM \
+     (SELECT \"company_id\",\"status\",\"version\" FROM company_business_acceptance) \
+     company_business_acceptance WHERE company_id=$1";
+
+/// Active-branch count fact of the retained `activeBranchCountSql` read,
+/// unqualified head. The Legal scope never blocks on it, but the retained
+/// `inputFacts` family always read it, so this port does too.
+const RELEASE_BRANCHES_SQL: &str = "SELECT count(*) count FROM \
+     (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) \
+     organization_nodes WHERE company_id=$1 AND kind='branch' AND status='active'";
+
+/// THB/Thai-payroll currency fact of the retained `releaseCurrencyPredicate`
+/// read. The Legal scope is always currency-compatible by definition, but
+/// the retained `inputFacts` family always read this probe, so this port
+/// does too; binds only the selected Company.
+const RELEASE_CURRENCY_SQL: &str = r#"SELECT (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT $1::text AS id) scope_company) AS compatible"#;
+
+/// Gate reviews of one release with the retained current-authority probe.
+/// Binds stay in repository order: requested-by (independent-review
+/// witness), Company, release.
+const RELEASE_REVIEWS_SQL: &str = r#"SELECT g.*,EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.id=g.assignment_id
+     AND a.company_id=g.company_id AND a.user_id=g.reviewer_id AND a.scope_kind='holding'
+     AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+     AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+     AND iam_role_allows(a.role,a.company_id,g.permission)
+     AND NOT iam_same_person(g.reviewer_id,$1,g.company_id)) authority_current
+     FROM company_release_gate_reviews g WHERE g.company_id=$2 AND g.release_id=$3"#;
+
+/// Current Company authority of the retained `companyAuthority` read
+/// (`pc_staff_company_authority`): the actor's own holding assignment must
+/// allow the permission and be active and unrevoked at the sampled clock.
+/// Binds: assignment, Company, permission, now, now.
+const RELEASE_AUTHORITY_SQL: &str = r#"SELECT 1 FROM assignments WHERE id=$1 AND company_id=$2 AND iam_role_allows(role,company_id,$3) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=$4 AND valid_until>$5 LIMIT 1"#;
+
+/// Compiled release artifact version (`release-artifact.json`
+/// `softwareVersion`), read once from the same catalogue file the retained
+/// TypeScript imports; `unbuilt` when absent or unreadable.
+fn release_artifact_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+/// One `company_release_acceptances` row as the retained repository read it.
+struct LegalReleaseRow {
+    id: String,
+    scope_version: String,
+    software_version: String,
+    configuration_revision: i64,
+    setup_version: i64,
+    evidence_sha256: String,
+    evidence: Value,
+    requested_by: String,
+    version: i64,
+    revoked_at: Option<i64>,
+    reason: String,
+    created_at: i64,
+}
+
+/// One `company_release_gate_reviews` row with its authority-current flag.
+struct LegalReleaseReview {
+    criterion_id: String,
+    state: String,
+    reviewer_id: String,
+    reason: String,
+    reviewed_at: i64,
+    authority_current: bool,
+}
+
+/// Present one Legal release-acceptance read exactly as the retained
+/// application did: current inputs, the latest release (or none), one gate
+/// per Legal criterion and the ordered blockers. The Legal scope is always
+/// currency-compatible and never establishment-blocked.
+fn release_acceptance_payload(
+    software_version: &str,
+    configuration_revision: i64,
+    setup_version: i64,
+    setup_accepted: bool,
+    establishment_count: i64,
+    row: Option<&LegalReleaseRow>,
+    reviews: &[LegalReleaseReview],
+) -> Value {
+    let inputs = json!({
+        "scopeVersion": LEGAL_RELEASE_SCOPE_VERSION,
+        "softwareVersion": software_version,
+        "configurationRevision": configuration_revision,
+        "setupVersion": setup_version,
+        "setupAccepted": setup_accepted,
+        "establishmentCount": establishment_count,
+        "currencyCompatible": true,
+    });
+    let Some(row) = row else {
+        let gates: Vec<Value> = LEGAL_RELEASE_CRITERIA
+            .iter()
+            .map(|(id, label, owner, permission)| {
+                json!({
+                    "id": id,
+                    "label": label,
+                    "owner": owner,
+                    "permission": permission,
+                    "state": "pending",
+                    "reviewerId": Value::Null,
+                    "reason": Value::Null,
+                    "reviewedAt": Value::Null,
+                })
+            })
+            .collect();
+        let mut blockers = vec!["No release has been submitted for independent review.".to_owned()];
+        if software_version == "unbuilt" {
+            blockers.push(
+                "Use an isolated production release build for release acceptance.".to_owned(),
+            );
+        }
+        if !setup_accepted {
+            blockers.push("Company setup needs current independent acceptance.".to_owned());
+        }
+        return json!({
+            "state": "pending",
+            "inputs": inputs,
+            "release": Value::Null,
+            "gates": gates,
+            "blockers": blockers,
+        });
+    };
+    let gates: Vec<Value> = LEGAL_RELEASE_CRITERIA
+        .iter()
+        .map(|(id, label, owner, permission)| {
+            let review = reviews
+                .iter()
+                .find(|entry| entry.criterion_id == *id);
+            json!({
+                "id": id,
+                "label": label,
+                "owner": owner,
+                "permission": permission,
+                "state": if review.is_some_and(|entry| entry.authority_current) {
+                    review.unwrap().state.as_str()
+                } else {
+                    "pending"
+                },
+                "reviewerId": review.map(|entry| entry.reviewer_id.as_str()),
+                "reason": review.map(|entry| entry.reason.as_str()),
+                "reviewedAt": review.map(|entry| entry.reviewed_at),
+            })
+        })
+        .collect();
+    let mut blockers: Vec<String> = legal_release_input_blockers(
+        row.revoked_at,
+        &row.scope_version,
+        &row.software_version,
+        row.configuration_revision,
+        row.setup_version,
+        software_version,
+        configuration_revision,
+        setup_version,
+        setup_accepted,
+    )
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    for gate in &gates {
+        if gate["state"] != "passed" {
+            blockers.push(format!(
+                "{}: independent acceptance pending.",
+                gate["label"].as_str().unwrap_or_default()
+            ));
+        }
+    }
+    json!({
+        "state": if blockers.is_empty() { "passed" } else { "pending" },
+        "inputs": inputs,
+        "release": {
+            "id": row.id,
+            "version": row.version,
+            "requestedBy": row.requested_by,
+            "reason": row.reason,
+            "scopeVersion": row.scope_version,
+            "softwareVersion": row.software_version,
+            "configurationRevision": row.configuration_revision,
+            "setupVersion": row.setup_version,
+            "evidenceSha256": row.evidence_sha256,
+            "evidence": row.evidence,
+            "revokedAt": row.revoked_at,
+            "createdAt": row.created_at,
+        },
+        "gates": gates,
+        "blockers": blockers,
+    })
+}
+
 const CLEAN_DOCUMENT: &str = "(d.object_key IS NULL OR EXISTS(\
  SELECT 1 FROM attachment_links l JOIN attachments f ON f.id=l.attachment_id \
  WHERE l.id=d.attachment_link_id AND l.state='bound' AND f.company_id=i.company_id \
@@ -1178,6 +1395,131 @@ impl LegalAuxiliaryReadPorts for PgLegalAuxiliaryReads<'_> {
         })
     }
 
+    fn release_acceptance<'a>(
+        &'a mut self,
+        actor: &'a LegalAuxiliaryActor,
+        now: i64,
+    ) -> LegalAuxiliaryFuture<'a, Value> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The retained order is preserved: latest Legal release, current
+            // inputs, gate reviews, then the Company authority re-check on
+            // the actor's own holding assignment (already gated in dispatch).
+            let company = actor.company_id.as_str();
+            let raw_row = sqlx::query(RELEASE_ROW_SQL)
+                .bind(company)
+                .bind(LEGAL_RELEASE_SCOPE_VERSION)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            let row = match &raw_row {
+                Some(raw) => {
+                    let evidence_json: String = raw.try_get("evidence_json")?;
+                    let evidence: Value = serde_json::from_str(&evidence_json).map_err(|_| {
+                        BusinessError::new(
+                            FailureKind::Unavailable,
+                            "LEGAL_RELEASE_ACCEPTANCE_SOURCE_INVALID",
+                            "The current Legal release-acceptance source is invalid.",
+                        )
+                    })?;
+                    Some(LegalReleaseRow {
+                        id: raw.try_get("id")?,
+                        scope_version: raw.try_get("scope_version")?,
+                        software_version: raw.try_get("software_version")?,
+                        configuration_revision: raw.try_get("configuration_revision")?,
+                        setup_version: raw.try_get("setup_version")?,
+                        evidence_sha256: raw.try_get("evidence_sha256")?,
+                        evidence,
+                        requested_by: raw.try_get("requested_by")?,
+                        version: raw.try_get("version")?,
+                        revoked_at: raw.try_get("revoked_at")?,
+                        reason: raw.try_get("reason")?,
+                        created_at: raw.try_get("created_at")?,
+                    })
+                }
+                None => None,
+            };
+            let configuration_revision = sqlx::query_scalar::<_, i64>(RELEASE_REVISION_SQL)
+                .bind(company)
+                .fetch_optional(&mut *self.connection)
+                .await?
+                .unwrap_or(0);
+            let setup = sqlx::query(RELEASE_SETUP_SQL)
+                .bind(company)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            let (setup_version, setup_accepted) = match &setup {
+                Some(raw) => (
+                    raw.try_get::<i64, _>("version")?,
+                    raw.try_get::<String, _>("status")? == "accepted",
+                ),
+                None => (0, false),
+            };
+            let establishment_count =
+                sqlx::query_scalar::<_, i64>(RELEASE_BRANCHES_SQL)
+                    .bind(company)
+                    .fetch_one(&mut *self.connection)
+                    .await?;
+            // Read for parity with the retained input-facts family; the
+            // Legal scope is currency-compatible by definition.
+            let _currency_compatible =
+                sqlx::query_scalar::<_, bool>(RELEASE_CURRENCY_SQL)
+                    .bind(company)
+                    .fetch_one(&mut *self.connection)
+                    .await?;
+            let mut reviews = Vec::new();
+            if let Some(row) = &row {
+                let rows = sqlx::query(RELEASE_REVIEWS_SQL)
+                    .bind(row.requested_by.as_str())
+                    .bind(company)
+                    .bind(row.id.as_str())
+                    .fetch_all(&mut *self.connection)
+                    .await?;
+                for raw in &rows {
+                    reviews.push(LegalReleaseReview {
+                        criterion_id: raw.try_get("criterion_id")?,
+                        state: raw.try_get("state")?,
+                        reviewer_id: raw.try_get("reviewer_id")?,
+                        reason: raw.try_get("reason")?,
+                        reviewed_at: raw.try_get("reviewed_at")?,
+                        authority_current: raw.try_get("authority_current")?,
+                    });
+                }
+            }
+            let mut allowed = false;
+            for permission in RELEASE_ACCEPTANCE_PERMISSIONS {
+                let found = sqlx::query_scalar::<_, i32>(RELEASE_AUTHORITY_SQL)
+                    .bind(actor.assignment_id.as_str())
+                    .bind(company)
+                    .bind(permission)
+                    .bind(now)
+                    .bind(now)
+                    .fetch_optional(&mut *self.connection)
+                    .await?;
+                if found.is_some() {
+                    allowed = true;
+                    break;
+                }
+            }
+            if !allowed {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "RELEASE_REVIEW_AUTHORITY_REQUIRED",
+                    "A release review assignment is required.",
+                )
+                .into());
+            }
+            Ok(release_acceptance_payload(
+                release_artifact_version(),
+                configuration_revision,
+                setup_version,
+                setup_accepted,
+                establishment_count,
+                row.as_ref(),
+                &reviews,
+            ))
+        })
+    }
+
     fn people<'a>(
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
@@ -1460,10 +1802,13 @@ pub async fn require_auxiliary_transaction(
 #[cfg(test)]
 mod inspection_source_tests {
     use super::{
-        AI_HISTORY_PURCHASE_SQL, INSPECTION_SOURCE_SQL, PEOPLE_ACTIVE_UNIT_SQL,
-        PEOPLE_DEPARTMENT_IN_BRANCH_SQL, PEOPLE_SQL, RUNTIME_HEALTH_NOTICE, dedupe_people,
+        AI_HISTORY_PURCHASE_SQL, INSPECTION_SOURCE_SQL, LEGAL_RELEASE_CRITERIA,
+        LEGAL_RELEASE_SCOPE_VERSION, LegalReleaseReview, LegalReleaseRow, PEOPLE_ACTIVE_UNIT_SQL,
+        PEOPLE_DEPARTMENT_IN_BRANCH_SQL, PEOPLE_SQL, RELEASE_AUTHORITY_SQL, RELEASE_BRANCHES_SQL,
+        RELEASE_CURRENCY_SQL, RELEASE_REVISION_SQL, RELEASE_REVIEWS_SQL, RELEASE_ROW_SQL,
+        RELEASE_SETUP_SQL, RUNTIME_HEALTH_NOTICE, dedupe_people, release_acceptance_payload,
     };
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     /// The native SQL is the exact parameterized replacement of the removed
     /// TypeScript read: same projection, same join, same two binds (as $1/$2).
@@ -1599,5 +1944,122 @@ mod inspection_source_tests {
         assert_eq!(payload["tasks"][1]["failure_count"], json!(2));
         assert_eq!(payload["tasks"][1]["last_error"], json!("boom"));
         assert_eq!(payload["tasks"][0].as_object().unwrap().len(), 6);
+    }
+
+    /// Every release-acceptance statement is the retained parameterized
+    /// replacement: same projection and predicates, numbered binds only,
+    /// and read-only.
+    #[test]
+    fn release_acceptance_sql_is_the_retained_family() {
+        assert_eq!(
+            RELEASE_ROW_SQL,
+            "SELECT * FROM company_release_acceptances WHERE company_id=$1 AND scope_version=$2 ORDER BY created_at DESC,id DESC LIMIT 1"
+        );
+        assert_eq!(
+            RELEASE_REVISION_SQL,
+            "SELECT revision FROM company_legal_release_revisions WHERE company_id=$1"
+        );
+        assert_eq!(
+            RELEASE_SETUP_SQL,
+            "SELECT version,status FROM (SELECT \"company_id\",\"status\",\"version\" FROM company_business_acceptance) company_business_acceptance WHERE company_id=$1"
+        );
+        assert!(RELEASE_BRANCHES_SQL.contains("count(*) count FROM"));
+        assert!(RELEASE_BRANCHES_SQL
+            .contains("WHERE company_id=$1 AND kind='branch' AND status='active'"));
+        assert_eq!(RELEASE_CURRENCY_SQL.matches('$').count(), 1);
+        assert!(RELEASE_CURRENCY_SQL.contains("FROM (SELECT $1::text AS id) scope_company) AS compatible"));
+        assert!(RELEASE_REVIEWS_SQL.contains("iam_same_person(g.reviewer_id,$1,g.company_id)"));
+        assert!(RELEASE_REVIEWS_SQL.contains("authority_current"));
+        assert!(RELEASE_REVIEWS_SQL
+            .contains("WHERE g.company_id=$2 AND g.release_id=$3"));
+        assert_eq!(RELEASE_REVIEWS_SQL.matches('$').count(), 3);
+        assert!(RELEASE_AUTHORITY_SQL.contains("iam_role_allows(role,company_id,$3)"));
+        assert!(RELEASE_AUTHORITY_SQL.contains("scope_kind='holding' AND revoked_at IS NULL"));
+        assert!(RELEASE_AUTHORITY_SQL.contains("valid_from<=$4 AND valid_until>$5 LIMIT 1"));
+        for sql in [
+            RELEASE_ROW_SQL,
+            RELEASE_REVISION_SQL,
+            RELEASE_SETUP_SQL,
+            RELEASE_BRANCHES_SQL,
+            RELEASE_CURRENCY_SQL,
+            RELEASE_REVIEWS_SQL,
+            RELEASE_AUTHORITY_SQL,
+        ] {
+            assert!(!sql.contains('?'), "{sql}");
+            for write in ["INSERT INTO", "DELETE ", "FOR UPDATE", "FOR SHARE"] {
+                assert!(!sql.to_uppercase().contains(write), "{write} in {sql}");
+            }
+        }
+    }
+
+    fn release_row() -> LegalReleaseRow {
+        LegalReleaseRow {
+            id: "release-1".into(),
+            scope_version: LEGAL_RELEASE_SCOPE_VERSION.into(),
+            software_version: "release-1".into(),
+            configuration_revision: 3,
+            setup_version: 2,
+            evidence_sha256: "abc".into(),
+            evidence: json!([{"criterionId": "legal_workflows"}]),
+            requested_by: "user-requester".into(),
+            version: 2,
+            revoked_at: None,
+            reason: "Ready for review".into(),
+            created_at: 1_700_000_000_000,
+        }
+    }
+
+    fn passed_reviews(authority_current: bool) -> Vec<LegalReleaseReview> {
+        LEGAL_RELEASE_CRITERIA
+            .iter()
+            .map(|(id, _, _, _)| LegalReleaseReview {
+                criterion_id: id.to_string(),
+                state: "passed".into(),
+                reviewer_id: "user-reviewer".into(),
+                reason: "Accepted".into(),
+                reviewed_at: 1_700_000_100_000,
+                authority_current,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn release_acceptance_payload_without_a_release_is_pending() {
+        let payload = release_acceptance_payload("unbuilt", 0, 0, false, 0, None, &[]);
+        assert_eq!(payload["state"], json!("pending"));
+        assert_eq!(payload["release"], Value::Null);
+        assert_eq!(payload["inputs"]["scopeVersion"], json!(LEGAL_RELEASE_SCOPE_VERSION));
+        assert_eq!(payload["inputs"]["currencyCompatible"], json!(true));
+        assert_eq!(payload["gates"].as_array().unwrap().len(), 7);
+        assert_eq!(
+            payload["blockers"],
+            json!([
+                "No release has been submitted for independent review.",
+                "Use an isolated production release build for release acceptance.",
+                "Company setup needs current independent acceptance.",
+            ])
+        );
+    }
+
+    #[test]
+    fn release_acceptance_payload_passes_only_with_current_reviews() {
+        let row = release_row();
+        let reviews = passed_reviews(true);
+        let payload =
+            release_acceptance_payload("release-1", 3, 2, true, 1, Some(&row), &reviews);
+        assert_eq!(payload["state"], json!("passed"));
+        assert_eq!(payload["blockers"], json!([]));
+        assert_eq!(payload["release"]["id"], json!("release-1"));
+        assert_eq!(payload["release"]["evidenceSha256"], json!("abc"));
+        assert!(payload["gates"][0]["state"] == json!("passed"));
+        // A stale reviewer authority demotes every gate back to pending,
+        // while still surfacing who reviewed.
+        let stale = passed_reviews(false);
+        let payload =
+            release_acceptance_payload("release-1", 3, 2, true, 1, Some(&row), &stale);
+        assert_eq!(payload["state"], json!("pending"));
+        assert_eq!(payload["gates"][0]["state"], json!("pending"));
+        assert_eq!(payload["gates"][0]["reviewerId"], json!("user-reviewer"));
+        assert_eq!(payload["blockers"].as_array().unwrap().len(), 7);
     }
 }

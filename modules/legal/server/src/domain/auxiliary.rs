@@ -21,6 +21,58 @@ pub const PEOPLE_SEARCH_MAX: usize = 100;
 pub const STALE_AFTER_MILLIS: i64 = 5 * 60_000;
 /// Constant notice emitted by the retained runtime-health read.
 pub const RUNTIME_HEALTH_NOTICE: &str = "Production operation requires current Company release acceptance. Electronic signing and automatic destruction are deferred.";
+/// Exact Legal production scope version the retained route passed to the
+/// release-acceptance read.
+pub const LEGAL_RELEASE_SCOPE_VERSION: &str = "legal-th-operations-v1";
+/// Legal release criteria `(id, label, owner, permission)` exactly as the
+/// retained catalogue defined them for the Legal scope.
+pub const LEGAL_RELEASE_CRITERIA: [(&str, &str, &str, &str); 7] = [
+    (
+        "legal_workflows",
+        "Scoped Legal UAT journeys, independent review and executed copies",
+        "Legal owner / QA",
+        "legal.manage",
+    ),
+    (
+        "legal_content",
+        "Named legal specialist accepts rules, templates, applicability and Company policy",
+        "Thai legal specialist",
+        "legal.manage",
+    ),
+    (
+        "legal_access",
+        "Current assignments, confidential membership and cross-Company denial",
+        "IT / Legal reviewer",
+        "organization.manage",
+    ),
+    (
+        "legal_documents",
+        "Quarantine, scanner, OCR, provenance, private files and legal holds",
+        "IT / Legal reviewer",
+        "legal.manage",
+    ),
+    (
+        "legal_ai",
+        "Company provider policy, citation evaluation, insufficient evidence and provider failure",
+        "Legal specialist / AI owner",
+        "legal.manage",
+    ),
+    (
+        "legal_release",
+        "Lint, typecheck, migration upgrade and isolated production browser acceptance",
+        "Engineering / QA",
+        "organization.manage",
+    ),
+    (
+        "legal_operations",
+        "Jobs, email, off-machine restore (RPO 1h / RTO 4h), rollback and alerts",
+        "Operations / IT",
+        "organization.manage",
+    ),
+];
+/// Distinct permissions over the Legal release criteria. The retained read
+/// admitted an actor holding any one of them on a current Company assignment.
+pub const RELEASE_ACCEPTANCE_PERMISSIONS: [&str; 2] = ["legal.manage", "organization.manage"];
 /// Maximum length of a trusted, code-owned scheduled-feature predicate.
 pub const FEATURE_PREDICATE_MAX: usize = 8192;
 /// Bounded Retention report row limits that match the retained route.
@@ -101,6 +153,11 @@ pub enum LegalAuxiliaryRead {
     /// retained branch gates on `legal.manage`, reads the fixed task
     /// table and probes only the actor's selected Company.
     RuntimeHealth,
+    /// Company release-acceptance read for the Legal scope. It takes no
+    /// query parameter: the retained branch required a Company-scoped
+    /// assignment holding any Legal release-criterion permission and read
+    /// the latest Legal release with its gate reviews.
+    ReleaseAcceptance,
     SavedViews,
     /// Bounded people-picker read. The raw transport values stay unvalidated
     /// here; `parse_people_query` applies the retained query bounds before
@@ -326,6 +383,67 @@ pub fn valid_runtime_health_feature_predicate(value: &str) -> bool {
     value == "TRUE" || value.contains("company_feature_rollouts")
 }
 
+/// Company-scope and permission gate of the retained release-acceptance
+/// read. The selected branch/department must be empty (the Company
+/// workspace) and the actor must hold at least one Legal release-criterion
+/// permission; the owner adapter re-checks the holding assignment itself
+/// in its own transaction. This read never required `legal.read`.
+pub fn release_acceptance_authority(actor: &LegalAuxiliaryActor) -> Result<(), BusinessError> {
+    if !actor.company_scoped() {
+        return Err(forbidden(
+            "RELEASE_REVIEW_AUTHORITY_REQUIRED",
+            "Open the Company workspace.",
+        ));
+    }
+    if !RELEASE_ACCEPTANCE_PERMISSIONS
+        .iter()
+        .any(|permission| actor.can(permission))
+    {
+        return Err(forbidden(
+            "RELEASE_REVIEW_AUTHORITY_REQUIRED",
+            "A release review assignment is required.",
+        ));
+    }
+    Ok(())
+}
+
+/// Input blockers of one submitted Legal release against the current
+/// release inputs, in the retained order and wording. The Legal scope
+/// never carries the production-only establishment or currency blockers:
+/// its currency is always compatible by definition.
+pub fn legal_release_input_blockers(
+    revoked_at: Option<i64>,
+    row_scope_version: &str,
+    row_software_version: &str,
+    row_configuration_revision: i64,
+    row_setup_version: i64,
+    software_version: &str,
+    configuration_revision: i64,
+    setup_version: i64,
+    setup_accepted: bool,
+) -> Vec<&'static str> {
+    let mut blockers = Vec::new();
+    if revoked_at.is_some_and(|value| value != 0) {
+        blockers.push("Release acceptance was revoked.");
+    }
+    if software_version == "unbuilt" {
+        blockers.push("Use an isolated production release build for release acceptance.");
+    }
+    if row_scope_version != LEGAL_RELEASE_SCOPE_VERSION {
+        blockers.push("The release scope changed.");
+    }
+    if row_software_version != software_version {
+        blockers.push("The software build changed.");
+    }
+    if row_configuration_revision != configuration_revision {
+        blockers.push("Material Company configuration changed.");
+    }
+    if !setup_accepted || row_setup_version != setup_version {
+        blockers.push("Company setup needs current independent acceptance.");
+    }
+    blockers
+}
+
 impl LegalAuxiliaryRead {
     /// Authoritative constructor for the AI history read. Composition binds
     /// the purchase/enabled witness; callers that only hold a request path use
@@ -351,6 +469,7 @@ impl LegalAuxiliaryRead {
             Self::InspectionSource { .. } => "legal.inspection-source.read",
             Self::Trust => "legal.trust.read",
             Self::RuntimeHealth => "legal.runtime-health.read",
+            Self::ReleaseAcceptance => "legal.release-acceptance.read",
             Self::SavedViews => "legal.views.read",
             Self::People { .. } => "legal.people.read",
             Self::AiHistory { .. } => "legal.ai-history.read",
@@ -508,17 +627,21 @@ pub fn authorize_read(
     actor: &LegalAuxiliaryActor,
     read: &LegalAuxiliaryRead,
 ) -> Result<(), BusinessError> {
-    let permission = match read {
-        LegalAuxiliaryRead::Trust => TRUST_VIEW_PERMISSION,
-        LegalAuxiliaryRead::RuntimeHealth => RUNTIME_HEALTH_PERMISSION,
-        LegalAuxiliaryRead::AiHistory { .. } => AI_HISTORY_PERMISSION,
-        _ => READ_PERMISSION,
-    };
-    if !actor.can(permission) {
-        return Err(forbidden(
-            "PERMISSION_REQUIRED",
-            "Your selected role does not grant this permission.",
-        ));
+    if matches!(read, LegalAuxiliaryRead::ReleaseAcceptance) {
+        release_acceptance_authority(actor)?;
+    } else {
+        let permission = match read {
+            LegalAuxiliaryRead::Trust => TRUST_VIEW_PERMISSION,
+            LegalAuxiliaryRead::RuntimeHealth => RUNTIME_HEALTH_PERMISSION,
+            LegalAuxiliaryRead::AiHistory { .. } => AI_HISTORY_PERMISSION,
+            _ => READ_PERMISSION,
+        };
+        if !actor.can(permission) {
+            return Err(forbidden(
+                "PERMISSION_REQUIRED",
+                "Your selected role does not grant this permission.",
+            ));
+        }
     }
     if actor.company_id.as_str().is_empty() || actor.holding_id.as_str().is_empty() {
         return Err(forbidden(
@@ -1047,5 +1170,93 @@ mod tests {
         ] {
             assert!(!valid_runtime_health_feature_predicate(bad), "accepted {bad}");
         }
+    }
+
+    #[test]
+    fn release_acceptance_requires_company_scope_and_a_criterion_permission() {
+        assert_eq!(LEGAL_RELEASE_SCOPE_VERSION, "legal-th-operations-v1");
+        assert_eq!(LEGAL_RELEASE_CRITERIA.len(), 7);
+        let permissions: Vec<&str> = LEGAL_RELEASE_CRITERIA
+            .iter()
+            .map(|(_, _, _, permission)| *permission)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        assert_eq!(permissions, vec!["legal.manage", "organization.manage"]);
+        for permission in RELEASE_ACCEPTANCE_PERMISSIONS {
+            assert!(authorize_read(
+                &actor("legal_manager", &[permission]),
+                &LegalAuxiliaryRead::ReleaseAcceptance,
+            )
+            .is_ok());
+        }
+        // The retained read never required the general Legal read permission.
+        let denied = authorize_read(
+            &actor("legal_manager", &[READ_PERMISSION]),
+            &LegalAuxiliaryRead::ReleaseAcceptance,
+        )
+        .unwrap_err();
+        assert_eq!(denied.code, "RELEASE_REVIEW_AUTHORITY_REQUIRED");
+        assert_eq!(denied.message, "A release review assignment is required.");
+        assert_eq!(denied.kind, FailureKind::Forbidden);
+        let mut scoped = actor("legal_manager", &["legal.manage"]);
+        scoped.branch_id = Some(RecordId::new("branch-one").unwrap());
+        let denied = authorize_read(&scoped, &LegalAuxiliaryRead::ReleaseAcceptance).unwrap_err();
+        assert_eq!(denied.code, "RELEASE_REVIEW_AUTHORITY_REQUIRED");
+        assert_eq!(denied.message, "Open the Company workspace.");
+        assert_eq!(
+            LegalAuxiliaryRead::ReleaseAcceptance.operation(),
+            "legal.release-acceptance.read"
+        );
+    }
+
+    #[test]
+    fn legal_release_input_blockers_mirror_the_retained_order() {
+        let matching = legal_release_input_blockers(
+            None,
+            LEGAL_RELEASE_SCOPE_VERSION,
+            "release-1",
+            3,
+            2,
+            "release-1",
+            3,
+            2,
+            true,
+        );
+        assert!(matching.is_empty());
+        // A zero revocation stamp was falsy in the retained truthiness check.
+        assert!(legal_release_input_blockers(
+            Some(0),
+            LEGAL_RELEASE_SCOPE_VERSION,
+            "release-1",
+            3,
+            2,
+            "release-1",
+            3,
+            2,
+            true,
+        )
+        .is_empty());
+        assert_eq!(
+            legal_release_input_blockers(
+                Some(7),
+                "other-scope",
+                "release-0",
+                1,
+                1,
+                "unbuilt",
+                3,
+                2,
+                false,
+            ),
+            vec![
+                "Release acceptance was revoked.",
+                "Use an isolated production release build for release acceptance.",
+                "The release scope changed.",
+                "The software build changed.",
+                "Material Company configuration changed.",
+                "Company setup needs current independent acceptance.",
+            ]
+        );
     }
 }
