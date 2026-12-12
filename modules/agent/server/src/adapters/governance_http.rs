@@ -71,6 +71,14 @@ fn malformed() -> BusinessError {
 fn key_required() -> BusinessError {
     BusinessError::invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")
 }
+/// Retained TS route rule: a body without an entity (including a non-object
+/// JSON body) is an `AGENT_ENTITY_REQUIRED` command error, not malformed.
+fn entity_required() -> BusinessError {
+    BusinessError::invalid(
+        "AGENT_ENTITY_REQUIRED",
+        "Choose an Agent governance command.",
+    )
+}
 fn origin_forbidden() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
@@ -220,7 +228,7 @@ async fn command(
         }
         let value: serde_json::Value = serde_json::from_slice(&body).map_err(|_| malformed())?;
         if !value.is_object() {
-            return Err(malformed());
+            return Err(entity_required());
         }
         target
             .backend
@@ -508,7 +516,7 @@ mod tests {
             assert_eq!(body, serde_json::to_string(&want).unwrap());
         }
 
-        for invalid in [r#"[]"#, r#"not-json"#] {
+        for invalid in [r#"[]"#, r#"null"#, r#""string""#, r#"42"#] {
             let (status, _, body) = http(
                 addr,
                 post(path, "acme.example.test", Some("https://acme.example.test"), Some("agent-key-2"), invalid),
@@ -518,12 +526,122 @@ mod tests {
             assert_eq!(
                 body,
                 serde_json::to_string(&exact_error(
-                    "AGENT_REQUEST_INVALID",
-                    "Use one bounded Agent governance request."
+                    "AGENT_ENTITY_REQUIRED",
+                    "Choose an Agent governance command."
                 ))
                 .unwrap()
             );
         }
+
+        let (status, _, body) = http(
+            addr,
+            post(path, "acme.example.test", Some("https://acme.example.test"), Some("agent-key-2"), "not-json"),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::to_string(&exact_error(
+                "AGENT_REQUEST_INVALID",
+                "Use one bounded Agent governance request."
+            ))
+            .unwrap()
+        );
+
+        let oversized = format!(r#"{{"entity":"agent","pad":"{}"}}"#, "a".repeat(70_000));
+        let (status, _, body) = http(
+            addr,
+            post(path, "acme.example.test", Some("https://acme.example.test"), Some("agent-key-2"), &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::to_string(&exact_error(
+                "AGENT_REQUEST_INVALID",
+                "Use one bounded Agent governance request."
+            ))
+            .unwrap()
+        );
+
+        let long_key = "k".repeat(181);
+        let (status, _, body) = http(
+            addr,
+            post(path, "acme.example.test", Some("https://acme.example.test"), Some(&long_key), payload),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::to_string(&exact_error("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")).unwrap()
+        );
+
+        let (status, _, body) = http(
+            addr,
+            post(path, "other.example.test", Some("https://other.example.test"), Some("agent-key-1"), payload),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(body, serde_json::to_string(&exact_error("NOT_FOUND", "Not found.")).unwrap());
+
+        let (status, _, body) = http(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: agent-key-2\r\nIdempotency-Key: agent-key-2\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::to_string(&exact_error(
+                "AGENT_REQUEST_INVALID",
+                "Use one bounded Agent governance request."
+            ))
+            .unwrap()
+        );
+
+        let (status, _, body) = http(
+            addr,
+            "GET /api/v1/holdings/acme/agents HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://other.example.test\r\nConnection: close\r\n\r\n".to_owned(),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            body,
+            serde_json::to_string(&exact_error("ORIGIN_FORBIDDEN", "Use the application origin.")).unwrap()
+        );
+
+        let expected = serde_json::json!({"data": {"id": "agent-agent-key-1", "status": "draft", "version": 1}});
+        let (status, _, body) = http(
+            addr,
+            post(path, "acme.example.test", None, Some("agent-key-3"), payload),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::to_string(&expected).unwrap());
+
+        let bare_body = r#"{"entity":"agent"}"#;
+        let (status, _, body) = http(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: agent-key-4\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{bare_body}",
+                bare_body.len()
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::to_string(&expected).unwrap());
+
+        assert_eq!(
+            commands.lock().unwrap().as_slice(),
+            &[
+                ("agent-key-1".to_owned(), "agent".to_owned()),
+                ("agent-key-3".to_owned(), "agent".to_owned()),
+                ("agent-key-4".to_owned(), "agent".to_owned()),
+            ]
+        );
         server.abort();
     }
 
