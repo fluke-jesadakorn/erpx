@@ -13,7 +13,8 @@ import { requireWorkContext, publicScope } from "@erpx/identity-access-server/pu
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { QualityCancellationHistory } from "@erpx/quality-ui/components/quality-cancellation-history";
 import { nativeQualityAlerts, nativeQualityCancellationHistory, nativeQualityDetailCore, type NativeQualityDetailCore, type NativeQualityQueueAlert } from "@erpx/quality-ui/public/native-quality";
-import { qualityEvidenceForActor } from "@erpx/files-server/public/quality-evidence-descriptors";
+import { nativeFilesReadAll } from "@erpx/files-server/adapters/native-files-command";
+import { holdingResources } from "@erpx/platform-runtime-server/public/native/runtime";
 import { accessPage } from "@erpx/work-projection-server/public/page-error";
 import styles from "@erpx/platform-workplace/routes/holdings/[holdingSlug]/_presenters/quality/[id]/quality-detail.module.css";
 
@@ -41,7 +42,7 @@ export default async function Page({
   const base = workspaceBase(publicScope(actor));
   let data: NativeQualityDetailCore;
   let alerts: readonly NativeQualityQueueAlert[];
-  let attachments: Awaited<ReturnType<typeof qualityEvidenceDescriptors>>["results"];
+  let attachments: Record<string, string | number | null>[];
   let cancellationHistory:
     | Awaited<ReturnType<typeof nativeQualityCancellationHistory>>
     | undefined;
@@ -63,7 +64,12 @@ export default async function Page({
       );
     data = native;
     attachments = (
-      await qualityEvidenceForActor(actor, id)
+      await nativeFilesReadAll<Record<string, string | number | null>>(
+        "RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS",
+        [id],
+        (await holdingResources(actor.holdingId)).write,
+        actor.companyId,
+      )
     ).results;
     const queue = await nativeQualityAlerts(holdingSlug);
     if (!queue)

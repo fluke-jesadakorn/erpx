@@ -1,5 +1,6 @@
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
-import { financePresentationQueries } from "@erpx/finance-server/public/presentation-queries";
+import { financeEntrypointQueries } from "@erpx/finance-server/public/entrypoint-queries";
+import { holdingResources } from "@erpx/platform-runtime-server/public/runtime";
 import {recordCanonicalHref} from "@erpx/records-ui/lib/record-drawer";
 import { ActionLink as UiActionLink } from "@erpx/platform-ui/components/foundation";
 import { Button, Field, Table, TableFrame, TextInput } from "@erpx/platform-ui/components/foundation";
@@ -35,7 +36,7 @@ export default async function TaxPage({
     data = await vatWorkspace(actor, { chartId: q.chart, filingMonth: q.filingMonth });
   const monthEnd=new Date(Date.UTC(Number(data.filingMonth.slice(0,4)),Number(data.filingMonth.slice(5,7)),0)).toISOString().slice(0,10);
   const [periods, charts] = await Promise.all([
-      (await financePresentationQueries(actor.holdingId)).financeEntrypointQueries().periodEndDates(actor.companyId),
+      financeEntrypointQueries((await holdingResources(actor.holdingId)).write).periodEndDates(actor.companyId),
       financeChartListNative(actor),
     ]),
     period = periods.results.find((row) => String(row.end_date).slice(0, 7) === data.filingMonth),

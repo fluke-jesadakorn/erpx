@@ -52,6 +52,7 @@
     "./adapters/marketing-package-obligation-sources": "./src/adapters/marketing-package-obligation-sources.ts",
     "./adapters/messaging-file-settlements": "./src/adapters/messaging-file-settlements.ts",
     "./adapters/messaging-upload-rollback": "./src/adapters/messaging-upload-rollback.ts",
+    "./adapters/native-files-command": "./src/adapters/native-files-command.ts",
     "./adapters/overtime-evidence-facts": "./src/adapters/overtime-evidence-facts.ts",
     "./adapters/people-evaluation-facts": "./src/adapters/people-evaluation-facts.ts",
     "./adapters/performance-package-obligation-sources": "./src/adapters/performance-package-obligation-sources.ts",

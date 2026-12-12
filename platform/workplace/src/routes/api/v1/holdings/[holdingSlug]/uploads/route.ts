@@ -2,15 +2,13 @@ import type { RouteContext } from "@erpx/platform-contracts/next-routes";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {z} from "zod";
 import {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-origin";
-import {publicScope,requireWorkContext} from "@erpx/identity-access-server/public/authorization";
+import {requireWorkContext} from "@erpx/identity-access-server/public/authorization";
 import {holdingResources} from "../../../../../../../../runtime/server/src/public/runtime";
 import {ApiError,errorResponse} from "@erpx/platform-runtime-server/public/http";
 import {attachmentsV2ReadOnly} from "@erpx/files-server/public/attachments/feature";
 import {attachmentPolicy,authorizeAttachmentTarget} from "@erpx/files-server/public/attachments/policy";
 import {createAttachmentSet,reserveAttachmentFile} from "@erpx/files-server/public/attachments/service";
 import {legacyAttachmentPolicy} from "@erpx/files-server/public/attachments/legacy-policy";
-import {withNativeSupportAttachment} from "@erpx/files-server/public/native-support-attachments";
-import {workspaceBase} from "@erpx/work-projection-ui/lib/workspace";
 import {appUploadTaskState} from "@erpx/operations-server/public/app-upload-task-source";
 const allowedTypes = [
   "image/jpeg",
@@ -73,23 +71,6 @@ export async function POST(
     if (!attachmentsV2ReadOnly()) {
       const commandKey=request.headers.get("Idempotency-Key")??"";
       if(!/^[a-zA-Z0-9:_.-]{8,180}$/.test(commandKey))throw new ApiError(422,"COMMAND_KEY_REQUIRED","A valid Idempotency-Key is required.");
-      if(parsed.data.ownerType==="support_ticket"){
-        const mapped=legacyAttachmentPolicy(parsed.data.ownerType,parsed.data.purpose);
-        if(!mapped)throw new ApiError(422,"ATTACHMENT_PURPOSE_UNSUPPORTED","This legacy file purpose is not registered. Use an explicit attachment set and purpose.");
-        if(parsed.data.expectedVersion===undefined)throw new ApiError(422,"EXPECTED_VERSION_REQUIRED","Add the current Support case version.");
-        const data=await withNativeSupportAttachment(async client=>{
-          const set=await client.create(request.headers,actor,{key:`${commandKey}:set`,targetId:parsed.data.ownerId,purposeKey:mapped.purposeKey as "support_evidence"|"internal_evidence"|"customer_shareable",expectedTargetVersion:parsed.data.expectedVersion!});
-          const reserved=await client.reserve(request.headers,actor,set.id,{key:`${commandKey}:file`,filename:parsed.data.filename,mediaType:parsed.data.mediaType,bytes:parsed.data.bytes});
-          return {set,reserved};
-        });
-        return Response.json(canonicalDestinationLinks({data:{
-          id:data.reserved.uploadIntentId,
-          ...data.reserved,
-          uploadUrl:`/api/v1${workspaceBase(publicScope(actor))}/uploads/${data.reserved.uploadIntentId}/content`,
-          attachmentSetId:data.set.id,
-          expectedTargetVersion:parsed.data.expectedVersion,
-        }}),{status:201});
-      }
       const mapped=legacyAttachmentPolicy(parsed.data.ownerType,parsed.data.purpose);
       if(!mapped)throw new ApiError(422,"ATTACHMENT_PURPOSE_UNSUPPORTED","This legacy file purpose is not registered. Use an explicit attachment set and purpose.");
       const {write}=await holdingResources(actor.holdingId),policy=attachmentPolicy(parsed.data.ownerType,mapped.purposeKey,mapped.componentKind),scope=await authorizeAttachmentTarget(write,actor,policy,parsed.data.ownerId,"write",request.headers.get("cookie"));

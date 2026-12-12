@@ -1,5 +1,4 @@
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native/native-finance-reporting';
 import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import "server-only";
 import {nativeFinanceLockEffect} from './native-finance-lock';

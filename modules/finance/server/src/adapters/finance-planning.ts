@@ -21,7 +21,6 @@ import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
 import {createFinancePlanning,type PlanningRepository} from '@erpx/finance-server/application/planning';
 import type {PlanRow,PlanAccount as Account,LedgerLine,budgetEditionSchema,forecastEditionSchema,financialReportSchema} from '@erpx/finance-server/domain/planning';
-import { financePlanning } from '@erpx/collaboration-server/public/native/native-finance-planning';
 export {budgetEditionSchema,forecastEditionSchema,financialReportSchema} from '@erpx/finance-server/domain/planning';
 function nativePlanningRepository(db:SqlDatabase):PlanningRepository{const write=db;return {moneyScale:(companyId,currency)=>requireFinanceMoneyScale(db,companyId,currency),tool:companyId=>requireFinanceTool(db,companyId,'planning'),replay:<T>(actor:WorkContext,key:string,op:string,id:string,input:unknown)=>replayCommand<T>(db,actor,key,op,id,input),book:async(actor,chart)=>nativeFinanceReadFirst<{base_currency:string}>('finance_rd_active_chart_base_currency',[chart, actor.companyId],db),
 accounts:async(actor,chart)=>(await nativeFinanceReadAll<Account>('finance_rd_plan_accounts', [chart, actor.companyId], db)).results,

@@ -334,6 +334,7 @@
     "./public/finance-billing-corrections": "./src/public/finance-billing-corrections.ts",
     "./public/finance-assets": "./src/public/finance-assets.ts",
     "./public/expense-posting-projection": "./src/public/expense-posting-projection.ts",
+    "./public/rules/finance-calculations": "./src/public/rules/finance-calculations.ts",
     "./public/rules/finance-instrument-policy": "./src/public/rules/finance-instrument-policy.ts",
     "./public/rules/expense-posting-prerequisites-entry": "./src/public/rules/expense-posting-prerequisites-entry.ts",
     "./public/rules/finance-contract-policy": "./src/public/rules/finance-contract-policy.ts",

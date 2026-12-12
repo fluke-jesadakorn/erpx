@@ -1,6 +1,5 @@
 import {withFinancePurchasedCommand,withFinancePurchasedRead,requireFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import {nativeFinanceReadFirst,nativeFinanceReadAll,nativeFinanceReadScalarFirst,nativeFinanceGuard} from './native-finance-read';
-import { nativeFinanceCollections } from '@erpx/collaboration-server/public/native/native-finance-collections';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

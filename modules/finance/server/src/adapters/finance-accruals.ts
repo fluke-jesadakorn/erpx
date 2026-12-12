@@ -1,5 +1,4 @@
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceAccruals } from '@erpx/collaboration-server/public/native/native-finance-accruals';
 import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
 import { createAccruals } from '@erpx/finance-server/application/accruals';
 import { accrualScheduleSchema, accrualScheduleDecisionSchema, accrualRunPostSchema, type AccrualRow } from '@erpx/finance-server/domain/accruals';
