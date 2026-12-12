@@ -107,9 +107,9 @@ const readFinanceAiPolicy=(db:SqlDatabase,actor:WorkContext)=>nativeFinanceAi(db
 export const saveFinanceAiPolicy=(db:SqlDatabase,actor:WorkContext,env:BetaEnvironment,raw:unknown,key:string)=>nativeFinanceAi(db,env).saveFinanceAiPolicy(actor,raw,key);
 export const queueFinanceAi=(db:SqlDatabase,actor:WorkContext,env:BetaEnvironment,raw:unknown,key:string)=>nativeFinanceAi(db,env).queueFinanceAi(actor,raw,key);
 export const runFinanceAi=(db:SqlDatabase,env:BetaEnvironment,id:string,generate=generateProviderJson)=>nativeFinanceAi(db,env,generate).runFinanceAi(id);
-const drainFinanceAi=(db:SqlDatabase,env:BetaEnvironment)=>nativeFinanceAi(db,env).drainFinanceAi();
+export const drainFinanceAi=(db:SqlDatabase,env:BetaEnvironment)=>nativeFinanceAi(db,env).drainFinanceAi();
 export const financeAiWorkspace=(db:SqlDatabase,actor:WorkContext,env:BetaEnvironment)=>nativeFinanceAi(db,env).financeAiWorkspace(actor);
 export const dismissFinanceAi=(db:SqlDatabase,actor:WorkContext,id:string,input:{expectedVersion:number;reason:string},key:string)=>nativeFinanceAi(db,{}).dismissFinanceAi(actor,id,input,key);
-async function financeAiDraftApplication(db:SqlDatabase,actor:WorkContext,env:BetaEnvironment,id:string,invoiceId:string,input:FinanceAiDraftInput,key:string):Promise<SqlStatement[]>{const native=nativeFinanceAi(db,env);return await native.draftStatements(await native.financeAiDraftApplication(actor,id,invoiceId,input,key));}
+export async function financeAiDraftApplication(db:SqlDatabase,actor:WorkContext,env:BetaEnvironment,id:string,invoiceId:string,input:FinanceAiDraftInput,key:string):Promise<SqlStatement[]>{const native=nativeFinanceAi(db,env);return await native.draftStatements(await native.financeAiDraftApplication(actor,id,invoiceId,input,key));}
 export const applyFinanceAiDraft=(db:SqlDatabase,actor:WorkContext,id:string,raw:unknown,key:string)=>nativeFinanceAi(db,{}).applyFinanceAiDraft(actor,id,raw,key);
 export const scanFinanceAi=(db:SqlDatabase,env:BetaEnvironment)=>nativeFinanceAi(db,env).scanFinanceAi();
