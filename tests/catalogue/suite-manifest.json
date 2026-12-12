@@ -179504,7 +179504,8 @@
         "pms"
       ],
       "files": [
-        "tests/unit/pms/stripe-payments-native-cutover.test.ts"
+        "tests/unit/pms/stripe-payments-native-cutover.test.ts",
+        "tests/unit/pms/stripe-refunds-gateway-template.test.ts"
       ],
       "fixture": "none",
       "requires": {
