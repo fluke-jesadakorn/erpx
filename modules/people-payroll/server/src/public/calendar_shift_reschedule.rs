@@ -1,4 +1,5 @@
-//! Calendar roster-shift reschedule seam (fail-closed phase-2b, packet §1.5).
+//! Calendar roster-shift reschedule engine seam (phase-2b, packet §1.5).
 pub use crate::adapters::calendar_shift_reschedule::{
-    RosterRescheduleActor, RosterShiftRescheduleInput, reschedule_roster_shift_on,
+    RosterRescheduleActor, RosterRescheduleReceipt, RosterShiftRescheduleInput,
+    reschedule_roster_shift_on,
 };

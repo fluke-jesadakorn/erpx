@@ -29,9 +29,9 @@ pub use crate::adapters::calendar_read_pg::{
     supported, validate,
 };
 pub use crate::adapters::calendar_task_ports::{
-    ClearanceAttachmentBinder, CollaborationTaskPorts, can_complete_clearance,
-    clearance_permission, execute_retirement_notice, require_clearance_completion_gates_on,
-    require_clearance_plan_on,
+    ClearanceAttachmentBinder, CollaborationTaskPorts, RosterShiftRescheduler,
+    can_complete_clearance, clearance_permission, execute_retirement_notice,
+    require_clearance_completion_gates_on, require_clearance_plan_on,
 };
 pub use crate::application::calendar::{
     CalendarActor, CalendarService, CalendarShiftReschedule, CalendarTaskPortFuture,

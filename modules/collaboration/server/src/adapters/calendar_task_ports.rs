@@ -6,8 +6,9 @@
 //! binder lives in `erpx-files-server`, which depends on this crate,
 //! so this crate owns the narrow port and Files implements it) and
 //! fails closed `CALENDAR_COMMAND_UNAVAILABLE` while unbound.
-//! `reschedule_roster_shift` (the people-payroll roster engine, §1.5)
-//! also fails closed here. Clearance
+//! `reschedule_roster_shift` (§1.5) delegates to the bound
+//! [`RosterShiftRescheduler`] and fails closed while unbound.
+//! Clearance
 //! references of kind payroll/journal/invoice also fail closed: the
 //! payroll detail recheck requires an expiry fact `CalendarActor`
 //! does not carry, and the journal/invoice owners live in the
@@ -320,13 +321,30 @@ pub trait ClearanceAttachmentBinder: Send + Sync {
     ) -> CalendarTaskPortFuture<'a, ()>;
 }
 
-/// Production Slice 4 ports owned by this crate. Roster reschedule
-/// fails closed here (module doc); attachment binding delegates to
-/// the bound [`ClearanceAttachmentBinder`] when composition binds
-/// one and fails closed while unbound (packet §2).
+/// Narrow roster-reschedule port owned by this crate (the
+/// people-payroll roster engine must not be depended on here:
+/// composition binds its implementation via
+/// [`CollaborationTaskPorts::with_roster_shift_rescheduler`]);
+/// `now` is the on-connection clock the caller reads before
+/// delegating.
+pub trait RosterShiftRescheduler: Send + Sync {
+    fn reschedule_roster_shift<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        shift: &'a CalendarShiftReschedule,
+        now: i64,
+    ) -> CalendarTaskPortFuture<'a, CalendarCommandReceipt>;
+}
+
+/// Production Slice 4 ports owned by this crate. Attachment
+/// binding and roster reschedule delegate to their bound ports
+/// when composition binds them and fail closed while unbound
+/// (packet §2).
 #[derive(Clone, Default)]
 pub struct CollaborationTaskPorts {
     clearance_attachment_binder: Option<Arc<dyn ClearanceAttachmentBinder>>,
+    roster_shift_rescheduler: Option<Arc<dyn RosterShiftRescheduler>>,
 }
 
 impl CollaborationTaskPorts {
@@ -337,6 +355,17 @@ impl CollaborationTaskPorts {
         binder: Arc<dyn ClearanceAttachmentBinder>,
     ) -> Self {
         self.clearance_attachment_binder = Some(binder);
+        self
+    }
+
+    /// Bind the people-payroll roster reschedule engine
+    /// (composition only; the default unbound ports keep roster
+    /// reschedule fail-closed).
+    pub fn with_roster_shift_rescheduler(
+        mut self,
+        rescheduler: Arc<dyn RosterShiftRescheduler>,
+    ) -> Self {
+        self.roster_shift_rescheduler = Some(rescheduler);
         self
     }
 }
@@ -455,11 +484,20 @@ impl CalendarTaskPorts for CollaborationTaskPorts {
 
     fn reschedule_roster_shift<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
-        _actor: &'a CalendarActor,
-        _shift: &'a CalendarShiftReschedule,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        shift: &'a CalendarShiftReschedule,
     ) -> CalendarTaskPortFuture<'a, CalendarCommandReceipt> {
-        Box::pin(async move { Err(command_unavailable()) })
+        Box::pin(async move {
+            let rescheduler = self
+                .roster_shift_rescheduler
+                .as_ref()
+                .ok_or_else(command_unavailable)?;
+            let now = now_on(&mut *connection).await?;
+            rescheduler
+                .reschedule_roster_shift(connection, actor, shift, now)
+                .await
+        })
     }
 }
 
@@ -603,6 +641,33 @@ mod tests {
         assert!(unbound.clearance_attachment_binder.is_none());
         let bound = unbound.with_clearance_attachment_binder(Arc::new(StubBinder));
         assert!(bound.clearance_attachment_binder.is_some());
+    }
+
+    #[test]
+    fn roster_rescheduler_defaults_unbound_and_builder_binds() {
+        struct StubRescheduler;
+        impl RosterShiftRescheduler for StubRescheduler {
+            fn reschedule_roster_shift<'a>(
+                &'a self,
+                _connection: &'a mut PgConnection,
+                _actor: &'a CalendarActor,
+                _shift: &'a CalendarShiftReschedule,
+                _now: i64,
+            ) -> CalendarTaskPortFuture<'a, CalendarCommandReceipt> {
+                Box::pin(async move {
+                    Ok(CalendarCommandReceipt {
+                        id: "shift-1".into(),
+                        version: 2,
+                        status: "active".into(),
+                        warnings: Vec::new(),
+                    })
+                })
+            }
+        }
+        let unbound = CollaborationTaskPorts::default();
+        assert!(unbound.roster_shift_rescheduler.is_none());
+        let bound = unbound.with_roster_shift_rescheduler(Arc::new(StubRescheduler));
+        assert!(bound.roster_shift_rescheduler.is_some());
     }
 
     #[test]
