@@ -192,9 +192,11 @@ fn enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
 }
 
 /// Retained `source()` row for `type: "order"`: identity, scope and kind.
+/// `branch_id` is nullable since migration 1033 dropped its NOT NULL, so it
+/// reads as `Option` exactly like the retained `string | null` source row.
 struct OrderRecord {
     company_id: String,
-    branch_id: String,
+    branch_id: Option<String>,
     department_id: Option<String>,
     kind: String,
 }
@@ -210,7 +212,7 @@ async fn order_record(
     .map_err(|_| storage())?
     .map(|row| {
         let company_id: String = row.try_get("company_id").map_err(|_| storage())?;
-        let branch_id: String = row.try_get("branch_id").map_err(|_| storage())?;
+        let branch_id: Option<String> = row.try_get("branch_id").map_err(|_| storage())?;
         let department_id: Option<String> =
             row.try_get("department_id").map_err(|_| storage())?;
         let kind: String = row.try_get("kind").map_err(|_| storage())?;
@@ -234,7 +236,7 @@ fn scoped(
     department_id: Option<&str>,
 ) -> Result<(), BusinessError> {
     if record.company_id != company_id
-        || branch_id.is_some_and(|frame| record.branch_id != frame)
+        || branch_id.is_some_and(|frame| record.branch_id.as_deref() != Some(frame))
         || department_id.is_some_and(|frame| record.department_id.as_deref() != Some(frame))
     {
         return Err(order_not_found_in_workspace());
@@ -271,7 +273,7 @@ async fn current_authority(
     .bind(user_id)
     .bind(assignment_id)
     .bind(now)
-    .bind(&record.branch_id)
+    .bind(record.branch_id.as_deref())
     .bind(record.department_id.as_deref())
     .fetch_optional(&mut *c)
     .await
@@ -422,6 +424,35 @@ mod tests {
     #[test]
     fn commerce_kinds_keep_their_retained_labels() {
         assert_eq!(source_record_label("commerce_order"), "Commerce order");
+    }
+
+    #[test]
+    fn null_branch_orders_follow_the_retained_scoped_guard() {
+        // `branch_id` is nullable (migration 1033): the retained guard
+        // `actor.branchId && row.branch_id !== actor.branchId` passes with no
+        // selected branch and denies in-workspace with one selected.
+        let record = OrderRecord {
+            company_id: "co".to_owned(),
+            branch_id: None,
+            department_id: None,
+            kind: "sales".to_owned(),
+        };
+        assert!(scoped(&record, "co", None, None).is_ok());
+        assert!(scoped(&record, "co", None, Some("dept")).is_err());
+        let denied = scoped(&record, "co", Some("br"), None).unwrap_err();
+        assert_eq!(denied.code, "ORDER_NOT_FOUND");
+        assert_eq!(denied.message, "Order not found in this workspace.");
+        let framed = OrderRecord {
+            branch_id: Some("br".to_owned()),
+            ..OrderRecord {
+                company_id: "co".to_owned(),
+                branch_id: None,
+                department_id: Some("dept".to_owned()),
+                kind: "sales".to_owned(),
+            }
+        };
+        assert!(scoped(&framed, "co", Some("br"), Some("dept")).is_ok());
+        assert!(scoped(&framed, "co", Some("br"), None).is_ok());
     }
 
     #[test]
