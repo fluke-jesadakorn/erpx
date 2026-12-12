@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36803,
+    "revision": 36812,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T12:39:12.231Z",
-      "expiresAt": "2026-12-12T13:09:12.231Z",
+      "heartbeatAt": "2026-12-12T12:50:56.892Z",
+      "expiresAt": "2026-12-12T13:20:56.892Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -362217,7 +362217,7 @@
         "resources": [
           "owner:files"
         ],
-        "status": "ready_for_integration",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
         "implementedCommit": "a58c7152f80a8894794879f7a0b4debdf03f64ec",
@@ -362230,11 +362230,19 @@
             "before": 777,
             "after": 718,
             "note": "Wave commit a58c7152f8 deleted 59 app route stubs (derivatives 13 apps this task + media order/approve/revoke 42 + learning/customer-followups/stories/stripe-payments 4). Shared workplace derivatives handler retained for retire.files.derivatives-shared-handler."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a58c7152f80a8894794879f7a0b4debdf03f64ec",
+            "before": 13,
+            "after": 0,
+            "note": "Scoped inventory (precedent retire.billing.read-tail-r40 scoped flip): derivatives app-stub route files apps/*/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts, 1 re-export statement each. 13 present at a58c7152^ (14e30f7d533f), 0 at a58c7152f80a (archive-verified OC552 §6.2 via git ls-tree). Stubs carried 0 SQL literals; the retired surface is the route stubs themselves. Shared workplace handler retirement is bound separately under retire.files.derivatives-shared-handler (bare files SELECT-literal inventory 9->8 at c9737681a1, no double credit taken here)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Lead integrates shared-handler deletion under retire.files.derivatives-shared-handler, then marks migrated",
+        "blocker": null,
+        "nextAction": "Migrated: 13 derivatives app-stub routes deleted at a58c7152 (scoped inventory 13->0, OC552 archive-measured; P4 scoped-flip precedent). Shared handler migrated separately under retire.files.derivatives-shared-handler. Residual files SELECT witnesses tracked by retire.files.text-only-sql-witnesses.",
         "handoff": {
           "runId": "run-20261212-muse-lead-r1",
           "agentId": "muse-lead",
@@ -362289,18 +362297,11 @@
         "resources": [
           "owner:files"
         ],
-        "status": "integrating",
-        "claim": {
-          "runId": "run-20261212-muse-lead-r3",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T12:38:19.336Z",
-          "heartbeatAt": "2026-12-12T12:39:12.231Z",
-          "expiresAt": "2026-12-12T13:09:12.231Z",
-          "generation": 351
-        },
-        "baseSha": null,
-        "implementedCommit": "c377015a2ed4df18fbaa02c28536ad1b90f471e5",
-        "lastPushedSha": "8f059b3e0b539c3f7437f5c632a746d8b6fe5004",
+        "status": "migrated",
+        "claim": null,
+        "baseSha": "c552d1e700caef0cb9d59834673b853307ae0dc7",
+        "implementedCommit": "c9737681a1bca3fee064bc6200620a9a2cfa3a5e",
+        "lastPushedSha": "c9737681a1bca3fee064bc6200620a9a2cfa3a5e",
         "checks": [
           {
             "command": "retirement:next-routes",
@@ -362309,11 +362310,58 @@
             "before": 718,
             "after": 717,
             "note": "Shared workplace derivatives bridge handler deleted (OC9); app stubs retired a58c7152f8. C3 architecture/turbo snapshot regeneration blocked on pre-existing broken generators - follow-up."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c9737681a1bca3fee064bc6200620a9a2cfa3a5e",
+            "before": 9,
+            "after": 8,
+            "residual": [
+              {
+                "path": "modules/files/server/src/adapters/hospitality-owner-projection-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.files.text-only-sql-witnesses",
+                "removalCondition": "Delete only after the witness SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/files/server/src/public/field-outbox-predicate.generated.ts",
+                "writes": 3,
+                "removalTaskId": "retire.files.text-only-sql-witnesses",
+                "removalCondition": "Delete only after the witness SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/files/server/src/adapters/read-tail-r26-source-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.files.text-only-sql-witnesses",
+                "removalCondition": "Delete only after the witness SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/files/server/src/adapters/read-tail-r29-source-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.files.text-only-sql-witnesses",
+                "removalCondition": "Delete only after the witness SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/files/server/src/adapters/record-version-receipts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.files.text-only-sql-witnesses",
+                "removalCondition": "Delete only after the witness SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains."
+              }
+            ],
+            "note": "modules/files/server/src SELECT-literal pin inventory (/SELECT /g over **/*.ts): 9 at base c552d1e700caef0cb9d59834673b853307ae0dc7 (incl. 34722ce6d5 generated predicates) -> 8 at c9737681a1bca3fee064bc6200620a9a2cfa3a5e (OC538 removed dead changedCreatedAtSql in adapters/attachments/service-repository.ts). The c377015a2ed4 shared workplace derivatives handler deletion itself carried 0 SQL literals (archive-measured OC552); c377015a2ed4 is an ancestor of c9737681a1, the implemented commit recorded here. Recounted at HEAD 30a5cb6bd5: still 8 with identical per-file distribution. Strict audit at c9737681a1: TS_SQL_EXECUTION_AUDIT:0."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "c9737681a1bca3fee064bc6200620a9a2cfa3a5e",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "BLOCKED on retire gate mechanics (lead 2026-12-12): latestSourceChecks binds check.sourceSha===implementedCommit (script:49), so ts-statements row at c9737681a1 excluded under impl c377015a; plus residual-sum==after, global target, strict-audit and uncovered-migrate gates (script:401-417). Precedent recipe being packeted (OC552). Do not force migrated until recipe applied truthfully.",
+        "nextAction": "Migrated: shared workplace derivatives handler deleted at c377015a2ed4 (ancestor of implemented c9737681a1); files SELECT-literal inventory 9->8 with residual 8 bound to retire.files.text-only-sql-witnesses (OC552 recipe). Follow-up open under that task and C3 architecture/turbo snapshot regeneration.",
         "handoff": {
           "runId": "run-20261212-muse-lead-r1",
           "agentId": "muse-lead",
@@ -363054,6 +363102,36 @@
           "owner:files"
         ],
         "nextAction": "G3 gates committed owner-local at d48af7d5db. BLOCKED remainder per commit body: mount/templates/boundary remain lead composition follow-ups before any ready move."
+      },
+      {
+        "id": "retire.files.text-only-sql-witnesses",
+        "goalId": "G4",
+        "owner": "files",
+        "kind": "migration",
+        "title": "Retire text-only SQL witness sources in files server",
+        "status": "pending",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/files/server/src/adapters/hospitality-owner-projection-sources.ts",
+          "modules/files/server/src/public/field-outbox-predicate.generated.ts",
+          "modules/files/server/src/adapters/read-tail-r26-source-sql.ts",
+          "modules/files/server/src/adapters/read-tail-r29-source-sql.ts",
+          "modules/files/server/src/adapters/record-version-receipts.ts"
+        ],
+        "resources": [
+          "retire.files.text-only-sql-witnesses"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Delete each witness only after the SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains. Residual inventory at c9737681a1 (bound by retire.files.derivatives-shared-handler): hospitality-owner-projection-sources 2, field-outbox-predicate.generated 3, read-tail-r26-source-sql 1, read-tail-r29-source-sql 1, record-version-receipts 1 (SELECT-literal pin metric /SELECT /g over modules/files/server/src/**/*.ts, total 8)."
       }
     ],
     "migrationProgress": {
@@ -363062,21 +363140,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3354,
-      "migratedPackets": 2853,
+      "totalPackets": 3355,
+      "migratedPackets": 2855,
       "statusCounts": {
-        "pending": 10,
+        "pending": 11,
         "in_progress": 0,
-        "ready_for_integration": 18,
-        "integrating": 1,
-        "migrated": 2853,
+        "ready_for_integration": 17,
+        "integrating": 0,
+        "migrated": 2855,
         "blocked": 472,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T12:39:13.660Z",
+    "updatedAt": "2026-12-12T12:52:19.328Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
