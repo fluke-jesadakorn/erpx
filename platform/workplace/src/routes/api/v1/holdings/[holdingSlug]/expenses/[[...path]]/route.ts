@@ -4,66 +4,20 @@ import { z } from "zod";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {
-  expenseAccountingSchema,
-  saveExpenseAccounting,
-} from "@erpx/people-payroll-server/expense";
-import {
-  cancelExpensePayment,
-  expensePaymentCancellationSchema,
-  createExpensePayment,
   confirmExpensePayment,
   saveExpensePayment,
   revokePaymentSlip,
   expensePaymentSchema,
 } from "@erpx/people-payroll-server/expense";
-import { readExpenseAiStatus, requestExpenseAi } from "@erpx/people-payroll-server/expense";
 import {
   reverseExpense,
   expenseReversalSchema,
-  listExpenses,
-  expenseOptions,
-  expenseDetail,
-  saveExpense,
-  transitionExpense,
   postExpense,
   revokeExpenseAttachment,
-  expenseDraftSchema,
-  expenseUpdateSchema,
   expenseVersionSchema,
-  expenseDecisionSchema,
   expensePostSchema,
 } from "@erpx/people-payroll-server/expense";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
-export async function GET(_request: Request, context: Context) {
-  try {
-    const { holdingSlug, path: p = [] } = await context.params;
-    const actor = await requireWorkContext(holdingSlug);
-    if (p.length === 2 && p[1] === "ai") {
-      return Response.json(
-        canonicalDestinationLinks({
-          data: await readExpenseAiStatus(actor, p[0], new URL(_request.url).searchParams.get("payment")),
-        }),
-        { headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
-    const data =
-      p.length === 0
-        ? {
-            expenses: await listExpenses(actor),
-            options: await expenseOptions(actor),
-          }
-        : p.length === 1
-          ? await expenseDetail(actor, p[0])
-          : null;
-    if (!data) throw new ApiError(404, "NOT_FOUND", "Expense route not found.");
-    return Response.json(
-      canonicalDestinationLinks({ data }),
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
-  } catch (e) {
-    return errorResponse(e);
-  }
-}
 export async function POST(request: Request, context: Context) {
   try {
     const origin = request.headers.get("origin");
@@ -84,60 +38,7 @@ export async function POST(request: Request, context: Context) {
       );
     const input = await request.json();
     let data;
-    if (p.length === 0)
-      data = await saveExpense(
-        actor,
-        null,
-        { ...expenseDraftSchema.parse(input), expectedVersion: 1 },
-        key,
-      );
-    else if (p.length === 2 && p[1] === "ai") {
-      data = await requestExpenseAi(
-        actor,
-        p[0],
-        z
-          .object({
-            expectedVersion: z.number().int().positive(),
-            paymentId: z.string().nullable().default(null),
-            retry: z.boolean().default(false),
-            contentAccessConsent: z.literal(true),
-          })
-          .parse(input),
-        key,
-      );
-      // The native jobs process polls the committed outbox.
-    } else if (p.length === 1)
-      data = await saveExpense(
-        actor,
-        p[0],
-        expenseUpdateSchema.parse(input),
-        key,
-      );
-    else if (p.length === 2 && p[1] === "submit")
-      data = await transitionExpense(
-        actor,
-        p[0],
-        "submit",
-        expenseVersionSchema.parse(input),
-        key,
-      );
-    else if (p.length === 2 && p[1] === "accounting")
-      data = await saveExpenseAccounting(
-        actor,
-        p[0],
-        expenseAccountingSchema.parse(input),
-        key,
-      );
-    else if (p.length === 2 && p[1] === "payments")
-      data = await createExpensePayment(
-        actor,
-        p[0],
-        expenseVersionSchema.parse(input).expectedVersion,
-        key,
-      );
-    else if (p.length === 4 && p[1] === "payments" && p[3] === "cancel")
-      data = await cancelExpensePayment(actor,p[0],p[2],expensePaymentCancellationSchema.parse(input),key);
-    else if (p.length === 4 && p[1] === "payments" && p[3] === "confirm")
+    if (p.length === 4 && p[1] === "payments" && p[3] === "confirm")
       data = await confirmExpensePayment(
         actor,
         p[2],
@@ -167,14 +68,6 @@ export async function POST(request: Request, context: Context) {
         expenseVersionSchema.parse(input).expectedVersion,
         key,
       );
-    else if (p.length === 2 && ["approve", "reject", "cancel"].includes(p[1]))
-      data = await transitionExpense(
-        actor,
-        p[0],
-        p[1] as "approve" | "reject" | "cancel",
-        expenseDecisionSchema.parse(input),
-        key,
-      );
     else if (p.length === 2 && p[1] === "reverse")
       data = await reverseExpense(
         actor,
@@ -198,7 +91,7 @@ export async function POST(request: Request, context: Context) {
         key,
       );
     else throw new ApiError(404, "NOT_FOUND", "Expense action not found.");
-    return Response.json(canonicalDestinationLinks({ data }), { status: p.length === 0 ? 201 : 200 });
+    return Response.json(canonicalDestinationLinks({ data }), { status: 200 });
   } catch (e) {
     if (e instanceof z.ZodError)
       return errorResponse(
