@@ -231,8 +231,23 @@ impl FieldWorkspaceDetailState {
     }
 
     /// Socket-free dispatch used by the axum handlers and parity tests.
+    /// Branch order matches the composition predecessor and
+    /// `reservation_read_http`: exact Host/Holding target and browser
+    /// Origin, then query, then empty body, then the backend read.
     pub async fn workspace(&self, headers: &HeaderMap, slug: &str) -> Response {
-        match self.workspace_inner(headers, slug).await {
+        self.workspace_dispatch(headers, slug, false, true).await
+    }
+    async fn workspace_dispatch(
+        &self,
+        headers: &HeaderMap,
+        slug: &str,
+        has_query: bool,
+        body_empty: bool,
+    ) -> Response {
+        match self
+            .workspace_inner(headers, slug, has_query, body_empty)
+            .await
+        {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
@@ -241,8 +256,13 @@ impl FieldWorkspaceDetailState {
         &self,
         headers: &HeaderMap,
         slug: &str,
+        has_query: bool,
+        body_empty: bool,
     ) -> Result<Value, BusinessError> {
         let target = self.target(headers, slug)?;
+        if has_query || !body_empty {
+            return Err(malformed());
+        }
         let value = target
             .backend
             .workspace(FieldWorkspaceRequest {
@@ -256,7 +276,21 @@ impl FieldWorkspaceDetailState {
     }
 
     pub async fn detail(&self, headers: &HeaderMap, slug: &str, order_id: &str) -> Response {
-        match self.detail_inner(headers, slug, order_id).await {
+        self.detail_dispatch(headers, slug, order_id, false, true)
+            .await
+    }
+    async fn detail_dispatch(
+        &self,
+        headers: &HeaderMap,
+        slug: &str,
+        order_id: &str,
+        has_query: bool,
+        body_empty: bool,
+    ) -> Response {
+        match self
+            .detail_inner(headers, slug, order_id, has_query, body_empty)
+            .await
+        {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
@@ -266,13 +300,22 @@ impl FieldWorkspaceDetailState {
         headers: &HeaderMap,
         slug: &str,
         order_id: &str,
+        has_query: bool,
+        body_empty: bool,
     ) -> Result<Value, BusinessError> {
-        // Predecessor order (composition `read_detail`): exact Host/Holding
-        // target and browser Origin are resolved before the order id, so a
-        // bad id with a wrong Origin is 403, not 404.
+        // Predecessor order (composition `read_detail`, as in
+        // `reservation_read_http`): exact Host/Holding target and browser
+        // Origin resolve before query, the closed order id, and body, so a
+        // bad id or query with a wrong Origin is 403, not 404 or 422.
         let target = self.target(headers, slug)?;
+        if has_query {
+            return Err(malformed());
+        }
         if !valid_order_id(order_id) {
             return Err(missing());
+        }
+        if !body_empty {
+            return Err(malformed());
         }
         let value = target
             .backend
@@ -311,14 +354,12 @@ async fn read_workspace(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
-    if request.uri().query().is_some() {
-        return error_response(malformed());
-    }
+    let has_query = request.uri().query().is_some();
     let headers = request.headers().clone();
-    if to_bytes(request.into_body(), 0).await.is_err() {
-        return error_response(malformed());
-    }
-    state.workspace(&headers, &slug).await
+    let body_empty = to_bytes(request.into_body(), 0).await.is_ok();
+    state
+        .workspace_dispatch(&headers, &slug, has_query, body_empty)
+        .await
 }
 
 async fn read_detail(
@@ -326,14 +367,12 @@ async fn read_detail(
     Path((slug, id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    if request.uri().query().is_some() {
-        return error_response(malformed());
-    }
+    let has_query = request.uri().query().is_some();
     let headers = request.headers().clone();
-    if to_bytes(request.into_body(), 0).await.is_err() {
-        return error_response(malformed());
-    }
-    state.detail(&headers, &slug, &id).await
+    let body_empty = to_bytes(request.into_body(), 0).await.is_ok();
+    state
+        .detail_dispatch(&headers, &slug, &id, has_query, body_empty)
+        .await
 }
 
 #[cfg(test)]
@@ -628,5 +667,264 @@ mod tests {
             status_and_body(state.detail(&good_headers(), "acme", "o1").await).await,
             (StatusCode::SERVICE_UNAVAILABLE, SOURCE_BODY.to_owned())
         );
+    }
+
+    struct Probe {
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+    impl FieldWorkspaceDetailBackend for Probe {
+        fn workspace<'a>(
+            &'a self,
+            request: FieldWorkspaceRequest<'a>,
+        ) -> FieldWorkspaceDetailFuture<'a, Value> {
+            self.seen.lock().unwrap().push(format!(
+                "workspace:{}:{}:{}",
+                request.host, request.holding_slug, request.holding_id
+            ));
+            Box::pin(async {
+                Ok(serde_json::json!({"context":{"userId":"u1"},"data":{"orders":[],"workspaceKey":"k"}}))
+            })
+        }
+        fn detail<'a>(
+            &'a self,
+            request: FieldDetailRequest<'a>,
+        ) -> FieldWorkspaceDetailFuture<'a, Value> {
+            self.seen.lock().unwrap().push(format!(
+                "detail:{}:{}:{}:{}",
+                request.host, request.holding_slug, request.holding_id, request.order_id
+            ));
+            let order_id = request.order_id.to_owned();
+            Box::pin(async move {
+                Ok(serde_json::json!({"context":{"userId":"u1"},"data":{"order":{"id":order_id}}}))
+            })
+        }
+    }
+
+    async fn start(
+        backend: Arc<dyn FieldWorkspaceDetailBackend>,
+    ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let router = field_workspace_detail_router(vec![FieldWorkspaceDetailTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            holding_id: "h1".into(),
+            origin: "https://acme.jesadakorn.com".into(),
+            backend,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                .await;
+        });
+        (addr, server)
+    }
+    async fn http(addr: std::net::SocketAddr, raw: &str) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        (status, head.to_lowercase(), body.to_owned())
+    }
+    fn get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin_header = origin.map_or(String::new(), |value| format!("Origin: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin_header}Connection: close\r\n\r\n")
+    }
+    const GOOD_HOST: &str = "acme.jesadakorn.com";
+    const GOOD_ORIGIN: &str = "https://acme.jesadakorn.com";
+    const WORKSPACE_PATH: &str = "/api/v1/holdings/acme/field-service/workspace";
+    const DETAIL_PATH: &str = "/api/v1/holdings/acme/field-service/orders/o1/detail";
+
+    #[tokio::test]
+    async fn live_router_pins_success_bytes_headers_and_forwarding() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (addr, server) = start(Arc::new(Probe { seen: seen.clone() })).await;
+        let (status, head, body) =
+            http(addr, &get(WORKSPACE_PATH, GOOD_HOST, Some(GOOD_ORIGIN))).await;
+        assert_eq!(status, 200);
+        assert!(head.contains("content-type: application/json"));
+        assert!(head.contains("cache-control: private, no-store"));
+        assert!(head.contains("referrer-policy: no-referrer"));
+        assert!(head.contains("x-content-type-options: nosniff"));
+        assert_eq!(
+            body,
+            r#"{"context":{"userId":"u1"},"data":{"orders":[],"workspaceKey":"k"}}"#
+        );
+        let (status, head, body) =
+            http(addr, &get(DETAIL_PATH, GOOD_HOST, Some(GOOD_ORIGIN))).await;
+        assert_eq!(status, 200);
+        assert!(head.contains("cache-control: private, no-store"));
+        assert!(head.contains("referrer-policy: no-referrer"));
+        assert!(head.contains("x-content-type-options: nosniff"));
+        assert_eq!(
+            body,
+            r#"{"context":{"userId":"u1"},"data":{"order":{"id":"o1"}}}"#
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "workspace:acme.jesadakorn.com:acme:h1",
+                "detail:acme.jesadakorn.com:acme:h1:o1"
+            ]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn live_router_pins_error_bytes_and_branch_order() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (addr, server) = start(Arc::new(Probe { seen: seen.clone() })).await;
+        async fn call(
+            addr: std::net::SocketAddr,
+            raw: &str,
+        ) -> (u16, String) {
+            let (status, _, body) = http(addr, raw).await;
+            (status, body)
+        }
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    "/api/v1/holdings/other/field-service/workspace",
+                    GOOD_HOST,
+                    Some(GOOD_ORIGIN)
+                )
+            )
+            .await,
+            (404, NOT_FOUND_BODY.to_owned())
+        );
+        assert_eq!(
+            call(addr, &get(WORKSPACE_PATH, "unknown.example.com", Some(GOOD_ORIGIN))).await,
+            (404, NOT_FOUND_BODY.to_owned())
+        );
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    WORKSPACE_PATH,
+                    GOOD_HOST,
+                    Some("https://other.example.com")
+                )
+            )
+            .await,
+            (403, ORIGIN_BODY.to_owned())
+        );
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    &format!("{WORKSPACE_PATH}?x=1"),
+                    GOOD_HOST,
+                    Some(GOOD_ORIGIN)
+                )
+            )
+            .await,
+            (422, MALFORMED_BODY.to_owned())
+        );
+        // Predecessor order: target/Origin resolve before query and body, so
+        // a query or body with a wrong Origin is 403 and with an unknown
+        // Holding is 404, not 422 (mirrors `reservation_read_http`).
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    &format!("{WORKSPACE_PATH}?x=1"),
+                    GOOD_HOST,
+                    Some("https://other.example.com")
+                )
+            )
+            .await,
+            (403, ORIGIN_BODY.to_owned())
+        );
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    "/api/v1/holdings/other/field-service/workspace?x=1",
+                    GOOD_HOST,
+                    Some(GOOD_ORIGIN)
+                )
+            )
+            .await,
+            (404, NOT_FOUND_BODY.to_owned())
+        );
+        let with_body = format!(
+            "GET {WORKSPACE_PATH} HTTP/1.1\r\nHost: {GOOD_HOST}\r\nOrigin: {GOOD_ORIGIN}\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx"
+        );
+        assert_eq!(
+            call(addr, &with_body).await,
+            (422, MALFORMED_BODY.to_owned())
+        );
+        let body_wrong_origin = with_body.replace(GOOD_ORIGIN, "https://other.example.com");
+        assert_eq!(
+            call(addr, &body_wrong_origin).await,
+            (403, ORIGIN_BODY.to_owned())
+        );
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    "/api/v1/holdings/acme/field-service/orders/a%2Fb/detail",
+                    GOOD_HOST,
+                    Some(GOOD_ORIGIN)
+                )
+            )
+            .await,
+            (404, NOT_FOUND_BODY.to_owned())
+        );
+        assert_eq!(
+            call(
+                addr,
+                &get(
+                    &format!("{DETAIL_PATH}?x=1"),
+                    GOOD_HOST,
+                    Some("https://other.example.com")
+                )
+            )
+            .await,
+            (403, ORIGIN_BODY.to_owned())
+        );
+        let post = format!(
+            "POST {WORKSPACE_PATH} HTTP/1.1\r\nHost: {GOOD_HOST}\r\nOrigin: {GOOD_ORIGIN}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        assert_eq!(call(addr, &post).await, (405, String::new()));
+        assert_eq!(
+            call(addr, &get(&format!("{WORKSPACE_PATH}/"), GOOD_HOST, Some(GOOD_ORIGIN))).await,
+            (404, String::new())
+        );
+        assert!(seen.lock().unwrap().is_empty());
+        server.abort();
+
+        let (addr, server) = start(Arc::new(FailFake)).await;
+        assert_eq!(
+            call(addr, &get(WORKSPACE_PATH, GOOD_HOST, Some(GOOD_ORIGIN))).await,
+            (
+                403,
+                "{\"error\":{\"code\":\"BACKEND_DENIED\",\"message\":\"Backend denied.\"}}"
+                    .to_owned()
+            )
+        );
+        server.abort();
+
+        let mismatched = serde_json::json!({"context":{},"data":{"order":{"id":"other"}}});
+        let (addr, server) = start(Arc::new(Fake {
+            workspace: mismatched.clone(),
+            detail: mismatched,
+        }))
+        .await;
+        assert_eq!(
+            call(addr, &get(DETAIL_PATH, GOOD_HOST, Some(GOOD_ORIGIN))).await,
+            (503, SOURCE_BODY.to_owned())
+        );
+        server.abort();
     }
 }
