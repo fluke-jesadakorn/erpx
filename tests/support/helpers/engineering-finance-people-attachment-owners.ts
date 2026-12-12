@@ -10,7 +10,6 @@ import {nativeWorkflowCommit} from '@erpx/workflow-server/public/commands';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {prepareAttachmentBinding} from '@erpx/files-server/public/attachments/service';
-import {changeLearningAssignment} from "@erpx/learning-server/public/learning";
 import { requestPayrollCorrection,payrollCorrectionRequestSchema,updateTimeEntry,timeEntryUpdateSchema } from "@erpx/people-payroll-server/public/people-payroll";
 import {createOvertime,commandOvertime} from '@erpx/people-payroll-server/public/overtime';
 import { overtimeDetailsSchema,overtimeCommandSchema } from "@erpx/people-payroll-ui/lib/overtime";
@@ -124,7 +123,23 @@ export async function financePeopleAttachmentOwner(tuple:AttachmentOwnerTuple):P
   if(tuple.targetType==="learning_course")return standard(String(course.id),"learning_courses");
   await publishCourseSeed(db,String(course.id),f.tie.userId);const assignment=await createAssignmentSeed(db,actor,{courseId:String(course.id),courseVersion:2,learnerId:f.claimant.userId,dueDate:"2026-10-31",reason},key());
   if(tuple.componentKind==="record")return standard(String(assignment.id),"learning_assignments");
-  await changeLearningAssignment(f.claimant,String(assignment.id),{action:"start",expectedVersion:1,reason},key());return {...standard(String(assignment.id),"learning_assignments",2),actor:f.claimant,componentRef:"completion",bindingType:"learning_completion",bindAction:(setId,command)=>changeLearningAssignment(f.claimant,String(assignment.id),{action:"complete",expectedVersion:2,attendance:"attended",scoreBps:9200,evidence:reason,reason,attachmentSetIds:[setId]},command)};
+  const assignmentId=String(assignment.id),startedAt=Date.now();await db.batch([db.prepare("UPDATE learning_assignments SET status='in_progress',version=2,updated_at=? WHERE id=? AND version=1").bind(startedAt,assignmentId),db.prepare("INSERT INTO learning_assignment_events(id,assignment_id,version,action,actor_id,reason,status,created_at) VALUES(?,?,2,'start',?,?,'in_progress',?)").bind(`learning-assignment-event-${key()}`,assignmentId,f.claimant.userId,reason,startedAt)]);
+  // The native Rust Learning route owns the assignment command. Seed the
+  // started row above and execute only the retained Files binding effects
+  // plus the completed owner row/event the intake assertions read.
+  let bound:unknown;
+  return {...standard(assignmentId,"learning_assignments",2),actor:f.claimant,componentRef:"completion",bindingType:"learning_completion",bindAction:async(setId,command)=>{
+   if(bound)return bound;
+   const prepared=await prepareAttachmentBinding(db,f.claimant,{attachmentSetIds:[setId],bindingContract:{targetType:"learning_assignment",bindingType:"learning_completion",contexts:[{purposeKey:tuple.purposeKey,componentKind:"action",componentRef:"completion"}]},targetId:assignmentId,expectedTargetVersion:2,commandId:command,bindingId:`${assignmentId}:complete:3`});
+   const now=Date.now();
+   bound=await commitNative(()=>nativeWorkflowCommit(db,f.claimant,command,"learning.assignment.complete",{action:"complete",expectedVersion:2,attachmentSetIds:[setId]},assignmentId,3,{id:assignmentId,status:"completed",version:3},[
+    ...prepared.guards,
+    db.prepare("UPDATE learning_assignments SET status='completed',attendance='attended',score_bps=9200,result_evidence=?,completion_reason=?,version=3,updated_at=? WHERE id=? AND version=2 AND status='in_progress'").bind(reason,reason,now,assignmentId),
+    db.prepare("INSERT INTO learning_assignment_events(id,assignment_id,version,action,actor_id,reason,status,created_at) VALUES(?,?,3,'complete',?,?,'completed',?)").bind(`learning-assignment-event-${command}`,assignmentId,f.claimant.userId,reason,now),
+    ...prepared.steps,
+   ]));
+   return bound;
+  }};
  }
  if(tuple.targetType.startsWith("benefit_"))return benefitsFixture(f,tuple);
  if(tuple.targetType==="time_entry"){
