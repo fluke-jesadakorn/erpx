@@ -4,42 +4,21 @@ import { describe, expect, it } from 'vitest';
 
 const root = resolve(__dirname, '../../..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
-const route =
-  'products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts';
-const reexport =
-  'apps/launcher/src/app/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts';
+const suffix = 'api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts';
+const apps = [
+  'admin', 'assets', 'finance', 'launcher', 'learn', 'legal',
+  'manufacturing', 'people', 'pms', 'pos', 'projects', 'recruit',
+  'sales', 'service', 'supply', 'support',
+] as const;
 const handler = 'modules/collaboration/server/src/adapters/messaging_http.rs';
 const gateway = 'platform/composition/src/private_development_api.rs';
 
-describe('messaging route partially retired to native transport', () => {
-  it('removes only the proven passthrough branches from the Next route', () => {
-    // Retained: overview/history/members transforms, team-create roomId
-    // synthesis, manage purchase wrapper, file download, media upload and
-    // with-files send are TypeScript blockers (file streams deferred).
-    expect(existsSync(resolve(root, route))).toBe(true);
-    expect(existsSync(resolve(root, reexport))).toBe(true);
-    const source = read(route);
-    for (const retired of [
-      'nativeMessagingPeople',
-      'nativeMarkRead',
-      'nativeCreateRoom',
-      'nativeCreateChannel',
-      'nativeSendMessage',
-      'discardMessagingFile',
-    ]) {
-      expect(source, retired).not.toContain(retired);
-    }
-    for (const retained of [
-      'nativeMessagingOverview',
-      'nativeMessagingHistory',
-      'nativeMessagingMembers',
-      'nativeCreateTeam',
-      'nativeMessagingFileContent',
-      'uploadMessagingFile',
-      'manageMessaging',
-      'sendMessagingMessage',
-    ]) {
-      expect(source, retained).toContain(retained);
+describe('messaging route is retired to native transport', () => {
+  it('has no app re-export for messaging in any app', () => {
+    expect(apps).toHaveLength(16);
+    for (const app of apps) {
+      const file = `apps/${app}/src/app/${suffix}`;
+      expect(existsSync(resolve(root, file)), file).toBe(false);
     }
   });
 
