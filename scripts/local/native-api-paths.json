@@ -844,6 +844,10 @@
       "path": "finance/sales/receipts/{id}/issue"
     },
     {
+      "method": "GET",
+      "path": "finance/journals"
+    },
+    {
       "method": "POST",
       "path": "finance/journals"
     },
