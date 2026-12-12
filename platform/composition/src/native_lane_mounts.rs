@@ -12,9 +12,12 @@ use erpx_identity_access_server::public::{
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
+    DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
 };
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CompanyId, FailureKind, HoldingId, RecordId,
+    TimestampMillis, UserId,
+};
 use std::sync::Arc;
 
 /// Routine-template visibility scope operand: the canonical retained
