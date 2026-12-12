@@ -12171,6 +12171,25 @@ async fn assemble_checked(
                 } else {
                     read_configuration
                 };
+                let read_configuration = if config
+                    .finance_journal_reads
+                    .get(&holding.registration.holding_id)
+                    .is_some_and(|companies| companies.contains(company))
+                {
+                    read_configuration.with_attachment_journal_binds(true)
+                } else {
+                    read_configuration
+                };
+                let read_configuration = if let Some(operations_company) = config
+                    .operations_companies
+                    .get(&holding.registration.holding_id)
+                    .and_then(|companies| companies.first())
+                {
+                    read_configuration
+                        .with_project_bind(operations_company.clone(), catalogue.clone())
+                } else {
+                    read_configuration
+                };
                 let workspace_enabled = config
                     .field_service_workspace_reads
                     .contains(&holding.registration.holding_id);
