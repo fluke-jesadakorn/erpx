@@ -457,6 +457,16 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        data: Value,
+    }
+
+    impl Fake {
+        fn ok() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                data: json!({"ok": true}),
+            }
+        }
     }
 
     impl BillingEnrollmentCommandHttpBackend for Fake {
@@ -478,27 +488,26 @@ mod tests {
                     .unwrap()
                     .push(format!("{}:{}", request.holding_slug, label));
                 Ok(BillingEnrollmentCommandHttpResponse {
-                    data: json!({"ok": true}),
+                    data: self.data.clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
         }
     }
 
+    fn target_state(fake: Arc<Fake>) -> BillingEnrollmentCommandHttpState {
+        BillingEnrollmentCommandHttpState::new(vec![BillingEnrollmentCommandHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend: fake,
+        }])
+        .unwrap()
+    }
+
     fn state() -> (BillingEnrollmentCommandHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake {
-            seen: Mutex::new(Vec::new()),
-        });
-        let state = BillingEnrollmentCommandHttpState::new(vec![
-            BillingEnrollmentCommandHttpTarget {
-                host: "holding.erpxbrowser.test:3102".into(),
-                holding_slug: "acme".into(),
-                origin: "http://127.0.0.1:3102".into(),
-                backend: fake.clone(),
-            },
-        ])
-        .unwrap();
-        (state, fake)
+        let fake = Arc::new(Fake::ok());
+        (target_state(fake.clone()), fake)
     }
 
     fn headers(origin: Option<&str>, key: Option<&str>) -> HeaderMap {
@@ -518,6 +527,57 @@ mod tests {
         tokio::runtime::Runtime::new().unwrap().block_on(future)
     }
 
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    // Both the HTTP transport layer and domain validation share this code.
+    const REQUEST_INVALID: (&str, &str) =
+        ("BILLING_REQUEST_INVALID", "Use one bounded Billing request.");
+    const COMMAND_KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_ENROLLMENT_SOURCE_INVALID",
+        "The native Billing enrollment response is unavailable.",
+    );
+    const PLAN_REQUIRED: (&str, &str) = ("PLAN_REQUIRED", "Choose a plan.");
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_ENROLLMENT_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+    const OK_BODY: &str = r#"{"context":{"companyId":"acme-co"},"data":{"ok":true}}"#;
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 64 * 1024)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
+    fn assert_ok(response: Response) {
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, OK_BODY);
+    }
+
     const CHANGE: &[u8] =
         br#"{"version":2,"reason":"Move to priority support","planId":"priority"}"#;
     const CANCEL: &[u8] = br#"{"version":2,"reason":"Cancel hosted service"}"#;
@@ -526,36 +586,41 @@ mod tests {
     #[test]
     fn change_plan_forwards_exact_plan() {
         let (state, fake) = state();
-        let response = block_on(state.change_plan(
+        assert_ok(block_on(state.change_plan(
             &headers(Some("http://127.0.0.1:3102"), Some("billing:change:1")),
             "acme",
             None,
             CHANGE,
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
+        )));
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["acme:change-plan:priority"]
         );
+
+        // A charset parameter and a 180-char key are the exact accepted edges.
+        let mut bounded = headers(Some("http://127.0.0.1:3102"), Some(&"k".repeat(180)));
+        bounded.insert(
+            "content-type",
+            "application/json; charset=utf-8".parse().unwrap(),
+        );
+        assert_ok(block_on(state.change_plan(&bounded, "acme", None, CHANGE)));
     }
 
     #[test]
     fn cancel_and_withdraw_forward_exact_actions() {
         let (state, fake) = state();
-        let response = block_on(state.cancel_hosted(
+        assert_ok(block_on(state.cancel_hosted(
             &headers(Some("http://127.0.0.1:3102"), Some("billing:cancel:1")),
             "acme",
             None,
             CANCEL,
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
-        let response = block_on(state.withdraw(
+        )));
+        assert_ok(block_on(state.withdraw(
             &headers(Some("http://127.0.0.1:3102"), Some("billing:withdraw:1")),
             "acme",
             None,
             WITHDRAW,
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
+        )));
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["acme:cancel-hosted", "acme:withdraw"]
@@ -564,63 +629,393 @@ mod tests {
 
     #[test]
     fn rejects_wrong_origin_holding_key_and_body() {
-        let (state, _) = state();
-        for (origin, slug, key, body) in [
-            (
-                Some("https://evil.test"),
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:change:1");
+
+        assert_error(
+            block_on(state.change_plan(
+                &headers(Some("https://evil.test"), key),
                 "acme",
-                Some("billing:change:1"),
+                None,
                 CHANGE,
-            ),
-            (
-                Some("http://127.0.0.1:3102"),
-                "other",
-                Some("billing:change:1"),
-                CHANGE,
-            ),
-            (Some("http://127.0.0.1:3102"), "acme", None, CHANGE),
-            (
-                Some("http://127.0.0.1:3102"),
+            )),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        assert_error(
+            block_on(state.change_plan(&headers(origin, key), "other", None, CHANGE)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_error(
+            block_on(state.change_plan(&headers(origin, None), "acme", None, CHANGE)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
+            block_on(state.change_plan(
+                &headers(origin, key),
                 "acme",
-                Some("billing:change:1"),
+                None,
                 br#"{"version":2,"reason":"Move to priority support","planId":"priority","extra":true}"#,
-            ),
-        ] {
-            let response =
-                block_on(state.change_plan(&headers(origin, key), slug, None, body));
-            assert!(
-                response.status().is_client_error(),
-                "{origin:?} {slug} {key:?}"
-            );
-        }
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
         // `planId` is not part of the cancel/withdraw transport body.
-        let response = block_on(state.withdraw(
-            &headers(Some("http://127.0.0.1:3102"), Some("billing:withdraw:2")),
-            "acme",
-            None,
-            br#"{"version":2,"reason":"Withdraw pending change","planId":"standard"}"#,
-        ));
-        assert!(response.status().is_client_error());
+        assert_error(
+            block_on(state.withdraw(
+                &headers(origin, Some("billing:withdraw:2")),
+                "acme",
+                None,
+                br#"{"version":2,"reason":"Withdraw pending change","planId":"standard"}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
     }
 
     #[test]
     fn rejects_missing_plan_and_short_reason() {
-        let (state, _) = state();
-        let missing = br#"{"version":2,"reason":"Move to priority support"}"#;
-        let r = block_on(state.change_plan(
-            &headers(Some("http://127.0.0.1:3102"), Some("billing:change:2")),
-            "acme",
-            None,
-            missing,
-        ));
-        assert_eq!(r.status(), StatusCode::CONFLICT);
-        let short = br#"{"version":2,"reason":"no"}"#;
-        let r = block_on(state.cancel_hosted(
-            &headers(Some("http://127.0.0.1:3102"), Some("billing:cancel:2")),
-            "acme",
-            None,
-            short,
-        ));
-        assert!(r.status().is_client_error());
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:change:2");
+
+        // Missing or unknown plan is the domain PLAN_REQUIRED conflict.
+        for body in [
+            &br#"{"version":2,"reason":"Move to priority support"}"#[..],
+            br#"{"version":2,"reason":"Move to priority support","planId":"enterprise"}"#,
+            br#"{"version":2,"reason":"Move to priority support","planId":null}"#,
+        ] {
+            assert_error(
+                block_on(state.change_plan(&headers(origin, key), "acme", None, body)),
+                StatusCode::CONFLICT,
+                PLAN_REQUIRED,
+            );
+        }
+        assert_error(
+            block_on(state.cancel_hosted(
+                &headers(origin, Some("billing:cancel:2")),
+                "acme",
+                None,
+                br#"{"version":2,"reason":"no"}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.withdraw(
+                &headers(origin, Some("billing:withdraw:3")),
+                "acme",
+                None,
+                br#"{"version":-1,"reason":"Withdraw pending change"}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_transport_edges_exact() {
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:change:1");
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+        let good = headers(origin, key);
+
+        assert_error(
+            block_on(state.change_plan(&good, "acme", Some("x=1"), CHANGE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut plain = headers(origin, key);
+        plain.insert("content-type", "text/plain".parse().unwrap());
+        assert_error(
+            block_on(state.change_plan(&plain, "acme", None, CHANGE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_content_type = headers(origin, key);
+        no_content_type.remove("content-type");
+        assert_error(
+            block_on(state.change_plan(&no_content_type, "acme", None, CHANGE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        for bad_key in ["short12", "billing change 1", ""] {
+            assert_error(
+                block_on(state.change_plan(&headers(origin, Some(bad_key)), "acme", None, CHANGE)),
+                invalid,
+                COMMAND_KEY_REQUIRED,
+            );
+        }
+        assert_error(
+            block_on(state.change_plan(
+                &headers(origin, Some(&"k".repeat(181))),
+                "acme",
+                None,
+                CHANGE,
+            )),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+
+        let oversized = vec![b'x'; BODY_LIMIT + 1];
+        assert_error(
+            block_on(state.change_plan(&good, "acme", None, &oversized)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.change_plan(&good, "acme", None, b"{")),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.change_plan(
+                &good,
+                "acme",
+                None,
+                br#"{"version":2,"planId":"priority"}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_origin = headers(origin, key);
+        duplicate_origin.append("origin", "http://127.0.0.1:3102".parse().unwrap());
+        assert_error(
+            block_on(state.change_plan(&duplicate_origin, "acme", None, CHANGE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_key = headers(origin, key);
+        duplicate_key.append("idempotency-key", "billing:change:1".parse().unwrap());
+        assert_error(
+            block_on(state.change_plan(&duplicate_key, "acme", None, CHANGE)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_host = headers(origin, key);
+        no_host.remove("host");
+        assert_error(
+            block_on(state.change_plan(&no_host, "acme", None, CHANGE)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn source_mismatch_is_unavailable_exact() {
+        let fake = Arc::new(Fake {
+            data: json!({"ok": false}),
+            ..Fake::ok()
+        });
+        let state = target_state(fake.clone());
+        let origin = Some("http://127.0.0.1:3102");
+        assert_error(
+            block_on(state.change_plan(
+                &headers(origin, Some("billing:change:1")),
+                "acme",
+                None,
+                CHANGE,
+            )),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+        assert_error(
+            block_on(state.cancel_hosted(
+                &headers(origin, Some("billing:cancel:1")),
+                "acme",
+                None,
+                CANCEL,
+            )),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn configuration_errors_pin_exact_code_and_message() {
+        fn target(host: &str, slug: &str, origin: &str) -> BillingEnrollmentCommandHttpTarget {
+            BillingEnrollmentCommandHttpTarget {
+                host: host.into(),
+                holding_slug: slug.into(),
+                origin: origin.into(),
+                backend: Arc::new(Fake::ok()),
+            }
+        }
+        const HOST: &str = "holding.erpxbrowser.test:3102";
+        const ORIGIN: &str = "http://127.0.0.1:3102";
+        let valid = || target(HOST, "acme", ORIGIN);
+        let cases = vec![
+            vec![valid(), valid()],
+            vec![target("", "acme", ORIGIN)],
+            vec![target(HOST, "", ORIGIN)],
+            vec![target(HOST, &"a".repeat(129), ORIGIN)],
+            vec![target(HOST, "Acme", ORIGIN)],
+            vec![target(HOST, "acme/x", ORIGIN)],
+            vec![target(HOST, "acme", "http://acme.example.test")],
+            vec![target(HOST, "acme", "https://acme.example.test:443")],
+            vec![target(HOST, "acme", "https://acme.example.test/path")],
+        ];
+        for targets in cases {
+            let error = billing_enrollment_command_router(targets).unwrap_err();
+            assert_eq!((error.code, error.message), CONFIGURATION_INVALID);
+        }
+        assert!(billing_enrollment_command_router(vec![valid()]).is_ok());
+    }
+
+    const CHANGE_ROUTE: &str = "/api/v1/holdings/acme/billing/plans/change";
+    const CANCEL_ROUTE: &str = "/api/v1/holdings/acme/billing/hosted/cancel";
+    const WITHDRAW_ROUTE: &str = "/api/v1/holdings/acme/billing/hosted/withdraw";
+    const HOST: &str = "holding.erpxbrowser.test:3102";
+    const ORIGIN: &str = "http://127.0.0.1:3102";
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let router = billing_enrollment_command_router(vec![
+            BillingEnrollmentCommandHttpTarget {
+                host: HOST.into(),
+                holding_slug: "acme".into(),
+                origin: ORIGIN.into(),
+                backend: fake,
+            },
+        ])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_post(path: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        let key = key.map_or_else(String::new, |value| format!("Idempotency-Key: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn router_serves_all_routes_and_rejects_edges_exact() {
+        let fake = Arc::new(Fake::ok());
+        let addr = serve_router(fake.clone()).await;
+        let change = std::str::from_utf8(CHANGE).unwrap();
+        let cancel = std::str::from_utf8(CANCEL).unwrap();
+        let withdraw = std::str::from_utf8(WITHDRAW).unwrap();
+
+        for (route, key, body) in [
+            (CHANGE_ROUTE, "billing:change:1", change),
+            (CANCEL_ROUTE, "billing:cancel:1", cancel),
+            (WITHDRAW_ROUTE, "billing:withdraw:1", withdraw),
+        ] {
+            let (status, head, text) =
+                http_raw(addr, raw_post(route, Some(ORIGIN), Some(key), body)).await;
+            assert_eq!(status, 200, "{route}");
+            assert_eq!(text, OK_BODY, "{route}");
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("cache-control: private, no-store"),
+                "{route}"
+            );
+        }
+
+        // House convention across the billing routers: absent Origin is
+        // served, present Origin must be exact.
+        let (status, _, text) =
+            http_raw(addr, raw_post(CHANGE_ROUTE, None, Some("billing:change:1"), change)).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, OK_BODY);
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(CHANGE_ROUTE, Some("https://evil.test"), Some("billing:change:1"), change),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let duplicate_origin = format!(
+            "POST {CHANGE_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nContent-Type: application/json\r\nOrigin: {ORIGIN}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: billing:change:1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{change}",
+            change.len()
+        );
+        let (status, _, text) = http_raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let oversized = "x".repeat(BODY_LIMIT + 1);
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(CHANGE_ROUTE, Some(ORIGIN), Some("billing:change:1"), &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let get =
+            format!("GET {CHANGE_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n");
+        let (status, _, text) = http_raw(addr, get).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/billing/unknown",
+                Some(ORIGIN),
+                Some("billing:change:1"),
+                change,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
+
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            [
+                "acme:change-plan:priority",
+                "acme:cancel-hosted",
+                "acme:withdraw",
+                "acme:change-plan:priority",
+            ]
+        );
     }
 }
