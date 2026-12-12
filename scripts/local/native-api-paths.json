@@ -547,6 +547,14 @@
       "path": "commerce/posting-setup/rates"
     },
     {
+      "method": "GET",
+      "path": "commerce/posting-setup/prerequisites"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/sales-posting-setup"
+    },
+    {
       "method": "POST",
       "path": "commerce/sales-posting-setup/charts"
     },
