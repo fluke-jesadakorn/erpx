@@ -576,6 +576,10 @@
     },
     {
       "method": "POST",
+      "path": "pms/stripe-refunds"
+    },
+    {
+      "method": "POST",
       "path": "media-publications/order"
     },
     {
