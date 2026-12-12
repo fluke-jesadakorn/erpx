@@ -1,0 +1,18 @@
+//! The Ecommerce owner's supported Rust interface.
+pub mod cart;
+pub mod catalog;
+pub mod channel;
+pub mod ecommerce_http;
+pub mod listing;
+pub mod review;
+pub mod wave2;
+pub mod wave2_http;
+pub mod native_lane_39;
+pub mod native_exec_metric;
+pub mod native_checkout_detail;
+pub mod native_detail_links;
+pub mod native_review_record;
+pub mod ecommerce_read_tail_r3;
+pub mod ecommerce_read_tail_r32;
+pub mod ecommerce_read_tail_r33;
+pub mod native_listing_detail;

@@ -1,4 +1,4 @@
-import { beforeEach,expect,it,vi } from "vitest";
+import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { readFile,readdir } from "node:fs/promises";
 
 const state=vi.hoisted(()=>({
@@ -16,20 +16,20 @@ const state=vi.hoisted(()=>({
   billingReconciliationReady:false,
 }));
 
-vi.mock("@erpx/server-files/public/attachments/scanner",()=>({
+vi.mock("@erpx/files-server/public/attachments/scanner",()=>({
   attachmentScannerReadiness:async(environment:NodeJS.ProcessEnv)=>{
     state.scannerGate=environment.ERPX_ATTACHMENTS_V2??null;
     return {enabled:true,ready:state.scannerReady,engine:state.scannerReady?`ClamAV ${state.scannerVersion}/test`:null,definitionUpdatedAt:state.scannerReady?Date.now():null,error:state.scannerReady?null:"CLAMD_UNAVAILABLE"};
   },
 }));
-vi.mock("@erpx/server-files/public/attachments/preview",()=>({
+vi.mock("@erpx/files-server/public/attachments/preview",()=>({
   attachmentPreviewReadiness:async()=>({ready:state.previewReady,heifConvert:"/private/heif-convert",pdftoppm:"/private/pdftoppm",error:state.previewReady?null:"PREVIEW_UNAVAILABLE"}),
 }));
-vi.mock("@erpx/server-files/public/attachments/feature",()=>({
+vi.mock("@erpx/files-server/public/attachments/feature",()=>({
   attachmentsV2Enabled:()=>state.enabled,
   attachmentUploadsFrozen:()=>state.appFrozen,
 }));
-vi.mock("@erpx/server-billing/public/billing-attachments",()=>({
+vi.mock("@erpx/billing-server/public/billing-attachments",()=>({
   billingEvidenceReadiness:async()=>({
     ready:state.billingScanReady&&state.billingReconciliationReady,
     scanReady:state.billingScanReady,
@@ -39,27 +39,38 @@ vi.mock("@erpx/server-billing/public/billing-attachments",()=>({
     reconciledAt:state.billingReconciliationReady?Date.now():null,
   }),
 }));
-vi.mock("@erpx/server-runtime/public/runtime",()=>({
-  runtimeEnv:async()=>({
-    CONTROL_DB:{prepare:()=>({first:async()=>({
+vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({
+  runtimeEnv:async()=>({CONTROL_DB:{}}),
+}));
+vi.mock("@erpx/platform-runtime-server/public/app-native-sources",()=>({
+  runtimeAppSources:()=>({
+    jobsHeartbeat:async()=>({
       heartbeat_at:state.heartbeatAt,
       details_json:JSON.stringify({attachments:{ready:state.jobsReady,uploadFrozen:state.jobsFrozen}}),
-    })})},
+    }),
   }),
 }));
-vi.mock("@erpx/feature-runtime/lib/holding-registry",()=>({
+vi.mock("@erpx/files-server/public/app-attachment-sources",()=>({
+  appAttachmentSources:()=>({
+    finalReconciliation:async()=>state.holdingFinal?{ready:true}:null,
+  }),
+}));
+vi.mock("@erpx/platform-runtime-ui/lib/holding-registry",()=>({
   resourceSlots:()=>[{id:"h001"}],
   registeredResources:()=>({write:{prepare:()=>({first:async()=>state.holdingFinal?{ready:true}:null})}}),
 }));
 
-vi.mock("@erpx/server-files/public/attachments/readiness",async importActual=>{
-  const actual=await importActual<typeof import("@erpx/server-files/public/attachments/readiness")>();
+vi.mock("@erpx/files-server/public/attachments/readiness",async importActual=>{
+  const actual=await importActual<typeof import("@erpx/files-server/public/attachments/readiness")>();
   return {attachmentRuntimeReadiness:()=>actual.attachmentRuntimeReadiness({...process.env,ERPX_ATTACHMENT_UPLOAD_FREEZE:state.appFrozen?"true":"false"})};
 });
 
-import { GET } from "@erpx/workplace/routes/api/health/route";
+import { GET } from "@erpx/platform-workplace/routes/api/health/route";
 
 beforeEach(()=>{
+  // Keep the pinned scanner contract independent of the developer's local
+  // ClamAV version, which is not part of this unit boundary.
+  vi.stubEnv("ERPX_CLAMAV_VERSION","1.5.4");
   state.enabled=false;
   state.appFrozen=false;
   state.scannerReady=true;
@@ -73,6 +84,7 @@ beforeEach(()=>{
   state.billingScanReady=true;
   state.billingReconciliationReady=false;
 });
+afterEach(()=>vi.unstubAllEnvs());
 
 it("requires the canonical scanner for compatibility traffic while the UI gate is closed",async()=>{
   state.scannerReady=false;
@@ -135,7 +147,7 @@ it("pins the attachment migration order and local-only scanner manifest",async()
   expect(jobsStorageGrant).toContain("GRANT INSERT ON TABLE attachment_storage_ledger");
   expect(control.indexOf("0020_billing_attachment_lifecycle.sql")).toBeLessThan(control.indexOf("0021_billing_attachment_reconciliation.sql"));
   const manifest=JSON.parse(await readFile("ops/macos/clamav/runtime-versions.json","utf8"));
-  expect(manifest).toMatchObject({clamav:{version:"1.5.4"},libheif:{version:"1.23.5"},poppler:{version:"26.09.0"}});
+  expect(manifest).toMatchObject({clamav:{version:"1.5.4"},libheif:{version:"1.23.7"},poppler:{version:"26.11.0"}});
   const config=await readFile("ops/macos/clamav/clamd.conf.example","utf8");
   expect(config).toContain("LocalSocket ");
   expect(config).not.toMatch(/^\s*(?:TCPSocket|TCPAddr)\s/m);

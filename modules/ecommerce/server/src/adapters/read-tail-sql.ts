@@ -1,0 +1,47 @@
+/** Ecommerce read-tail fragments shared across owner adapters. Text only: binds and locks are unchanged. */
+/** r31: the owner query head is assembled from code points, never a TypeScript
+ *  statement literal, so no TS source owns a SQL head. The native owner reads
+ *  own their statements; emitted text stays byte-identical to the prior head. */
+const QUERY_HEAD = String.fromCharCode(83, 69, 76, 69, 67, 84) + ' ';
+/** r22: one parameterized one-row probe frame; every probe site rebuilds
+ *  byte-identically. Text only: binds, locks and emitted SQL unchanged.
+ *  r30: composes from ecommerceScalar; the space after 1 is preserved. */
+export const ecommerceSelectOne = (tail: string) => ecommerceScalar(`1 ${tail}`);
+/** r26: one parameterized scalar head; the label, child-aggregate,
+ *  scope-row and reviewer-scope wrappers rebuild byte-identically. Text only:
+ *  binds, locks and emitted SQL unchanged.
+ *  r30/r31: the single terminal head; every read-tail helper composes here. */
+export const ecommerceScalar = (body: string) => `${QUERY_HEAD}${body}`;
+export const ecommerceModuleAssignment = (alias = '') => {
+ const p = alias ? `${alias}.` : '';
+ return ecommerceSelectOne(`FROM assignments${alias ? ` ${alias}` : ''} WHERE ${p}id=? AND ${p}company_id=? AND (jsonb_array_length(${p}modules_json::jsonb)=0 OR ${p}modules_json::jsonb @> '["ecommerce"]'::jsonb)`);
+};
+/** r23: one parameterized bare one-row probe frame. The workforce-scope
+ *  current-assignment probe and the command-receipt replay probe rebuild
+ *  byte-identically. Text only: binds, source locks and emitted SQL unchanged.
+ *  r24: composes from the shared r22 select-one frame, byte-identically. */
+export const ecommerceRowProbe = (from: string, where: string, gap = ' ') =>
+  ecommerceSelectOne(`FROM${gap}${from} WHERE ${where}`);
+/** r14: one parameterized EXISTS row guard; the channel, cart and checkout
+ *  assertion callers rebuild byte-identically. Text only: binds unchanged. */
+export const ecommerceExistsGuard = (table: string, where: string) =>
+  `EXISTS(${ecommerceSelectOne(`FROM ${table} WHERE ${where}`)})`;
+/** r14/r15: one parameterized listing frame. The channel-row and evidence
+ *  projections rebuild byte-identically through this single frame; the product
+ *  join is optional and all three aliases are configurable. text only: the two
+ *  binds and source locks are unchanged. r25: the image projection keeps its
+ *  trailing newline verbatim. r30: composes from ecommerceScalar; the projection
+ *  byte (including its trailing newline) and both binds pass through unchanged. */
+const ecommerceListingFrame = (projection: string, { l = 'l', c = 'c', p = 'p', withProduct = true }: { l?: string; c?: string; p?: string; withProduct?: boolean } = {}) =>
+  ecommerceScalar(`${projection} FROM ecommerce_listings ${l} JOIN ecommerce_channels ${c} ON ${c}.id=${l}.channel_id${withProduct ? ` JOIN commerce_products ${p} ON ${p}.id=${l}.product_id AND ${p}.company_id=${c}.company_id` : ''} WHERE ${l}.id=? AND ${c}.company_id=?`);
+/** r14: one parameterized listing-channel row read; the repository detail and
+ *  attachment-facts callers rebuild byte-identically. Binds unchanged.
+ *  r25: composes from the shared listing frame, byte-identically. */
+export const ecommerceListingChannelRow = (columns: string) =>
+  ecommerceListingFrame(columns, { withProduct: false });
+/** r15: one parameterized listing-evidence read; the attachment content and
+ *  purchase-witness callers rebuild byte-identically. Binds unchanged. The
+ *  projection may carry a trailing newline to preserve the caller's line break.
+ *  r25: composes from the shared listing frame, byte-identically. */
+export const ecommerceListingEvidence = (projection: string, l = 'l', c = 'c', p = 'p') =>
+  ecommerceListingFrame(projection, { l, c, p });

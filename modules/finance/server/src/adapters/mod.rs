@@ -1,0 +1,180 @@
+pub(crate) mod asset_acquisition_money;
+pub(crate) mod asset_accounting_backend;
+pub(crate) mod asset_accounting_memory;
+pub(crate) mod asset_accounting_postgres;
+pub(crate) mod asset_purchase_source;
+pub(crate) mod attachment_target_source;
+pub(crate) mod attachment_version;
+pub(crate) mod commerce_goods_journal;
+pub(crate) mod commerce_order_money;
+pub(crate) mod commerce_order_party_guard;
+pub(crate) mod due_draft_schedule;
+pub(crate) mod field_attachment_routing;
+pub(crate) mod field_history_candidates;
+pub(crate) mod field_history_money_lines;
+pub(crate) mod finance_invoice_read;
+pub(crate) mod invoice_flow;
+pub(crate) mod invoice_evidence_guard;
+pub(crate) mod invoice_payment_owner;
+pub(crate) mod document_history;
+pub(crate) mod attachment_purchase_scopes;
+pub(crate) mod attachment_command_boundary;
+pub(crate) mod invoice_payment_flow;
+pub(crate) mod journal_flow_guard;
+pub(crate) mod finance_opening;
+pub(crate) mod finance_reports;
+pub(crate) mod finance_setup;
+pub(crate) mod native_r3_posting_prereq;
+pub(crate) mod native_r3_posting_prereq_http;
+pub(crate) mod native_r3_posting_prereq_pg;
+pub(crate) mod initial_history_marker_roots;
+pub(crate) mod journal_list;
+pub(crate) mod journal_list_http;
+pub(crate) mod periods_list;
+pub(crate) mod periods_list_http;
+pub(crate) mod payments_list_http;
+pub(crate) mod finance_report_http;
+pub(crate) mod finance_chart_accounts_backend;
+pub(crate) mod finance_chart_accounts_http;
+pub(crate) mod money_snapshot;
+pub(crate) mod postgres_journal;
+pub(crate) mod postgres_journal_facts;
+pub(crate) mod postgres_journal_review;
+pub(crate) mod raw_field_invoice_marker;
+pub(crate) mod raw_field_journal_marker;
+pub(crate) mod raw_field_payment_allocation_marker;
+pub(crate) mod records_search_policy;
+pub(crate) mod sales_defaults;
+pub(crate) mod sales_invoice_create;
+pub(crate) mod sales_invoice_edit;
+pub(crate) mod sales_invoice_list;
+pub(crate) mod sales_order_credit;
+pub(crate) mod sales_receipts;
+pub(crate) mod sales_receipts_list;
+pub(crate) mod sales_receipts_list_http;
+pub(crate) mod sales_workspace;
+pub(crate) mod sales_workspace_http;
+pub(crate) mod supplier_bill;
+pub(crate) mod supplier_bill_attachment_source;
+pub(crate) mod finance_expansion_work;
+pub(crate) mod refund_work;
+pub(crate) mod supplier_bill_work;
+pub(crate) mod other_flow_work;
+pub(crate) mod supplier_batch_work;
+
+pub(crate) mod postgres_inventory_consumption;
+
+pub(crate) mod journal_batch_wire;
+pub(crate) mod journal_review_wire;
+pub(crate) mod postgres_journal_batch;
+
+pub(crate) mod postgres_journal_detail;
+
+pub(crate) mod postgres_journal_workspace;
+
+pub(crate) mod parts_draft;
+
+pub(crate) mod journal_settlement;
+
+pub(crate) mod field_service_customer;
+
+pub(crate) mod journal_create_wire;
+pub(crate) mod postgres_manual_draft_edit;
+pub(crate) mod postgres_manual_draft_provenance;
+
+pub(crate) mod field_service_completion;
+
+pub(crate) mod field_service_agreement_money;
+
+pub(crate) mod field_service_billing;
+
+pub(crate) mod field_service_invoice_read;
+
+pub(crate) mod field_service_workspace;
+pub(crate) mod field_work;
+
+pub(crate) mod field_service_detail;
+
+pub(crate) mod service_parts_posting;
+pub(crate) mod service_parts_prerequisites;
+
+pub(crate) mod initial_count_finance;
+pub(crate) mod initial_count_posting;
+pub(crate) mod initial_count_readiness;
+pub(crate) mod stock_master_money;
+
+pub(crate) mod service_customer_preparation;
+
+pub(crate) mod service_invoice_posting;
+
+pub(crate) mod service_invoice_post_wire;
+
+pub(crate) mod service_receipt_money;
+
+pub(crate) mod service_receipt;
+
+pub(crate) mod service_receipt_review;
+
+pub(crate) mod service_receipt_bank;
+
+pub(crate) mod customer_receipt;
+
+pub(crate) mod service_receipt_confirm;
+
+pub(crate) mod service_receipt_workspace;
+
+pub(crate) mod service_receipt_runtime;
+
+pub(crate) mod service_no_charge;
+
+pub mod field_journal_evidence;
+
+pub(crate) mod service_package_settlement;
+
+pub(crate) mod generic_payment;
+pub(crate) mod payment_correction;
+
+pub(crate) mod bank_reconciliation;
+pub(crate) mod bank_workspace;
+pub(crate) mod downstream_reads;
+
+pub(crate) mod company_money_read;
+pub(crate) mod company_money_read_http;
+pub(crate) mod expansion_close_http;
+pub mod period_close;
+
+pub mod pos_journal;
+pub mod pos_sources;
+
+pub(crate) mod revenue_recognition;
+pub(crate) mod revenue_recognition_http;
+
+pub(crate) mod supplier_batch;
+
+pub(crate) mod commerce_reservation_party;
+
+pub(crate) mod pms_import_opening_postgres;
+pub(crate) mod pms_entry_money_postgres;
+pub(crate) mod pms_money_capture_postgres;
+pub(crate) mod portal_commerce_locks;
+
+pub(crate) mod finance_owner_write;
+pub(crate) mod finance_owner_write_http;
+pub(crate) mod finance_owner_write_postgres;
+pub(crate) mod hospitality_tax_documents_http;
+pub(crate) mod hospitality_tax_documents_postgres;
+pub mod finance_root_aggregate;
+pub(crate) mod finance_deferred_effects;
+pub(crate) mod native_finance_lock_sql;
+pub(crate) mod native_finance_read_sql;
+pub mod native_lane_1;
+pub mod native_lane_2;
+pub mod native_lane_3;
+pub mod native_lane_4;
+pub mod native_lane_5;
+pub mod native_lane_6;
+pub mod native_lane_7;
+
+pub mod pos_setup;
+
+pub(crate) mod assistant_quota_sql;

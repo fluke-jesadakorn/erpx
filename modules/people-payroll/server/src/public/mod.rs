@@ -1,0 +1,126 @@
+pub mod expense;
+pub mod expense_attachment_read;
+pub mod expense_attachment_authority;
+pub mod expense_flow_facts;
+pub mod expense_posting;
+pub mod expense_payment;
+pub mod expense_payment_save;
+pub mod expense_purchased_read;
+pub mod expense_accounting;
+pub mod expense_route;
+pub mod expense_work;
+pub mod expense_approval;
+pub mod leave_work;
+pub mod lifecycle_review;
+pub mod leave_approval;
+pub mod legacy_approval_init;
+pub mod legacy_approval_route;
+pub mod identity_facts;
+pub mod invitation_person_link;
+pub mod leave;
+pub mod leave_attachment_read;
+pub mod leave_flow_facts;
+pub mod leave_flow_guard;
+pub mod roster_position_exit;
+pub mod workforce;
+pub mod workforce_reference;
+
+pub mod native_command;
+pub mod native_command_http;
+
+pub mod finance_journal_names;
+
+pub mod field_service_worker;
+
+pub mod payroll_accounting;
+
+pub mod payroll_run;
+
+pub mod payroll_run_http;
+
+pub mod payroll_schedule;
+
+pub mod payroll_summary;
+pub mod payroll_work_rows;
+
+pub mod payroll_summary_http;
+
+pub mod journal_flow_people;
+
+pub mod benefit_person;
+pub mod field_service_workspace;
+pub mod learning_person;
+pub mod operations_people;
+pub mod service_count_flow_people;
+pub mod spending_users;
+
+pub mod staff_facts;
+
+pub mod rfq_request_people;
+pub mod workflow_projection_source;
+
+/// Native People workforce directory command HTTP ingress.
+pub mod workforce_http {
+    pub use crate::adapters::workforce_http::{
+        WorkforceHttpBackend, WorkforceHttpFuture, WorkforceHttpKind, WorkforceHttpRequest,
+        WorkforceHttpResponse, WorkforceHttpTarget, workforce_router,
+    };
+}
+pub mod native_lane_6;
+pub mod native_lane_7;
+pub mod native_lane_8;
+pub mod native_lane_9;
+pub mod native_lane_10;
+pub mod overtime_approval;
+pub mod overtime_flow_facts;
+pub mod overtime_work;
+pub mod people_lifecycle_work;
+pub mod expense_ports;
+pub mod people_work_source;
+pub mod retirement_work;
+pub mod calendar_shift_reschedule;
+
+/// Native Holding people-public-directory owner port and router.
+pub mod holding_directory {
+    pub use crate::adapters::holding_directory::*;
+}
+
+/// Native active pay-group options owner port, sqlx execution and router.
+/// Composition mounts `router`/`router_with_reader`; no TypeScript SQL remains.
+pub mod native_pay_group_options {
+    pub use crate::adapters::native_pay_group_options::*;
+}
+
+/// Native people-directory list owner port, sqlx execution and router.
+/// Composition mounts `router_for_holdings`/`router_with_reader`; no TypeScript
+/// SQL remains in this slice.
+pub mod native_people_list {
+    pub use crate::adapters::native_people_list::*;
+}
+pub mod native_r3_worker_people_options;
+pub mod native_r3_project_worker_startup;
+pub mod native_r3_leave_summary;
+pub mod native_r3_expenses;
+pub mod native_r3_self_service;
+pub mod native_r3_people_core;
+pub mod native_r3_leave_requests;
+pub mod native_r3_overtime_requests;
+pub mod native_r3_overtime_commands;
+pub mod native_r3_people_country_packs;
+pub mod native_leave_calendar { pub use crate::adapters::native_leave_calendar::*; }
+pub mod native_r3_staff;
+pub mod native_r3_people_access;
+pub mod native_r3_evaluation;
+pub mod native_r3_roster;
+pub mod native_r3_explorer_detail;
+pub mod native_r3_leave_admin;
+
+pub mod assistant_quota_sql;
+
+/// Caller-unit read plans shared with composition bindings
+/// (Organization member-profile view `work` port).
+pub mod native_read_sql {
+    pub use crate::adapters::native_read_sql::{
+        NativeReadStatement, RD_PROFILE_WORK_MEMBER, read_statement,
+    };
+}

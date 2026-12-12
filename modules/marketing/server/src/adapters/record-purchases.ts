@@ -1,0 +1,51 @@
+import 'server-only';
+import {hasPermission} from '@erpx/platform-contracts/permissions';
+import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
+import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {ApiError} from '@erpx/platform-runtime-server/public/http';
+import type {WorkItem} from '@erpx/work-projection-ui/lib/work-item';
+import {commercePackageEnforcementMode,readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
+import {marketingClockedReportFrameSql} from './marketing-clocked-report-frame';
+import {marketingPurchaseUnionSql} from './marketing-purchase-union-sql';
+import {marketingPurchaseAssetRows,marketingPurchaseCandidateRows,requireMarketingPurchasedRead,type MarketingPurchaseTarget} from '@erpx/marketing-server/adapters/purchases';
+import {marketingModuleMemberSql} from './module-membership';
+import {marketingRecordScopeAuthoritySql} from './record-scope-authority';
+import {marketingSourceIdsSql} from './marketing-source-id-sql';
+import {nativeMarketingReadAll,nativeMarketingReadFirst} from './native-marketing-read';
+import {marketingSourceRowGuardSql} from './attachment-owner-version-guard';
+const nativeIds=marketingSourceIdsSql();
+const rows=marketingPurchaseUnionSql([
+  ["asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id",`(${marketingPurchaseAssetRows}) asset`],
+  ["candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id",`(${marketingPurchaseCandidateRows}) candidate`],
+  ["id,'campaign',company_id,NULL,NULL",'marketing_campaigns'],
+  ["cost.id,'campaign-cost',cost.company_id,NULL,NULL",'marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id'],
+]);
+function scope(actor:WorkContext,id:string,company:string){
+ const history=purchasedCapabilityPredicate('marketing_source.company_id','sales.marketing','history','marketing_clock.now_ms');
+ return {where:`EXISTS(${marketingClockedReportFrameSql('marketing_clock','', '1', rows, 'marketing_source')}marketing_source.id=${id} AND marketing_source.company_id=${company} AND ${hasPermission(actor,'records.read')&&actor.modules.includes('marketing')?'TRUE':'FALSE'} AND (marketing_source.branch_id IS NULL OR ?::text IS NULL OR marketing_source.branch_id=?) AND (marketing_source.department_id IS NULL OR ?::text IS NULL OR marketing_source.department_id=?) AND ${history}
+ AND ${marketingRecordScopeAuthoritySql('marketing_source','marketing_authority')} AND EXISTS(${marketingModuleMemberSql('selected')}))`,args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId]};
+}
+export async function marketingSourceReadScope(database:SqlDatabase,actor:WorkContext,surface:'records'|'staff'|'inbox'){
+ const mode=await commercePackageEnforcementMode();if(mode!=='enforced'){if(mode==='shadow')await readPurchasedAccesses(database,mode,actor.companyId,['sales.marketing']);return {where:'TRUE',args:[] as unknown[]};}
+ const id=surface==='records'?'workspace_records.id':surface==='staff'?'staff_notifications.record_id':'e.source_id',company=surface==='records'?'workspace_records.company_id':surface==='staff'?'staff_notifications.company_id':'e.company_id',type=surface==='staff'?'staff_notifications.record_type':'e.source_type',actual=`${marketingSourceRowGuardSql('('+nativeIds+') native_marketing','native_marketing.id='+id)}`,relevant=surface==='records'?actual:`(${type} IN ('marketing_asset','marketing_candidate','marketing_campaign','marketing_campaign_cost') OR ${actual})`,source=scope(actor,id,company);
+ return {where:`(NOT ${relevant} OR ${source.where})`,args:source.args};
+}
+export async function requireMarketingWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
+ if(await commercePackageEnforcementMode()==='disabled')return;const row=await nativeMarketingReadFirst<{kind:MarketingPurchaseTarget['kind']}>('marketing-record-point',{recordId:id,companyId:actor.companyId},database);
+ if(row)await requireMarketingPurchasedRead(database,actor,{kind:row.kind,id});else if(await nativeMarketingReadFirst<unknown>('marketing-source-exists',{recordId:id},database))throw new ApiError(404,'MARKETING_SOURCE_NOT_FOUND','The original Marketing source is unavailable in this workspace.');
+}
+export async function filterMarketingPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
+ const selected=items.filter(item=>item.type==='marketing_candidate');if(!selected.length||await commercePackageEnforcementMode()!=='enforced')return items;
+ const ids=[...new Set(selected.map(item=>item.id))],access=await readPurchasedAccesses(database,'enforced',actor.companyId,['sales.crm','sales.marketing']);
+ // Misc12 census: head permission (records.write+commerce.read+commerce.sales)
+ // x visible scope (records.read+marketing module) collapse to four fixed
+ // owner variants. The variable IN list rides the closed workIds channel as
+ // a JSON text array (jsonb_array_elements_text); it is provably non-empty
+ // here because the empty-selection guard above returned early and ids are
+ // deduplicated, so the ANY rewrite binds exactly the retired IN semantics.
+ const head=hasPermission(actor,'records.write')&&hasPermission(actor,'commerce.read')&&hasPermission(actor,'commerce.sales'),vis=hasPermission(actor,'records.read')&&actor.modules.includes('marketing');
+ const kind=head?(vis?'marketing-work-filter-true-true':'marketing-work-filter-true-false'):(vis?'marketing-work-filter-false-true':'marketing-work-filter-false-false');
+ const rows=(await nativeMarketingReadAll<{id:string;can_act:boolean}>(kind,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,workIds:JSON.stringify(ids),branchId:actor.branchId,departmentId:actor.departmentId},database)).results,map=new Map(rows.map(row=>[row.id,row]));
+ return items.flatMap(item=>{if(item.type!=='marketing_candidate')return [item];const row=map.get(item.id);if(!row)return [];if(row.can_act&&access['sales.crm'].settleExisting&&access['sales.marketing'].settleExisting)return [item];return [{...item,canAct:false,actionKind:'work' as const,queue:item.queue==='completed'?'completed' as const:'waiting' as const,nextAction:'Review retained Marketing source',flow:item.flow?{...item.flow,canAct:false,canManage:false}:undefined,relationships:(item.relationships??[]).filter(value=>!['assigned','approval'].includes(value))}];});
+}

@@ -1,0 +1,131 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { planSql } from '../../support/collaboration/native-plan';
+
+const adapters = resolve(__dirname, '../../../modules/collaboration/server/src/adapters');
+const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
+const planner = src('notification_statement.rs');
+
+const KINDS = [
+  'social_purchase_actor_feature_head',
+  'social_purchase_actor_exists_head',
+  'social_purchase_actor_cte_head',
+  'social_purchase_actor_cte_close',
+  'work_task_social_purchase_predicate_head',
+  'workforce_actor_scope_exists_head',
+  'project_purchase_source_absent_head',
+  'project_purchase_source_absent_join',
+  'project_purchase_source_absent_tail',
+  'social_post_source_pms_guard_head',
+  'social_post_source_pms_guard_mid',
+  'social_pms_source_fact_exists_head',
+  'social_pms_source_fact_exists_rows_close',
+  'social_pms_source_fact_exists_where',
+  'social_pms_source_fact_exists_id',
+  'social_pms_source_fact_exists_and',
+  'social_pms_source_fact_exists_company',
+  'social_task_origin_guard_head',
+] as const;
+
+const lockRe = /INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|FOR\s+UPDATE|LOCK\s+TABLE|pg_advisory/i;
+
+describe('Social purchase-actor fragments on the native planner (W329, W345)', () => {
+  it('all fragments are owner-registered and read-only', () => {
+    for (const kind of KINDS) {
+      expect(planner).toContain(`"${kind}" =>`);
+      const line = planner.split('\n').find(l => l.includes(`"${kind}" =>`))!;
+      expect(line).not.toMatch(lockRe);
+    }
+    expect(planSql('social_purchase_actor_feature_head')).toContain('SELECT ');
+    expect(planSql('social_purchase_actor_exists_head')).toContain('EXISTS(SELECT ');
+    expect(planSql('social_purchase_actor_cte_head')).toContain('SELECT ');
+    expect(planSql('social_purchase_actor_cte_close')).toBe(') ');
+    expect(planSql('work_task_social_purchase_predicate_head')).toContain('EXISTS(SELECT ');
+    expect(planSql('workforce_actor_scope_exists_head')).toContain('EXISTS(SELECT ');
+    expect(planSql('project_purchase_source_absent_head')).toBe('SELECT 1 FROM (');
+    expect(planSql('social_post_source_pms_guard_head')).toContain('NOT EXISTS(SELECT ');
+    expect(planSql('social_pms_source_fact_exists_head')).toBe('EXISTS(SELECT 1 FROM (');
+    expect(planSql('social_task_origin_guard_head')).toBe('SELECT 1 FROM social_task_origins ');
+  });
+
+  it('head/body compositions reproduce the retired TS helpers byte for byte', () => {
+    expect(planSql('social_purchase_actor_feature_head') + 'PREDICATE').toBe(
+      'SELECT 1 FROM social_purchase_actor WHERE PREDICATE',
+    );
+    expect(planSql('social_purchase_actor_exists_head') + 'PREDICATE)').toBe(
+      'EXISTS(SELECT 1 FROM social_purchase_actor WHERE PREDICATE)',
+    );
+    expect(
+      planSql('social_purchase_actor_cte_head') + 'BODY' + planSql('social_purchase_actor_cte_close'),
+    ).toBe('WITH social_purchase_actor AS MATERIALIZED(SELECT BODY) ');
+    expect(planSql('work_task_social_purchase_predicate_head') + 'post.native_social)').toBe(
+      'EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND post.native_social)',
+    );
+    // W345: workforceActorScopeExists
+    expect(planSql('workforce_actor_scope_exists_head') + 'WHERE_CLAUSE)').toBe(
+      'EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE WHERE_CLAUSE)',
+    );
+    expect(planSql('workforce_actor_scope_exists_head').split('?').length - 1).toBe(3);
+    // W345: projectPurchaseSourceAbsent
+    expect(
+      planSql('project_purchase_source_absent_head') + 'SRC' +
+      planSql('project_purchase_source_absent_join') + 'PURCH' +
+      planSql('project_purchase_source_absent_tail') + 'PREDICATE)',
+    ).toBe(
+      'SELECT 1 FROM (SRC) source JOIN (PURCH) social_project_source ON social_project_source.source_kind=source.kind AND social_project_source.source_id=source.id AND social_project_source.company_id=p.company_id WHERE NOT (PREDICATE)',
+    );
+    // W345: socialPostSourcePmsGuard
+    expect(
+      planSql('social_post_source_pms_guard_head') + 'p' +
+      planSql('social_post_source_pms_guard_mid') + 'TAIL)',
+    ).toBe("NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'TAIL)");
+    // W345: socialPmsSourceFactExists
+    expect(
+      planSql('social_pms_source_fact_exists_head') + 'ROWS' +
+      planSql('social_pms_source_fact_exists_rows_close') + 'ALIAS' +
+      planSql('social_pms_source_fact_exists_where') + 'ALIAS' +
+      planSql('social_pms_source_fact_exists_id') + 'SRC' +
+      planSql('social_pms_source_fact_exists_and') + 'ALIAS' +
+      planSql('social_pms_source_fact_exists_company') + 'COMP)',
+    ).toBe('EXISTS(SELECT 1 FROM (ROWS) ALIAS WHERE ALIAS.id=SRC AND ALIAS.company_id=COMP)');
+    // W345: socialTaskOriginGuard
+    expect('NOT EXISTS(' + planSql('social_task_origin_guard_head') + 'task_read_originTAIL').toBe(
+      'NOT EXISTS(SELECT 1 FROM social_task_origins task_read_originTAIL',
+    );
+  });
+
+  it('the six former read-tail-sql consumers fetch native fragments and the TS file is retired', () => {
+    expect(existsSync(resolve(adapters, 'read-tail-sql.ts'))).toBe(false);
+    const readPolicy = src('work-social-read-policy.ts');
+    expect(readPolicy).toContain("'social_purchase_actor_exists_head'");
+    expect(readPolicy).toContain("'social_purchase_actor_cte_head'");
+    expect(readPolicy).toContain("'social_purchase_actor_feature_head'");
+    expect(readPolicy).toContain("'workforce_actor_scope_exists_head'");
+    expect(readPolicy).toContain("'project_purchase_source_absent_head'");
+    expect(readPolicy).not.toContain('read-tail-sql');
+    const purchases = src('work-social-purchases.ts');
+    expect(purchases).toContain("'social_purchase_actor_cte_head'");
+    expect(purchases).toContain("'social_purchase_actor_cte_close'");
+    expect(purchases).toContain("'social_purchase_actor_feature_head'");
+    expect(purchases).not.toContain('read-tail-sql');
+    const attach = src('messaging-attachment-purchases.ts');
+    expect(attach).toContain("'workforce_actor_scope_exists_head'");
+    expect(attach).not.toContain('read-tail-sql');
+    const workSource = src('work-social-source.ts');
+    expect(workSource).toContain("'social_pms_source_fact_exists_head'");
+    expect(workSource).not.toContain('./read-tail-sql');
+    const policy = src('social-source-policy.ts');
+    expect(policy).toContain("'social_post_source_pms_guard_head'");
+    expect(policy).toContain("'social_post_source_pms_guard_mid'");
+    expect(policy).not.toContain('read-tail-sql');
+    const taskPolicy = src('work-task-read-policy.ts');
+    expect(taskPolicy).toContain("'social_task_origin_guard_head'");
+    expect(taskPolicy).toContain("'social_purchase_actor_feature_head'");
+    expect(taskPolicy).not.toContain('read-tail-sql');
+    const purchase = src('work-task-purchase-source.ts');
+    expect(purchase).toContain("nativeInboxSqlFragment('system','work_task_social_purchase_predicate_head')");
+    expect(purchase).not.toContain('read-tail-sql');
+    expect(purchase).not.toContain('socialTaskOriginGuard');
+  });
+});

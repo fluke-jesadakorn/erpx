@@ -1,20 +1,21 @@
-import {resolveFlow,assignFlowPrimary} from '@erpx/server-workflow/public/flow-routing';
+import {resolveFlow,assignFlowPrimary} from '@erpx/workflow-server/public/flow-routing';
 import { afterEach,beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { applyMigrations, env } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
-import {commerceOwnerTransaction} from "@erpx/server-commerce/public/purchase-boundary";
-import {packageGrantStore,readCompanyPackageGrants} from "@erpx/server-commercial/public/package-grants";
-import {commercePage,saveMaster,saveOrder,transitionOrder,orderSchema} from '@erpx/server-commerce/public/commerce';
-import {getOrder} from '@erpx/server-commerce/public/commerce-order-read';
-import {workOrderRows} from '@erpx/server-commerce/public/commerce';
-import {enrichFlowWork,otherFlowWork} from "@erpx/server-workflow/public/flow-work";
-import {commerceSourceReadScope} from "@erpx/server-commerce/public/record-purchases";
-import {listStaffNotifications} from "@erpx/server-collaboration/public/staff-notifications";
-import {publishInboxEvent,inboxPage,inboxSummary} from "@erpx/server-collaboration/public/inbox";
+import {commerceOwnerTransaction} from "@erpx/commerce-server/public/purchase-boundary";
+import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-server/public/package-grants";
+import {commercePage,saveMaster,saveOrder,transitionOrder,orderSchema} from '@erpx/commerce-server/public/commerce';
+import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
+import {workOrderRows} from '@erpx/commerce-server/public/commerce';
+import {enrichFlowWork,otherFlowWork} from "@erpx/workflow-server/public/flow-work";
+import {commerceSourceReadScope} from "@erpx/commerce-server/public/record-purchases";
+import {listStaffNotifications} from "@erpx/collaboration-server/public/staff-notifications";
+import {publishInboxEvent,inboxPage} from "@erpx/collaboration-server/public/inbox";
+import {nativeInboxSummarySSR} from "@erpx/collaboration-server/public/native-inbox-page";
 import {committedSourceVisibility} from "../../support/helpers/source-writer-visibility";
-import {measureReads} from "@erpx/server-runtime/public/runtime/read-metrics";
+import {measureReads} from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 
-vi.mock("@erpx/server-runtime/adapters/runtime", () => ({
+vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
   holdingResources: async () => ({ write: env.H001_DB, files: env.H001_FILES }),
   runtimeEnv: async () => env,
 }));
@@ -100,7 +101,7 @@ it('filters actual Commerce notifications and Records before limits without chan
  // a non-order Sales reference remains its original owner's responsibility.
  for(const [id,module,title] of [[purchaseId,'procurement','Owner source'],[salesId,'sales','Owner source'],[key(),'sales','Shared owner reference']])await db.prepare("INSERT INTO workspace_records(module_id,id,section_id,title,description,status,fields_json,company_id,created_by,updated_by,created_at,updated_at) VALUES(?,?, 'overview',?,'','draft','{}',?,?,?,?,?)").bind(module,id,title,fixture.company,fixture.owner.userId,fixture.owner.userId,now,now).run();
  vi.stubEnv('ERPX_COMMERCE_PACKAGE_ENFORCEMENT','enforced');await purchased('supply');
- const notices=await listStaffNotifications(db,fixture.owner);expect(notices.map(row=>row.message)).toEqual(['Visible Supply source']);const inbox=await inboxPage(db,fixture.owner,{view:'all',category:'work'});expect(inbox.items.map(row=>row.message)).toEqual(['Visible Supply source','Visible Supply source']);expect((await inboxSummary(db,fixture.owner)).categories.work).toBe(2);
+ const notices=await listStaffNotifications(db,fixture.owner);expect(notices.map(row=>row.message)).toEqual(['Visible Supply source']);const inbox=await inboxPage(db,fixture.owner,{view:'all',category:'work'});expect(inbox.items.map(row=>row.message)).toEqual(['Visible Supply source','Visible Supply source']);expect((await nativeInboxSummarySSR(fixture.owner)).categories.work).toBe(2);
  const scope=await commerceSourceReadScope(db,fixture.owner,'records'),rows=(await db.prepare(`SELECT id,title FROM workspace_records WHERE company_id=? AND ${scope.where} ORDER BY id LIMIT 12`).bind(fixture.company,...scope.args).all<{id:string;title:string}>()).results;expect(rows.map(row=>row.id)).toContain(purchaseId);expect(rows.map(row=>row.id)).not.toContain(salesId);expect(rows.some(row=>row.title==='Shared owner reference')).toBe(true);
  expect(await db.prepare('SELECT COUNT(*) n FROM staff_notifications WHERE company_id=?').bind(fixture.company).first('n')).toBe(106);expect(await db.prepare('SELECT COUNT(*) n FROM inbox_events WHERE company_id=?').bind(fixture.company).first('n')).toBe(212);
  await db.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE id=?').bind(Date.now(),fixture.owner.assignmentId).run();expect(await listStaffNotifications(db,fixture.owner)).toEqual([]);expect((await inboxPage(db,fixture.owner,{view:'all'})).items).toEqual([]);

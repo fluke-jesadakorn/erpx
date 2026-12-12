@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { attachmentPolicy } from "@erpx/server-files/public/attachments/policy";
-import { assertSanitizedEvidenceMetadata, financeOperationsAttachmentPolicies } from "@erpx/server-files/public/attachments/finance-operations-policy";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { attachmentPolicy } from "@erpx/files-server/public/attachments/policy";
+import { assertSanitizedEvidenceMetadata, financeOperationsAttachmentPolicies } from "@erpx/files-server/public/attachments/finance-operations-policy";
+import { FinanceAttachmentFinanceFacts } from "@erpx/finance-server/public/attachments-finance-facts";
+import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+
+vi.mock("@erpx/workflow-server/public/command-assertions", () => ({
+  assertion: () => { throw new Error("The TypeScript attachment guard assertion was retired."); },
+}));
 
 describe("Finance, hospitality, Organization and system attachment policy", () => {
 it("keeps its owner/purpose/component inventory exact and excludes projections and sensitive material", () => {
@@ -42,5 +49,86 @@ it("rejects dangerous filenames and labels even when their generic MIME is other
     ] as const)
       expect(() => assertSanitizedEvidenceMetadata(policy, filename, caption)).toThrow(/must never be uploaded/i);
     expect(() => assertSanitizedEvidenceMetadata(policy, "access-review.pdf", "Identifiers redacted; sanitized findings only")).not.toThrow();
+  });
+});
+
+describe("finance attachment version guard cutover (single Rust command)", () => {
+  const financeTable: Record<string, string> = {
+    finance_billing_correction: "finance_billing_corrections",
+    finance_business_bill: "finance_business_billing_runs",
+    finance_plan_edition: "finance_plan_editions",
+    finance_book_rule: "finance_book_rules",
+    finance_book_adjustment: "finance_book_adjustments",
+    finance_bank_match_group: "finance_bank_match_groups",
+    finance_collection_case: "finance_collection_cases",
+    finance_business_contract: "finance_business_contracts",
+    finance_recognition_run: "finance_recognition_runs",
+    finance_instrument: "finance_instrument_editions",
+    finance_instrument_run: "finance_instrument_runs",
+    finance_asset_policy: "finance_asset_policy_editions",
+    finance_asset_policy_run: "finance_asset_policy_runs",
+    finance_group_report: "finance_group_report_editions",
+    finance_ownership_interest: "finance_ownership_interests",
+    finance_acquisition: "finance_acquisitions",
+    finance_intercompany_pair: "finance_intercompany_document_pairs",
+    finance_journal: "finance_journals",
+    finance_bank_statement: "finance_bank_statements",
+    finance_bank_transaction: "finance_bank_transactions",
+    finance_period: "finance_periods",
+    finance_accrual_schedule: "finance_accrual_schedules",
+    finance_asset: "finance_assets",
+    finance_tax_identity: "finance_tax_identities",
+    finance_lease: "finance_leases",
+    finance_loan: "finance_loans",
+    finance_revenue_contract: "finance_revenue_contracts",
+    finance_payment: "finance_payments",
+    finance_refund_obligation: "finance_refund_obligations",
+    finance_supplier_batch: "finance_supplier_batches",
+  };
+
+  function stubDb() {
+    const prepared: string[] = [];
+    const db = {
+      prepare: (sql: string) => {
+        prepared.push(sql);
+        return {
+          bind: () => ({
+            first: async () => null,
+            all: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }),
+            run: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }),
+          }),
+        };
+      },
+    } as unknown as SqlDatabase;
+    return { db, prepared };
+  }
+
+  it("keeps all 30 Finance targets plus the service targets in the Rust allow-list", () => {
+    expect(Object.keys(financeTable)).toHaveLength(30);
+    const source = readFileSync("modules/finance/server/src/domain/attachment_version.rs", "utf8");
+    for (const targetType of Object.keys(financeTable))
+      expect(source, targetType).toContain(`"${targetType}"`);
+    expect(source).toContain('"invoice_payment"');
+    expect(source).toContain('"supplier_bill"');
+  });
+
+  it("leaves only owner-read facts in the Finance TypeScript adapters", () => {
+    const { db, prepared } = stubDb();
+    expect(Object.keys(FinanceAttachmentFinanceFacts(db))).toEqual(["readOwner1"]);
+    expect(prepared).toHaveLength(0);
+  });
+
+  it("retires every TypeScript guard/step descriptor and SQL facade", () => {
+    for (const file of [
+      "modules/finance/server/src/adapters/native-finance-owner-write.ts",
+      "modules/finance/server/src/adapters/attachments-finance-facts.ts",
+    ]) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toContain("versionGuard");
+      expect(source, file).not.toContain("versionStep");
+      expect(source, file).not.toContain("__nativeWrite");
+      expect(source, file).not.toContain("attachment-version/guard");
+      expect(source, file).not.toContain("attachment-version/step");
+    }
   });
 });

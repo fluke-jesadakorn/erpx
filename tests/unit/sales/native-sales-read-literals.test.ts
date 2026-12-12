@@ -1,0 +1,85 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, test, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
+const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const transport = read('native-sales-read.ts');
+const calendar = read('calendar-customer-followups-facts.ts');
+const metric = read('metric-purchases.ts');
+const obligations = read('package-obligations.ts');
+const executive = read('executive-followup-evidence-sources.ts');
+const followups = read('followups.ts');
+const commerceFacts = read('commerce-facts.ts');
+const pricingPurchases = read('pricing-purchases.ts');
+const commerceOwner = read('commerce-owner-sources.ts');
+const workflowNotification = read('workflow-notification-source.ts');
+
+const deleted = [
+  'SALES_RD_CALENDAR_FOLLOWUPS_TRUE',
+  'SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ',
+  'SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY',
+  'SALES_RD_FOLLOWUP_METRIC_PROJECTION',
+  'SALES_RD_FOLLOWUP_METRIC_SOURCE',
+  'SALES_RD_METRIC_AUTHORITY',
+  'SALES_RD_PACKAGE_SETTLEMENT_SALES',
+  'SALES_RD_PACKAGE_SETTLEMENT_ECOMMERCE',
+  'SALES_LOCK_PACKAGE_OBLIGATIONS',
+  'SALES_RD_PRICE_LIST_ACTIVE',
+  'SALES_RD_PRICE_LIST_ITEMS_ACTIVE',
+  'SALES_GUARD_PRICE_LIST_ACTIVE',
+  'SALES_RD_PRICING_SCOPE_READ',
+  'SALES_RD_PRICING_SCOPE_SALES',
+  'SALES_RD_FOLLOWUP_EVIDENCE_PREFIX',
+  'SALES_RD_NOTIFICATION_BY_FULFILLMENT',
+  'SALES_LOCK_PRICE_LIST_SOURCES',
+] as const;
+
+describe('Sales native read kind literals (lane471 round 3, lane478 round 4, lane484 round 5)', () => {
+  test('calendar, metric and package consumers carry string literals', () => {
+    expect(calendar).toContain("'sales_rd_calendar_followups_purchase_read':'sales_rd_calendar_followups_purchase_deny'");
+    expect(calendar).toContain("'sales_rd_calendar_followups_true'");
+    expect(metric).toContain("const kind=enforced?'sales_rd_followup_metric_source':'sales_rd_followup_metric_projection';");
+    expect(metric).toContain("'sales_rd_metric_authority'");
+    expect(obligations).toContain("const kind=selection==='ecommerce'?'sales_rd_package_settlement_ecommerce':'sales_rd_package_settlement_sales';");
+    expect(obligations).toContain("nativeSalesLock('sales_lock_package_obligations',[],database)");
+    expect(commerceFacts).toContain("nativeSalesReadAll<Row>('sales_rd_price_list_active',[facts.companyId],db)");
+    expect(commerceFacts).toContain("nativeSalesReadAll<Row>('sales_rd_price_list_items_active',[facts.companyId],db)");
+    expect(commerceFacts).toContain("nativeSalesGuard(db,facts.key,facts.guardId,'sales_guard_price_list_active',facts.values)");
+    expect(pricingPurchases).toContain("const kind=permission==='commerce.sales'?'sales_rd_pricing_scope_sales':'sales_rd_pricing_scope_read';");
+    expect(commerceOwner).toContain("nativeSalesLockContract('sales_lock_price_list_sources',database)");
+    expect(commerceOwner).not.toContain('SALES_LOCK_PRICE_LIST_SOURCES');
+  });
+
+  test('deleted constants are gone from transport and consumers, with no dynamic kind', () => {
+    for (const name of deleted) {
+      expect(transport).not.toContain(name);
+      expect(calendar).not.toContain(name);
+      expect(metric).not.toContain(name);
+      expect(obligations).not.toContain(name);
+      expect(commerceFacts).not.toContain(name);
+      expect(pricingPurchases).not.toContain(name);
+    }
+    for (const source of [calendar, metric, obligations, commerceFacts, pricingPurchases, commerceOwner]) {
+      expect(source).not.toContain('`sales_rd_');
+      expect(source).not.toContain('`sales_lock_');
+      expect(source).not.toContain("sales_rd_${");
+      expect(source).not.toContain('sales_rd_\' +');
+    }
+  });
+
+  test('evidence prefix and notification-by-fulfillment kinds are literals, transport consts gone', () => {
+    expect(transport).not.toContain("export const SALES_RD_FOLLOWUP_EVIDENCE_PREFIX = 'sales_rd_followup_evidence_prefix';");
+    expect(transport).not.toContain("export const SALES_RD_NOTIFICATION_BY_FULFILLMENT = 'sales_rd_notification_by_fulfillment';");
+    expect(followups).toContain("'sales_rd_followup_evidence_purchase_read':'sales_rd_followup_evidence_purchase_deny'");
+    expect(followups).toContain("'sales_rd_followup_evidence_true'");
+    expect(followups).not.toContain("nativeSalesPlan('sales_rd_followup_evidence_prefix',[])");
+    expect(followups).not.toContain("${evidencePrefix}");
+    expect(executive).toContain("nativeSalesPlan('sales_rd_followup_evidence_prefix',[])");
+    expect(executive).not.toContain('SALES_RD_FOLLOWUP_EVIDENCE_PREFIX');
+    expect(workflowNotification).toContain("nativeSalesReadFirst<{id:string}>('sales_rd_notification_by_fulfillment',[fulfillmentId],db)");
+    expect(workflowNotification).not.toContain('SALES_RD_NOTIFICATION_BY_FULFILLMENT');
+  });
+});

@@ -1,0 +1,104 @@
+import { readFile, readdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { describe, it, expect, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+
+const adapters = new URL('../../../modules/maintenance/server/src/adapters/', import.meta.url);
+const src = (name: string) => readFile(new URL(name, adapters), 'utf8');
+const srcRoot = resolve(__dirname, '../../../modules/maintenance/server/src');
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+
+/** r31's Calendar alias-row head is unchanged. The package scoped CTEs and the
+ * Work repository reads that shared the head family are now native plans. */
+const head = 'SELECT s.*';
+const stubFragment = 'SELECT s.*,<OWNER> owner_name';
+
+describe('maintenance read-tail r31 alias-row head reuse', () => {
+  it('pins the byte-identical head oracles', () => {
+    expect(sha(head)).toBe('32080fa23a93aaa14f929763ee0e5e7be3eb3a2de0748febf96fdaf1e226a9a4');
+    expect(sha(stubFragment)).toBe('2a47be030e953fdaa1fe031cee5e9505c6a91265ffc4eb790cf62d9547b8d77f');
+  });
+
+  it('retires the TS alias-row and owner-name heads; the calendar read stays native-planned', async () => {
+    await expect(src('read-tail-r30-alias-rows.ts')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(src('record-image-sources.ts')).rejects.toMatchObject({ code: 'ENOENT' });
+    const readHead = await src('read_head.rs');
+    expect(readHead).toContain('render_alias_rows');
+    expect(readHead).toContain('render_record_image');
+    await expect(src('maintenance-owner-name.ts')).rejects.toMatchObject({ code: 'ENOENT' });
+    const { calendarMaintenanceMaintenanceFacts } =
+      await import('../../../modules/maintenance/server/src/adapters/calendar-maintenance-facts');
+
+    // The calendar read now plans through the native registry (kind pinned in
+    // native_read_sql.rs, census sha 58dc6028... for the true shape); with no
+    // native configuration it fails closed before any local prepare.
+    let prepared = '';
+    const db = {
+      prepare(statement: string) {
+        prepared = statement;
+        return { bind() { return this; }, all() { return Promise.resolve({ results: [] }); } };
+      },
+    };
+    await expect(calendarMaintenanceMaintenanceFacts(db as never).read1({
+      value1: 'c', value2: null, value3: null, value4: '', value5: 0, value6: 0,
+      value7: 'mine', value8: '', value9: null, value10: '', value11: 1,
+    })).rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE' });
+    expect(prepared).toBe('');
+    for (const text of [head]) {
+      expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    }
+  });
+
+  it('keeps one head definition, the calendar caller and no inline alias-qualified head', async () => {
+    await expect(src('read-tail-r30-alias-rows.ts')).rejects.toMatchObject({ code: 'ENOENT' });
+    const calendar = await src('calendar-maintenance-facts.ts');
+    expect((JSON.parse(await src('read-head-sources.json')) as { aliasRows: string }).aliasRows).toBe('SELECT {alias}.*{tail}');
+    expect(calendar).toContain('maintenance_rd_calendar_facts_true');
+    expect(calendar).toContain('nativeMaintenanceReadAll');
+    expect(calendar.match(/SELECT/g)).toBeNull();
+    expect(calendar).not.toContain('  SELECT s.*,');
+    expect(calendar).not.toContain('LOCK TABLE');
+  });
+
+  it('leaves retained locks, native reads and cross-owner consumers untouched', async () => {
+    const names = [
+      'package-obligations.ts', 'asset-settlement-refs.ts', 'projection-lookup.ts',
+      'purchase-sources.ts', 'finance-record-sources.ts',
+      'executive-metric-projections.ts', 'work.ts',
+    ];
+    const texts = await Promise.all(names.map(src));
+    expect(texts[0]).toContain('maintenance_rd_package_facts');
+    expect(texts[0]).not.toContain('export const factRow=');
+    expect(texts[0]).not.toContain('LOCK TABLE');
+    expect(texts[1]).not.toContain('settlementRefSource');
+    expect(texts[1]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_settlement_refs",[])');
+    expect(texts[2]).not.toContain('projectionHead =');
+    expect(texts[2]).not.toContain('existsGuardPrefix =');
+    expect(texts[2]).toContain('export const subqueryHead');
+    expect(texts[3]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_purchase_sources",[])');
+    expect(texts[4]).toContain('const journalLineSum=');
+    expect(texts[4]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_finance_sources",[])');
+    expect(texts[5]).toContain('maintenance_rd_exec_metric_asset_downtime_open_default');
+    expect(texts[5]).toContain('nativeMaintenancePlan');
+    expect(texts[6]).not.toContain('SELECT');
+    expect(texts[6]).toContain('maintenance_rd_work_downtime');
+    for (const text of texts) {
+      expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
+    }
+  });
+
+  it('retirement:ts-statements stays strictly below the pre-cutover baseline', async () => {
+    let total = 0;
+    const walk = async (dir: string) => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const p = resolve(dir, entry.name);
+        if (entry.isDirectory()) await walk(p);
+        else if (entry.name.endsWith('.ts')) total += ((await readFile(p, 'utf8')).match(/SELECT/g) ?? []).length;
+      }
+    };
+    await walk(srcRoot);
+    expect(total).toBe(1);
+    expect(total).toBeLessThan(18);
+  });
+});
