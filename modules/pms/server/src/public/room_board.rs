@@ -10,5 +10,6 @@ pub use crate::domain::room_board::{
     PmsBoardSelection, PmsBoardSetup, PmsBoardVisibility, PmsBookingReadiness, PmsListMeta,
     PmsProperty, PmsPropertyRow, PmsPropertySummary, PmsRecord, PmsRoomSummary, PmsSnapshot,
     PmsStaff, PmsWorkspace, booking_readiness, default_date, not_found, read_invalid, read_limit,
-    readiness, readiness_from_facts, record_not_found, redact_config, staff, visible_records,
+    readiness, readiness_from_facts, record_not_found, redact_config, staff, validate_properties,
+    visible_records,
 };
