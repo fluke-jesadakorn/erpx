@@ -6,7 +6,7 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 export type DocumentBytesObject={size:number;arrayBuffer():Promise<ArrayBuffer>};
 export type DocumentStorage={get(key:string):Promise<DocumentBytesObject|null>;head(key:string):Promise<{etag:string}|null>;put(key:string,bytes:Uint8Array,options:{onlyIf:{etagDoesNotMatch:string};httpMetadata:{contentType:string};customMetadata:Record<string,string>}):Promise<unknown>};
 type DocumentIntake={readOnly():boolean;createSet(input:{targetType:"legal_item";targetId:string;componentKind:"record";componentRef:string;purposeKey:"legal_document";expectedTargetVersion:number},key:string,options:{compatibilityAdapter:true}):Promise<{id:string}>;reserve(setId:string,input:{filename:string;mediaType:string;bytes:number},key:string,options:{compatibilityAdapter:true}):Promise<{uploadIntentId:string}>;complete(intentId:string,bytes:ArrayBuffer,options:{compatibilityAdapter:true}):Promise<{sourceId:string;attachmentLinkId:string}>;scan(sourceId:string):Promise<string>;binding(input:{attachmentSetIds:string[];bindingContract:{targetType:"legal_item";bindingType:"legal_document";contexts:{purposeKey:"legal_document";componentKind:"record";componentRef:string}[]};targetId:string;expectedTargetVersion:number;commandId:string;bindingId:string},options:{compatibilityAdapter:true}):Promise<{guards:LegalWrite[];steps:LegalWrite[]}>;content(linkId:string,variant:"original",options:{compatibilityAdapter:true}):Promise<{object:DocumentBytesObject}>};
-type DocumentInspectionSession={write(bytes:Uint8Array):Promise<void>;verify():Promise<Record<string,unknown>>;extract(document:DocumentVersion):Promise<{text:string;pages:{page:number;text:string}[];pageMapping:boolean}>;close():Promise<void>};
+type DocumentInspectionSession={write(bytes:Uint8Array):Promise<void>;extract(document:DocumentVersion):Promise<{text:string;pages:{page:number;text:string}[];pageMapping:boolean}>;close():Promise<void>};
 export type DocumentProvider={docx(body:string):Promise<Uint8Array>;pdf(body:string):Promise<Uint8Array>;prepare():Promise<DocumentInspectionSession>};
 type LegalDocumentRepository={
 approvedVersion(facts:{id:string;}):Promise<{ cycle: number; document_id: string; document_hash: string; } | null>;
@@ -227,13 +227,12 @@ async function documentExport(
   await ports.repository.recordExport({identifier:ports.identifiers.next(),item_id:d.item_id,id:d.id,actorId:a.userId,fact4:`document.export.${format ?? "original"}`,now:ports.clock.now()});
   return {bytes,type,name};
 }
-async function inspectDocument(id:string,kind:"ocr"|"verify"){
+async function inspectDocument(id:string,kind:"ocr"){
  const document=await documentAccess(id),bytes=await authorizedDocumentBytes(document),session=await ports.provider.prepare();
  try{
   await session.write(bytes);
   let result:Record<string,unknown>;
-  if(kind==="verify"){if(document.media_type!=="application/pdf")fail("Signature inspection requires a PDF.");result={...await session.verify(),checksum:document.checksum};}
-  else{const extracted=await session.extract(document),text=extracted.text;let pages=extracted.pages;if(!pages.length)pages=[{page:1,text:text.slice(0,200000)}];let remaining=200000;pages=pages.map(page=>{const text=page.text.slice(0,remaining);remaining-=text.length;return {...page,text};});result={text:text.slice(0,200000),pages,pageMapping:document.object_key?extracted.pageMapping:false,truncated:text.length>200000,checksum:document.checksum,requiresReview:true};}
+  {const extracted=await session.extract(document),text=extracted.text;let pages=extracted.pages;if(!pages.length)pages=[{page:1,text:text.slice(0,200000)}];let remaining=200000;pages=pages.map(page=>{const text=page.text.slice(0,remaining);remaining-=text.length;return {...page,text};});result={text:text.slice(0,200000),pages,pageMapping:document.object_key?extracted.pageMapping:false,truncated:text.length>200000,checksum:document.checksum,requiresReview:true};}
   await documentAccess(id);const inspectionId=ports.identifiers.next();result={...result,inspectionId};
   const changes=await ports.repository.persistInspection([ports.repository.preservationLock(),await ports.repository.insertInspection({inspectionId,id:document.id,kind,resultJson:JSON.stringify(result),actorId:a.userId,now:ports.clock.now(),item_id:document.item_id})]);
   if(changes!==1)fail("Document preservation changed while inspecting. Refresh first.","LEGAL_DOCUMENT_FROZEN",409);

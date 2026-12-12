@@ -1,6 +1,6 @@
 # Native Legal processing and polling
 
-This is an implemented library boundary under verification, not a mounted HTTP API or complete Legal migration. The [delivery plan](../../production-plan.md) and [owner register](../../status/rust-backend-migration.json) retain the remaining work.
+This is an implemented library boundary under verification; the queued Rust Legal worker is the production PDF verification path, and complete Legal migration remains open. The [delivery plan](../../production-plan.md) and [owner register](../../status/rust-backend-migration.json) retain the remaining work.
 
 ## Current viewer reads
 
@@ -38,6 +38,6 @@ The implementation is in [owner status source](../../../modules/legal/server/src
 | Three-state outcome | `domain/pdf_validation.rs` (`ValidationState`, `aggregate`), `application/pdf_validation.rs` | `supervised_entrypoint_preserves_three_state_outcomes_and_offline_trust`, corpus comparisons |
 | Bounded admission/output/time | `pdf_process.rs`, `pdf_resource_limits.rs`, `domain/pdf_verification.rs` | `outer_admission_bounds_all_material_before_child_creation`, `timeout_kills_and_reaps_only_the_owned_child_and_removes_files`, `stdout_and_stderr_are_bounded_and_child_failure_never_passes` |
 | Fail-closed supervisor | `src/pdf_supervisor.rs` | `supervised_entrypoint_fails_closed_without_bounded_operator_material`, `supervised_entrypoint_preserves_three_state_outcomes_and_offline_trust` |
-| Python unreachable from production | `adapters/legal/pdf-validation.ts` invokes only `ERPX_LEGAL_PDF_VERIFIER_BIN`; release scripts copy only the compiled DOCX extractor | source/build audit; the Python B0 validator lives only under `tests/support/legal/pdf-oracle` |
+| Python unreachable from production | Queued Rust Legal worker (`legal-worker` Verify) is the production path; the synchronous TypeScript verifier was retired; release scripts copy only the compiled DOCX extractor | source/build audit; the Python B0 validator lives only under `tests/support/legal/pdf-oracle` |
 
-The independent B0 corpus remains the conformance oracle. `erpx-verify-pdf` is an offline verifier component, not a mounted Legal API, browser acceptance, production release decision or complete owner migration.
+The independent B0 corpus remains the conformance oracle. `erpx-verify-pdf` is invoked by the queued Rust Legal worker; it is not by itself a browser acceptance, production release decision or complete owner migration.

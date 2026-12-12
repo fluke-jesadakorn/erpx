@@ -2491,7 +2491,6 @@
 @source "../../../../modules/legal/server/src/adapters/legal/documents.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/integrations.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/knowledge.ts";
-@source "../../../../modules/legal/server/src/adapters/legal/pdf-validation.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/portal-attachments.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/portal.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/service.ts";
@@ -2517,7 +2516,6 @@
 @source "../../../../modules/legal/server/src/application/documents.ts";
 @source "../../../../modules/legal/server/src/application/integrations.ts";
 @source "../../../../modules/legal/server/src/application/knowledge.ts";
-@source "../../../../modules/legal/server/src/application/pdf-validation.ts";
 @source "../../../../modules/legal/server/src/application/portal-attachments.ts";
 @source "../../../../modules/legal/server/src/application/portal.ts";
 @source "../../../../modules/legal/server/src/application/service.ts";

@@ -1717,7 +1717,6 @@
 @source "../../../../modules/legal/server/src/adapters/legal/law-source-provider.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/law-source-worker.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/operations.ts";
-@source "../../../../modules/legal/server/src/adapters/legal/pdf-validation.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/processing.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/references.ts";
 @source "../../../../modules/legal/server/src/adapters/legal/reminders.ts";
@@ -1762,7 +1761,6 @@
 @source "../../../../modules/legal/server/src/application/law-corpus.ts";
 @source "../../../../modules/legal/server/src/application/law-source-worker.ts";
 @source "../../../../modules/legal/server/src/application/operations.ts";
-@source "../../../../modules/legal/server/src/application/pdf-validation.ts";
 @source "../../../../modules/legal/server/src/application/processing.ts";
 @source "../../../../modules/legal/server/src/application/references.ts";
 @source "../../../../modules/legal/server/src/application/reminders.ts";

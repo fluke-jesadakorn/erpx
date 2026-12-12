@@ -5108,11 +5108,6 @@
           "removalCondition": "execute_legal_trust_command is mounted and the legal route trust.* branch calls the native port; TS trust view/command deleted."
         },
         {
-          "path": "modules/legal/server/src/adapters/legal/pdf-validation.ts",
-          "reason": "TS loads approved trust material and invokes the native erpx-verify-pdf binary for upload-path verification.",
-          "removalCondition": "Native PDF verification/readiness port selects trust material inside the owner transaction and the TS file-writing marshaller is deleted while three-state tests stay green."
-        },
-        {
           "path": "modules/legal/server/src/adapters/legal/knowledge.ts",
           "reason": "TS knowledge/citation read for the Legal workspace and components.",
           "removalCondition": "Native knowledge/corpus read port serves GET legal/knowledge and legal/law-citations and the TS adapter is removed."

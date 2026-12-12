@@ -9,10 +9,8 @@ import {Document,Paragraph,TextRun,Packer} from "docx";
 import {PDFDocument} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type {DocumentProvider} from "@erpx/legal-server/application/documents";
-import {validateSignedPdf} from "@erpx/legal-server/adapters/legal/pdf-validation";
-import type {NativeLane26Actor} from '../native-lane-26/client';
 const exec=promisify(execFile);
-export function legalDocumentProvider(scope:NativeLane26Actor,error:(status:number,code:string,message:string)=>Error):DocumentProvider{return {
+export function legalDocumentProvider(error:(status:number,code:string,message:string)=>Error):DocumentProvider{return {
  docx:async body=>{
     return await Packer.toBuffer(
       new Document({
@@ -68,7 +66,7 @@ export function legalDocumentProvider(scope:NativeLane26Actor,error:(status:numb
     }
     return pdf.save();
 
-},prepare:async()=>{const directory=await mkdtemp(join(tmpdir(),"erpx-legal-")),path=join(directory,"input");return {write:bytes=>writeFile(path,bytes,{mode:0o600}),verify:()=>validateSignedPdf(scope,path,directory),extract:async d=>{
+},prepare:async()=>{const directory=await mkdtemp(join(tmpdir(),"erpx-legal-")),path=join(directory,"input");return {write:bytes=>writeFile(path,bytes,{mode:0o600}),extract:async d=>{
       let text = d.body;
       let pageTexts:{page:number;text:string}[]=[];
       const pageMapping=d.media_type!=="application/vnd.openxmlformats-officedocument.wordprocessingml.document";

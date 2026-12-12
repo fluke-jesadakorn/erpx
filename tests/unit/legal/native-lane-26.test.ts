@@ -509,13 +509,7 @@ describe('native Legal lane 26 executed-copy reads', () => {
     expect(source).not.toMatch(/legalOrderedHistorySql|legalApprovedCycleSql|legalMembershipSql/);
     expect(source).toContain("from '../native-lane-26/client'");
 
-    const validation = fs.readFileSync(
-      path.join(root, 'modules/legal/server/src/adapters/legal/pdf-validation.ts'),
-      'utf8',
-    );
-    expect(validation).not.toContain(TRUST_SQL[0]);
-    expect(validation).not.toMatch(/\.prepare\(/);
-    expect(validation).toContain("from '../native-lane-26/client'");
+    expect(fs.existsSync(path.join(root, 'modules/legal/server/src/adapters/legal/pdf-validation.ts'))).toBe(false);
 
     const trust = fs.readFileSync(
       path.join(root, 'modules/legal/server/src/adapters/legal/trust.ts'),
