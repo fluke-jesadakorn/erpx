@@ -18,9 +18,36 @@ pub struct AccountCompanyChoice {
 /// Picker bound mirrored by the retained TS consumer, which rejects a
 /// Company selection longer than 256 and duplicate Company ids. The SQL
 /// below fetches at most one extra row (LIMIT 257) to detect the overflow.
+/// The consumer also rejects any id or slug failing its `text` rule
+/// (non-empty, at most 8192 UTF-8 bytes); `name` only needs to be a string,
+/// which a Rust `String` always is. The organization slug reaches this file
+/// unvalidated, so the producer must not emit a choice the consumer rejects.
 const MAX_COMPANY_CHOICES: usize = 256;
 fn exceeds_choice_bound(count: usize) -> bool {
     count > MAX_COMPANY_CHOICES
+}
+const MAX_CONSUMER_TEXT_BYTES: usize = 8192;
+fn consumer_text(value: &str) -> bool {
+    !value.is_empty() && value.len() <= MAX_CONSUMER_TEXT_BYTES
+}
+fn unavailable() -> Error {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ACCOUNT_COMPANIES_UNAVAILABLE",
+        "The Company selection is unavailable.",
+    )
+    .into()
+}
+fn consumer_rejects(choices: &[AccountCompanyChoice]) -> bool {
+    if exceeds_choice_bound(choices.len()) {
+        return true;
+    }
+    let mut ids = std::collections::HashSet::new();
+    choices.iter().any(|choice| {
+        !consumer_text(&choice.id)
+            || !consumer_text(&choice.slug)
+            || !ids.insert(choice.id.as_str())
+    })
 }
 fn too_many_choices() -> Error {
     BusinessError::new(
@@ -72,13 +99,19 @@ pub async fn read_account_companies(
         }
     }
     sort_choices(&mut choices);
+    if consumer_rejects(&choices) {
+        return Err(unavailable());
+    }
     account.require_current(c, now).await?;
     Ok(choices)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AccountCompanyChoice, exceeds_choice_bound, sort_choices, too_many_choices};
+    use super::{
+        AccountCompanyChoice, consumer_rejects, consumer_text, exceeds_choice_bound, sort_choices,
+        too_many_choices, unavailable,
+    };
     use erpx_platform_shared_server::public::FailureKind;
 
     fn choice(id: &str, name: &str) -> AccountCompanyChoice {
@@ -129,5 +162,62 @@ mod tests {
             value,
             serde_json::json!({"id": "c-1", "slug": "c-1-slug", "name": "Acme"})
         );
+    }
+
+    /// Retained TS `text(v)`: non-empty and at most 8192 UTF-8 bytes, so a
+    /// multi-byte character counts by bytes, not by characters.
+    #[test]
+    fn consumer_text_matches_retained_ts_byte_bound() {
+        assert!(!consumer_text(""));
+        assert!(consumer_text("a"));
+        assert!(consumer_text(&"a".repeat(8192)));
+        assert!(!consumer_text(&"a".repeat(8193)));
+        assert!(consumer_text(&"é".repeat(4096)));
+        assert!(!consumer_text(&format!("{}a", "é".repeat(4096))));
+    }
+
+    /// Retained TS consumer rejects duplicate Company ids, an empty or
+    /// oversized slug, and an empty id; the producer must reject them first
+    /// instead of emitting a response the consumer refuses whole.
+    #[test]
+    fn consumer_rejects_duplicates_and_invalid_id_or_slug() {
+        assert!(!consumer_rejects(&[choice("c-1", "Acme")]));
+        assert!(consumer_rejects(&[
+            choice("c-1", "Acme"),
+            choice("c-1", "Other"),
+        ]));
+        let mut empty_slug = choice("c-1", "Acme");
+        empty_slug.slug.clear();
+        assert!(consumer_rejects(&[empty_slug]));
+        let mut long_slug = choice("c-1", "Acme");
+        long_slug.slug = "s".repeat(8193);
+        assert!(consumer_rejects(&[long_slug]));
+        let mut empty_id = choice("c-1", "Acme");
+        empty_id.id.clear();
+        assert!(consumer_rejects(&[empty_id]));
+    }
+
+    /// `name` is only a TS string check: empty is accepted. The final-list
+    /// bound mirrors the consumer check as a backstop to the SQL pre-check.
+    #[test]
+    fn consumer_accepts_empty_name_and_enforces_final_bound() {
+        assert!(!consumer_rejects(&[choice("c-0", "")]));
+        let at_bound: Vec<AccountCompanyChoice> = (0..256)
+            .map(|index| choice(&format!("c-{index}"), "Acme"))
+            .collect();
+        assert!(!consumer_rejects(&at_bound));
+        let over_bound: Vec<AccountCompanyChoice> = (0..257)
+            .map(|index| choice(&format!("c-{index}"), "Acme"))
+            .collect();
+        assert!(consumer_rejects(&over_bound));
+    }
+
+    #[test]
+    fn unavailable_error_keeps_code_and_kind() {
+        let super::Error::Business(error) = unavailable() else {
+            panic!("expected business error");
+        };
+        assert_eq!(error.code, "ACCOUNT_COMPANIES_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Unavailable);
     }
 }
