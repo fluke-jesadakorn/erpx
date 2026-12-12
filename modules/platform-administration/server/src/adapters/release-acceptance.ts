@@ -1,4 +1,4 @@
-import {releaseRevisionTable,releaseCurrencyPredicate,latestReleaseIdSql,activeBranchCountSql,businessAcceptanceSetupSql,releaseAcceptanceExistsSql,releaseTableExistsSql} from "./release-predicate";
+import {nativeReleaseGuard} from "./native-release-guard";
 import {nativePlatformLock} from "./native-platform-lock";
 import {nativeReleaseAcceptanceInputFacts,nativeReleaseAcceptanceRow,nativeReleaseAcceptanceLatest,nativeReleaseAcceptanceReviews,nativeReleaseAcceptanceEvidenceRow} from "./native-release-acceptance-read/client";
 import "server-only";
@@ -18,10 +18,6 @@ import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/se
 import {createReleaseAcceptanceApplication,type ReleaseRepository} from "../application/release-acceptance";
 import { nativeReleaseEvents } from '@erpx/collaboration-server/public/native/native-release-events';
 
-/** Code-owned guard SQL repeated across release command steps. Kept here once so
- * owner guards never repeat the same fixed statement in every command step. */
-const RELEASE_VERSION_GUARD_SQL = releaseAcceptanceExistsSql('company_id=? AND id=? AND version=? AND revoked_at IS NULL');
-
 /** Code-owned SQL expressions only. Used by owner, API, queue and scheduled guards. */
 
 
@@ -29,10 +25,10 @@ async function inputsGuard(db: SqlDatabase, actor: WorkContext, key: string, rev
   return [
     await nativeOwnerWrite(db,scope===legalProductionScope.version?'pl_legal_release_revision_init':'pl_release_revision_init',[actor.companyId],`pl-revision:${key}:${scope}`,{companyId:actor.companyId}),
     nativePlatformLock(db,scope===legalProductionScope.version?"pl_lock_legal_release_revision_share":"pl_lock_release_revision_share",[actor.companyId]),
-    assertion(db, key, 'release-configuration', releaseTableExistsSql(releaseRevisionTable(scope), 'company_id=? AND revision=?'), [actor.companyId, revision]),
-    assertion(db, key, 'release-setup', `EXISTS(${businessAcceptanceSetupSql('?', { acceptedVersion: '?' })})`, [actor.companyId, setupVersion]),
-    ...(scope === productionScope.version ? [assertion(db, key, 'release-establishment', `(${activeBranchCountSql('?')})=1`, [actor.companyId]),
-    assertion(db, key, 'release-currency', releaseCurrencyPredicate('?'), [actor.companyId])] : []),
+    nativeReleaseGuard(db, key, 'release-configuration', scope===legalProductionScope.version?'pl_guard_legal_release_configuration':'pl_guard_release_configuration', [actor.companyId, revision]),
+    nativeReleaseGuard(db, key, 'release-setup', 'pl_guard_release_setup', [actor.companyId, setupVersion]),
+    ...(scope === productionScope.version ? [nativeReleaseGuard(db, key, 'release-establishment', 'pl_guard_release_establishment', [actor.companyId]),
+    nativeReleaseGuard(db, key, 'release-currency', 'pl_guard_release_currency', [actor.companyId])] : []),
   ];
 }
 
@@ -65,8 +61,8 @@ function repository(db:SqlDatabase,companyId:string,work?:WorkContext):ReleaseRe
       authorityGuard(db,key,actor,criterion.permission),
       ...(await inputsGuard(db,actor,key,inputs.configurationRevision,inputs.setupVersion,scope)),
       nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id]),
-      assertion(db,key,'release-version',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
-      assertion(db,key,'release-latest',releaseAcceptanceExistsSql(`company_id=? AND id=? AND id=${latestReleaseIdSql('?','?')}`),[actor.companyId,id,actor.companyId,scope]),
+      nativeReleaseGuard(db,key,'release-version','pl_guard_release_version',[actor.companyId,id,input.expectedVersion]),
+      nativeReleaseGuard(db,key,'release-latest','pl_guard_release_latest',[actor.companyId,id,actor.companyId,scope]),
       assertion(db,key,'release-independent','NOT iam_same_person(?,?,?)',[actor.userId,row.requested_by,actor.companyId]),
     ],
     writes:[
@@ -82,7 +78,7 @@ function repository(db:SqlDatabase,companyId:string,work?:WorkContext):ReleaseRe
     guards:[
       authorityGuard(db,key,actor,'organization.manage'),
       nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id]),
-      assertion(db,key,'release-version',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
+      nativeReleaseGuard(db,key,'release-version','pl_guard_release_version',[actor.companyId,id,input.expectedVersion]),
     ],
     writes:[{kind:'pl_release_revoke',values:[now,version,now,actor.companyId,id]}],
     events:[await nativeReleaseEvents(db).revoked({key,companyId:actor.companyId,releaseId:id,version,userId:actor.userId,detail:JSON.stringify(input),now})],
@@ -96,7 +92,7 @@ function repository(db:SqlDatabase,companyId:string,work?:WorkContext):ReleaseRe
     now,
     guards:[
       authorityGuard(db,key,actor,'organization.manage'),
-      assertion(db,key,'release-evidence-current',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
+      nativeReleaseGuard(db,key,'release-evidence-current','pl_guard_release_version',[actor.companyId,id,input.expectedVersion]),
       ...prepared.guards,
     ],
     writes:[{kind:'pl_release_version_step',values:[version,now,actor.companyId,id]}],

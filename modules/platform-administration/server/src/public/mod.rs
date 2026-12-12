@@ -20,6 +20,7 @@ pub mod native_roster_snapshot;
 
 pub mod native_engineering_database_identity;
 pub mod native_lock_plan;
+pub mod release_guard_plan;
 pub mod platform_read_head;
 pub mod native_engineering_verification_read;
 pub mod native_engineering_verification_read_http;
