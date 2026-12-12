@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36943,
+    "revision": 36958,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T15:50:14.958Z",
-      "expiresAt": "2026-12-12T16:20:14.958Z",
+      "heartbeatAt": "2026-12-12T15:51:40.605Z",
+      "expiresAt": "2026-12-12T16:21:40.605Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -50766,14 +50766,14 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Needs composition refund mount + consumer switch before cutover. Stripe pin/template evidence appended.",
+        "nextAction": "G1 landed; PDA pairing+probe next (N153/N125). Claim released by lead.",
         "handoff": {
-          "runId": "run-20261212-muse-lead-r3",
+          "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T11:32:20.200Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-12T15:51:43.828Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Needs composition refund mount + consumer switch before cutover. Stripe pin/template evidence appended."
+          "nextAction": "G1 landed; PDA pairing+probe next (N153/N125). Claim released by lead."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -119561,14 +119561,7 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261212-muse-lead-r4",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T15:11:37.578Z",
-          "heartbeatAt": "2026-12-12T15:50:14.958Z",
-          "expiresAt": "2026-12-12T16:20:14.958Z",
-          "generation": 352
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "fe76859ed0c71d6c84991dd6f1510989f1d46b26",
         "lastPushedSha": "fe76859ed0c71d6c84991dd6f1510989f1d46b26",
@@ -119600,15 +119593,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "OC786/OC814 checkpoint: catch-all remainder (TS listInvoices/listPayments live at HEAD), recorded checks stale (after=2270 unclassified, SHAs unbound, dead crate erpx-server-finance), vitest native-service-invoice 5 failures at HEAD. Next: fix recorded checks at fresh SHA, classify residual, clear vitest, then claim->integrating->migrated.",
+        "blocker": "handoff",
+        "nextAction": "Claim released by lead to unblock integrate.pms.refunds chain (N156 diagnosis). Next: re-claim in finance wave (N122/N157 gateway templates), then journal-list mount+gateway proof.",
         "handoff": {
-          "runId": "run-20261212-muse-lead-r3",
+          "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T13:31:12.014Z",
-          "previousStatus": "ready_for_integration",
+          "at": "2026-12-12T15:51:41.895Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Invoice/payables/payments detail + flip native through fe76859ed0. Next: delete TS catch-all finance branches remainder, then integrating claim with fresh retirement delta."
+          "nextAction": "Claim released by lead to unblock integrate.pms.refunds chain (N156 diagnosis). Next: re-claim in finance wave (N122/N157 gateway templates), then journal-list mount+gateway proof."
         },
         "scopeRefinementRequired": false
       },
@@ -288393,8 +288386,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "N141",
           "claimedAt": "2026-12-12T15:42:10.615Z",
-          "heartbeatAt": "2026-12-12T15:50:14.958Z",
-          "expiresAt": "2026-12-12T16:20:14.958Z",
+          "heartbeatAt": "2026-12-12T15:51:40.605Z",
+          "expiresAt": "2026-12-12T16:21:40.605Z",
           "generation": 352
         },
         "checks": [],
@@ -362885,14 +362878,7 @@
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261212-muse-lead-r4",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T15:40:32.220Z",
-          "heartbeatAt": "2026-12-12T15:50:14.958Z",
-          "expiresAt": "2026-12-12T16:20:14.958Z",
-          "generation": 352
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "fae38afef5c5131eea127fd78eae21bc819ea674",
         "lastPushedSha": "fae38afef5c5131eea127fd78eae21bc819ea674",
@@ -362905,14 +362891,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T15:11:39.519Z",
-          "previousStatus": "integrating",
+          "at": "2026-12-12T15:51:41.214Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "OC784 checkpoint: implementation+sole named check PASS at b816c71417 (25 binaries 395 passed); migrated stamp blocked by B1 retirement-KPI rule (no grounded delta; slice changed no TS, deltas claimed by sales-delivery/execute-command-cut). Await grounded retirement entry or plan rule decision, then claim->integrating->migrated at pushed SHA."
+          "nextAction": "B1 stands (N102 checkpoint): prereq branches deleted, posting-setup/sales-goods guards remain until PDA setup runtime proof. Claim released by lead (N156 chain). Next: PDA setup probe then delete guards."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -362922,7 +362908,7 @@
         "resources": [
           "owner:commerce"
         ],
-        "nextAction": "N102 checkpoint: prereq POST branches + helper deleted from TS catchall (guards retained), test pins flipped, slice pushed. Remaining B1: posting-setup base + sales-goods still fail-closed guards (not deleted) until PDA setup router runtime proof; branch-only retirement has no route-file delta. Next: PDA setup runtime probe, then delete guards + recount."
+        "nextAction": "B1 stands (N102 checkpoint): prereq branches deleted, posting-setup/sales-goods guards remain until PDA setup runtime proof. Claim released by lead (N156 chain). Next: PDA setup probe then delete guards."
       },
       {
         "id": "migrate.collaboration.calendar-announcements",
@@ -362934,14 +362920,7 @@
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261212-muse-lead-r4",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T15:45:51.626Z",
-          "heartbeatAt": "2026-12-12T15:50:14.958Z",
-          "expiresAt": "2026-12-12T16:20:14.958Z",
-          "generation": 352
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "2265b4818e0c736f8406e5bedce701ddc7aa3ade",
         "lastPushedSha": "2265b4818e0c736f8406e5bedce701ddc7aa3ade",
@@ -362954,14 +362933,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261212-muse-lead-r3",
+          "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T11:25:10.718Z",
-          "previousStatus": "ready_for_integration",
+          "at": "2026-12-12T15:51:49.234Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Announcements native: service 2237849322, read dispatch backend 2389c2d8ba, GET template ef100d1646, POST router 7e28e5de68+2265b4818e. Next: integrating claim with fresh retirement delta."
+          "nextAction": "Checkpoint recorded; claim released by lead. Next: N159 A2 patch + PG gates."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -362972,7 +362951,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "N110 checkpoint: TS GET + announcements POST deleted (mount native_lane_mounts, gateway json:843/919, OC754). Remaining: tasks-write people-preparation boundary A2 (N144 sketch ready: 2-file patch, no new trait) + clearance B3/B4; calendar-api suite needs native retarget. Next: apply N144 sketch, cargo test calendar, then claim->integrating->migrated."
+        "nextAction": "Checkpoint recorded; claim released by lead. Next: N159 A2 patch + PG gates."
       },
       {
         "id": "migrate.projects.wbs-purchase-gate",
@@ -363382,7 +363361,7 @@
         "owner": "collaboration",
         "title": "Collaboration calendar appointment lifecycle slice 3",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -363401,12 +363380,12 @@
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261212-muse-lead-r3",
+          "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T11:25:15.989Z",
-          "previousStatus": "ready_for_integration",
+          "at": "2026-12-12T15:51:46.984Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Lifecycle backend arms at 2389c2d8ba + GET templates/mount at ef100d1646 + POST announcements router at 7e28e5de68+2265b4818e. Next: POST calendar/appointments template (absent per 7e28e5de68 body), then integrating claim."
+          "nextAction": "Checkpoint recorded; claim released by lead. Next: N159 A2 patch + tests."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -363418,7 +363397,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Lifecycle backend arms at 2389c2d8ba + GET templates/mount at ef100d1646 + POST announcements router at 7e28e5de68+2265b4818e. Next: POST calendar/appointments template (absent per 7e28e5de68 body), then integrating claim."
+        "nextAction": "Checkpoint recorded; claim released by lead. Next: N159 A2 patch + tests."
       },
       {
         "id": "migrate.runtime.gateway-native-templates",
@@ -363607,16 +363586,16 @@
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 16,
+        "ready_for_integration": 15,
         "integrating": 0,
         "migrated": 2863,
-        "blocked": 466,
+        "blocked": 467,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T15:50:24.522Z",
+    "updatedAt": "2026-12-12T15:51:49.243Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
