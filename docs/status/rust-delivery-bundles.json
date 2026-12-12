@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36790,
+    "revision": 36797,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T12:09:31.489Z",
-      "expiresAt": "2026-12-12T12:39:31.489Z",
+      "heartbeatAt": "2026-12-12T12:36:59.832Z",
+      "expiresAt": "2026-12-12T13:06:59.832Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -301592,16 +301592,29 @@
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
-        "checks": [],
+        "checks": [
+          {
+            "command": "cargo test -p erpx-files-server --locked generic_attachment_bind; cargo test -p erpx-files-server --locked attachment_upload",
+            "result": "passed",
+            "sourceSha": "d0af6d979d15ea4560cf58508adfec2cd93a54d5",
+            "note": "Executor chain at d1933e421a; lead rerun at HEAD: generic_attachment_bind 6 passed + attachment_upload 6 passed (split invocations, cargo single-filter semantics)"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --locked",
+            "result": "passed",
+            "sourceSha": "d0af6d979d15ea4560cf58508adfec2cd93a54d5",
+            "note": "OC112 composition wiring at 930b7d2ed4; zero route callers, dead until ports per body"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, WIP reconciled and no force push performed.",
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261203-g5",
-          "agentId": "worker-files",
-          "at": "2026-12-03T02:34:58.439Z",
+          "runId": "run-20261212-muse-lead-r3",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T12:37:03.253Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, WIP reconciled and no force push performed.",
-          "nextAction": "Worker-files: compose remaining Generic owner target authorization and per-owner CAS in attachment_command_postgres.rs only; composition mount delivered to the lead"
+          "reason": "handoff",
+          "nextAction": "Executor chain (refreshed) + OC112 composition wiring (refreshed) landed but wiring has zero route callers. Next: section 3.3 port callers/route flip, generic owner authorization + per-owner CAS in attachment_command_postgres.rs."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -301610,7 +301623,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Worker-files: compose remaining Generic owner target authorization and per-owner CAS in attachment_command_postgres.rs only; composition mount delivered to the lead"
+        "nextAction": "Executor chain (refreshed) + OC112 composition wiring (refreshed) landed but wiring has zero route callers. Next: section 3.3 port callers/route flip, generic owner authorization + per-owner CAS in attachment_command_postgres.rs."
       },
       {
         "id": "cutover.files.attachment-set-bind",
@@ -363056,7 +363069,7 @@
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T12:09:31.498Z",
+    "updatedAt": "2026-12-12T12:37:03.264Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
