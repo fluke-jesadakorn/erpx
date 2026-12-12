@@ -58,17 +58,50 @@ fn bounded_text(value: &str, min: usize, max: usize) -> Result<String, BusinessE
 }
 
 fn coerce_int(raw: &str) -> Result<i64, BusinessError> {
-    let value: f64 = raw
-        .trim()
-        .parse()
-        .map_err(|_| validation("Expected number, received nan"))?;
-    if !value.is_finite() {
+    // JS `Number(raw)` coercion: trim JS whitespace (incl. U+FEFF), empty
+    // is 0, `0x`/`0b`/`0o` literals are unsigned, and the `inf`/`nan`
+    // spellings Rust accepts are NaN to JS. Zod `.int()` then requires a
+    // safe integer, so `|value| <= 2^53 - 1` is part of the int check.
+    const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+    let value = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let number: f64 = if value.is_empty() {
+        0.0
+    } else if let Some(hex) = value.strip_prefix("0x").or(value.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).map(|v| v as f64).unwrap_or(f64::NAN)
+    } else if let Some(bin) = value.strip_prefix("0b").or(value.strip_prefix("0B")) {
+        u64::from_str_radix(bin, 2).map(|v| v as f64).unwrap_or(f64::NAN)
+    } else if let Some(oct) = value.strip_prefix("0o").or(value.strip_prefix("0O")) {
+        u64::from_str_radix(oct, 8).map(|v| v as f64).unwrap_or(f64::NAN)
+    } else {
+        match value {
+            "Infinity" | "+Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            _ if value.eq_ignore_ascii_case("inf")
+                || value.eq_ignore_ascii_case("infinity")
+                || value.eq_ignore_ascii_case("nan") =>
+            {
+                f64::NAN
+            }
+            _ => value.parse::<f64>().unwrap_or(f64::NAN),
+        }
+    };
+    if !number.is_finite() {
         return Err(validation("Expected number, received nan"));
     }
-    if value.fract() != 0.0 {
+    if number.fract() != 0.0 {
         return Err(validation("Expected integer, received float"));
     }
-    Ok(value as i64)
+    if number > MAX_SAFE {
+        return Err(validation(
+            "Too big: expected int to be <=9007199254740991",
+        ));
+    }
+    if number < -MAX_SAFE {
+        return Err(validation(
+            "Too small: expected int to be >=-9007199254740991",
+        ));
+    }
+    Ok(number as i64)
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -517,6 +550,75 @@ mod tests {
             parse_home_query(&pairs(&[("stream", "all")])).unwrap_err().code,
             "VALIDATION_FAILED"
         );
+    }
+
+    #[test]
+    fn home_query_number_coercion_mirrors_js_number() {
+        // JS Number(): radix literals, JS-whitespace trimming, empty is 0.
+        for (name, raw, expected) in [
+            ("before", "0x10", 16),
+            ("before", "0X1f", 31),
+            ("before", "0b101", 5),
+            ("before", "0o17", 15),
+            ("limit", "0x14", 20),
+            ("before", " 42 ", 42),
+            ("before", "\u{feff}42\u{feff}", 42),
+            ("before", "+42", 42),
+            ("before", "42.", 42),
+            ("before", "1e3", 1000),
+            ("before", "9007199254740991", 9007199254740991),
+            ("before", "0x1FFFFFFFFFFFFF", 9007199254740991),
+        ] {
+            let BetaHomeQuery::Feed(filter) =
+                parse_home_query(&pairs(&[(name, raw)])).unwrap()
+            else {
+                panic!("{name}={raw}");
+            };
+            let actual = if name == "before" {
+                filter.before
+            } else {
+                filter.limit
+            };
+            assert_eq!(actual, Some(expected), "{name}={raw}");
+        }
+        // Empty and whitespace-only coerce to 0, so the range checks fire
+        // with their existing messages (TS: positive / min(1)).
+        for (name, raw, message) in [
+            ("before", "", "Number must be greater than 0"),
+            ("before", "   ", "Number must be greater than 0"),
+            ("limit", "", "Number must be greater than or equal to 1"),
+            ("limit", "0x15", "Number must be less than or equal to 20"),
+            ("before", "+0x10", "Expected number, received nan"),
+            ("before", "-0x10", "Expected number, received nan"),
+            ("before", "0x", "Expected number, received nan"),
+            ("before", "0xG", "Expected number, received nan"),
+            ("before", "0b2", "Expected number, received nan"),
+            ("before", "0o8", "Expected number, received nan"),
+            ("before", "Infinity", "Expected number, received nan"),
+            ("before", "inf", "Expected number, received nan"),
+            (
+                "before",
+                "9007199254740992",
+                "Too big: expected int to be <=9007199254740991",
+            ),
+            (
+                "limit",
+                "9007199254740993",
+                "Too big: expected int to be <=9007199254740991",
+            ),
+            (
+                "before",
+                "-9007199254740992",
+                "Too small: expected int to be >=-9007199254740991",
+            ),
+        ] {
+            let error = parse_home_query(&pairs(&[(name, raw)])).unwrap_err();
+            assert_eq!(
+                (error.code, error.message),
+                ("VALIDATION_FAILED", message),
+                "{name}={raw}"
+            );
+        }
     }
 
     #[test]
