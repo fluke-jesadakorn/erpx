@@ -87,8 +87,9 @@ use erpx_inventory_server::public::stock_count_work::{
 use erpx_inventory_server::public::transfer_work::{
     TransferSourceAccess, TransferWorkActor, read_transfer_work_rows,
 };
+use erpx_people_payroll_server::public::expense_approval::PgExpenseApprovalFull;
 use erpx_people_payroll_server::public::expense_work::{
-    ExpenseWorkActor, ExpenseWorkPurchase, read_expense_work_rows_pg,
+    ExpenseWorkActor, ExpenseWorkPurchase, read_expense_work_rows,
 };
 use erpx_people_payroll_server::public::leave_approval::PgLeaveApprovalFull;
 use erpx_people_payroll_server::public::leave_work::{
@@ -3533,7 +3534,17 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     })
                 }
             };
-            let rows = read_expense_work_rows_pg(connection, &actor, purchase.as_ref(), now).await?;
+            let mut approval = PgExpenseApprovalFull::new(
+                crate::expenses_flow::WorkflowExpenseFlowAdapter::new(),
+            );
+            let rows = read_expense_work_rows(
+                connection,
+                &actor,
+                purchase.as_ref(),
+                &mut approval,
+                now,
+            )
+            .await?;
             Ok(rows
                 .into_iter()
                 .map(|row| ExpenseWorkRow {

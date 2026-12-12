@@ -76,6 +76,8 @@ mod work_expense_probe;
 mod employee_request_probe;
 mod work_probe;
 #[cfg(feature = "existing-business")]
+pub(crate) mod expenses_flow;
+#[cfg(feature = "existing-business")]
 pub mod workflow_projection_worker;
 
 #[cfg(feature = "existing-business")]
