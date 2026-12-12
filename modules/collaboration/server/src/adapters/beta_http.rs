@@ -170,11 +170,19 @@ fn percent_decode(value: &str) -> String {
                 index += 1;
             }
             b'%' if index + 2 < bytes.len() => {
-                let hex = |at: usize| -> u8 {
-                    (bytes[at] as char).to_digit(16).unwrap_or(0) as u8
-                };
-                out.push(hex(index + 1) * 16 + hex(index + 2));
-                index += 3;
+                // Match URLSearchParams: only a valid hex pair decodes;
+                // an invalid sequence such as "%zz" stays literal.
+                let hex = |at: usize| (bytes[at] as char).to_digit(16);
+                match (hex(index + 1), hex(index + 2)) {
+                    (Some(hi), Some(lo)) => {
+                        out.push(hi as u8 * 16 + lo as u8);
+                        index += 3;
+                    }
+                    _ => {
+                        out.push(b'%');
+                        index += 1;
+                    }
+                }
             }
             byte => {
                 out.push(byte);
@@ -381,11 +389,15 @@ mod tests {
     }
 
     async fn start(seen: Arc<Mutex<Vec<String>>>) -> std::net::SocketAddr {
+        start_backend(Arc::new(Probe { seen })).await
+    }
+
+    async fn start_backend(backend: Arc<dyn BetaBackend>) -> std::net::SocketAddr {
         let router = beta_router(vec![BetaHttpTarget {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),
             origin: "https://acme.example.test".into(),
-            backend: Arc::new(Probe { seen }),
+            backend,
         }])
         .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -510,6 +522,194 @@ mod tests {
                 }),
             }])
             .is_err()
+        );
+    }
+
+    #[test]
+    fn percent_decode_keeps_invalid_sequences_literal() {
+        // URLSearchParams leaves "%zz", "%2z" and a trailing "%2" as-is,
+        // decodes valid hex pairs, and turns '+' into a space.
+        assert_eq!(percent_decode("%zz%2z%2%41a+b"), "%zz%2z%2Aa b");
+        assert_eq!(percent_decode("caf%C3%A9"), "café");
+        assert_eq!(percent_decode("%74ag"), "tag");
+    }
+
+    fn raw_body(text: &str) -> &str {
+        text.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    #[tokio::test]
+    async fn exact_success_error_bodies_and_size_boundary() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = start(seen.clone()).await;
+
+        let (status, _, text) = http(
+            addr,
+            &get("/api/v1/holdings/acme/beta/home?tag=NEWS&filter=following&limit=5"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(raw_body(&text), "{\"data\":[{\"id\":\"p1\"}]}");
+        let (status, _, text) = http(
+            addr,
+            &get("/api/v1/holdings/acme/beta/home?post=p9"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(raw_body(&text), "{\"data\":[{\"id\":\"p9\"}]}");
+        let (status, body, _) = http(
+            addr,
+            &get("/api/v1/holdings/acme/posts/p1/task-source?commentId=c2&commentId=c1"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data": {"post": {"id": "p1"}, "hash": "h"}})
+        );
+        let (status, body, _) = http(addr, &post_task("{}", Some("task-key-0001"))).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data": {"id": "t1", "state": "open", "existing": true}})
+        );
+
+        // betaBody order: size and JSON run before the Idempotency-Key rule.
+        let (status, _, text) = http(addr, &post_task("not-json", None)).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"INVALID_JSON\",\"message\":\"Provide a JSON request.\"}}"
+        );
+        let (status, _, text) = http(addr, &post_task("", Some("task-key-0001"))).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"INVALID_JSON\",\"message\":\"Provide a JSON request.\"}}"
+        );
+        let (status, _, text) = http(addr, &post_task("{}", None)).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"Provide an Idempotency-Key.\"}}"
+        );
+        // 24001 bytes with no key still fails 413 first (TS `> 24000`).
+        let oversize = format!("{{\"a\":\"{}\"}}", "x".repeat(23_995));
+        assert_eq!(oversize.len(), 24_003);
+        let (status, _, text) = http(addr, &post_task(&oversize, None)).await;
+        assert_eq!(status, 413);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"INPUT_TOO_LARGE\",\"message\":\"Please shorten your request.\"}}"
+        );
+        // Exactly 24000 bytes is accepted.
+        let exact = format!("{{\"a\":\"{}\"}}", "x".repeat(23_992));
+        assert_eq!(exact.len(), MAX_BODY);
+        let (status, body, _) = http(addr, &post_task(&exact, Some("task-key-0001"))).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["existing"], true);
+
+        // Origin is checked before the body and the key, as in betaBody.
+        let raw = "POST /api/v1/holdings/acme/posts/p1/task HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://evil.example.test\r\nContent-Type: application/json\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json";
+        let (status, _, text) = http(addr, raw).await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the application origin.\"}}"
+        );
+
+        let (status, _, text) = http(
+            addr,
+            &get("/api/v1/holdings/other/beta/home"),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+
+        for (query, message) in [
+            ("limit=21", "Number must be less than or equal to 20"),
+            ("limit=0", "Number must be greater than or equal to 1"),
+            ("limit=abc", "Expected number, received nan"),
+        ] {
+            let (status, _, text) =
+                http(addr, &get(&format!("/api/v1/holdings/acme/beta/home?{query}"))).await;
+            assert_eq!(status, 422, "{query}");
+            assert_eq!(
+                raw_body(&text),
+                format!(
+                    "{{\"error\":{{\"code\":\"VALIDATION_FAILED\",\"message\":\"{message}\"}}}}"
+                ),
+                "{query}"
+            );
+        }
+
+        // First-value query reads; invalid percent sequences stay literal.
+        for path in [
+            "/api/v1/holdings/acme/beta/home?tag=%zz&limit=1",
+            "/api/v1/holdings/acme/beta/home?tag=ONE&tag=two&limit=1",
+            "/api/v1/holdings/acme/beta/home?tag=caf%C3%A9&limit=1",
+        ] {
+            let (status, _, _) = http(addr, &get(path)).await;
+            assert_eq!(status, 200, "{path}");
+        }
+
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                "feed:news:true:5".to_owned(),
+                "view:p9".to_owned(),
+                "source:p1:2".to_owned(),
+                "task:p1:task-key-0001".to_owned(),
+                "task:p1:task-key-0001".to_owned(),
+                "feed:%zz:false:1".to_owned(),
+                "feed:one:false:1".to_owned(),
+                "feed:café:false:1".to_owned(),
+            ]
+        );
+    }
+
+    struct ConflictBackend;
+
+    impl BetaBackend for ConflictBackend {
+        fn home<'a>(&'a self, _request: BetaHomeRequest<'a>) -> BetaFuture<'a, Value> {
+            Box::pin(async move { Err(conflict()) })
+        }
+
+        fn task_source<'a>(
+            &'a self,
+            _request: BetaTaskSourceRequest<'a>,
+        ) -> BetaFuture<'a, Value> {
+            Box::pin(async move { Err(conflict()) })
+        }
+
+        fn task<'a>(&'a self, _request: BetaTaskRequest<'a>) -> BetaFuture<'a, Value> {
+            Box::pin(async move { Err(conflict()) })
+        }
+    }
+
+    fn conflict() -> BusinessError {
+        BusinessError::new(
+            FailureKind::Conflict,
+            "SOURCE_CHANGED",
+            "A selected comment is unavailable. Review the conversation again.",
+        )
+    }
+
+    #[tokio::test]
+    async fn backend_conflict_error_body_is_exact() {
+        let addr = start_backend(Arc::new(ConflictBackend)).await;
+        let (status, _, text) = http(
+            addr,
+            &get("/api/v1/holdings/acme/posts/p1/task-source?commentId=c1"),
+        )
+        .await;
+        assert_eq!(status, 409);
+        assert_eq!(
+            raw_body(&text),
+            "{\"error\":{\"code\":\"SOURCE_CHANGED\",\"message\":\"A selected comment is unavailable. Review the conversation again.\"}}"
         );
     }
 }
