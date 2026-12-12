@@ -9,8 +9,8 @@ use std::{future::Future, pin::Pin};
 use erpx_platform_shared_server::public::BusinessError;
 
 use super::domain::{
-    is_publishable_purpose, is_publishable_target, stable_id, CreatePublicationInput,
-    PublicationList, PublicationRow,
+    CreatePublicationInput, PublicationList, PublicationRow, is_publishable_purpose,
+    is_publishable_target, stable_id,
 };
 
 pub type PublicationFuture<'a, T> =
@@ -62,7 +62,8 @@ pub trait PublicationStore: Send + Sync {
         can_manage: bool,
     ) -> PublicationFuture<'_, PublicationList>;
     fn source(&self, company: &str, link_id: &str) -> PublicationFuture<'_, Option<SourceLink>>;
-    fn publication(&self, company: &str, id: &str) -> PublicationFuture<'_, Option<PublicationRow>>;
+    fn publication(&self, company: &str, id: &str)
+    -> PublicationFuture<'_, Option<PublicationRow>>;
     fn create(
         &self,
         files: std::sync::Arc<dyn PublicationFileStore>,
@@ -95,7 +96,11 @@ pub struct PreparedCreate {
 }
 
 fn not_found(code: &'static str, message: &'static str) -> BusinessError {
-    BusinessError::new(erpx_platform_shared_server::public::FailureKind::NotFound, code, message)
+    BusinessError::new(
+        erpx_platform_shared_server::public::FailureKind::NotFound,
+        code,
+        message,
+    )
 }
 
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
@@ -103,7 +108,11 @@ fn invalid(code: &'static str, message: &'static str) -> BusinessError {
 }
 
 fn conflict(code: &'static str, message: &'static str) -> BusinessError {
-    BusinessError::new(erpx_platform_shared_server::public::FailureKind::Conflict, code, message)
+    BusinessError::new(
+        erpx_platform_shared_server::public::FailureKind::Conflict,
+        code,
+        message,
+    )
 }
 
 /// Complete create flow. Preconditions are external to the transaction; the

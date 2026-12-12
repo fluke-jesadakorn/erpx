@@ -47,7 +47,11 @@ fn invalid(message: &'static str) -> BusinessError {
     BusinessError::invalid("VALIDATION_FAILED", message)
 }
 
-fn text<'a>(object: &'a serde_json::Map<String, Value>, key: &str, max: usize) -> Result<&'a str, BusinessError> {
+fn text<'a>(
+    object: &'a serde_json::Map<String, Value>,
+    key: &str,
+    max: usize,
+) -> Result<&'a str, BusinessError> {
     let value = object
         .get(key)
         .and_then(Value::as_str)

@@ -86,10 +86,9 @@ fn valid_origin(origin: &str) -> bool {
         .or_else(|| origin.strip_prefix("http://"));
     rest.is_some_and(|host| {
         !host.is_empty()
-            && !host.bytes().any(|b| {
-                b.is_ascii_whitespace()
-                    || matches!(b, b'/' | b'?' | b'#' | b'@' | b'\\')
-            })
+            && !host
+                .bytes()
+                .any(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'?' | b'#' | b'@' | b'\\'))
     })
 }
 
@@ -97,7 +96,10 @@ fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, 
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
-        return Err(invalid("MEDIA_PUBLICATIONS_INVALID", "Use one bounded request."));
+        return Err(invalid(
+            "MEDIA_PUBLICATIONS_INVALID",
+            "Use one bounded request.",
+        ));
     }
     first
         .map(|value| {
@@ -236,9 +238,11 @@ pub fn media_publications_router(
             "/api/v1/holdings/{holding_slug}/media-publications",
             get(list).post(create),
         )
-        .with_state(from_state(targets.into_iter().map(|target| {
-            (target, store.clone(), files.clone())
-        }))?))
+        .with_state(from_state(
+            targets
+                .into_iter()
+                .map(|target| (target, store.clone(), files.clone())),
+        )?))
 }
 
 /// Per-holding constructor: each `(target, pool)` pair owns its own store while
@@ -268,17 +272,35 @@ async fn list(
         let company = identity(request.headers(), CONTEXT_COMPANY)?;
         let target_type = query_value(&request, "targetType")
             .filter(|value| !value.is_empty() && value.len() <= 80)
-            .ok_or_else(|| invalid("PUBLICATION_TARGET_REQUIRED", "Choose a public media owner."))?;
+            .ok_or_else(|| {
+                invalid(
+                    "PUBLICATION_TARGET_REQUIRED",
+                    "Choose a public media owner.",
+                )
+            })?;
         let target_id = query_value(&request, "targetId")
             .filter(|value| !value.is_empty() && value.len() <= 180)
-            .ok_or_else(|| invalid("PUBLICATION_TARGET_REQUIRED", "Choose a public media owner."))?;
-        let manage = matches!(unique_header(request.headers(), MANAGE_HEADER)?, Some("true"));
+            .ok_or_else(|| {
+                invalid(
+                    "PUBLICATION_TARGET_REQUIRED",
+                    "Choose a public media owner.",
+                )
+            })?;
+        let manage = matches!(
+            unique_header(request.headers(), MANAGE_HEADER)?,
+            Some("true")
+        );
         let payload = target
             .store
             .list(&company, &target_type, &target_id, manage)
             .await?;
-        serde_json::to_value(payload)
-            .map_err(|_| BusinessError::new(FailureKind::Unavailable, "MEDIA_PUBLICATIONS_UNAVAILABLE", "The native media publication service is unavailable."))
+        serde_json::to_value(payload).map_err(|_| {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "MEDIA_PUBLICATIONS_UNAVAILABLE",
+                "The native media publication service is unavailable.",
+            )
+        })
     }
     .await;
     match result {
@@ -301,7 +323,12 @@ async fn create(
             }
         }
         let key = unique_header(&headers, KEY_HEADER)?
-            .ok_or_else(|| invalid("COMMAND_KEY_REQUIRED", "A valid Idempotency-Key is required."))
+            .ok_or_else(|| {
+                invalid(
+                    "COMMAND_KEY_REQUIRED",
+                    "A valid Idempotency-Key is required.",
+                )
+            })
             .and_then(CommandKey::new)?;
         let company = identity(&headers, CONTEXT_COMPANY)?;
         let user = identity(&headers, CONTEXT_USER)?;
@@ -346,7 +373,9 @@ mod tests {
     use crate::adapters::native_media_publications::application::{
         PreparedCreate, PublicationFuture, PublicationObject, SourceLink,
     };
-    use crate::adapters::native_media_publications::domain::{PublicationList, PublicationRow, stable_id};
+    use crate::adapters::native_media_publications::domain::{
+        PublicationList, PublicationRow, stable_id,
+    };
     use erpx_platform_runtime_server::public::http_support::serve;
     use std::sync::Mutex;
 
@@ -426,13 +455,15 @@ mod tests {
             *self.writes.lock().unwrap() += 1;
             let mut result = row();
             result.id = request.id.clone();
-            let object_key = format!(
-                "{}/published/{}/r1",
-                request.holding_id, request.id
-            );
+            let object_key = format!("{}/published/{}/r1", request.holding_id, request.id);
             Box::pin(async move {
                 files
-                    .put_once(&object_key, &[1, 2, 3, 4, 5, 6, 7, 8], "image/webp", "abc123")
+                    .put_once(
+                        &object_key,
+                        &[1, 2, 3, 4, 5, 6, 7, 8],
+                        "image/webp",
+                        "abc123",
+                    )
                     .await?;
                 Ok(result)
             })
@@ -464,16 +495,9 @@ mod tests {
         }
     }
 
-    async fn serve_probe(
-        probe: Probe,
-        files: Files,
-    ) -> (u16, tokio::task::JoinHandle<()>) {
-        let router = media_publications_router(
-            Arc::new(probe),
-            Arc::new(files),
-            vec![target()],
-        )
-        .unwrap();
+    async fn serve_probe(probe: Probe, files: Files) -> (u16, tokio::task::JoinHandle<()>) {
+        let router =
+            media_publications_router(Arc::new(probe), Arc::new(files), vec![target()]).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -543,13 +567,19 @@ mod tests {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe { writes, stored: stored.clone() },
+            Probe {
+                writes,
+                stored: stored.clone(),
+            },
             Files(stored),
         )
         .await;
         let (status, raw, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            &get("acme.jesadakorn.com", "targetType=holding_brand&targetId=acme"),
+            &get(
+                "acme.jesadakorn.com",
+                "targetType=holding_brand&targetId=acme",
+            ),
         )
         .await;
         server.abort();
@@ -557,14 +587,20 @@ mod tests {
         assert_eq!(body["data"]["targetType"], "holding_brand");
         assert_eq!(body["data"]["orderVersion"], 1);
         assert_eq!(body["data"]["items"][0]["source_link_id"], "link-1");
-        assert!(raw.to_ascii_lowercase().contains("cache-control: private, no-store"));
+        assert!(
+            raw.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
     }
 
     #[tokio::test]
     async fn get_requires_target() {
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe { writes: Arc::new(Mutex::new(0)), stored: stored.clone() },
+            Probe {
+                writes: Arc::new(Mutex::new(0)),
+                stored: stored.clone(),
+            },
             Files(stored),
         )
         .await;
@@ -582,15 +618,30 @@ mod tests {
     async fn post_returns_201_and_stores_one_object() {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
-        let (port, server) = serve_probe(Probe { writes: writes.clone(), stored: stored.clone() }, Files(stored.clone())).await;
+        let (port, server) = serve_probe(
+            Probe {
+                writes: writes.clone(),
+                stored: stored.clone(),
+            },
+            Files(stored.clone()),
+        )
+        .await;
         let (status, _, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            &post("acme.jesadakorn.com", "https://acme.jesadakorn.com", "key-00000001", &body()),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &body(),
+            ),
         )
         .await;
         server.abort();
         assert_eq!(status, 201);
-        assert_eq!(body["data"]["id"], stable_id("company-1", "user-1", "key-00000001"));
+        assert_eq!(
+            body["data"]["id"],
+            stable_id("company-1", "user-1", "key-00000001")
+        );
         assert_eq!(*writes.lock().unwrap(), 1);
         let expected = format!(
             "holding-1/published/{}/r1",
@@ -603,18 +654,35 @@ mod tests {
     async fn post_rejects_origin_and_key_before_writing() {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
-        let (port, server) = serve_probe(Probe { writes: writes.clone(), stored: stored.clone() }, Files(stored)).await;
+        let (port, server) = serve_probe(
+            Probe {
+                writes: writes.clone(),
+                stored: stored.clone(),
+            },
+            Files(stored),
+        )
+        .await;
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         let (status, _, response) = http(
             addr,
-            &post("acme.jesadakorn.com", "https://attacker.example.test", "key-00000001", &body()),
+            &post(
+                "acme.jesadakorn.com",
+                "https://attacker.example.test",
+                "key-00000001",
+                &body(),
+            ),
         )
         .await;
         assert_eq!(status, 403);
         assert_eq!(response["error"]["code"], "ORIGIN_FORBIDDEN");
         let (status, _, response) = http(
             addr,
-            &post("acme.jesadakorn.com", "https://acme.jesadakorn.com", "bad", &body()),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "bad",
+                &body(),
+            ),
         )
         .await;
         server.abort();
@@ -627,13 +695,19 @@ mod tests {
     async fn unknown_host_fails_closed() {
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe { writes: Arc::new(Mutex::new(0)), stored: stored.clone() },
+            Probe {
+                writes: Arc::new(Mutex::new(0)),
+                stored: stored.clone(),
+            },
             Files(stored),
         )
         .await;
         let (status, _, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            &get("attacker.example.test", "targetType=holding_brand&targetId=acme"),
+            &get(
+                "attacker.example.test",
+                "targetType=holding_brand&targetId=acme",
+            ),
         )
         .await;
         server.abort();
@@ -650,7 +724,10 @@ mod tests {
         });
         let files: Arc<dyn PublicationFileStore> = Arc::new(Files(stored));
         assert!(media_publications_router(store.clone(), files.clone(), vec![target()]).is_ok());
-        assert!(media_publications_router(store.clone(), files.clone(), vec![target(), target()]).is_err());
+        assert!(
+            media_publications_router(store.clone(), files.clone(), vec![target(), target()])
+                .is_err()
+        );
         assert!(media_publications_router(store, files, vec![]).is_err());
     }
 }

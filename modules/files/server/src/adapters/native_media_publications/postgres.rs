@@ -34,8 +34,7 @@ WHERE company_id=$1 AND target_type=$2 AND target_id=$3 \
 AND EXISTS(SELECT 1 FROM attachment_links link JOIN attachment_sets set_row ON set_row.id=link.set_id WHERE link.id=publication.source_link_id AND set_row.company_id=publication.company_id) \
 ORDER BY ordinal,revision,id";
 
-pub const ORDER_VERSION_SQL: &str =
-    "SELECT version FROM attachment_publication_orders WHERE company_id=$1 AND target_type=$2 AND target_id=$3";
+pub const ORDER_VERSION_SQL: &str = "SELECT version FROM attachment_publication_orders WHERE company_id=$1 AND target_type=$2 AND target_id=$3";
 
 pub const SOURCE_SQL: &str = "\
 SELECT l.id,l.attachment_id,COALESCE(a.preview_media_type,a.detected_media_type,a.media_type) media_type, \
@@ -77,7 +76,10 @@ fn unavailable() -> BusinessError {
     )
 }
 
-fn project(row: sqlx::postgres::PgRow, with_company: bool) -> Result<PublicationRow, BusinessError> {
+fn project(
+    row: sqlx::postgres::PgRow,
+    with_company: bool,
+) -> Result<PublicationRow, BusinessError> {
     Ok(PublicationRow {
         id: row.try_get("id").map_err(|_| unavailable())?,
         company_id: if with_company {
@@ -108,7 +110,9 @@ fn project(row: sqlx::postgres::PgRow, with_company: bool) -> Result<Publication
         approved_at: row.try_get("approved_at").map_err(|_| unavailable())?,
         revoked_by: row.try_get("revoked_by").map_err(|_| unavailable())?,
         revoked_at: row.try_get("revoked_at").map_err(|_| unavailable())?,
-        revocation_reason: row.try_get("revocation_reason").map_err(|_| unavailable())?,
+        revocation_reason: row
+            .try_get("revocation_reason")
+            .map_err(|_| unavailable())?,
     })
 }
 
@@ -143,13 +147,17 @@ impl PublicationStore for PgPublicationStore {
                 let target_type = target_type.clone();
                 let target_id = target_id.clone();
                 Box::pin(async move {
-                    let rows = sqlx::query(if can_manage { LIST_MANAGE_SQL } else { LIST_APPROVED_SQL })
-                        .bind(company.as_str())
-                        .bind(target_type.as_str())
-                        .bind(target_id.as_str())
-                        .fetch_all(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
+                    let rows = sqlx::query(if can_manage {
+                        LIST_MANAGE_SQL
+                    } else {
+                        LIST_APPROVED_SQL
+                    })
+                    .bind(company.as_str())
+                    .bind(target_type.as_str())
+                    .bind(target_id.as_str())
+                    .fetch_all(&mut *connection)
+                    .await
+                    .map_err(|_| unavailable())?;
                     let items = rows
                         .into_iter()
                         .map(|row| project(row, false))
@@ -192,7 +200,9 @@ impl PublicationStore for PgPublicationStore {
                     row.map(|row| {
                         Ok(SourceLink {
                             id: row.try_get("id").map_err(|_| unavailable())?,
-                            attachment_id: row.try_get("attachment_id").map_err(|_| unavailable())?,
+                            attachment_id: row
+                                .try_get("attachment_id")
+                                .map_err(|_| unavailable())?,
                             preview_object_key: row
                                 .try_get("preview_object_key")
                                 .map_err(|_| unavailable())?,
@@ -200,7 +210,9 @@ impl PublicationStore for PgPublicationStore {
                             target_type: row
                                 .try_get("source_target_type")
                                 .map_err(|_| unavailable())?,
-                            target_id: row.try_get("source_target_id").map_err(|_| unavailable())?,
+                            target_id: row
+                                .try_get("source_target_id")
+                                .map_err(|_| unavailable())?,
                             purpose_key: row.try_get("purpose_key").map_err(|_| unavailable())?,
                             source_state: row.try_get("source_state").map_err(|_| unavailable())?,
                         })
@@ -214,7 +226,11 @@ impl PublicationStore for PgPublicationStore {
         })
     }
 
-    fn publication(&self, company: &str, id: &str) -> PublicationFuture<'_, Option<PublicationRow>> {
+    fn publication(
+        &self,
+        company: &str,
+        id: &str,
+    ) -> PublicationFuture<'_, Option<PublicationRow>> {
         let unit = PgUnitOfWork::new(self.pool.clone());
         let company = company.to_owned();
         let id = id.to_owned();
@@ -251,117 +267,117 @@ impl PublicationStore for PgPublicationStore {
                 let request = request.clone();
                 Box::pin(async move {
                     let outcome = async move {
-                    let lock = format!(
-                        "attachment-publication:{}:{}:{}",
-                        request.company, request.input.target_type, request.input.target_id
-                    );
-                    sqlx::query(LOCK_SQL)
-                        .bind(lock.as_str())
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    if let Some(row) = sqlx::query(BY_ID_SQL)
-                        .bind(request.id.as_str())
-                        .bind(request.company.as_str())
-                        .fetch_optional(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?
-                    {
-                        return project(row, true);
-                    }
-                    let revision: i64 = sqlx::query_scalar(NEXT_REVISION_SQL)
-                        .bind(request.company.as_str())
-                        .bind(request.input.target_type.as_str())
-                        .bind(request.input.target_id.as_str())
-                        .fetch_one(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    let object_key = format!(
-                        "{}/published/{}/r{}",
-                        request.holding_id, request.id, revision
-                    );
-                    let object = files
-                        .get(&request.source.preview_object_key)
-                        .await?
-                        .filter(|object| {
-                            matches!(object.media_type.as_str(), "image/jpeg" | "image/webp")
-                                && !object.bytes.is_empty()
-                                && object.bytes.len() <= 2 * 1024 * 1024
+                        let lock = format!(
+                            "attachment-publication:{}:{}:{}",
+                            request.company, request.input.target_type, request.input.target_id
+                        );
+                        sqlx::query(LOCK_SQL)
+                            .bind(lock.as_str())
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        if let Some(row) = sqlx::query(BY_ID_SQL)
+                            .bind(request.id.as_str())
+                            .bind(request.company.as_str())
+                            .fetch_optional(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?
+                        {
+                            return project(row, true);
+                        }
+                        let revision: i64 = sqlx::query_scalar(NEXT_REVISION_SQL)
+                            .bind(request.company.as_str())
+                            .bind(request.input.target_type.as_str())
+                            .bind(request.input.target_id.as_str())
+                            .fetch_one(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        let object_key = format!(
+                            "{}/published/{}/r{}",
+                            request.holding_id, request.id, revision
+                        );
+                        let object = files
+                            .get(&request.source.preview_object_key)
+                            .await?
+                            .filter(|object| {
+                                matches!(object.media_type.as_str(), "image/jpeg" | "image/webp")
+                                    && !object.bytes.is_empty()
+                                    && object.bytes.len() <= 2 * 1024 * 1024
+                            })
+                            .ok_or_else(|| {
+                                BusinessError::new(
+                                    FailureKind::NotFound,
+                                    "PUBLICATION_SOURCE_NOT_FOUND",
+                                    "Choose an available image with a sanitized preview.",
+                                )
+                            })?;
+                        let checksum = hex::encode(Sha256::digest(&object.bytes));
+                        files
+                            .put_once(&object_key, &object.bytes, &object.media_type, &checksum)
+                            .await?;
+                        let bytes = object.bytes.len() as i64;
+                        let details = serde_json::json!({
+                            "publicationId": request.id,
+                            "targetType": request.input.target_type,
+                            "targetId": request.input.target_id,
+                            "revision": revision,
                         })
-                        .ok_or_else(|| {
-                            BusinessError::new(
-                                FailureKind::NotFound,
-                                "PUBLICATION_SOURCE_NOT_FOUND",
-                                "Choose an available image with a sanitized preview.",
-                            )
-                        })?;
-                    let checksum = hex::encode(Sha256::digest(&object.bytes));
-                    files
-                        .put_once(&object_key, &object.bytes, &object.media_type, &checksum)
-                        .await?;
-                    let bytes = object.bytes.len() as i64;
-                    let details = serde_json::json!({
-                        "publicationId": request.id,
-                        "targetType": request.input.target_type,
-                        "targetId": request.input.target_id,
-                        "revision": revision,
-                    })
-                    .to_string();
-                    sqlx::query(INSERT_PUBLICATION_SQL)
-                        .bind(request.id.as_str())
-                        .bind(request.company.as_str())
-                        .bind(request.source.id.as_str())
-                        .bind(request.input.target_type.as_str())
-                        .bind(request.input.target_id.as_str())
-                        .bind(object_key.as_str())
-                        .bind(object.media_type.as_str())
-                        .bind(checksum.as_str())
-                        .bind(bytes)
-                        .bind(request.input.alt_text.as_str())
-                        .bind(request.input.ordinal)
-                        .bind(revision)
-                        .bind(request.user.as_str())
-                        .bind(request.now)
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    sqlx::query(INSERT_ORDER_SQL)
-                        .bind(request.company.as_str())
-                        .bind(request.input.target_type.as_str())
-                        .bind(request.input.target_id.as_str())
-                        .bind(request.user.as_str())
-                        .bind(request.now)
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    sqlx::query(INSERT_LEDGER_SQL)
-                        .bind(format!("attachment-storage-{}", uuid::Uuid::new_v4()))
-                        .bind(request.company.as_str())
-                        .bind(request.source.attachment_id.as_str())
-                        .bind(object_key.as_str())
-                        .bind(bytes)
-                        .bind(request.now)
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    sqlx::query(INSERT_EVENT_SQL)
-                        .bind(format!("attachment-event-{}", uuid::Uuid::new_v4()))
-                        .bind(request.company.as_str())
-                        .bind(request.source.attachment_id.as_str())
-                        .bind(request.source.id.as_str())
-                        .bind(request.user.as_str())
-                        .bind(details.as_str())
-                        .bind(request.now)
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    let row = sqlx::query(BY_ID_SQL)
-                        .bind(request.id.as_str())
-                        .bind(request.company.as_str())
-                        .fetch_one(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    project(row, true)
+                        .to_string();
+                        sqlx::query(INSERT_PUBLICATION_SQL)
+                            .bind(request.id.as_str())
+                            .bind(request.company.as_str())
+                            .bind(request.source.id.as_str())
+                            .bind(request.input.target_type.as_str())
+                            .bind(request.input.target_id.as_str())
+                            .bind(object_key.as_str())
+                            .bind(object.media_type.as_str())
+                            .bind(checksum.as_str())
+                            .bind(bytes)
+                            .bind(request.input.alt_text.as_str())
+                            .bind(request.input.ordinal)
+                            .bind(revision)
+                            .bind(request.user.as_str())
+                            .bind(request.now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        sqlx::query(INSERT_ORDER_SQL)
+                            .bind(request.company.as_str())
+                            .bind(request.input.target_type.as_str())
+                            .bind(request.input.target_id.as_str())
+                            .bind(request.user.as_str())
+                            .bind(request.now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        sqlx::query(INSERT_LEDGER_SQL)
+                            .bind(format!("attachment-storage-{}", uuid::Uuid::new_v4()))
+                            .bind(request.company.as_str())
+                            .bind(request.source.attachment_id.as_str())
+                            .bind(object_key.as_str())
+                            .bind(bytes)
+                            .bind(request.now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        sqlx::query(INSERT_EVENT_SQL)
+                            .bind(format!("attachment-event-{}", uuid::Uuid::new_v4()))
+                            .bind(request.company.as_str())
+                            .bind(request.source.attachment_id.as_str())
+                            .bind(request.source.id.as_str())
+                            .bind(request.user.as_str())
+                            .bind(details.as_str())
+                            .bind(request.now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        let row = sqlx::query(BY_ID_SQL)
+                            .bind(request.id.as_str())
+                            .bind(request.company.as_str())
+                            .fetch_one(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        project(row, true)
                     };
                     Ok::<_, PgTransactionError<BusinessError>>(outcome.await?)
                 })

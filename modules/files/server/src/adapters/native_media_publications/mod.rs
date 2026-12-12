@@ -8,18 +8,20 @@
 
 mod application;
 mod domain;
+mod file_store;
 mod http;
 mod postgres;
 
 pub use application::{
-    create_publication, CreateRequest, PreparedCreate, PublicationFileStore, PublicationFuture,
-    PublicationObject, PublicationStore, SourceLink,
+    CreateRequest, PreparedCreate, PublicationFileStore, PublicationFuture, PublicationObject,
+    PublicationStore, SourceLink, create_publication,
 };
 pub use domain::{
-    is_publishable_purpose, is_publishable_target, stable_id, CreatePublicationInput,
-    PublicationList, PublicationRow,
+    CreatePublicationInput, PublicationList, PublicationRow, is_publishable_purpose,
+    is_publishable_target, stable_id,
 };
+pub use file_store::{MinioPublicationConfig, MinioPublicationFileStore};
 pub use http::{
-    media_publications_router, media_publications_router_for_holdings, MediaPublicationsTarget,
+    MediaPublicationsTarget, media_publications_router, media_publications_router_for_holdings,
 };
-pub use postgres::{PgPublicationStore, LIST_APPROVED_SQL, LIST_MANAGE_SQL};
+pub use postgres::{LIST_APPROVED_SQL, LIST_MANAGE_SQL, PgPublicationStore};
