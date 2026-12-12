@@ -2432,9 +2432,10 @@ mod tests {
         assert!(require_finance_write(&session()).is_ok());
         let mut narrowed = session();
         narrowed.permissions = vec!["finance.read".into()];
-        assert_eq!(
-            require_finance_write(&narrowed).unwrap_err().code,
-            "PERMISSION_REQUIRED"
-        );
+        let code = match require_finance_write(&narrowed).unwrap_err() {
+            PgTransactionError::Business(error) => error.code,
+            PgTransactionError::Persistence(_) => panic!("persistence error was masked"),
+        };
+        assert_eq!(code, "PERMISSION_REQUIRED");
     }
 }

@@ -1879,7 +1879,8 @@ mod legacy_lease_tests {
             clock,
             catalogue,
             claims: claims.clone(),
-            facts: lease.facts.clone(),
+            company_id: request.company_id.clone(),
+            source: Some(lease),
             input: request.clone(),
             token: token.to_owned(),
             normalized,
@@ -1898,7 +1899,9 @@ mod legacy_lease_tests {
         if review.wrote {
             review.retain(unit, &result).await?;
         }
-        legacy_lease_assert_current(unit, &lease, clock.now().get()).await?;
+        if let Some(source) = &review.source {
+            legacy_lease_assert_current(unit, source, clock.now().get()).await?;
+        }
         signer.assert_fresh(&claims, clock.now().get())?;
         Ok(result)
     }
