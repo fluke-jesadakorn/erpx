@@ -20,6 +20,17 @@ use axum::{
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::{collections::BTreeSet, sync::Arc};
 
+/// Raw mail-link query bound. The decoded callback is bounded by
+/// `account_return_path` at 4096 UTF-16 units (retained TS
+/// `safeProductReturnPath` on `value.length`); percent-encoding
+/// widens one unit to at most 9 raw chars (3 UTF-8 bytes, 3 chars
+/// per encoded byte), so 4096 units cost at most 36,864 raw chars.
+/// The slack covers parameter keys, the 64-char proof, a revision,
+/// and a same-origin absolute callback's origin prefix. A raw
+/// bound near 4096 would reject domain-valid links whose
+/// callbacks merely encode widely.
+const MAX_LINK_QUERY_BYTES: usize = 4096 * 3 * 3 + 512;
+
 #[derive(Clone)]
 struct CredentialHttpState {
     authentication: Arc<AccountAuthentication>,
@@ -118,7 +129,11 @@ async fn reset_link(State(state): State<CredentialHttpState>, request: Request) 
     drop(body);
     let result = async {
         central(&state.authentication, &parts.headers, false, false)?;
-        if parts.uri.query().is_some_and(|query| query.len() > 4096) {
+        if parts
+            .uri
+            .query()
+            .is_some_and(|query| query.len() > MAX_LINK_QUERY_BYTES)
+        {
             return Err(BusinessError::invalid(
                 "INVALID_RETURN_PATH",
                 "Use the current Account reset link.",
@@ -327,7 +342,10 @@ async fn verify_link(State(state): State<CredentialHttpState>, request: Request)
     let result = async {
         central(&state.authentication, &headers, false, true)?;
         let proof = presented(&headers, &RequestAudience::Account)?;
-        if uri.query().is_some_and(|value| value.len() > 8192) {
+        if uri
+            .query()
+            .is_some_and(|value| value.len() > MAX_LINK_QUERY_BYTES)
+        {
             return Err(BusinessError::invalid(
                 "INVALID_VERIFICATION_LINK",
                 "Open a valid Account verification link.",
@@ -1179,6 +1197,93 @@ mod tests {
         let (status, _, _) = call(fx.router.clone(), "GET", &uri, &[HOST], vec![]).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(fx.cred.calls(), calls_before);
+    }
+
+    #[tokio::test]
+    async fn mail_links_accept_callbacks_at_the_decoded_utf16_bound() {
+        // Retained TS bounds the decoded callback at 4096 UTF-16 units
+        // (`safeProductReturnPath` on `value.length`); mail rendering
+        // percent-encodes the return path, so a domain-valid callback
+        // at the bound arrives as a raw query far beyond 4096 bytes.
+        // Both GET links must accept it, reject one unit over at the
+        // decoded bound without touching the repository, and still
+        // reject a raw query beyond the encoded bound.
+        let fx = default_fixture();
+        let token = token64();
+        let encoded =
+            |path: &str| url::form_urlencoded::byte_serialize(path.as_bytes()).collect::<String>();
+        let at_bound = format!("/{}", "\u{00e9}".repeat(4095));
+        let over_bound = format!("/{}", "\u{00e9}".repeat(4096));
+        assert!(encoded(&at_bound).len() > 8192);
+        let uri = format!(
+            "/api/auth/reset-password/{token}?callbackURL={}",
+            encoded(&at_bound)
+        );
+        let (status, headers, _) = call(fx.router.clone(), "GET", &uri, &[HOST], vec![]).await;
+        assert_eq!(status, StatusCode::FOUND);
+        let location = headers["location"].to_str().unwrap();
+        assert!(
+            location.starts_with("https://account.example.test/%C3%A9"),
+            "{location}"
+        );
+        assert!(location.ends_with(&format!("?token={token}")), "{location}");
+        assert_eq!(fx.cred.calls(), vec!["inspect_password_reset".to_owned()]);
+        let uri = format!(
+            "/api/auth/verify-email?token={}&callbackURL={}",
+            token64(),
+            encoded(&at_bound)
+        );
+        let (status, headers, _) = call(fx.router.clone(), "GET", &uri, &[HOST], vec![]).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(headers["location"].as_bytes(), at_bound.as_bytes());
+        assert_eq!(fx.cred.calls().last().unwrap(), "verify_email");
+        for (uri, code) in [
+            (
+                format!(
+                    "/api/auth/reset-password/{token}?callbackURL={}",
+                    encoded(&over_bound)
+                ),
+                "INVALID_RETURN_PATH",
+            ),
+            (
+                format!(
+                    "/api/auth/verify-email?token={}&callbackURL={}",
+                    token64(),
+                    encoded(&over_bound)
+                ),
+                "INVALID_RETURN_PATH",
+            ),
+        ] {
+            let calls_before = fx.cred.calls();
+            let (status, _, body) = call(fx.router.clone(), "GET", &uri, &[HOST], vec![]).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+            assert!(text(&body).contains(code), "{}", text(&body));
+            assert_eq!(fx.cred.calls(), calls_before);
+        }
+        let huge = "a".repeat(MAX_LINK_QUERY_BYTES + 1);
+        let (status, _, body) = call(
+            fx.router.clone(),
+            "GET",
+            &format!("/api/auth/reset-password/{token}?callbackURL={huge}"),
+            &[HOST],
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(text(&body).contains("INVALID_RETURN_PATH"));
+        let (status, _, body) = call(
+            fx.router.clone(),
+            "GET",
+            &format!(
+                "/api/auth/verify-email?token={}&callbackURL={huge}",
+                token64()
+            ),
+            &[HOST],
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(text(&body).contains("INVALID_VERIFICATION_LINK"));
     }
 
     #[tokio::test]
