@@ -38,20 +38,31 @@ async fn unit(c: &mut PgConnection) -> Result<Unit, Error> {
     }
     Ok(sqlx::query_as("SELECT current_database(),pg_backend_pid(),pg_current_xact_id()::text,pg_postmaster_start_time()::text").fetch_one(c).await?)
 }
+/// Retained TS document tables (`finance_journals` / `finance_payments`);
+/// the canonical form qualifies `public.` so search_path cannot redirect it.
+fn version_sql(kind: FinanceAttachmentTargetKind, canonical: bool) -> &'static str {
+    match (kind, canonical) {
+        (FinanceAttachmentTargetKind::Journal, false) => {
+            "SELECT version FROM finance_journals WHERE id=$1 AND company_id=$2"
+        }
+        (FinanceAttachmentTargetKind::Payment, false) => {
+            "SELECT version FROM finance_payments WHERE id=$1 AND company_id=$2"
+        }
+        (FinanceAttachmentTargetKind::Journal, true) => {
+            "SELECT version FROM public.finance_journals WHERE id=$1 AND company_id=$2"
+        }
+        (FinanceAttachmentTargetKind::Payment, true) => {
+            "SELECT version FROM public.finance_payments WHERE id=$1 AND company_id=$2"
+        }
+    }
+}
 async fn version(
     c: &mut PgConnection,
     kind: FinanceAttachmentTargetKind,
     company: &CompanyId,
     id: &str,
 ) -> Result<Option<i64>, Error> {
-    let sql = match kind {
-        FinanceAttachmentTargetKind::Journal => {
-            "SELECT version FROM finance_journals WHERE id=$1 AND company_id=$2"
-        }
-        FinanceAttachmentTargetKind::Payment => {
-            "SELECT version FROM finance_payments WHERE id=$1 AND company_id=$2"
-        }
-    };
+    let sql = version_sql(kind, false);
     Ok(sqlx::query_scalar(sql)
         .bind(id)
         .bind(company.as_str())
@@ -161,14 +172,7 @@ async fn canonical_version(
     company: &CompanyId,
     id: &str,
 ) -> Result<Option<i64>, Error> {
-    let sql = match kind {
-        FinanceAttachmentTargetKind::Journal => {
-            "SELECT version FROM public.finance_journals WHERE id=$1 AND company_id=$2"
-        }
-        FinanceAttachmentTargetKind::Payment => {
-            "SELECT version FROM public.finance_payments WHERE id=$1 AND company_id=$2"
-        }
-    };
+    let sql = version_sql(kind, true);
     Ok(sqlx::query_scalar(sql)
         .bind(id)
         .bind(company.as_str())
@@ -348,13 +352,17 @@ pub struct CurrentCanonicalFinanceHistoryJournalRoots<'a> {
     book_oid: i64,
     roots: Vec<String>,
 }
+fn require_journal_roots_kind(kind: FinanceAttachmentTargetKind) -> Result<(), Error> {
+    if kind != FinanceAttachmentTargetKind::Journal {
+        return Err(PersistenceError::new("FINANCE_HISTORY_JOURNAL_TARGET_REQUIRED").into());
+    }
+    Ok(())
+}
 pub async fn inspect_canonical_finance_history_journal_roots<'a>(
     c: &mut PgConnection,
     target: &'a CurrentCanonicalFinanceAttachmentObservation,
 ) -> Result<CurrentCanonicalFinanceHistoryJournalRoots<'a>, Error> {
-    if target.kind != FinanceAttachmentTargetKind::Journal {
-        return Err(PersistenceError::new("FINANCE_HISTORY_JOURNAL_TARGET_REQUIRED").into());
-    }
+    require_journal_roots_kind(target.kind)?;
     target.require_current(&mut *c).await?;
     let book_oid = book_root_identity(&mut *c).await?;
     let roots = capture_journal_roots(&mut *c, &target.company, &target.id).await?;
@@ -398,5 +406,155 @@ impl CurrentCanonicalFinanceHistoryJournalRoots<'_> {
             .into());
         }
         self.target.require_current(c).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn company() -> CompanyId {
+        CompanyId::new("company").unwrap()
+    }
+    fn sample_unit() -> Unit {
+        ("db".to_owned(), 1, "xact".to_owned(), "start".to_owned())
+    }
+    fn sample_canonical_unit() -> CanonicalUnit {
+        (
+            (
+                "db".to_owned(),
+                1,
+                "xact".to_owned(),
+                "start".to_owned(),
+                "user".to_owned(),
+            ),
+            "public".to_owned(),
+            vec![1, 2],
+        )
+    }
+    fn persistence_code(error: &Error) -> &'static str {
+        match error {
+            PgTransactionError::Persistence(error) => error.code,
+            other => panic!("expected a persistence refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn attachment_target_kinds_are_closed_and_distinct() {
+        let journal = FinanceAttachmentTargetKind::Journal;
+        let copied = journal;
+        assert_eq!(journal, copied);
+        assert_ne!(FinanceAttachmentTargetKind::Journal, FinanceAttachmentTargetKind::Payment);
+        assert_eq!(format!("{journal:?}"), "Journal");
+        assert_eq!(format!("{:?}", FinanceAttachmentTargetKind::Payment), "Payment");
+    }
+
+    #[test]
+    fn attachment_target_version_sql_matches_retained_tables() {
+        // TS document tables: journal -> finance_journals,
+        // payment -> finance_payments. Only the canonical form is
+        // schema-qualified; the legacy form keeps search_path semantics.
+        assert_eq!(
+            version_sql(FinanceAttachmentTargetKind::Journal, false),
+            "SELECT version FROM finance_journals WHERE id=$1 AND company_id=$2"
+        );
+        assert_eq!(
+            version_sql(FinanceAttachmentTargetKind::Payment, false),
+            "SELECT version FROM finance_payments WHERE id=$1 AND company_id=$2"
+        );
+        assert_eq!(
+            version_sql(FinanceAttachmentTargetKind::Journal, true),
+            "SELECT version FROM public.finance_journals WHERE id=$1 AND company_id=$2"
+        );
+        assert_eq!(
+            version_sql(FinanceAttachmentTargetKind::Payment, true),
+            "SELECT version FROM public.finance_payments WHERE id=$1 AND company_id=$2"
+        );
+    }
+
+    #[test]
+    fn attachment_target_witnesses_project_exact_facts() {
+        let company = company();
+        let legacy = CurrentFinanceAttachmentTarget {
+            kind: FinanceAttachmentTargetKind::Journal,
+            company: company.clone(),
+            id: "target-journal".to_owned(),
+            unit: sample_unit(),
+            version: 7,
+        };
+        assert_eq!(
+            (legacy.kind(), legacy.company(), legacy.id(), legacy.version()),
+            (FinanceAttachmentTargetKind::Journal, &company, "target-journal", 7)
+        );
+        let canonical = CurrentCanonicalFinanceAttachmentTarget {
+            kind: FinanceAttachmentTargetKind::Payment,
+            company: company.clone(),
+            id: "target-payment".to_owned(),
+            unit: sample_canonical_unit(),
+            version: 9,
+        };
+        assert_eq!(
+            (
+                canonical.kind(),
+                canonical.company(),
+                canonical.id(),
+                canonical.version()
+            ),
+            (FinanceAttachmentTargetKind::Payment, &company, "target-payment", 9)
+        );
+        let present = CurrentCanonicalFinanceAttachmentObservation {
+            kind: FinanceAttachmentTargetKind::Journal,
+            company: company.clone(),
+            id: "target-journal".to_owned(),
+            unit: sample_canonical_unit(),
+            version: Some(7),
+        };
+        assert_eq!(present.version(), Some(7));
+        let absent = CurrentCanonicalFinanceAttachmentObservation {
+            kind: FinanceAttachmentTargetKind::Payment,
+            company,
+            id: "target-absent-payment".to_owned(),
+            unit: sample_canonical_unit(),
+            version: None,
+        };
+        assert_eq!(
+            (absent.kind(), absent.id(), absent.version()),
+            (FinanceAttachmentTargetKind::Payment, "target-absent-payment", None)
+        );
+    }
+
+    #[test]
+    fn attachment_target_history_roots_bind_exact_target() {
+        let target = CurrentCanonicalFinanceAttachmentObservation {
+            kind: FinanceAttachmentTargetKind::Journal,
+            company: company(),
+            id: "root-secondary".to_owned(),
+            unit: sample_canonical_unit(),
+            version: Some(3),
+        };
+        let roots = CurrentCanonicalFinanceHistoryJournalRoots {
+            target: &target,
+            book_oid: 42,
+            roots: vec!["root-primary".to_owned(), "root-secondary".to_owned()],
+        };
+        assert!(std::ptr::eq(roots.target(), &target));
+        assert_eq!(roots.roots(), ["root-primary", "root-secondary"]);
+        let empty = CurrentCanonicalFinanceHistoryJournalRoots {
+            target: &target,
+            book_oid: 42,
+            roots: Vec::new(),
+        };
+        assert!(empty.roots().is_empty());
+    }
+
+    #[test]
+    fn attachment_target_history_roots_require_journal_kind() {
+        assert!(require_journal_roots_kind(FinanceAttachmentTargetKind::Journal).is_ok());
+        assert_eq!(
+            persistence_code(
+                &require_journal_roots_kind(FinanceAttachmentTargetKind::Payment).unwrap_err()
+            ),
+            "FINANCE_HISTORY_JOURNAL_TARGET_REQUIRED"
+        );
     }
 }
