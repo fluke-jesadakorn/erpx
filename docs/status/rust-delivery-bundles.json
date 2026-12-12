@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36858,
+    "revision": 36897,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T14:55:35.394Z",
-      "expiresAt": "2026-12-12T15:25:35.395Z",
+      "heartbeatAt": "2026-12-12T15:11:36.982Z",
+      "expiresAt": "2026-12-12T15:41:36.982Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -36854,7 +36854,14 @@
           "owner:collaboration"
         ],
         "status": "blocked",
-        "claim": null,
+        "claim": {
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "muse-lead",
+          "claimedAt": "2026-12-12T15:11:40.222Z",
+          "heartbeatAt": "2026-12-12T15:11:40.222Z",
+          "expiresAt": "2026-12-12T15:41:40.222Z",
+          "generation": 352
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -36875,8 +36882,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Producer landed: native messaging.manage room/team command compiles and its crate tests pass. Remaining before migrate: switch POST /messaging/rooms/{id} and /messaging/teams/{id} to the native transport with no TS fallback, delete the TS manageMessaging branch and the guardOwnerVersion/rename/removeMembers/removeChannelMembers writers, and migrate the manage oracles in tests/integration/{collaboration,organization,commercial}. The Files-owned upload port is tracked as migrate.collaboration.messaging-attachment-upload.",
+        "blocker": null,
+        "nextAction": "OC796 checkpoint: TS manageMessaging/guardOwnerVersion/removeMembers/removeChannelMembers still live + TS oracles call it (B1); recorded checks sourceSha=WORKTREE, implementedCommit null, dead crate erpx-server-collaboration (B2). Next: delete TS manage surface, fresh SHA-bound checks, claim->integrating->migrated.",
         "handoff": {
           "runId": "run-20261113-g",
           "agentId": "worker-collab-messaging",
@@ -119542,7 +119549,7 @@
         "owner": "finance",
         "title": "Native finance journal list read + invoice/payables/payments flip (1 SELECT -> 0)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119561,7 +119568,14 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "muse-lead",
+          "claimedAt": "2026-12-12T15:11:37.578Z",
+          "heartbeatAt": "2026-12-12T15:11:37.578Z",
+          "expiresAt": "2026-12-12T15:41:37.578Z",
+          "generation": 352
+        },
         "baseSha": null,
         "implementedCommit": "fe76859ed0c71d6c84991dd6f1510989f1d46b26",
         "lastPushedSha": "fe76859ed0c71d6c84991dd6f1510989f1d46b26",
@@ -119593,8 +119607,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Invoice/payables/payments detail + flip native through fe76859ed0. Next: delete TS catch-all finance branches remainder, then integrating claim with fresh retirement delta.",
+        "blocker": null,
+        "nextAction": "OC786/OC814 checkpoint: catch-all remainder (TS listInvoices/listPayments live at HEAD), recorded checks stale (after=2270 unclassified, SHAs unbound, dead crate erpx-server-finance), vitest native-service-invoice 5 failures at HEAD. Next: fix recorded checks at fresh SHA, classify residual, clear vitest, then claim->integrating->migrated.",
         "handoff": {
           "runId": "run-20261212-muse-lead-r3",
           "agentId": "muse-lead",
@@ -362867,7 +362881,7 @@
         "owner": "commerce",
         "title": "Commerce sales-service products + posting-setup slices A+B",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -362886,12 +362900,12 @@
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261212-muse-lead-r3",
+          "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T13:31:28.401Z",
-          "previousStatus": "ready_for_integration",
+          "at": "2026-12-12T15:11:39.519Z",
+          "previousStatus": "integrating",
           "reason": "handoff",
-          "nextAction": "Slices A+B native at 4249a9e1b0, ordered authority + sales-defaults fallback at fae38afef5. Next: integrating claim with fresh retirement delta."
+          "nextAction": "OC784 checkpoint: implementation+sole named check PASS at b816c71417 (25 binaries 395 passed); migrated stamp blocked by B1 retirement-KPI rule (no grounded delta; slice changed no TS, deltas claimed by sales-delivery/execute-command-cut). Await grounded retirement entry or plan rule decision, then claim->integrating->migrated at pushed SHA."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -362901,7 +362915,7 @@
         "resources": [
           "owner:commerce"
         ],
-        "nextAction": "Slices A+B native at 4249a9e1b0, ordered authority + sales-defaults fallback at fae38afef5. Next: integrating claim with fresh retirement delta."
+        "nextAction": "OC784 checkpoint: implementation+sole named check PASS at b816c71417 (25 binaries 395 passed); migrated stamp blocked by B1 retirement-KPI rule (no grounded delta; slice changed no TS, deltas claimed by sales-delivery/execute-command-cut). Await grounded retirement entry or plan rule decision, then claim->integrating->migrated at pushed SHA."
       },
       {
         "id": "migrate.collaboration.calendar-announcements",
@@ -363579,16 +363593,16 @@
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 19,
+        "ready_for_integration": 17,
         "integrating": 0,
         "migrated": 2863,
-        "blocked": 463,
+        "blocked": 465,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T14:55:35.411Z",
+    "updatedAt": "2026-12-12T15:11:41.877Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
