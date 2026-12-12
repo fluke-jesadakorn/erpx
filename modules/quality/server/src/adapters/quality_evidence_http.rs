@@ -184,9 +184,11 @@ impl LaneState {
         let company = unique_header(headers, CONTEXT_COMPANY)?
             .filter(|value| valid_id(value))
             .ok_or_else(invalid)?;
-        let branch = unique_header(headers, WORKSPACE_BRANCH)?
-            .filter(|value| !value.is_empty() && valid_id(value))
-            .map(str::to_owned);
+        let branch = match unique_header(headers, WORKSPACE_BRANCH)? {
+            Some(value) if valid_id(value) => Some(value.to_owned()),
+            Some(_) => return Err(invalid()),
+            None => None,
+        };
         if body.len() > MAX_BODY_BYTES {
             return Err(invalid());
         }
@@ -204,7 +206,16 @@ impl LaneState {
             limit: parsed.limit,
             cursor: parsed.cursor.as_deref().map(decode_cursor).transpose()?,
         };
-        let rows = read_inspection_evidence(reader.as_ref(), &query).await?;
+        crate::domain::quality_evidence::validate(&query)?;
+        let rows = read_inspection_evidence(reader.as_ref(), &query)
+            .await
+            .map_err(|error| {
+                if matches!(error.kind, FailureKind::InvalidInput) {
+                    unavailable()
+                } else {
+                    error
+                }
+            })?;
         Ok(serde_json::json!({
             "rows": rows.into_iter().map(|row| row.value()).collect::<Vec<_>>(),
         }))
@@ -279,7 +290,7 @@ async fn search(
     let headers = request.headers().clone();
     let body = match to_bytes(request.into_body(), MAX_BODY_BYTES + 1).await {
         Ok(body) => body,
-        Err(_) => return error_response(unavailable()),
+        Err(_) => return error_response(invalid()),
     };
     state.search(&headers, &slug, &body).await
 }
@@ -476,5 +487,135 @@ mod tests {
             Arc::new(Fake(false)) as Arc<dyn QualityEvidenceReader>,
         )])
         .is_ok());
+    }
+
+    struct BadRow;
+    impl QualityEvidenceReader for BadRow {
+        fn inspection_evidence<'a>(
+            &'a self,
+            _: &'a crate::domain::quality_evidence::InspectionEvidenceQuery,
+        ) -> QualityEvidenceFuture<'a, Vec<InspectionEvidenceRow>> {
+            Box::pin(async {
+                Ok(vec![InspectionEvidenceRow {
+                    id: "i1".into(),
+                    hold_id: "h1".into(),
+                    result: "pending".into(),
+                    created_at: 1_767_225_600_000,
+                    reviewed_version: 3,
+                    product_name: "Rice".into(),
+                    warehouse_name: "Main".into(),
+                }])
+            })
+        }
+    }
+
+    const INVALID_BODY: &str = r#"{"error":{"code":"QUALITY_EVIDENCE_QUERY_INVALID","message":"Use the bounded Quality evidence filters."}}"#;
+    const MISSING_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const UNAVAILABLE_BODY: &str = r#"{"error":{"code":"QUALITY_EVIDENCE_READ_UNAVAILABLE","message":"The native Quality evidence service is unavailable."}}"#;
+    const SUCCESS_BODY: &str = r#"{"rows":[{"created_at":1767225600000,"hold_id":"h1","id":"i1","product_name":"Rice","result":"pass","reviewed_version":3,"warehouse_name":"Main"}]}"#;
+
+    fn text_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 1 << 20)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    #[test]
+    fn exact_success_and_error_bodies_fail_closed() {
+        let ok = state(false);
+        let response = block_on(ok.search(&headers(), "acme", &body()));
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(response.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(text_of(response), (StatusCode::OK, SUCCESS_BODY.to_owned()));
+
+        let mut bad_branch = headers();
+        bad_branch.insert(WORKSPACE_BRANCH, "bad branch".parse().unwrap());
+        assert_eq!(
+            text_of(block_on(ok.search(&bad_branch, "acme", &body()))),
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+        let mut good_branch = headers();
+        good_branch.insert(WORKSPACE_BRANCH, "br-1".parse().unwrap());
+        assert_eq!(
+            text_of(block_on(ok.search(&good_branch, "acme", &body()))),
+            (StatusCode::OK, SUCCESS_BODY.to_owned())
+        );
+        assert_eq!(
+            text_of(block_on(ok.search(&headers(), "other", &body()))),
+            (StatusCode::NOT_FOUND, MISSING_BODY.to_owned())
+        );
+        assert_eq!(
+            text_of(block_on(state(true).search(&headers(), "acme", &body()))),
+            (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE_BODY.to_owned())
+        );
+        let bad_row = LaneState::new(
+            Arc::new(BadRow),
+            vec![QualityEvidenceTarget {
+                host: "acme.example.com".into(),
+                holding_slug: "acme".into(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            text_of(block_on(bad_row.search(&headers(), "acme", &body()))),
+            (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE_BODY.to_owned())
+        );
+        let oversized = vec![b'x'; MAX_BODY_BYTES + 1];
+        assert_eq!(
+            text_of(block_on(ok.search(&headers(), "acme", &oversized))),
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn router_serves_exact_path_and_rejects_oversized_body_as_invalid() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let router = router_with_reader(
+            Arc::new(Fake(false)),
+            vec![QualityEvidenceTarget {
+                host: "acme.example.com".into(),
+                holding_slug: "acme".into(),
+            }],
+        )
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        let send = |raw: String| async move {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let status: u16 = text
+                .lines()
+                .next()
+                .and_then(|line| line.split_whitespace().nth(1))
+                .and_then(|value| value.parse().ok())
+                .unwrap();
+            let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+            (status, body)
+        };
+        let payload = String::from_utf8(body()).unwrap();
+        let request = format!(
+            "POST /api/v1/holdings/acme/quality/evidence/inspections HTTP/1.1\r\nHost: acme.example.com\r\nx-erpx-context-company: co\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+            payload.len()
+        );
+        assert_eq!(send(request).await, (200, SUCCESS_BODY.to_owned()));
+        let oversized = "x".repeat(MAX_BODY_BYTES + 1);
+        let request = format!(
+            "POST /api/v1/holdings/acme/quality/evidence/inspections HTTP/1.1\r\nHost: acme.example.com\r\nx-erpx-context-company: co\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{oversized}",
+            oversized.len()
+        );
+        assert_eq!(
+            send(request).await,
+            (422, INVALID_BODY.to_owned())
+        );
+        let request = "GET /api/v1/holdings/acme/quality/evidence/inspections HTTP/1.1\r\nHost: acme.example.com\r\nConnection: close\r\n\r\n";
+        assert_eq!(send(request.to_owned()).await.0, 405);
+        server.abort();
     }
 }
