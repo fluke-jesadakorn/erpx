@@ -38,6 +38,14 @@ fn unavailable() -> BusinessError {
     )
 }
 
+fn unauthenticated() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "UNAUTHENTICATED",
+        "Sign in to continue.",
+    )
+}
+
 fn changed() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -106,15 +114,24 @@ impl WorkScopeLease for SessionContextLease {
             }
             let proof = inbound.into_proof();
             if proof.active.is_none() {
-                return Err(BusinessError::new(
-                    FailureKind::Unauthenticated,
-                    "UNAUTHENTICATED",
-                    "Sign in to continue.",
-                ));
+                return Err(unauthenticated());
             }
-            let company = self
-                .company(&headers, &entry.holding_id)
-                .ok_or_else(changed)?;
+            let company = match self.company(&headers, &entry.holding_id) {
+                Some(company) => company,
+                None => {
+                    // No company signal: verify the session before answering
+                    // 409, so a presented-but-invalid proof still sees 401.
+                    // An authenticated caller keeps WORK_CONTEXT_CHANGED.
+                    entry
+                        .inspector
+                        .with_holding_account(&host, proof, SessionSources, |_, _| {
+                            Box::pin(async { Ok(()) })
+                        })
+                        .await
+                        .map_err(business)?;
+                    return Err(changed());
+                }
+            };
             let (branch, department) = scopes.slugs(&headers)?;
             let request = HoldingWorkspaceRequest {
                 company_id: company,
