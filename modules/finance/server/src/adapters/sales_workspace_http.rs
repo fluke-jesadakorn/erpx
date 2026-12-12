@@ -446,4 +446,214 @@ mod tests {
         let response = state.sales_workspace(&headers, "acme", None).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
+
+    use crate::adapters::sales_workspace::SalesWorkspacePage;
+
+    /// Echoes the parsed query and mirrors the sibling workspace shape:
+    /// quotations/orders without `commerce.read` return `page: null` with
+    /// `permissionRequired: "commerce.read"` (TS `salesWorkspace` parity).
+    struct EchoBackend;
+
+    impl FinanceSalesWorkspaceHttpBackend for EchoBackend {
+        fn sales_workspace<'a>(
+            &'a self,
+            request: FinanceSalesWorkspaceHttpRequest<'a>,
+        ) -> FinanceSalesWorkspaceHttpFuture<'a, SalesWorkspace> {
+            Box::pin(async move {
+                let commerce_denied =
+                    matches!(request.query.tab.as_str(), "quotations" | "orders");
+                Ok(SalesWorkspace {
+                    query: request.query,
+                    summary: vec![serde_json::json!({
+                        "currency": "THB",
+                        "awaiting_minor": 1500,
+                        "overdue_minor": 500
+                    })],
+                    received: vec![serde_json::json!({
+                        "currency": "THB",
+                        "received_minor": 2000
+                    })],
+                    page: if commerce_denied {
+                        None
+                    } else {
+                        Some(SalesWorkspacePage {
+                            items: vec![serde_json::json!({"id": "inv-1"})],
+                            next_cursor: None,
+                            previous_cursor: None,
+                            has_more: false,
+                        })
+                    },
+                    permission_required: commerce_denied.then(|| "commerce.read".to_owned()),
+                })
+            })
+        }
+    }
+
+    fn state_with(
+        backend: Arc<dyn FinanceSalesWorkspaceHttpBackend>,
+    ) -> FinanceSalesWorkspaceHttpState {
+        FinanceSalesWorkspaceHttpState::new(vec![FinanceSalesWorkspaceHttpTarget {
+            host: "acme.example.com".to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: "https://acme.example.com".to_owned(),
+            backend,
+        }])
+        .unwrap()
+    }
+
+    fn request_headers(host: Option<&str>, origin: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        if let Some(host) = host {
+            headers.insert("host", HeaderValue::from_str(host).unwrap());
+        }
+        if let Some(origin) = origin {
+            headers.insert("origin", HeaderValue::from_str(origin).unwrap());
+        }
+        headers
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, HeaderMap, String) {
+        use erpx_platform_runtime_server::public::http_support::to_bytes;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, headers, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn success_pins_exact_body_and_no_store_headers() {
+        let state = state_with(Arc::new(EchoBackend));
+        let (status, headers, body) = body_text(
+            state
+                .sales_workspace(
+                    &request_headers(Some("acme.example.com"), Some("https://acme.example.com")),
+                    "acme",
+                    None,
+                )
+                .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"data":{"page":{"hasMore":false,"items":[{"id":"inv-1"}],"nextCursor":null,"previousCursor":null},"permissionRequired":null,"query":{"q":"","status":"","tab":"invoices"},"received":[{"currency":"THB","received_minor":2000}],"summary":[{"awaiting_minor":1500,"currency":"THB","overdue_minor":500}]}}"#
+        );
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
+
+    #[tokio::test]
+    async fn commerce_denied_tab_pins_exact_body() {
+        let state = state_with(Arc::new(EchoBackend));
+        let (status, _headers, body) = body_text(
+            state
+                .sales_workspace(
+                    &request_headers(Some("acme.example.com"), None),
+                    "acme",
+                    Some("tab=quotations&q=acme&status=open&currency=THB"),
+                )
+                .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"data":{"page":null,"permissionRequired":"commerce.read","query":{"currency":"THB","q":"acme","status":"open","tab":"quotations"},"received":[{"currency":"THB","received_minor":2000}],"summary":[{"awaiting_minor":1500,"currency":"THB","overdue_minor":500}]}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_and_backend_errors_pin_exact_status_and_body() {
+        let state = state_with(Arc::new(RejectingBackend));
+        let good = || {
+            request_headers(Some("acme.example.com"), Some("https://acme.example.com"))
+        };
+        let not_found = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        let query_invalid =
+            r#"{"error":{"code":"FINANCE_SALES_QUERY_INVALID","message":"Use the sales workspace filters."}}"#;
+        let cases: Vec<(HeaderMap, &str, Option<&str>, StatusCode, &str)> = vec![
+            // Unregistered Host.
+            (
+                request_headers(Some("other.example.com"), Some("https://acme.example.com")),
+                "acme",
+                None,
+                StatusCode::NOT_FOUND,
+                not_found,
+            ),
+            // Missing Host header.
+            (
+                request_headers(None, Some("https://acme.example.com")),
+                "acme",
+                None,
+                StatusCode::NOT_FOUND,
+                not_found,
+            ),
+            // Unknown Holding slug for a registered Host.
+            (good(), "other", None, StatusCode::NOT_FOUND, not_found),
+            // Mismatched Origin.
+            (
+                request_headers(Some("acme.example.com"), Some("https://evil.example.com")),
+                "acme",
+                None,
+                StatusCode::FORBIDDEN,
+                r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#,
+            ),
+            // Unknown query key.
+            (
+                good(),
+                "acme",
+                Some("bogus=1"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                query_invalid,
+            ),
+            // Duplicate query key.
+            (
+                good(),
+                "acme",
+                Some("q=a&q=b"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                query_invalid,
+            ),
+            // Backend failure passes through with its kind status mapping.
+            (
+                good(),
+                "acme",
+                None,
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":{"code":"FINANCE_SALES_WORKSPACE_UNAVAILABLE","message":"The sales workspace is unavailable."}}"#,
+            ),
+        ];
+        for (headers, slug, query, want_status, want_body) in cases {
+            let (status, _headers, body) =
+                body_text(state.sales_workspace(&headers, slug, query).await).await;
+            assert_eq!(status, want_status, "{body}");
+            assert_eq!(body, want_body);
+        }
+        // Duplicate Host header is rejected like a bad query.
+        let mut duplicate = good();
+        duplicate.append("host", HeaderValue::from_static("acme.example.com"));
+        let (status, _headers, body) =
+            body_text(state.sales_workspace(&duplicate, "acme", None).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, query_invalid);
+    }
+
+    #[test]
+    fn router_constructs_for_registered_target_and_rejects_bad_config() {
+        assert!(
+            finance_sales_workspace_http_router(vec![target("https://acme.example.com")]).is_ok()
+        );
+        let error = match finance_sales_workspace_http_router(vec![target(
+            "https://other.example.com",
+        )]) {
+            Ok(_) => panic!("mismatched origin must be rejected"),
+            Err(error) => error,
+        };
+        assert_eq!(
+            error.code,
+            "FINANCE_SALES_WORKSPACE_HTTP_CONFIGURATION_INVALID"
+        );
+        assert_eq!(error.message, "Use exact distinct registered Holding targets.");
+    }
 }
