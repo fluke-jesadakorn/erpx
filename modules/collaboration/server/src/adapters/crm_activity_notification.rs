@@ -347,3 +347,83 @@ async fn lead_conflicts(
     }
     Ok(rows)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn activity_facts(status: &str) -> CrmActivityNotificationFacts {
+        CrmActivityNotificationFacts {
+            command_key: "key-1".into(),
+            company_id: "co".into(),
+            recipient: "owner".into(),
+            activity_id: "act-1".into(),
+            version: 3,
+            status: status.into(),
+            updated_at: 42,
+        }
+    }
+
+    #[test]
+    fn crm_activity_notice_id_and_messages_match_retained_ts() {
+        // Deleted `prepareCrmActivityNotification` bound
+        // `crm-activity-notice-${key}` and selected the assigned message
+        // only for `status='open'`, the outcome message otherwise.
+        let open = activity_facts("open");
+        assert_eq!(open.id(), "crm-activity-notice-key-1");
+        assert_eq!(
+            open.message(),
+            "CRM activity assigned: review the due date and next action"
+        );
+        for status in ["completed", "cancelled"] {
+            assert_eq!(
+                activity_facts(status).message(),
+                "CRM activity outcome recorded"
+            );
+        }
+    }
+
+    #[test]
+    fn crm_activity_changed_error_is_conflict_with_stable_code() {
+        match changed() {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.kind, FailureKind::Conflict);
+                assert_eq!(error.code, "CRM_ACTIVITY_NOTIFICATION_CHANGED");
+                assert_eq!(
+                    error.message,
+                    "The original CRM activity notification changed."
+                );
+            }
+            PgTransactionError::Persistence(_) => panic!("expected business error"),
+        }
+    }
+
+    #[test]
+    fn crm_activity_invalid_error_carries_stable_code() {
+        match invalid() {
+            PgTransactionError::Persistence(error) => {
+                assert_eq!(error.code, "CRM_ACTIVITY_NOTIFICATION_INVALID");
+            }
+            PgTransactionError::Business(_) => panic!("expected persistence error"),
+        }
+    }
+
+    #[test]
+    fn crm_activity_lead_notice_id_and_message_match_retained_ts() {
+        // Retained native lead statement bound `crm-notice-${command_key}`
+        // with this fixed handoff message.
+        let lead = CrmLeadNotificationFacts {
+            command_key: "key-9".into(),
+            company_id: "co".into(),
+            recipient: "owner".into(),
+            lead_id: "lead-1".into(),
+            version: 2,
+            updated_at: 7,
+        };
+        assert_eq!(lead.id(), "crm-notice-key-9");
+        assert_eq!(
+            CRM_LEAD_MESSAGE,
+            "CRM handoff changed: review the source and next action"
+        );
+    }
+}
