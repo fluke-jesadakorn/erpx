@@ -11,9 +11,10 @@
 //!   a port that pins a Holding company rejects a foreign actor as
 //!   `CALENDAR_COMPANY_FORBIDDEN` (403), both before any pool use;
 //! - one Holding unit on the pool. GET reads dispatch through
+//!   `CalendarService::read`, which invokes the connection-scoped
 //!   `calendar_read_dispatch` below over the `wp_cal_read_*` layer kinds
-//!   (OC222); the fail-closed actor/pool gates still run before any row,
-//!   so an unwired backend never returns partial calendar data.
+//!   (OC222, OC328); the fail-closed actor/pool gates still run before
+//!   any row, so an unwired backend never returns partial calendar data.
 //!
 //! Binding map for the lead mount (one per registered Holding target):
 //! - `actors`: [`crate::adapters::calendar_actor::SessionCalendarActorPort`]
@@ -206,9 +207,10 @@ fn apps_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
 }
 
 /// Owner-local calendar backend. Compose with [`Self::new`] and real ports,
-/// or [`Self::fail_closed`] until the lead wires the Holding pool. The
-/// service dispatch still fails closed per read kind (see
-/// [`CalendarService::read`]) until the layer facts are ported.
+/// or [`Self::fail_closed`] until the lead wires the Holding pool. GET
+/// reads dispatch through [`CalendarService::read`] over the
+/// connection-scoped dispatch below; this adapter keeps pool and
+/// transaction ownership.
 ///
 /// For POST, compose additionally with [`Self::with_purchase_holding`]
 /// (the registered Holding id, supplied by the lead mount) so the
@@ -314,7 +316,14 @@ impl CalendarHttpBackend for CalendarBackend {
                     let clock = clock.clone();
                     let kind = kind.clone();
                     Box::pin(async move {
-                        calendar_read_dispatch(connection, actor, kind, clock, pinned)
+                        let mut service = CalendarService::new(connection, actor, clock.clone());
+                        service
+                            .read(kind, move |connection, actor, kind, clock| {
+                                Box::pin(async move {
+                                    calendar_read_dispatch(connection, actor, kind, clock, pinned)
+                                        .await
+                                })
+                            })
                             .await
                             .map_err(PgTransactionError::from)
                     })
@@ -3239,10 +3248,11 @@ async fn published_announcements(
     }))
 }
 
-/// GET dispatch (OC222): replaces the fail-closed service stub on the
-/// HTTP path. `CalendarService::read` in the application service remains
-/// the write-side helper surface; layer/availability/hierarchy/published
-/// orchestration lives here per the OC222 file scope.
+/// GET dispatch (OC222): the connection-scoped dispatch supplied to
+/// `CalendarService::read`, which invokes it exactly once over its own
+/// connection, actor and clock (OC328, OC167 §3.2). Pool and transaction
+/// ownership stay here; layer/availability/hierarchy/published
+/// orchestration lives in this adapter per the OC222 file scope.
 async fn calendar_read_dispatch(
     connection: &mut PgConnection,
     actor: CalendarActor,

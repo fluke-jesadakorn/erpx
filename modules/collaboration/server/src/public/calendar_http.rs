@@ -12,9 +12,11 @@ pub use crate::adapters::calendar_http::{
 };
 
 /// Owner-local service + backend prerequisite. Composition supplies the
-/// actor port and the Holding pool (`CalendarBackend::new`); the service
-/// dispatch still fails closed per read kind until the layer list facts
-/// are ported as `wp_cal_read_*` kinds (see `adapters/calendar_backend.rs`).
+/// actor port and the Holding pool (`CalendarBackend::new`); GET reads
+/// dispatch through `CalendarService::read` (OC328), which invokes the
+/// connection-scoped dispatch over the `wp_cal_read_*` layer kinds
+/// exactly once (see `adapters/calendar_backend.rs`). An unwired backend
+/// (`CalendarBackend::fail_closed`) still fails closed before any row.
 pub use crate::adapters::calendar_actor::{
     CalendarIdentityFacts, CalendarIdentityPort, CalendarIdentityRequest, HeaderCalendarActorPort,
     HoldingCalendarIdentityPort, SessionCalendarActorPort, calendar_actor_from_facts,

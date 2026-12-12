@@ -10,17 +10,15 @@
 //! pool and no session resolution live here.
 //!
 //! [`CalendarService::read`] is the dispatch the calendar HTTP backend
-//! consumes. Transport validation (query schema, availability bounds,
-//! hierarchy page bounds) already happened in
-//! `crate::adapters::calendar_http`; access computation, the 17 layer list
-//! reads, purchase-controls filtering and `canonicalDestinationLinks`
-//! rewriting still belong to the retained TypeScript `calendarData`, whose
-//! layer SELECT sets have no `wp_cal_read_*` kind
-//! (`docs` census: "building blocks, not a `calendarData` implementation").
-//! Until those list facts are ported as kinds, every read kind fails closed
-//! with `CALENDAR_DATA_UNAVAILABLE` instead of returning partial data; the
-//! typed helpers below are the proven building blocks those layer ports
-//! compose. Slice 1 announcement writes dispatch in this service
+//! consumes: it invokes the adapter-supplied connection-scoped read
+//! dispatch exactly once over this service's connection, actor and
+//! clock (OC328, OC167 §3.2). Transport validation (query schema,
+//! availability bounds, hierarchy page bounds) already happened in
+//! `crate::adapters::calendar_http`; access computation, the 17 layer
+//! list reads, purchase-controls filtering and
+//! `canonicalDestinationLinks` rewriting stay with that supplied
+//! dispatch, which keeps pool and transaction ownership in the
+//! backend. Slice 1 announcement writes dispatch in this service
 //! (`write_announcement`), as do the Slice 2 invitation responses
 //! (`write_appointment_invitation`) and the Slice 3 appointment
 //! lifecycle (`write_appointment_lifecycle`); every other write stays
@@ -53,6 +51,8 @@ use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 /// Verified work actor the calendar reads and Slice 1/2 writes are
@@ -450,6 +450,10 @@ fn utc_timestamp_text(epoch_ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
 }
 
+/// Future returned by one connection-scoped calendar read dispatch.
+pub type CalendarReadFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<CalendarHttpReadReply, BusinessError>> + Send + 'a>>;
+
 /// Scoped calendar reads bound to one transaction, one actor and one clock.
 pub struct CalendarService<'a> {
     connection: &'a mut PgConnection,
@@ -480,15 +484,34 @@ impl<'a> CalendarService<'a> {
         bangkok_today(self.clock.now().get())
     }
 
-    /// Backend dispatch for one transport-validated read kind. Every kind
-    /// still fails closed: the layer/availability/hierarchy/published list
-    /// SELECT sets have no `wp_cal_read_*` kind, so no partial calendar may
-    /// be returned. The typed helpers below are implemented today.
-    pub async fn read(
+    /// Backend dispatch for one transport-validated read kind. The
+    /// caller owns the pool and the transaction and supplies the
+    /// connection-scoped dispatch over the `wp_cal_read_*` layer kinds;
+    /// this service invokes it exactly once over its own connection,
+    /// actor and clock, so the HTTP path dispatches through the
+    /// service instead of bypassing it (OC328, OC167 §3.2). With no
+    /// dispatch supplied there is no call to make and no row is read.
+    pub async fn read<F>(
         &mut self,
-        _kind: CalendarReadKind,
-    ) -> Result<CalendarHttpReadReply, BusinessError> {
-        Err(data_unavailable())
+        kind: CalendarReadKind,
+        dispatch: F,
+    ) -> Result<CalendarHttpReadReply, BusinessError>
+    where
+        F: FnOnce(
+                &mut PgConnection,
+                CalendarActor,
+                CalendarReadKind,
+                Arc<dyn Clock + Send + Sync>,
+            ) -> CalendarReadFuture<'_>
+            + Send,
+    {
+        dispatch(
+            &mut *self.connection,
+            self.actor.clone(),
+            kind,
+            self.clock.clone(),
+        )
+        .await
     }
 
     async fn read_kind(
