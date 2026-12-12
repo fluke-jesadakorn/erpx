@@ -157,8 +157,7 @@ pub async fn invoice_fulfillment(
         sources.push((extra.id.clone(), extra.expected_version));
     }
     let mut order_id: Option<String> = None;
-    let mut subtotal: i64 = 0;
-    let mut tax: i64 = 0;
+    let mut pre_linked: Vec<bool> = Vec::with_capacity(sources.len());
     for (source_id, expected_version) in &sources {
         let row = sqlx::query(
             "SELECT f.id,f.order_id,f.invoice_id,f.version,f.fulfillment_date,f.completion_kind \
@@ -182,7 +181,15 @@ pub async fn invoice_fulfillment(
         };
         let version: i64 = row.try_get("version").unwrap_or(0);
         let already: Option<String> = row.try_get("invoice_id").ok();
-        if version != *expected_version || already.is_some() {
+        // D-C1b sequencing: the composition backend inserts the invoice row
+        // and, for a matched supplier bill, links every receipt fulfillment
+        // in the same unit before calling this owner. A source already
+        // linked to this command's invoice at expected+1 is pre-linked by
+        // that handoff, not a version conflict; anything else is.
+        let linked = already.as_deref() == Some(invoice_id.as_str())
+            && version == *expected_version + 1;
+        pre_linked.push(linked);
+        if !linked && (version != *expected_version || already.is_some()) {
             return Err(BusinessError::new(
                 FailureKind::Conflict,
                 "VERSION_CONFLICT",
@@ -218,14 +225,15 @@ pub async fn invoice_fulfillment(
         .fetch_one(&mut *c)
         .await?;
         let s: i64 = amounts.try_get("subtotal").unwrap_or(0);
-        let t: i64 = amounts.try_get("tax").unwrap_or(0);
-        if s == 0 && t == 0 {
+        // TS parity (`!amounts.subtotal`): a tax-only delivery is empty.
+        if s == 0 {
             return Err(BusinessError::invalid("EMPTY_DELIVERY", "There are no billable lines.").into());
         }
-        subtotal += s;
-        tax += t;
     }
-    for (source_id, expected_version) in &sources {
+    for ((source_id, expected_version), linked) in sources.iter().zip(pre_linked.iter()) {
+        if *linked {
+            continue;
+        }
         let rows = sqlx::query(
             "UPDATE commerce_fulfillments SET invoice_id=$1,version=version+1 WHERE id=$2 AND version=$3 AND invoice_id IS NULL",
         )
@@ -245,12 +253,10 @@ pub async fn invoice_fulfillment(
             .into());
         }
     }
+    // D-C1a: the TS result is `{id, invoiceId}` only; totals stay out.
     let result = json!({
         "id": order_id.unwrap_or_default(),
         "invoiceId": invoice_id,
-        "subtotalMinor": subtotal,
-        "taxMinor": tax,
-        "totalMinor": subtotal + tax,
     });
     write_receipt(c, key, INVOICE_OPERATION, actor_id, company_id, fulfillment_id, &request_hash, &result, now).await?;
     Ok(result)
@@ -276,7 +282,7 @@ pub async fn settle_invoice(
         return Ok(prev);
     }
     let invoice = sqlx::query(
-        "SELECT id,invoice_date,currency,outstanding_minor,version,status,kind \
+        "SELECT id,invoice_date,currency,outstanding_minor,version,status,kind,source_type,source_id \
          FROM finance_invoices WHERE id=$1 AND company_id=$2",
     )
     .bind(invoice_id)
@@ -313,7 +319,7 @@ pub async fn settle_invoice(
     let new_outstanding = outstanding - input.amount_minor;
     let new_status = if new_outstanding == 0 { "paid" } else { "partially_paid" };
     let rows = sqlx::query(
-        "UPDATE finance_invoices SET outstanding_minor=$1,status=$2,version=version+1,updated_at=$3 \
+        "UPDATE finance_invoices SET outstanding_minor=$1,base_outstanding_minor=GREATEST(0,base_outstanding_minor-$8),status=$2,version=version+1,updated_at=$3 \
          WHERE id=$4 AND company_id=$5 AND version=$6 AND outstanding_minor=$7 AND status IN ('posted','partially_paid')",
     )
     .bind(new_outstanding)
@@ -323,6 +329,7 @@ pub async fn settle_invoice(
     .bind(company_id)
     .bind(input.expected_version)
     .bind(outstanding)
+    .bind(input.amount_minor)
     .execute(&mut *c)
     .await
     .map_err(|_| unavailable())?
@@ -335,8 +342,25 @@ pub async fn settle_invoice(
         )
         .into());
     }
+    // TS parity: a fulfillment-linked invoice reports its order id.
+    let source_type: Option<String> = invoice.try_get("source_type").ok();
+    let source_id: Option<String> = invoice.try_get("source_id").ok();
+    let mut result_id = invoice_id.to_owned();
+    if source_type.as_deref() == Some("commerce_fulfillment") {
+        if let Some(source) = source_id.as_deref() {
+            let order: Option<String> = sqlx::query_scalar(
+                "SELECT order_id FROM commerce_fulfillments WHERE id=$1",
+            )
+            .bind(source)
+            .fetch_optional(&mut *c)
+            .await?;
+            if let Some(order_id) = order {
+                result_id = order_id;
+            }
+        }
+    }
     let result = json!({
-        "id": invoice_id,
+        "id": result_id,
         "paymentId": payment_id,
         "outstandingMinor": new_outstanding,
     });
