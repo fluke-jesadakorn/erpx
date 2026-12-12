@@ -81,6 +81,61 @@ impl CollaborationWorkHttpBackend for Probe {
     }
 }
 
+/// Workspace backend whose access facts are truthy but not boolean `true`,
+/// and whose rows carry destination links under href and non-href keys.
+struct StrictHrefProbe;
+
+impl CollaborationWorkHttpBackend for StrictHrefProbe {
+    fn read<'a>(
+        &'a self,
+        request: CollaborationWorkHttpReadRequest<'a>,
+    ) -> CollaborationWorkHttpFuture<'a, CollaborationWorkHttpReadReply> {
+        Box::pin(async move {
+            Ok(match request.kind {
+                CollaborationWorkReadKind::Workspace => CollaborationWorkHttpReadReply::Workspace(
+                    Box::new(CollaborationWorkspaceData {
+                        access: json!({"canWrite":1,"canReview":"true","extra":true}),
+                        relations: vec![json!({
+                            "id":"rel-1",
+                            "href":"/holdings/acme/field-service/order-1?view=x#top",
+                            "source_href":"/api/v1/holdings/acme/collaboration",
+                            "title":"/field-service/order-1"
+                        })],
+                        cards: vec![json!({"id":"card-1","source_href":"/field-service/order-1"})],
+                        people: vec![json!({"id":"person-1","name":"Ada"})],
+                        source_types: vec!["support_ticket".into()],
+                    }),
+                ),
+                CollaborationWorkReadKind::Card { id } => {
+                    CollaborationWorkHttpReadReply::Card(Box::new(CollaborationCardData {
+                        access: json!({"canWrite":true}),
+                        card: json!({"id":id,"status":"open"}),
+                    }))
+                }
+                CollaborationWorkReadKind::Relation { id } => {
+                    CollaborationWorkHttpReadReply::Relation(Box::new(CollaborationRelationData {
+                        access: json!({"canWrite":true}),
+                        relation: json!({"id":id,"status":"active"}),
+                    }))
+                }
+            })
+        })
+    }
+
+    fn command<'a>(
+        &'a self,
+        _request: CollaborationWorkHttpCommandRequest<'a>,
+    ) -> CollaborationWorkHttpFuture<'a, Receipt> {
+        Box::pin(async move {
+            Ok(Receipt {
+                id: "record-relation-key".into(),
+                version: 1,
+                status: "active",
+            })
+        })
+    }
+}
+
 fn target(probe: Arc<Probe>) -> CollaborationWorkHttpTarget {
     CollaborationWorkHttpTarget {
         host: "acme.example.test".into(),
@@ -132,7 +187,9 @@ async fn workspace_card_and_relation_reads_bind_the_exact_holding() {
     );
     let (status, value) = reply(response).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(value["data"]["access"]["canWrite"], true);
+    assert_eq!(value["data"]["canWrite"], true);
+    assert_eq!(value["data"]["canReview"], false);
+    assert!(value["data"].get("access").is_none());
 
     let response = read_card(
         State(state.clone()),
@@ -252,6 +309,72 @@ async fn malformed_commands_and_missing_keys_never_reach_the_owner() {
     assert!(probe.commands.lock().unwrap().is_empty());
 }
 
+/// Exact retained wire shape: `canonicalDestinationLinks({data})` where
+/// `data` is the route model with flattened strict-`true` access flags.
+#[tokio::test]
+async fn workspace_get_returns_the_exact_retained_wire_shape() {
+    let probe = Arc::new(Probe::default());
+    let state = state(probe);
+    let response = read_workspace(
+        State(state),
+        Path("acme".into()),
+        Query(ReadQuery { format: None }),
+        request("GET", "", false),
+    )
+    .await;
+    let (status, value) = reply(response).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        value,
+        json!({"data": {
+            "relations": [],
+            "cards": [],
+            "people": [],
+            "sourceTypes": ["support_ticket"],
+            "canWrite": true,
+            "canReview": false
+        }})
+    );
+}
+
+/// TS `=== true` access mapping plus destination-link canonicalization on
+/// the legacy (no Field actor) workspace path, as one exact wire body.
+#[tokio::test]
+async fn workspace_get_maps_access_strictly_and_canonicalizes_links() {
+    let strict = CollaborationWorkHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(StrictHrefProbe),
+    };
+    let state = Arc::new(CollaborationWorkHttpState::new(vec![strict]).unwrap());
+    let response = read_workspace(
+        State(state),
+        Path("acme".into()),
+        Query(ReadQuery { format: None }),
+        request("GET", "", false),
+    )
+    .await;
+    let (status, value) = reply(response).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        value,
+        json!({"data": {
+            "relations": [{
+                "id": "rel-1",
+                "href": "/holdings/acme/services/field-service/order-1/overview?view=x#top",
+                "source_href": "/api/v1/holdings/acme/collaboration",
+                "title": "/field-service/order-1"
+            }],
+            "cards": [{"id": "card-1", "source_href": "/services/field-service/order-1/overview"}],
+            "people": [{"id": "person-1", "name": "Ada"}],
+            "sourceTypes": ["support_ticket"],
+            "canWrite": false,
+            "canReview": false
+        }})
+    );
+}
+
 /// The Next collaboration route now projects this exact envelope with no
 /// TypeScript workspace reader underneath it.
 #[tokio::test]
@@ -267,10 +390,12 @@ async fn workspace_wire_shape_matches_the_retired_next_transport() {
     .await;
     let (status, value) = reply(response).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(value["data"]["access"]["canWrite"], true);
-    assert_eq!(value["data"]["access"]["canReview"], false);
+    // Retained route shape: access facts flattened to top-level flags.
+    assert_eq!(value["data"]["canWrite"], true);
+    assert_eq!(value["data"]["canReview"], false);
+    assert!(value["data"].get("access").is_none());
     assert_eq!(value["data"]["sourceTypes"], json!(["support_ticket"]));
-    for field in ["relations", "cards", "people", "sourceTypes", "access"] {
+    for field in ["relations", "cards", "people", "sourceTypes", "canWrite", "canReview"] {
         assert!(value["data"].get(field).is_some(), "workspace field {field} is missing");
     }
     assert_eq!(
