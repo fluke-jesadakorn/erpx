@@ -588,6 +588,10 @@
     },
     {
       "method": "POST",
+      "path": "pms/quote"
+    },
+    {
+      "method": "POST",
       "path": "media-publications/order"
     },
     {
@@ -817,6 +821,82 @@
     {
       "method": "POST",
       "path": "calendar/announcements"
+    },
+    {
+      "method": "POST",
+      "path": "calendar/appointments"
+    },
+    {
+      "method": "GET",
+      "path": "billing"
+    },
+    {
+      "method": "POST",
+      "path": "billing/costs/record"
+    },
+    {
+      "method": "POST",
+      "path": "billing/costs/delete"
+    },
+    {
+      "method": "POST",
+      "path": "billing/costs/complete"
+    },
+    {
+      "method": "POST",
+      "path": "billing/invoices"
+    },
+    {
+      "method": "POST",
+      "path": "billing/invoices/{invoice_id}/update"
+    },
+    {
+      "method": "POST",
+      "path": "billing/invoices/{invoice_id}/finalize"
+    },
+    {
+      "method": "POST",
+      "path": "billing/invoices/{invoice_id}/void"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/evidence/operating-cost"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/evidence/capacity"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/extra"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/provider/cost"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/provider/statement"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/rate"
+    },
+    {
+      "method": "POST",
+      "path": "billing/target/rollout/approve"
+    },
+    {
+      "method": "POST",
+      "path": "billing/evidence/access"
+    },
+    {
+      "method": "POST",
+      "path": "billing/owner-write"
+    },
+    {
+      "method": "POST",
+      "path": "billing/jobs/retry"
     }
   ],
   "platform": [

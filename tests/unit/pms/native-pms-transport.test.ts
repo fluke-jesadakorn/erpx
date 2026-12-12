@@ -1,10 +1,19 @@
 import {existsSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {holdingHosts} from '@erpx/platform-contracts/holding-hosts';
-import {describe,it,expect,vi} from 'vitest';
+import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {expandNativeApiPaths,loadNativeApiPaths} from '../../../scripts/local/native-api-paths';
 import {nativeApiPath} from '../../../scripts/local/native-api-proxy';
 vi.mock('next/headers',()=>({headers:async()=>new Headers()}));
+vi.mock('server-only',()=>({}));
+const nativeRequestMock=vi.hoisted(()=>({request:vi.fn()}));
+vi.mock('@erpx/platform-runtime-server/public/native-http',()=>({nativeRequest:nativeRequestMock.request}));
+vi.mock('@erpx/identity-access-server/public/authorization',()=>({
+  requireWorkContext:async()=>({holdingId:'h001',holdingSlug:'acme'}),
+}));
+vi.mock('@erpx/manage-erpx-server/public/public-origin',()=>({
+  requestPublicOrigin:()=>'https://acme.example.com',
+}));
 import {
   createNativePmsClient,
   nativePmsConfiguration,
@@ -16,6 +25,8 @@ import {
   type NativePmsReportEntriesData,
 } from '../../../modules/pms/ui/src/adapters/server/native-pms';
 import {nativePmsAvailable} from '../../../platform/workplace/src/lib/native-pms';
+import {POST as staffSearchPOST} from '../../../modules/pms/ui/src/routes/api/v1/holdings/[holdingSlug]/pms/[action]/route';
+import {REFUND_CONTEXT_CONFIG_KEY} from '../../../modules/pms/server/src/adapters/native-refund-command';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44994',
@@ -372,5 +383,131 @@ describe('PMS reports Next route retirement',()=>{
   const client=read('modules/pms/ui/src/components/range-reports.tsx');
   expect(client).toContain('return json.data;');
   expect(client).not.toContain('canonicalDestinationLinks');
+ });
+});
+
+describe('native PMS staff booking search route pins',()=>{
+ const read=(file:string)=>readFileSync(fileURLToPath(new URL(`../../../${file}`,import.meta.url)),'utf8');
+
+ it('keeps the staff [action] route native-only with no retained TypeScript search arm',()=>{
+  const route=read('modules/pms/ui/src/routes/api/v1/holdings/[holdingSlug]/pms/[action]/route.ts');
+  expect(route).not.toContain('staffBookingSearch');
+  expect(route).not.toContain('bookingError');
+  expect(route).not.toContain('@erpx/pms-server/public/pms-booking');
+  expect(route).toContain('nativeStaffBookingSearch');
+  expect(route).toContain('REFUND_CONTEXT_CONFIG_KEY');
+  expect(route).toContain('NATIVE_PMS_STAFF_BOOKING_SEARCH_UNAVAILABLE');
+ });
+
+ it('pins the Rust ingress, composition mount and gateway template',()=>{
+  const http=read('modules/pms/server/src/adapters/pms_http.rs');
+  expect(http).toContain('post(staff_booking_search_command)');
+  expect(http).toContain('pub fn parse_staff_booking_search_command');
+  const backend=read('platform/composition/src/pms.rs');
+  expect(backend).toContain('fn staff_booking_search');
+  expect(backend).toContain('staff_booking_search_on_postgres');
+  expect(read('platform/composition/src/private_development_api.rs')).toContain('pms_http_router(');
+  const paths=read('scripts/local/native-api-paths.json');
+  expect(paths).not.toContain('pms/availability');
+  expect(paths).toContain('pms/quote');
+ });
+});
+
+describe('native PMS staff booking search bridge',()=>{
+ const key=REFUND_CONTEXT_CONFIG_KEY;
+ const params=(action:string)=>({params:Promise.resolve({holdingSlug:'acme',action})});
+ const request=(action:string,body:unknown,origin='https://acme.example.com')=>new Request(
+   `https://acme.example.com/api/v1/holdings/acme/pms/${action}`,{
+    method:'POST',
+    headers:{...(origin?{origin}:{}),'content-type':'application/json',cookie:'__Host-erpx-session=session'},
+    body:JSON.stringify(body),
+   });
+ const body={propertyId:'property-1',input:{arrival:'2026-11-04',departure:'2026-11-06',adults:2,rooms:1}};
+ const calls=()=>nativeRequestMock.request.mock.calls.map(([url,init])=>({url:String(url),init})) as Array<{
+   url:string;init:{method?:string;headers:Record<string,string>;body?:string};
+ }>;
+ beforeEach(()=>{nativeRequestMock.request.mockReset();process.env[key]=config();});
+ afterEach(()=>{delete process.env[key];});
+
+ it('posts the validated body to the native availability ingress and returns its offers',async()=>{
+  const offers=[{total:117,rooms:[]},{total:200,rooms:[]}];
+  nativeRequestMock.request.mockResolvedValue(ok({data:offers,context:{}}));
+  const response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({data:offers});
+  expect(calls()[0]!.url).toBe('http://127.0.0.1:44994/api/v1/holdings/acme/pms/availability');
+  expect(calls()[0]!.init.method).toBe('POST');
+  expect(JSON.parse(calls()[0]!.init.body!)).toEqual(body);
+  expect(calls()[0]!.init.headers.host).toBe('acme.example.com');
+  expect(calls()[0]!.init.headers.origin).toBe('https://acme.example.com');
+  expect(calls()[0]!.init.headers.cookie).toContain('__Host-erpx-session');
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+ });
+
+ it('posts to the native quote ingress and returns the quote object',async()=>{
+  const quoteBody={propertyId:'property-1',input:{rooms:[{typeId:'t1',rateId:'r1',arrival:'2026-11-04',departure:'2026-11-06',adults:2}],blockId:''}};
+  nativeRequestMock.request.mockResolvedValue(ok({data:{total:117},context:{}}));
+  const response=await staffSearchPOST(request('quote',quoteBody),params('quote'));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({data:{total:117}});
+  expect(calls()[0]!.url).toBe('http://127.0.0.1:44994/api/v1/holdings/acme/pms/quote');
+  expect(JSON.parse(calls()[0]!.init.body!)).toEqual(quoteBody);
+ });
+
+ it('keeps the retained present-Origin gate and allows a missing Origin',async()=>{
+  const mismatched=await staffSearchPOST(request('availability',body,'https://attacker.example'),params('availability'));
+  expect(mismatched.status).toBe(403);
+  expect((await mismatched.json()).error.code).toBe('ORIGIN_FORBIDDEN');
+  expect(nativeRequestMock.request).not.toHaveBeenCalled();
+  nativeRequestMock.request.mockResolvedValue(ok({data:[],context:{}}));
+  const missing=await staffSearchPOST(request('availability',body,''),params('availability'));
+  expect(missing.status).toBe(200);
+  expect(nativeRequestMock.request).toHaveBeenCalledTimes(1);
+ });
+
+ it('refuses any other action with the retained 404 before transport',async()=>{
+  const response=await staffSearchPOST(request('bogus',body),params('bogus'));
+  expect(response.status).toBe(404);
+  expect((await response.json()).error.code).toBe('NOT_FOUND');
+  expect(nativeRequestMock.request).not.toHaveBeenCalled();
+ });
+
+ it('fails closed with 503 before transport when native configuration is absent or invalid',async()=>{
+  delete process.env[key];
+  let response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe('NATIVE_PMS_STAFF_BOOKING_SEARCH_CONFIGURATION_REQUIRED');
+  process.env[key]=config({privateBaseUrl:'http://127.0.0.1:3100'});
+  response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe('NATIVE_PMS_STAFF_BOOKING_SEARCH_CONFIGURATION_INVALID');
+  process.env[key]=config({holdings:[{origin:'https://other.example.com',holdingSlug:'other',holdingId:'h999'}]});
+  response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe('NATIVE_PMS_STAFF_BOOKING_SEARCH_TARGET_UNAVAILABLE');
+  expect(nativeRequestMock.request).not.toHaveBeenCalled();
+ });
+
+ it('passes through bounded native 4xx codes and fails closed on native 5xx and malformed success',async()=>{
+  nativeRequestMock.request.mockResolvedValueOnce(failed(404,'PMS_NOT_FOUND'));
+  let response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(404);
+  expect((await response.json()).error.code).toBe('PMS_NOT_FOUND');
+  nativeRequestMock.request.mockResolvedValueOnce(failed(422,'PMS_STAFF_SEARCH_REQUEST_INVALID'));
+  response=await staffSearchPOST(request('quote',body),params('quote'));
+  expect(response.status).toBe(422);
+  expect((await response.json()).error.code).toBe('PMS_STAFF_SEARCH_REQUEST_INVALID');
+  nativeRequestMock.request.mockResolvedValueOnce(failed(503,'PMS_STAFF_BOOKING_SEARCH_UNAVAILABLE'));
+  response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe('NATIVE_PMS_STAFF_BOOKING_SEARCH_UNAVAILABLE');
+  nativeRequestMock.request.mockResolvedValueOnce(ok({data:'offers',context:{}}));
+  response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe('NATIVE_PMS_STAFF_BOOKING_SEARCH_RESPONSE_INVALID');
+  nativeRequestMock.request.mockRejectedValueOnce(new Error('connect refused'));
+  response=await staffSearchPOST(request('availability',body),params('availability'));
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe('NATIVE_PMS_STAFF_BOOKING_SEARCH_UNAVAILABLE');
  });
 });
