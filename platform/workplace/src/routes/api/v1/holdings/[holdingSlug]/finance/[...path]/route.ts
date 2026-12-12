@@ -32,7 +32,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {createFinanceStarter,financeStarterSchema} from "@erpx/finance-server/public/finance-starter";
 import {createInvoice,voidDraftInvoice,createParty,createPayment,approvePayment,releasePayment,confirmPayment,confirmPaymentSchema,reversePayment,reversePaymentSchema,allocatePayment,exportPaymentFile,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,financeChartListNative,listInvoices,listPayments,getPayment,postInvoice,invoicePostingSchema,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
-import {getInvoice,nativeFinanceAging} from '@erpx/finance-server/public/finance-invoice-read';
+import {nativeFinanceAging} from '@erpx/finance-server/public/finance-invoice-read';
 import { z } from "zod";
 import {financeDueWorkspace,financeDueDraftSchema,financeDueDecisionSchema,scheduleFinanceDraft,decideFinanceDueDraft} from "@erpx/finance-server/public/finance-due-drafts";
 import {decideNoChargeBilling,prepareBusinessBillingRevision,billingRevisionSchema} from "@erpx/finance-server/public/finance-business-contracts";
@@ -236,14 +236,10 @@ export async function GET(request: Request, context: FinanceRouteContext) {
       return Response.json(canonicalDestinationLinks({ data: await listProjectCostAllocations(actor, projectId) }));
     }
     if (parts[0] === "invoices") {
-      if(parts[1]){const native=await nativeServiceInvoiceReadback(request,actor,holdingSlug,parts[1]);if(native)return native;return Response.json(canonicalDestinationLinks({data:await getInvoice(actor,parts[1])}));}
+      if(parts[1])return nativeServiceInvoiceReadback(request,actor,holdingSlug,parts[1]);
       return Response.json(canonicalDestinationLinks({data:await listInvoices(actor)}));
     }
-    if(parts[0]==="payables"&&parts.length===2){
-      const native=await nativeSupplierBillDetail(request,actor,holdingSlug,parts[1]);
-      if(native)return native;
-      return Response.json(canonicalDestinationLinks({data:await getInvoice(actor,parts[1])}));
-    }
+    if(parts[0]==="payables"&&parts.length===2)return nativeSupplierBillDetail(request,actor,holdingSlug,parts[1]);
     if (parts[0] === "payments") {
       if(parts[1]){const native=await nativeServicePaymentReadback(request,actor,holdingSlug,parts[1]);if(native)return native;return Response.json(canonicalDestinationLinks({data:await getPayment(actor,parts[1])}));}
       return Response.json(canonicalDestinationLinks({data:await listPayments(actor)}));
