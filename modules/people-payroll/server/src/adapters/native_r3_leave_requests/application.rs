@@ -45,7 +45,10 @@ pub trait LeaveRequestsRead: Send + Sync {
 /// `detail` and `command` reuse the already-native SQLx in `adapters/leave.rs`
 /// and `application/leave.rs`; returning `Value` preserves the exact retired
 /// `{...row, approval, permittedActions, purchase?}` shape without a second
-/// owner implementation or a TypeScript fallback.
+/// owner implementation or a TypeScript fallback. `host`/`headers` are threaded
+/// into `detail`/`command` so a composition backend can resolve sealed Account
+/// authority (authorizer proof) for the same request instead of trusting the
+/// header-derived `LeaveActor` alone; the owner never mints that authority.
 pub trait LeaveRequestsBackend: Send + Sync {
     fn actor<'a>(
         &'a self,
@@ -56,6 +59,8 @@ pub trait LeaveRequestsBackend: Send + Sync {
 
     fn detail<'a>(
         &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
         actor: &'a LeaveActor,
         id: &'a str,
     ) -> LeaveFuture<'a, Option<Value>>;
@@ -65,6 +70,8 @@ pub trait LeaveRequestsBackend: Send + Sync {
 
     fn command<'a>(
         &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
         actor: &'a LeaveActor,
         kind: LeaveCommandKind,
         id: Option<&'a str>,

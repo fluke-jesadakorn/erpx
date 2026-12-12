@@ -291,7 +291,7 @@ async fn detail(
         let actor = state.backend.actor(&host, &slug, &headers).await?;
         state
             .backend
-            .detail(&actor, &id)
+            .detail(&host, &headers, &actor, &id)
             .await?
             .ok_or_else(not_found)
     }
@@ -327,7 +327,10 @@ async fn run_command(
             return Err(invalid("VALIDATION_FAILED", "Decision must be approve or reject."));
         }
         let actor = state.backend.actor(&host, slug, headers).await?;
-        state.backend.command(&actor, kind, id, &body, key.as_deref()).await
+        state
+            .backend
+            .command(&host, headers, &actor, kind, id, &body, key.as_deref())
+            .await
     }
     .await;
     match result {
@@ -432,7 +435,13 @@ mod tests {
                 })
             })
         }
-        fn detail<'a>(&'a self, _actor: &'a LeaveActor, _id: &'a str) -> LeaveFuture<'a, Option<Value>> {
+        fn detail<'a>(
+            &'a self,
+            _host: &'a str,
+            _headers: &'a HeaderMap,
+            _actor: &'a LeaveActor,
+            _id: &'a str,
+        ) -> LeaveFuture<'a, Option<Value>> {
             Box::pin(async { Ok(Some(serde_json::json!({"id":"leave-1","permittedActions":["cancel"]}))) })
         }
         fn history<'a>(&'a self, _actor: &'a LeaveActor) -> LeaveFuture<'a, Vec<Value>> {
@@ -440,6 +449,8 @@ mod tests {
         }
         fn command<'a>(
             &'a self,
+            _host: &'a str,
+            _headers: &'a HeaderMap,
             _actor: &'a LeaveActor,
             _kind: LeaveCommandKind,
             _id: Option<&'a str>,

@@ -2,34 +2,63 @@
 //!
 //! It mounts the owner `leave/summary` read with one real People Payroll Pg
 //! reader per registered Holding pool and the six owner `leave-requests`
-//! templates. Authority for the command routes stays with the already assembled
-//! composition: a Holding registers an authoritative `LeaveRequestsBackend`
-//! factory (built from the current Account/Holding work authorizer, the
-//! Operations staff port, Workflow approval port and Organization route port).
-//! With no registration the backend fails closed; no session or permission is
-//! minted here and no TypeScript SQL or fallback is added.
+//! templates. `mount` registers one authorizer-backed backend per Holding
+//! with a Company binding: `detail`/`command` parse the Account proof from
+//! the request headers, resolve the sealed work context through
+//! `HoldingWorkAuthorizer` (selected assignment; canonical headers required
+//! for mutations), and run the owner command core on that authorizer
+//! connection with a `WorkforceCommandActor` minted from the resolved
+//! context (role, catalogue-filtered permissions, SHA-256 work-context hash
+//! over the selection facts, selection expiry). The header-derived
+//! `LeaveActor` is cross-checked against the proven session user and
+//! assignment. Owner permission checks (`leave.self`/`people.manage`/
+//! `leave.evidence.read`, approval visibility) stay in the owner domain.
+//! `ScopedBackend` consults the registry for `actor`, `detail` and `command`
+//! (resolving the Holding slug from the actor Company); `actor`/`history`
+//! keep the header/summary paths so the paged list and summary history are
+//! unchanged. With no registration the backend fails closed; no session or
+//! permission is minted from headers and no TypeScript SQL or fallback is
+//! added. Workflow approval *writes* and Files evidence binding remain the
+//! owner's fail-closed default ports until composition injects real ones.
 //!
 //! Lead integration line:
 //!
 //! `router = crate::leave_r3::mount(router, config, pools)?;`
-//!
-//! alongside `register_leave_backend` from the assembled People Payroll backend.
 
 use crate::private_development_api::DevelopmentApiConfiguration;
 use axum::Router;
 use erpx_commercial_server::public::purchases::PackageEnforcementMode;
+use erpx_identity_access_server::public::{
+    AccountPolicy, DeviceProof, RequestAudience, SystemAccountClock,
+    account_inbound_http::{
+        CapturedHoldingMutation, parse_inbound_account_request, unique_request_header,
+    },
+    effective_authority::{
+        AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
+        WorkAuthorizationRequest, WorkPermissionRequirement,
+    },
+    work_context::HoldingWorkspaceRequest,
+};
 use erpx_people_payroll_server::public::native_r3_leave_requests::{
     LeaveActor, LeaveCommandKind, LeaveFuture, LeaveRequestsBackend, LeaveRequestsTarget,
+    PgLeaveRequestsBackendDefault, pg_leave_requests_backend_authorized,
     router as leave_requests_router,
 };
 use erpx_people_payroll_server::public::native_r3_leave_summary::{
     LeaveSummaryQuery, LeaveSummaryTarget, PgLeaveSummaryRead, leave_summary,
     router_for_holdings_with_mode,
 };
+use erpx_people_payroll_server::public::workforce::WorkforceCommandActor;
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName};
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgTransactionError, PgWorkFuture,
+};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId, TimestampMillis,
+};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, OnceLock, RwLock},
@@ -115,10 +144,136 @@ fn now_ms() -> Result<i64, BusinessError> {
         .map_err(|_| unavailable())
 }
 
+fn changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "WORK_CONTEXT_CHANGED",
+        "Your selected work context changed. Review the current workspace and role.",
+    )
+}
+
+fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => unavailable(),
+    }
+}
+
+/// Explicit requested workspace path selectors only (mirrors
+/// `FinanceJournalReadScopeHeaders`); the authorizer resolves their actual
+/// current lineage after the Account proof.
+fn scope_slugs(
+    headers: &HeaderMap,
+) -> Result<(Option<String>, Option<String>), BusinessError> {
+    let slug = |key: &'static str| -> Result<Option<String>, BusinessError> {
+        unique_request_header(headers, key)?
+            .map(|value| {
+                if value.is_empty()
+                    || value.len() > 128
+                    || !value.bytes().all(|byte| {
+                        byte.is_ascii_lowercase()
+                            || byte.is_ascii_digit()
+                            || matches!(byte, b'-' | b'_')
+                    })
+                {
+                    return Err(missing_context());
+                }
+                Ok(value.to_owned())
+            })
+            .transpose()
+    };
+    Ok((
+        slug("x-erpx-workspace-branch")?,
+        slug("x-erpx-workspace-department")?,
+    ))
+}
+
+/// 64-hex SHA-256 over the canonical selection facts (the
+/// `member_profile_http` precedent): the owner domain requires exactly this
+/// shape and binds idempotency hashes to it, so it must change whenever the
+/// selected assignment, workspace lineage or revisions change.
+#[allow(clippy::too_many_arguments)]
+fn work_context_for(
+    user_id: &str,
+    holding_id: &str,
+    company_id: &str,
+    assignment_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    revision: i64,
+    assignment_version: i64,
+    role_revision: i64,
+) -> String {
+    let canonical = serde_json::json!({
+        "assignmentId": assignment_id,
+        "assignmentVersion": assignment_version,
+        "branchId": branch_id,
+        "companyId": company_id,
+        "departmentId": department_id,
+        "holdingId": holding_id,
+        "revision": revision,
+        "roleRevision": role_revision,
+        "userId": user_id,
+    })
+    .to_string();
+    hex::encode(Sha256::digest(canonical.as_bytes()))
+}
+
+/// Mint the owner command actor from a sealed authorizer context, bound to
+/// the header-derived actor the router already resolved for this request.
+fn command_actor(
+    current: &AuthorizedWorkContext,
+    holding: &HoldingId,
+    company: &CompanyId,
+    header: &LeaveActor,
+) -> Result<WorkforceCommandActor, BusinessError> {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    if current.holding_id() != holding
+        || workspace.company_id != *company
+        || current.user_id().as_str() != header.user
+        || assignment.id.as_str() != header.engagement
+    {
+        return Err(missing_context());
+    }
+    if current.expires_at() <= now_ms()? {
+        return Err(changed());
+    }
+    if assignment.role.is_empty() {
+        return Err(unavailable());
+    }
+    let metadata = current.command_iam_metadata();
+    Ok(WorkforceCommandActor {
+        user_id: current.user_id().as_str().to_owned(),
+        holding_id: current.holding_id().clone(),
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace.branch_id.clone(),
+        department_id: workspace.department_id.clone(),
+        assignment_id: assignment.id.as_str().to_owned(),
+        role: assignment.role.clone(),
+        permissions: metadata.permissions.clone(),
+        work_context: work_context_for(
+            current.user_id().as_str(),
+            current.holding_id().as_str(),
+            workspace.company_id.as_str(),
+            assignment.id.as_str(),
+            workspace.branch_id.as_ref().map(|value| value.as_str()),
+            workspace.department_id.as_ref().map(|value| value.as_str()),
+            selected.revision(),
+            assignment.version,
+            selected.role_revision(),
+        ),
+        expires_at: current.expires_at(),
+        beta: current.beta(),
+    })
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct LeaveTarget {
     host: String,
     holding_slug: String,
+    holding_id: HoldingId,
     company: Option<String>,
 }
 
@@ -150,6 +305,7 @@ fn build_targets(
         targets.push(LeaveTarget {
             host,
             holding_slug,
+            holding_id: holding.registration.holding_id.clone(),
             company,
         });
     }
@@ -179,22 +335,31 @@ fn validate_targets(targets: &[LeaveTarget]) -> Result<(), &'static str> {
 
 struct ScopedBackend {
     pools: BTreeMap<String, DatabasePool>,
+    /// Company id -> Holding slug, for registry lookup from a resolved actor
+    /// (`detail`/`command` receive no slug).
+    slugs: BTreeMap<String, String>,
 }
 
 impl ScopedBackend {
     fn new(targets: &[LeaveTarget], pools: &[DatabasePool]) -> Self {
-        Self {
-            pools: targets
-                .iter()
-                .zip(&pools[1..])
-                .filter_map(|(target, pool)| {
-                    target
-                        .company
-                        .clone()
-                        .map(|company| (company, pool.clone()))
-                })
-                .collect(),
+        let mut pools_by_company = BTreeMap::new();
+        let mut slugs = BTreeMap::new();
+        for (target, pool) in targets.iter().zip(&pools[1..]) {
+            if let Some(company) = &target.company {
+                pools_by_company.insert(company.clone(), pool.clone());
+                slugs.insert(company.clone(), target.holding_slug.clone());
+            }
         }
+        Self {
+            pools: pools_by_company,
+            slugs,
+        }
+    }
+
+    fn backend_for(&self, actor: &LeaveActor) -> Option<Arc<dyn LeaveRequestsBackend>> {
+        self.slugs
+            .get(&actor.company)
+            .and_then(|slug| registered_backend(slug))
     }
 
     /// Current Holding work context arrives as trusted, gateway-injected
@@ -227,6 +392,205 @@ impl ScopedBackend {
     }
 }
 
+/// Authoritative per-Holding backend: `actor`/`history` keep the owner
+/// header/summary paths, while `detail`/`command` resolve sealed Account
+/// authority through the Holding work authorizer and run the owner core on
+/// the authorizer connection (W18 Option A). The inner Pg backend's
+/// resolver is fail-closed and never consulted on this path.
+struct AuthorizedLeaveBackend {
+    authorizer: Arc<HoldingWorkAuthorizer>,
+    policy: Arc<AccountPolicy>,
+    holding: HoldingId,
+    company: CompanyId,
+    inner: Arc<PgLeaveRequestsBackendDefault>,
+}
+
+#[derive(Clone, Copy)]
+struct LeaveSources;
+
+impl HoldingWorkSourcePreparation for LeaveSources {
+    fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl AuthorizedLeaveBackend {
+    /// Admission mirrors the retired handlers: `requireWorkContext` needed a
+    /// current selected assignment; per-operation permissions
+    /// (`leave.self`/`people.manage`/`leave.evidence.read`, approval
+    /// visibility) are enforced by the owner domain in its unit.
+    fn access() -> WorkAuthorizationRequest {
+        WorkAuthorizationRequest {
+            permission: WorkPermissionRequirement::SelectedAssignment,
+            module: None,
+            destination: "people/leave-requests".into(),
+            api: true,
+        }
+    }
+
+    fn context(
+        &self,
+        headers: &HeaderMap,
+        mutation: bool,
+    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+            return Err(missing_context());
+        }
+        let (branch, department) = scope_slugs(headers)?;
+        let captured = CapturedHoldingMutation::capture(headers, branch, department);
+        let selection = if mutation {
+            // Mutations require the complete rendered selection (company,
+            // revision, assignment, assignment version) minted server-side.
+            let selection = captured.resolve()?;
+            if selection.company_id != self.company {
+                return Err(missing_context());
+            }
+            selection
+        } else {
+            captured.resolve_read(self.company.clone())?
+        };
+        Ok((inbound.into_proof(), selection))
+    }
+}
+
+impl LeaveRequestsBackend for AuthorizedLeaveBackend {
+    fn actor<'a>(
+        &'a self,
+        host: &'a str,
+        holding_slug: &'a str,
+        headers: &'a HeaderMap,
+    ) -> LeaveFuture<'a, LeaveActor> {
+        self.inner.actor(host, holding_slug, headers)
+    }
+
+    fn detail<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        actor: &'a LeaveActor,
+        id: &'a str,
+    ) -> LeaveFuture<'a, Option<Value>> {
+        let parsed = self.context(headers, false);
+        let authorizer = self.authorizer.clone();
+        let holding = self.holding.clone();
+        let company = self.company.clone();
+        let inner = self.inner.clone();
+        let header_actor = actor.clone();
+        let id = id.to_owned();
+        Box::pin(async move {
+            let (proof, selection) = parsed?;
+            let now = now_ms()?;
+            let result = authorizer
+                .execute_with_sources_deferred(
+                    host,
+                    proof,
+                    move || Ok(selection),
+                    Self::access(),
+                    LeaveSources,
+                    move |connection, current| {
+                        let holding = holding.clone();
+                        let company = company.clone();
+                        let inner = inner.clone();
+                        let header_actor = header_actor.clone();
+                        let id = id.clone();
+                        Box::pin(async move {
+                            let workforce = command_actor(
+                                current,
+                                &holding,
+                                &company,
+                                &header_actor,
+                            )
+                            .map_err(PgTransactionError::Business)?;
+                            inner
+                                .detail_on(
+                                    connection,
+                                    &workforce,
+                                    &id,
+                                    TimestampMillis::new(now),
+                                )
+                                .await
+                                .map(Some)
+                                .map_err(PgTransactionError::Business)
+                        })
+                    },
+                )
+                .await
+                .map_err(business)?;
+            Ok(result)
+        })
+    }
+
+    fn history<'a>(&'a self, actor: &'a LeaveActor) -> LeaveFuture<'a, Vec<Value>> {
+        self.inner.history(actor)
+    }
+
+    fn command<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        actor: &'a LeaveActor,
+        kind: LeaveCommandKind,
+        id: Option<&'a str>,
+        body: &'a Value,
+        key: Option<&'a str>,
+    ) -> LeaveFuture<'a, Value> {
+        let parsed = self.context(headers, kind != LeaveCommandKind::Preview);
+        let authorizer = self.authorizer.clone();
+        let holding = self.holding.clone();
+        let company = self.company.clone();
+        let inner = self.inner.clone();
+        let header_actor = actor.clone();
+        let body = body.clone();
+        let id = id.map(str::to_owned);
+        let key = key.map(str::to_owned);
+        Box::pin(async move {
+            let (proof, selection) = parsed?;
+            let now = now_ms()?;
+            authorizer
+                .execute_with_sources_deferred(
+                    host,
+                    proof,
+                    move || Ok(selection),
+                    Self::access(),
+                    LeaveSources,
+                    move |connection, current| {
+                        let holding = holding.clone();
+                        let company = company.clone();
+                        let inner = inner.clone();
+                        let header_actor = header_actor.clone();
+                        let body = body.clone();
+                        let id = id.clone();
+                        let key = key.clone();
+                        Box::pin(async move {
+                            let workforce = command_actor(
+                                current,
+                                &holding,
+                                &company,
+                                &header_actor,
+                            )
+                            .map_err(PgTransactionError::Business)?;
+                            inner
+                                .command_on(
+                                    connection,
+                                    &workforce,
+                                    kind,
+                                    id.as_deref(),
+                                    &body,
+                                    key.as_deref(),
+                                    TimestampMillis::new(now),
+                                )
+                                .await
+                                .map_err(PgTransactionError::Business)
+                        })
+                    },
+                )
+                .await
+                .map_err(business)
+        })
+    }
+}
+
 impl LeaveRequestsBackend for ScopedBackend {
     fn actor<'a>(
         &'a self,
@@ -244,12 +608,16 @@ impl LeaveRequestsBackend for ScopedBackend {
 
     fn detail<'a>(
         &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
         actor: &'a LeaveActor,
         id: &'a str,
     ) -> LeaveFuture<'a, Option<Value>> {
         Box::pin(async move {
-            let _ = (actor, id);
-            Err(unavailable())
+            match self.backend_for(actor) {
+                Some(backend) => backend.detail(host, headers, actor, id).await,
+                None => Err(unavailable()),
+            }
         })
     }
 
@@ -274,6 +642,8 @@ impl LeaveRequestsBackend for ScopedBackend {
 
     fn command<'a>(
         &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
         actor: &'a LeaveActor,
         kind: LeaveCommandKind,
         id: Option<&'a str>,
@@ -281,8 +651,10 @@ impl LeaveRequestsBackend for ScopedBackend {
         key: Option<&'a str>,
     ) -> LeaveFuture<'a, Value> {
         Box::pin(async move {
-            let _ = (actor, kind, id, body, key);
-            Err(unavailable())
+            match self.backend_for(actor) {
+                Some(backend) => backend.command(host, headers, actor, kind, id, body, key).await,
+                None => Err(unavailable()),
+            }
         })
     }
 }
@@ -332,10 +704,12 @@ pub fn mount(
         mode,
     )
     .map_err(|_| "PRIVATE_API_LEAVE_R3_SUMMARY_INVALID")?;
-    // The owner command backend is assembled by the People Payroll composition
-    // and registered per Holding. Mount the command router only where a
-    // Company binding exists; without it the router would fail closed and the
-    // standard test configuration (no finance journal reads) could not start.
+    // Register one authorizer-backed backend per Holding with a Company
+    // binding (see module docs); `ScopedBackend` consults that registry and
+    // fails closed without one. Mount the command router only where a
+    // Company binding exists; without it the router would fail closed and
+    // the standard test configuration (no finance journal reads) could not
+    // start.
     let request_targets: Vec<_> = targets
         .iter()
         .enumerate()
@@ -354,11 +728,36 @@ pub fn mount(
     if request_targets.is_empty() {
         return Ok(router.merge(summary));
     }
-    let requests = leave_requests_router(
-        request_targets,
-        Arc::new(ScopedBackend::new(&targets, pools)),
-    )
-    .map_err(|_| "PRIVATE_API_LEAVE_R3_REQUESTS_INVALID")?;
+    let scoped = Arc::new(ScopedBackend::new(&targets, pools));
+    for (index, target) in targets.iter().enumerate() {
+        let Some(company) = &target.company else {
+            continue;
+        };
+        let company_id = CompanyId::new(company).map_err(|_| "PRIVATE_API_LEAVE_R3_COMPANY_INVALID")?;
+        let authorizer = Arc::new(
+            HoldingWorkAuthorizer::new(
+                pools[0].clone(),
+                pools[index + 1].clone(),
+                target.holding_id.clone(),
+                (*config.account_policy()).clone(),
+                Arc::new(SystemAccountClock),
+                config.configured_holdings(),
+            )
+            .map_err(|_| "PRIVATE_API_LEAVE_R3_AUTHORIZER_INVALID")?,
+        );
+        let backend = Arc::new(AuthorizedLeaveBackend {
+            authorizer,
+            policy: config.account_policy(),
+            holding: target.holding_id.clone(),
+            company: company_id,
+            inner: pg_leave_requests_backend_authorized(scoped.pools.clone()),
+        });
+        register_leave_backend(&target.holding_slug, move || {
+            backend.clone() as Arc<dyn LeaveRequestsBackend>
+        });
+    }
+    let requests = leave_requests_router(request_targets, scoped)
+        .map_err(|_| "PRIVATE_API_LEAVE_R3_REQUESTS_INVALID")?;
     Ok(router.merge(summary).merge(requests))
 }
 
@@ -375,6 +774,7 @@ mod tests {
         LeaveTarget {
             host: host.to_owned(),
             holding_slug: slug.to_owned(),
+            holding_id: HoldingId::new("h001").unwrap(),
             company: (!company.is_empty()).then(|| company.to_owned()),
         }
     }
@@ -382,6 +782,59 @@ mod tests {
     fn empty_backend() -> ScopedBackend {
         ScopedBackend {
             pools: BTreeMap::new(),
+            slugs: BTreeMap::new(),
+        }
+    }
+
+    struct FakeBackend;
+
+    impl LeaveRequestsBackend for FakeBackend {
+        fn actor<'a>(
+            &'a self,
+            _host: &'a str,
+            _holding_slug: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> LeaveFuture<'a, LeaveActor> {
+            Box::pin(async move { Err(missing_context()) })
+        }
+
+        fn detail<'a>(
+            &'a self,
+            _host: &'a str,
+            _headers: &'a HeaderMap,
+            _actor: &'a LeaveActor,
+            id: &'a str,
+        ) -> LeaveFuture<'a, Option<Value>> {
+            let id = id.to_owned();
+            Box::pin(async move { Ok(Some(serde_json::json!({"id": id, "delegated": true}))) })
+        }
+
+        fn history<'a>(&'a self, _actor: &'a LeaveActor) -> LeaveFuture<'a, Vec<Value>> {
+            Box::pin(async move { Ok(vec![]) })
+        }
+
+        fn command<'a>(
+            &'a self,
+            _host: &'a str,
+            _headers: &'a HeaderMap,
+            _actor: &'a LeaveActor,
+            _kind: LeaveCommandKind,
+            _id: Option<&'a str>,
+            _body: &'a Value,
+            _key: Option<&'a str>,
+        ) -> LeaveFuture<'a, Value> {
+            Box::pin(async move { Ok(serde_json::json!({"delegated": true})) })
+        }
+    }
+
+    fn company_actor(company: &str) -> LeaveActor {
+        LeaveActor {
+            company: company.into(),
+            user: "u-1".into(),
+            engagement: "e-1".into(),
+            branch: None,
+            department: None,
+            evidence_reader: false,
         }
     }
 
@@ -428,9 +881,11 @@ mod tests {
             department: None,
             evidence_reader: false,
         };
-        let detail = block_on(backend.detail(&actor, "leave-1")).err().unwrap();
+        let detail = block_on(backend.detail("acme.jesadakorn.com", &HeaderMap::new(), &actor, "leave-1")).err().unwrap();
         assert_eq!(detail.code, "PEOPLE_PAYROLL_LEAVE_BACKEND_UNAVAILABLE");
         let command = block_on(backend.command(
+            "acme.jesadakorn.com",
+            &HeaderMap::new(),
             &actor,
             LeaveCommandKind::Create,
             None,
@@ -440,5 +895,81 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(command.code, "PEOPLE_PAYROLL_LEAVE_BACKEND_UNAVAILABLE");
+    }
+
+    #[test]
+    fn registered_backend_serves_detail_and_command_for_mapped_company() {
+        register_leave_backend(
+            "w18-delegation-holding",
+            || -> Arc<dyn LeaveRequestsBackend> { Arc::new(FakeBackend) },
+        );
+        let backend = ScopedBackend {
+            pools: BTreeMap::new(),
+            slugs: BTreeMap::from([("w18-co".to_owned(), "w18-delegation-holding".to_owned())]),
+        };
+        let actor = company_actor("w18-co");
+        let detail = block_on(backend.detail("acme.jesadakorn.com", &HeaderMap::new(), &actor, "leave-9"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(detail["id"], "leave-9");
+        assert_eq!(detail["delegated"], true);
+        let command = block_on(backend.command(
+            "acme.jesadakorn.com",
+            &HeaderMap::new(),
+            &actor,
+            LeaveCommandKind::Create,
+            None,
+            &serde_json::json!({}),
+            Some("k1"),
+        ))
+        .unwrap();
+        assert_eq!(command["delegated"], true);
+    }
+
+    #[test]
+    fn unmapped_company_fails_closed_even_with_registered_backend() {
+        register_leave_backend(
+            "w18-delegation-holding",
+            || -> Arc<dyn LeaveRequestsBackend> { Arc::new(FakeBackend) },
+        );
+        let backend = ScopedBackend {
+            pools: BTreeMap::new(),
+            slugs: BTreeMap::from([("w18-co".to_owned(), "w18-delegation-holding".to_owned())]),
+        };
+        let actor = company_actor("other-co");
+        let detail = block_on(backend.detail("acme.jesadakorn.com", &HeaderMap::new(), &actor, "leave-9")).err().unwrap();
+        assert_eq!(detail.code, "PEOPLE_PAYROLL_LEAVE_BACKEND_UNAVAILABLE");
+        let command = block_on(backend.command(
+            "acme.jesadakorn.com",
+            &HeaderMap::new(),
+            &actor,
+            LeaveCommandKind::Create,
+            None,
+            &serde_json::json!({}),
+            Some("k1"),
+        ))
+        .err()
+        .unwrap();
+        assert_eq!(command.code, "PEOPLE_PAYROLL_LEAVE_BACKEND_UNAVAILABLE");
+    }
+
+    #[test]
+    fn work_context_hash_is_64_hex_and_selection_bound() {
+        let hash = work_context_for("u-1", "h001", "acme-co", "a-1", None, None, 7, 3, 2);
+        assert_eq!(hash.len(), 64);
+        assert!(hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_eq!(
+            hash,
+            work_context_for("u-1", "h001", "acme-co", "a-1", None, None, 7, 3, 2)
+        );
+        for changed in [
+            work_context_for("u-2", "h001", "acme-co", "a-1", None, None, 7, 3, 2),
+            work_context_for("u-1", "h001", "acme-co", "a-1", Some("b-1"), None, 7, 3, 2),
+            work_context_for("u-1", "h001", "acme-co", "a-1", None, None, 8, 3, 2),
+            work_context_for("u-1", "h001", "acme-co", "a-1", None, None, 7, 4, 2),
+            work_context_for("u-1", "h001", "acme-co", "a-1", None, None, 7, 3, 3),
+        ] {
+            assert_ne!(hash, changed);
+        }
     }
 }

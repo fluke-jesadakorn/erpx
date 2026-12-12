@@ -17,8 +17,9 @@ pub use application::{
     LeaveActor, LeaveFuture, LeaveRequestsBackend, LeaveRequestsRead,
 };
 pub use backend::{
-    LeaveActorResolver, PgLeaveApprovalViewAdapter, PgLeaveRequestsBackend, PgLeaveRoutePort,
-    PgLeaveStaffPort, pg_leave_requests_backend,
+    LeaveActorResolver, PgLeaveApprovalViewAdapter, PgLeaveEvidencePort,
+    PgLeaveRequestsBackend, PgLeaveRequestsBackendDefault, PgLeaveRoutePort,
+    PgLeaveStaffPort, pg_leave_requests_backend, pg_leave_requests_backend_authorized,
 };
 pub use domain::{
     LeaveCommandKind, LeaveCursor, LeaveListEnvelope, LeaveListFilter, LeaveListRow,

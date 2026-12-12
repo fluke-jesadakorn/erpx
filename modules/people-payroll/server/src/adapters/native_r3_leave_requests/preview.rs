@@ -9,8 +9,9 @@
 
 use crate::adapters::expense_ports::PgExpenseDepartmentPort;
 use crate::adapters::expense_route::ExpenseDepartmentPort;
+use crate::adapters::native_read_sql::{RD_LEAVE_REQUEST_ROW, read_statement};
 use crate::adapters::staff_facts::staff_people;
-use crate::domain::leave::{evidence_policy_for, valid_date};
+use crate::domain::leave::{evidence_policy_for, has_permission, valid_date};
 use crate::domain::workforce::WorkforceCommandActor;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Value, json};
@@ -33,6 +34,25 @@ fn invalid(message: &'static str) -> BusinessError {
     rule("LEAVE_DATE_RANGE", message, FailureKind::InvalidInput)
 }
 
+fn not_found() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Leave request not found.")
+}
+
+fn numbered(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0_usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// `leavePreviewSchema`: strict dates, segments default `full`.
 #[derive(Clone, Debug)]
 pub struct PreviewInput {
@@ -41,6 +61,7 @@ pub struct PreviewInput {
     pub end_date: String,
     pub start_segment: String,
     pub end_segment: String,
+    pub exclude_id: Option<String>,
 }
 
 fn segment(body: &Value, key: &str) -> Result<String, BusinessError> {
@@ -68,12 +89,20 @@ pub fn parse_preview_input(body: &Value) -> Result<PreviewInput, BusinessError> 
         }
         Ok(value)
     };
+    // TS route: `typeof raw.id === "string" ? (await getLeave(...)).id : null`.
+    // `leavePreviewSchema` does not carry `id`; any non-string is absent,
+    // and a string (even empty) goes through the getLeave visibility read.
+    let exclude_id = match body.get("id") {
+        Some(Value::String(id)) => Some(id.clone()),
+        _ => None,
+    };
     let input = PreviewInput {
         leave_type_id: text("leaveTypeId")?,
         start_date: date("startDate")?,
         end_date: date("endDate")?,
         start_segment: segment(body, "startSegment")?,
         end_segment: segment(body, "endSegment")?,
+        exclude_id,
     };
     if input.end_date < input.start_date {
         return Err(invalid("End date must be on or after the start date."));
@@ -320,14 +349,53 @@ async fn balance(
     })
 }
 
-/// Retained `previewLeave` on a caller-owned connection. `exclude_id` is
-/// always `None` on the HTTP preview route (TS route passes no record id).
+/// Retained TS route's `(await getLeave(holdingId, id, actor)).id`:
+/// the registered `people_payroll_rd_leave_request_row` visibility
+/// read (creator, decider, approver participant, or evidence
+/// reader), bound in the retained TS order. Missing or invisible
+/// id is the TS 404 `NOT_FOUND` "Leave request not found.".
+async fn resolve_exclude_id(
+    connection: &mut PgConnection,
+    actor: &WorkforceCommandActor,
+    exclude_id: &str,
+) -> Result<String, BusinessError> {
+    let statement = read_statement(RD_LEAVE_REQUEST_ROW).ok_or_else(unavailable)?;
+    if statement.bind_count != 9 {
+        return Err(unavailable());
+    }
+    let evidence_reader = has_permission(actor, "leave.evidence.read");
+    let user = actor.user_id.as_str();
+    let row = sqlx::query(sqlx::AssertSqlSafe(numbered(statement.sql)))
+        .bind(exclude_id)
+        .bind(actor.company_id.as_str())
+        .bind(user)
+        .bind(user)
+        .bind(user)
+        .bind(actor.assignment_id.as_str())
+        .bind(user)
+        .bind(actor.assignment_id.as_str())
+        .bind(evidence_reader)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?
+        .ok_or_else(not_found)?;
+    text(&row, "id")
+}
+
+/// Retained `previewLeave` on a caller-owned connection. A string
+/// `body.id` is resolved through the TS `getLeave` visibility read
+/// (before any staff/policy work, as the TS route evaluates it as
+/// the `previewLeave` argument) and threaded as the overlap
+/// exclude-id; absent/non-string `id` previews a new request.
 pub async fn preview_leave(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     body: &Value,
 ) -> Result<Value, BusinessError> {
-    let input = parse_preview_input(body)?;
+    let mut input = parse_preview_input(body)?;
+    if let Some(exclude_id) = input.exclude_id.clone() {
+        input.exclude_id = Some(resolve_exclude_id(connection, actor, &exclude_id).await?);
+    }
     let company = actor.company_id.as_str();
     let people = staff_people(connection, company)
         .await
@@ -497,7 +565,7 @@ async fn preview_tail(
     let legacy_rows = sqlx::query(SQL_PREVIEW_LEGACY)
         .bind(company)
         .bind(&staff.engagement_id)
-        .bind(Option::<&str>::None)
+        .bind(input.exclude_id.as_deref())
         .bind(&input.end_date)
         .bind(&input.start_date)
         .fetch_all(&mut *connection)
@@ -506,7 +574,7 @@ async fn preview_tail(
     let candidate_rows = sqlx::query(SQL_PREVIEW_CANDIDATES)
         .bind(company)
         .bind(&staff.engagement_id)
-        .bind(Option::<&str>::None)
+        .bind(input.exclude_id.as_deref())
         .bind(&input.start_date)
         .bind(&input.end_date)
         .fetch_all(&mut *connection)
@@ -679,7 +747,17 @@ mod tests {
             end_date: end.into(),
             start_segment: "full".into(),
             end_segment: "full".into(),
+            exclude_id: None,
         }
+    }
+
+    fn preview_body(id: Value) -> Value {
+        json!({
+            "leaveTypeId": "t",
+            "startDate": "2026-12-07",
+            "endDate": "2026-12-11",
+            "id": id,
+        })
     }
 
     #[test]
@@ -723,5 +801,50 @@ mod tests {
     fn preview_input_rejects_inverted_range() {
         let err = parse_preview_input(&json!({"leaveTypeId":"t","startDate":"2026-12-10","endDate":"2026-12-09"})).unwrap_err();
         assert_eq!(err.code, "LEAVE_DATE_RANGE");
+    }
+
+    #[test]
+    fn edit_preview_carries_exclude_id() {
+        let parsed = parse_preview_input(&preview_body(json!("leave-1"))).unwrap();
+        assert_eq!(parsed.exclude_id.as_deref(), Some("leave-1"));
+        assert!(SQL_PREVIEW_CANDIDATES.contains("r.id IS DISTINCT FROM $3"));
+        assert!(SQL_PREVIEW_LEGACY.contains("r.id IS DISTINCT FROM $3"));
+    }
+
+    #[test]
+    fn new_request_preview_has_no_exclude_id() {
+        let absent = parse_preview_input(&json!({
+            "leaveTypeId": "t",
+            "startDate": "2026-12-07",
+            "endDate": "2026-12-11",
+        }))
+        .unwrap();
+        assert_eq!(absent.exclude_id, None);
+        for id in [Value::Null, json!(123), json!({"x": 1}), json!(["leave-1"])] {
+            let parsed = parse_preview_input(&preview_body(id)).unwrap();
+            assert_eq!(parsed.exclude_id, None);
+        }
+    }
+
+    #[test]
+    fn unknown_exclude_id_is_ts_not_found() {
+        // A string id (even empty) takes the getLeave visibility read;
+        // a miss there is the TS 404 below, never a silent no-exclude.
+        let parsed = parse_preview_input(&preview_body(json!(""))).unwrap();
+        assert_eq!(parsed.exclude_id.as_deref(), Some(""));
+        let err = not_found();
+        assert_eq!(err.kind, FailureKind::NotFound);
+        assert_eq!(err.code, "NOT_FOUND");
+        assert_eq!(err.message, "Leave request not found.");
+    }
+
+    #[test]
+    fn exclude_row_plan_renumbers_to_nine_binds() {
+        assert_eq!(numbered("SELECT ?::boolean, ?"), "SELECT $1::boolean, $2");
+        let statement = read_statement(RD_LEAVE_REQUEST_ROW).expect("registered row plan");
+        assert_eq!(statement.bind_count, 9);
+        let sql = numbered(statement.sql);
+        assert!(sql.contains("$9::boolean"));
+        assert!(!sql.contains('?'));
     }
 }
