@@ -183,6 +183,34 @@
       "path": "executive/connections"
     },
     {
+      "method": "POST",
+      "path": "executive"
+    },
+    {
+      "method": "POST",
+      "path": "executive/{id}/save"
+    },
+    {
+      "method": "POST",
+      "path": "executive/{id}/share"
+    },
+    {
+      "method": "POST",
+      "path": "executive/{id}/preview"
+    },
+    {
+      "method": "POST",
+      "path": "executive/{id}/transfer"
+    },
+    {
+      "method": "POST",
+      "path": "executive/{id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "executive/{id}/restore"
+    },
+    {
       "method": "GET",
       "path": "supplier-promises/{id}"
     },
