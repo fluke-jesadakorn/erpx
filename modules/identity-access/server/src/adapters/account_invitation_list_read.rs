@@ -273,9 +273,11 @@ async fn list(
         let company_id = unique_header(request.headers(), CONTEXT_COMPANY)?
             .filter(|value| valid_id(value))
             .ok_or_else(invalid)?;
-        let branch_id = unique_header(request.headers(), CONTEXT_BRANCH)?
-            .filter(|value| !value.is_empty() && valid_id(value))
-            .map(str::to_owned);
+        let branch_id = match unique_header(request.headers(), CONTEXT_BRANCH)? {
+            None => None,
+            Some(value) if valid_id(value) => Some(value.to_owned()),
+            Some(_) => return Err(invalid()),
+        };
         let invitations = reader
             .list(InvitationListScope {
                 holding_id: holding_id.to_owned(),
@@ -299,7 +301,18 @@ mod tests {
 
     struct Probe {
         items: Vec<AccountInvitationListItem>,
+        error: Option<BusinessError>,
         seen: Arc<Mutex<Vec<InvitationListScope>>>,
+    }
+
+    impl Probe {
+        fn ok(items: Vec<AccountInvitationListItem>) -> Self {
+            Self {
+                items,
+                error: None,
+                seen: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
     }
 
     impl AccountInvitationListRead for Probe {
@@ -309,9 +322,13 @@ mod tests {
         ) -> AccountInvitationListFuture<'a, Vec<AccountInvitationListItem>> {
             let seen = self.seen.clone();
             let items = self.items.clone();
+            let error = self.error.clone();
             Box::pin(async move {
                 seen.lock().unwrap().push(scope);
-                Ok(items)
+                match error {
+                    Some(error) => Err(error),
+                    None => Ok(items),
+                }
             })
         }
     }
@@ -369,10 +386,7 @@ mod tests {
 
     #[test]
     fn configuration_requires_exact_distinct_holdings() {
-        let probe = Arc::new(Probe {
-            items: Vec::new(),
-            seen: Arc::new(Mutex::new(Vec::new())),
-        });
+        let probe = Arc::new(Probe::ok(Vec::new()));
         assert!(account_invitation_list_read_router(probe.clone(), vec![target()]).is_ok());
         assert!(account_invitation_list_read_router(probe.clone(), vec![target(), target()]).is_err());
         assert!(account_invitation_list_read_router(probe.clone(), vec![]).is_err());
@@ -391,6 +405,7 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let probe = Arc::new(Probe {
             items: vec![item()],
+            error: None,
             seen: seen.clone(),
         });
         let (port, server) = serve(probe).await;
@@ -425,6 +440,7 @@ mod tests {
     async fn missing_scope_or_unknown_target_is_rejected() {
         let probe = Arc::new(Probe {
             items: Vec::new(),
+            error: None,
             seen: Arc::new(Mutex::new(Vec::new())),
         });
         let (port, server) = serve(probe).await;
@@ -444,6 +460,91 @@ mod tests {
         )
         .await;
         assert_eq!(unknown.0, 404);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn absent_branch_reads_company_scope_and_empty_list() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let probe = Arc::new(Probe {
+            items: Vec::new(),
+            error: None,
+            seen: seen.clone(),
+        });
+        let (port, server) = serve(probe).await;
+        let response = http(
+            format!("127.0.0.1:{port}").parse().unwrap(),
+            format!(
+                "GET /api/v1/holdings/acme/account/invitations HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-holding: holding-1\r\nx-erpx-context-company: company-1\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(response.0, 200);
+        assert_eq!(response.1, serde_json::json!({"invitations":[]}));
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            &[InvitationListScope {
+                holding_id: "holding-1".into(),
+                company_id: "company-1".into(),
+                branch_id: None,
+            }]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn invalid_branch_and_duplicate_company_fail_closed_without_reading() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let probe = Arc::new(Probe {
+            items: vec![item()],
+            error: None,
+            seen: seen.clone(),
+        });
+        let (port, server) = serve(probe).await;
+        let bad_branch = http(
+            format!("127.0.0.1:{port}").parse().unwrap(),
+            format!(
+                "GET /api/v1/holdings/acme/account/invitations HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-holding: holding-1\r\nx-erpx-context-company: company-1\r\nx-erpx-context-branch: bad branch!\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(bad_branch.0, 422);
+        assert_eq!(
+            bad_branch.1,
+            serde_json::json!({"error":{"code":"ACCOUNT_INVITATION_LIST_REQUEST_INVALID","message":"Use one bounded invitation list read."}})
+        );
+        let duplicate = http(
+            format!("127.0.0.1:{port}").parse().unwrap(),
+            format!(
+                "GET /api/v1/holdings/acme/account/invitations HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-holding: holding-1\r\nx-erpx-context-company: company-1\r\nx-erpx-context-company: company-2\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(duplicate.0, 422);
+        assert!(seen.lock().unwrap().is_empty());
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn reader_unavailable_maps_to_exact_error_envelope() {
+        let probe = Arc::new(Probe {
+            items: Vec::new(),
+            error: Some(unavailable()),
+            seen: Arc::new(Mutex::new(Vec::new())),
+        });
+        let (port, server) = serve(probe).await;
+        let response = http(
+            format!("127.0.0.1:{port}").parse().unwrap(),
+            format!(
+                "GET /api/v1/holdings/acme/account/invitations HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-holding: holding-1\r\nx-erpx-context-company: company-1\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(response.0, 503);
+        assert_eq!(
+            response.1,
+            serde_json::json!({"error":{"code":"INVITATION_LIST_UNAVAILABLE","message":"The native invitation list service is unavailable."}})
+        );
         server.abort();
     }
 }
