@@ -2,13 +2,17 @@
 //! `POST .../expenses/preview`. Reads execute People-owned registry SQLx
 //! over `finance_expenses` with the retired visibility, decoration and
 //! purchase presentation; preview and AI-status assembly mirror the
-//! retired application flows. Every write branch stays with the retired
-//! TypeScript handlers behind `ExpenseCommandPort` / AI request. Cross-owner
-//! facts (Workflow approval/flow, Operations staff, Records routes, IAM
+//! retired application flows. Write branches execute through the
+//! production `ExpenseCommandPort` in `command` (People rows plus
+//! receipt ledger in one serializable unit; Workflow/Files/Finance
+//! write ports are composition factories, fail-closed until bound).
+//! AI request stays behind `ExpenseAiPort`. Cross-owner facts
+//! (Workflow approval/flow, Operations staff, Records routes, IAM
 //! eligibility, provider config, Runtime heartbeat, commercial purchase)
 //! are supplied by composition as ports.
 
 mod application;
+mod command;
 mod domain;
 mod http;
 mod postgres;
@@ -29,6 +33,10 @@ pub use domain::{
     not_found, origin_forbidden, payment_changed, person_not_found, receipt_missing_message,
     ts_permitted_actions, unavailable, valid_id, valid_segment, valid_slug,
     validate_preview_input, vbool, vnum, vstr,
+};
+pub use command::{
+    ExpenseActorResolver, PgExpenseCommandPort, PgExpenseCommandPortDefault,
+    PgExpenseCommandRoute, PgExpenseCommandStaff, pg_expense_command_port,
 };
 pub use http::{ExpensePorts, router, router_with_ports};
 pub use postgres::{
