@@ -202,14 +202,26 @@ mod tests {
 
     #[test]
     fn statements_match_the_frozen_native_read_plans() {
-        let scoped = crate::public::native_command::PLAN_SCOPED_ORDER.sql;
-        assert!(scoped.contains("p.tracking_mode output_tracking_mode"));
-        assert!(SCOPED_ORDER_SQL.contains("FROM manufacturing_orders o JOIN manufacturing_specifications s"));
-        assert!(SCOPED_ORDER_SQL.contains("JOIN commerce_products p ON p.id=s.output_product_id"));
-        assert!(SCOPED_ORDER_SQL.contains("WHERE o.id=$1 AND o.company_id=$2"));
-        assert!(SCOPED_ORDER_SQL.contains("($3::text IS NULL OR o.branch_id=$3)"));
-        assert!(SPECIFICATION_LINES_SQL.contains("FROM manufacturing_specification_lines l"));
-        assert!(SPECIFICATION_LINES_SQL.contains("WHERE l.specification_id=$1 ORDER BY l.ordinal"));
+        // Exact parity with the frozen plans modulo (a) `?` -> `$n` binds and
+        // (b) projection narrowing to the columns the retained application
+        // reads. Joins, predicates and ordering are byte-identical.
+        let scoped = crate::public::native_command::PLAN_SCOPED_ORDER.sql
+            .replace(
+                "SELECT o.*,s.output_product_id,s.batch_quantity_milli,",
+                "SELECT o.id,o.status,o.version,o.specification_id,o.planned_quantity_milli,s.batch_quantity_milli,o.warehouse_id,o.labor_cost_minor,o.overhead_cost_minor,",
+            )
+            .replace("o.id=?", "o.id=$1")
+            .replace("o.company_id=?", "o.company_id=$2")
+            .replace("?::text", "$3::text")
+            .replace("o.branch_id=?", "o.branch_id=$3");
+        assert_eq!(SCOPED_ORDER_SQL, scoped);
+        assert_eq!(
+            SPECIFICATION_LINES_SQL,
+            crate::public::native_command::PLAN_ORDER_SPECIFICATION_LINES
+                .sql
+                .replace("SELECT l.*,p.tracking_mode", "SELECT l.product_id,l.quantity_milli")
+                .replace("l.specification_id=?", "l.specification_id=$1")
+        );
         assert_eq!(
             REPORT_ACTOR_SQL,
             crate::public::native_command::PLAN_REPORT_ACTOR_VERSION
@@ -217,8 +229,18 @@ mod tests {
                 .replace("order_id=?", "order_id=$1")
                 .replace("version=?", "version=$2")
         );
-        assert!(OPERATION_SQL.contains("FROM manufacturing_specification_operations WHERE id=$1 AND specification_id=$2"));
-        assert!(ATTACHMENT_SETS_SQL.contains("FROM attachment_sets WHERE company_id=$1"));
-        assert!(ATTACHMENT_SETS_SQL.contains("jsonb_array_elements_text($2::jsonb)"));
+        assert_eq!(
+            OPERATION_SQL,
+            crate::public::native_command::PLAN_SPECIFICATION_OPERATION
+                .sql
+                .replace("SELECT *", "SELECT id,ordinal")
+                .replace("WHERE id=?", "WHERE id=$1")
+                .replace("specification_id=?", "specification_id=$2")
+        );
+        // Byte-identical to the Files-owned RD_FILES_SET_PURPOSES statement.
+        assert_eq!(
+            ATTACHMENT_SETS_SQL,
+            "SELECT id,purpose_key,component_kind,component_ref FROM attachment_sets WHERE company_id=$1 AND id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb)))"
+        );
     }
 }
