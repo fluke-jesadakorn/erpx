@@ -11885,6 +11885,7 @@ async fn assemble_checked(
         let field_files_providers_owned = false;
         let field_files_router_owned = field_files_providers_owned
             || !config.field_service_reads.is_empty()
+            || !config.finance_journal_reads.is_empty()
             || !config.field_attachment_links.is_empty()
             || !config.field_attachment_binds.is_empty();
         if !files_targets.is_empty() && !field_files_router_owned {
@@ -12591,15 +12592,17 @@ async fn assemble_checked(
                 });
             }
         }
-        router = router.merge(
-            crate::field_service_reservation_read_http::field_service_reservation_read_router_without_shared_withdraw(
-                config.policy.clone(),
-                config.holdings_registry.clone(),
-                Arc::new(FieldServiceReadScopeHeaders),
-                reads,
-            )
-            .map_err(|_| "PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?,
-        );
+        if !reads.is_empty() {
+            router = router.merge(
+                crate::field_service_reservation_read_http::field_service_reservation_read_router_without_shared_withdraw(
+                    config.policy.clone(),
+                    config.holdings_registry.clone(),
+                    Arc::new(FieldServiceReadScopeHeaders),
+                    reads,
+                )
+                .map_err(|_| "PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?,
+            );
+        }
         if !config.inventory_availability_reads.is_empty() {
             let catalogue = Arc::new(
                 current_package_catalogue()
