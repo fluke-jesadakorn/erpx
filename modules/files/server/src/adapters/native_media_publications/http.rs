@@ -74,6 +74,17 @@ fn forbidden() -> BusinessError {
     )
 }
 
+/// Publish denial on the claimed target. The manage port collapses every
+/// dispatcher Forbidden (any family code) to `false`; the retained TS
+/// generic denial for this collapse is `ATTACHMENT_FORBIDDEN`.
+fn publish_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ATTACHMENT_FORBIDDEN",
+        "Your current assignment cannot access files for this record.",
+    )
+}
+
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
     BusinessError::invalid(code, message)
 }
@@ -476,6 +487,24 @@ async fn create(
         let input = CreatePublicationInput::parse(&parsed)?;
         require_attachments_v2(&*target.environment)?;
         require_attachment_uploads_not_frozen_publication(&*target.environment)?;
+        // Publish authorization (TS `authorizeTarget(..., "publish")`
+        // in `createAttachmentPublication`): the actor must manage the
+        // claimed target before source/mismatch/idempotency handling in
+        // `create_publication`. Write posture is already enforced by
+        // `require_attachments_v2` (enabled-only), so `false` is correct.
+        let actor = actor(&headers)?;
+        let can_manage = resolve_can_manage(
+            target.manage.as_ref(),
+            &actor,
+            &input.target_type,
+            &input.target_id,
+            false,
+            now_millis(),
+        )
+        .await?;
+        if !can_manage {
+            return Err(publish_forbidden());
+        }
         let row = create_publication(
             target.store.as_ref(),
             target.files.clone(),
@@ -851,9 +880,11 @@ mod tests {
     async fn post_returns_201_and_stores_one_object() {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
-        let (port, server) = serve_probe(
+        let (port, server) = serve_probe_with(
             Probe::new(writes.clone(), stored.clone()),
             Files(stored.clone()),
+            Arc::new(ManageProbe::new(Ok(true))),
+            v2_env(),
         )
         .await;
         let (status, raw, body) = http(
@@ -1062,7 +1093,13 @@ mod tests {
         let stored = Arc::new(Mutex::new(Vec::new()));
         let mut probe = Probe::new(writes.clone(), stored.clone());
         probe.link.purpose_key = "product_image".into();
-        let (port, server) = serve_probe(probe, Files(stored)).await;
+        let (port, server) = serve_probe_with(
+            probe,
+            Files(stored),
+            Arc::new(ManageProbe::new(Ok(true))),
+            v2_env(),
+        )
+        .await;
         let (status, raw, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &post(
@@ -1383,6 +1420,78 @@ mod tests {
         assert_eq!(
             body_text(&raw),
             "{\"error\":{\"code\":\"ATTACHMENT_UPLOAD_FREEZE\",\"message\":\"File intake and publication are briefly paused for storage reconciliation.\"}}"
+        );
+        assert_eq!(*writes.lock().unwrap(), 0);
+        assert!(stored.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_publish_denied_returns_403_and_never_writes() {
+        let writes = Arc::new(Mutex::new(0));
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let manage = ManageProbe::new(Ok(false));
+        let calls = manage.calls.clone();
+        let (port, server) = serve_probe_with(
+            Probe::new(writes.clone(), stored.clone()),
+            Files(stored.clone()),
+            Arc::new(manage),
+            v2_env(),
+        )
+        .await;
+        let (status, raw, response) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &body(),
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 403);
+        assert_eq!(response["error"]["code"], "ATTACHMENT_FORBIDDEN");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"ATTACHMENT_FORBIDDEN\",\"message\":\"Your current assignment cannot access files for this record.\"}}"
+        );
+        assert_eq!(*calls.lock().unwrap(), 1);
+        assert_eq!(*writes.lock().unwrap(), 0);
+        assert!(stored.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_manage_error_propagates_and_never_writes() {
+        let writes = Arc::new(Mutex::new(0));
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let failure = BusinessError::new(
+            FailureKind::NotFound,
+            "ATTACHMENT_TARGET_NOT_FOUND",
+            "The selected record was not found.",
+        );
+        let (port, server) = serve_probe_with(
+            Probe::new(writes.clone(), stored.clone()),
+            Files(stored.clone()),
+            Arc::new(ManageProbe::new(Err(failure))),
+            v2_env(),
+        )
+        .await;
+        let (status, raw, response) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &body(),
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(response["error"]["code"], "ATTACHMENT_TARGET_NOT_FOUND");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"ATTACHMENT_TARGET_NOT_FOUND\",\"message\":\"The selected record was not found.\"}}"
         );
         assert_eq!(*writes.lock().unwrap(), 0);
         assert!(stored.lock().unwrap().is_empty());
