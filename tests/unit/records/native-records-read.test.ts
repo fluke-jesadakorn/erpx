@@ -103,7 +103,10 @@ describe('native Records command-plan client', () => {
     expect(rust).toContain('pub fn assembled_fragment_read');
     expect(rust).toContain('pub fn is_search_read(kind: &str)');
     expect(rust).toContain('records_rd_legal_request_source_image');
-    expect(rust).toContain('records_rd_workspace_list_company');
+    // Workspace list kinds were retired with the TS list fallback (Rust
+    // RD_WORKSPACE_LIST_* removed); the registered company-scoped kinds
+    // are now records_rd_workspace_record_company / search_clock_company.
+    expect(rust).toContain('records_rd_workspace_record_company');
     expect(rust).toContain('records_rd_workspace_search_clock_company');
   });
 
@@ -116,7 +119,7 @@ describe('native Records command-plan client', () => {
       const prepare = vi.fn(() => { throw new Error('prepare must not be called'); });
       await expect(
         nativeRecordsFragmentReadAll(
-          'records_rd_workspace_list_company',
+          'records_rd_workspace_search_clock_company',
           ['m', 's', 'c'],
           'TRUE AND x=?',
           'ezze-co',
