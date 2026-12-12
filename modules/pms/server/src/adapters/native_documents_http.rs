@@ -14,8 +14,8 @@ use crate::domain::native_documents::{
     valid_slug,
 };
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
-    State, StatusCode, header, routing::get, serde_json,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -338,7 +338,13 @@ async fn postings(
             return Err(invalid_request());
         }
         let rows = reader
-            .postings(company, &PostingQuery { property, document: id })
+            .postings(
+                company,
+                &PostingQuery {
+                    property,
+                    document: id,
+                },
+            )
             .await?;
         let rows = rows.map(|rows| {
             rows.into_iter()
@@ -666,11 +672,7 @@ mod tests {
              Connection: close\r\n\
              x-erpx-context-company: company\r\n\r\n"
         );
-        let (status, body) = http(
-            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            raw,
-        )
-        .await;
+        let (status, body) = http(std::net::SocketAddr::from(([127, 0, 0, 1], port)), raw).await;
         server.abort();
         assert_eq!(status, 404);
         assert_eq!(
@@ -724,9 +726,13 @@ mod tests {
     #[tokio::test]
     async fn reader_failure_is_exact_503_for_both_routes() {
         let probe = Arc::new(ProbeDocumentRead::new(
-            |_, _| Box::pin(async { Err::<Option<DocumentRow>, BusinessError>(unavailable_error()) }),
             |_, _| {
-                Box::pin(async { Err::<Option<Vec<RelatedPosting>>, BusinessError>(unavailable_error()) })
+                Box::pin(async { Err::<Option<DocumentRow>, BusinessError>(unavailable_error()) })
+            },
+            |_, _| {
+                Box::pin(async {
+                    Err::<Option<Vec<RelatedPosting>>, BusinessError>(unavailable_error())
+                })
             },
         ));
         let router = router_with_reader(

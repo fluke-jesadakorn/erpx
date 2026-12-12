@@ -10,9 +10,8 @@
 //! `FOR UPDATE SKIP LOCKED` lease.
 use crate::application::booking::{
     PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingFailureCode, PmsBookingMailRepository,
-    PmsPosConnection,
-    PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert, PmsPublicBookingChangeLookup,
-    PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
+    PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert,
+    PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
     PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentRow, PmsPublicBookingReceipt,
     PmsPublicBookingRefundSourceRow, PmsPublicBookingRepository, PmsPublicBookingSnapshot,
 };
@@ -23,12 +22,12 @@ use crate::domain::booking::{
     PmsBookingEmailRow, PmsBookingMailFacts, PmsBookingMailKind, PmsBookingTokenRef,
     PmsBookingTokenRow, read_limit, record_invalid,
 };
-use crate::domain::room_board::{PmsPropertyRow, PmsRecord, not_found};
 use crate::domain::money_capture::PmsMoneyQuote;
 use crate::domain::refund::{
     PmsRefundPayment, PmsRefundPrior, PmsRefundSelection, PmsRefundSource, conflict, parts_json,
     plan_refund_request, reserve_refund, unavailable,
 };
+use crate::domain::room_board::{PmsPropertyRow, PmsRecord, not_found};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -548,9 +547,7 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
         })
     }
 
-    fn load_public_catalog<'a>(
-        &'a mut self,
-    ) -> PmsBoardFuture<'a, PmsBookingCatalog, Self::Error> {
+    fn load_public_catalog<'a>(&'a mut self) -> PmsBoardFuture<'a, PmsBookingCatalog, Self::Error> {
         Box::pin(async move {
             // `PMS_RD_PUBLIC_BOOKING_HOTELS` (native_read_sql.rs): open or
             // closing published hotels in name order, capped at 200. The
@@ -590,7 +587,11 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
             .await?;
             let ids: Vec<String> = candidates
                 .iter()
-                .filter_map(|row| row.try_get::<Option<String>, _>("publication_id").ok().flatten())
+                .filter_map(|row| {
+                    row.try_get::<Option<String>, _>("publication_id")
+                        .ok()
+                        .flatten()
+                })
                 .filter(|id| !id.is_empty())
                 .collect();
             // `RD_PMS_BOOKING_PUBLICATIONS` (Files owner read,
@@ -720,8 +721,8 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
                         })
                     })
                     .collect();
-                let payload = serde_json::to_string(&facts)
-                    .map_err(|_| Error::from(record_invalid()))?;
+                let payload =
+                    serde_json::to_string(&facts).map_err(|_| Error::from(record_invalid()))?;
                 let statement = crate::domain::pms_owner_write::statement(
                     "pms_w097",
                     vec![Value::String(payload)],
@@ -874,9 +875,9 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
             let row = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "{PAYMENT_SELECT} WHERE id=$1 FOR UPDATE"
             )))
-                .bind(attempt_id)
-                .fetch_optional(&mut *self.connection)
-                .await?;
+            .bind(attempt_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
             row.map(|row| payment_row(&row)).transpose()
         })
     }
@@ -978,11 +979,13 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
     ) -> PmsBoardFuture<'a, (), Self::Error> {
         Box::pin(async move {
             // `pms_w036`
-            sqlx::query("UPDATE pms_booking_payments SET status='confirmed',updated_at=$1 WHERE id=$2")
-                .bind(now)
-                .bind(attempt_id)
-                .execute(&mut *self.connection)
-                .await?;
+            sqlx::query(
+                "UPDATE pms_booking_payments SET status='confirmed',updated_at=$1 WHERE id=$2",
+            )
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
             Ok(())
         })
     }
@@ -1214,7 +1217,9 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
             for part in &parts {
                 let account = records
                     .iter_mut()
-                    .find(|record| record.kind == "guest_account" && record.id == part.guest_account_id)
+                    .find(|record| {
+                        record.kind == "guest_account" && record.id == part.guest_account_id
+                    })
                     .ok_or_else(|| Error::from(record_invalid()))?;
                 reserve_refund(account, "advance", part.amount, &part.entry_id, now)
                     .map_err(Error::from)?;
@@ -1300,7 +1305,8 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
         &'a mut self,
         property_id: &'a str,
         reservation_id: &'a str,
-    ) -> PmsBoardFuture<'a, Vec<crate::application::booking::PmsManageDocumentRow>, Self::Error> {
+    ) -> PmsBoardFuture<'a, Vec<crate::application::booking::PmsManageDocumentRow>, Self::Error>
+    {
         Box::pin(async move {
             // `PMS_RD_BOOKING_DOCUMENTS` (`native_read_sql.rs`).
             let rows = sqlx::query(
@@ -1329,7 +1335,8 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
     fn read_pending_change_payment<'a>(
         &'a mut self,
         reservation_id: &'a str,
-    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsPendingChangePayment>, Self::Error> {
+    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsPendingChangePayment>, Self::Error>
+    {
         Box::pin(async move {
             // `PMS_RD_CHANGE_PAYMENT_PENDING` (`native_read_sql.rs`).
             let row = sqlx::query(
@@ -1377,7 +1384,8 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
         document_id: &'a str,
         property_id: &'a str,
         reservation_id: &'a str,
-    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsGuestDocumentRow>, Self::Error> {
+    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsGuestDocumentRow>, Self::Error>
+    {
         Box::pin(async move {
             // `PMS_RD_GUEST_BOOKING_DOCUMENT` (`native_read_sql.rs`).
             let row = sqlx::query(
@@ -1408,7 +1416,8 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
         &'a mut self,
         number: &'a str,
         email: &'a str,
-    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsRecoveryMatch>, Self::Error> {
+    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsRecoveryMatch>, Self::Error>
+    {
         Box::pin(async move {
             // `PMS_RD_BOOKING_RECORD_MATCH` (`native_read_sql.rs`).
             let row = sqlx::query(
@@ -1475,12 +1484,10 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
     ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
         Box::pin(async move {
             // `PMS_RD_BOOKING_PAYMENT` (`native_read_sql.rs`)
-            let row = sqlx::query(
-                "SELECT id FROM pms_booking_payments WHERE proposal_id=$1",
-            )
-            .bind(proposal_id)
-            .fetch_optional(&mut *self.connection)
-            .await?;
+            let row = sqlx::query("SELECT id FROM pms_booking_payments WHERE proposal_id=$1")
+                .bind(proposal_id)
+                .fetch_optional(&mut *self.connection)
+                .await?;
             row.map(|row| Ok(row.try_get::<String, _>("id")?))
                 .transpose()
         })
@@ -1635,11 +1642,13 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
     ) -> PmsBoardFuture<'a, (), Self::Error> {
         Box::pin(async move {
             // `pms_w039`
-            sqlx::query("UPDATE pms_booking_payments SET last_error=NULL,updated_at=$1 WHERE id=$2")
-                .bind(now)
-                .bind(attempt_id)
-                .execute(&mut *self.connection)
-                .await?;
+            sqlx::query(
+                "UPDATE pms_booking_payments SET last_error=NULL,updated_at=$1 WHERE id=$2",
+            )
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
             Ok(())
         })
     }
@@ -1652,14 +1661,12 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
     ) -> PmsBoardFuture<'a, (), Self::Error> {
         Box::pin(async move {
             // `pms_w040`
-            sqlx::query(
-                "UPDATE pms_booking_payments SET last_error=$1,updated_at=$2 WHERE id=$3",
-            )
-            .bind(code)
-            .bind(now)
-            .bind(attempt_id)
-            .execute(&mut *self.connection)
-            .await?;
+            sqlx::query("UPDATE pms_booking_payments SET last_error=$1,updated_at=$2 WHERE id=$3")
+                .bind(code)
+                .bind(now)
+                .bind(attempt_id)
+                .execute(&mut *self.connection)
+                .await?;
             Ok(())
         })
     }

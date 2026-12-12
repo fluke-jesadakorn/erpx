@@ -524,7 +524,10 @@ mod tests {
                     .night_id
                     .clone()
                     .unwrap_or_else(|| "night-1".to_owned());
-                *captured.lock().unwrap() = Some(Captured { command: command.clone(), context: context.clone() });
+                *captured.lock().unwrap() = Some(Captured {
+                    command: command.clone(),
+                    context: context.clone(),
+                });
                 if command.operation == PmsNightAuditOperation::Step {
                     return Err(BusinessError::new(
                         FailureKind::Forbidden,
@@ -579,7 +582,10 @@ mod tests {
     }
 
     fn without(headers: Vec<(&'static str, String)>, name: &str) -> Vec<(&'static str, String)> {
-        headers.into_iter().filter(|(key, _)| *key != name).collect()
+        headers
+            .into_iter()
+            .filter(|(key, _)| *key != name)
+            .collect()
     }
 
     async fn call(
@@ -607,7 +613,10 @@ mod tests {
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         (
             status,
-            value["error"]["code"].as_str().unwrap_or_default().to_owned(),
+            value["error"]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
         )
     }
 
@@ -634,12 +643,9 @@ mod tests {
         let backend: Arc<dyn PmsNightAuditHttpBackend> = Arc::new(Fake::default());
         // Duplicate (host, slug).
         assert_eq!(
-            pms_night_audit_router(vec![
-                target(backend.clone()),
-                target(backend.clone()),
-            ])
-            .unwrap_err()
-            .code,
+            pms_night_audit_router(vec![target(backend.clone()), target(backend.clone()),])
+                .unwrap_err()
+                .code,
             "PMS_NIGHT_AUDIT_CONFIGURATION_INVALID"
         );
         // Bad origin.
@@ -679,10 +685,8 @@ mod tests {
         let (state, _) = setup();
         let mut headers = happy_headers();
         headers.push(("host", "acme.jesadakorn.com".into()));
-        let (status, code) = error_code(
-            call(state, "acme", URI, START.into(), headers).await,
-        )
-        .await;
+        let (status, code) =
+            error_code(call(state, "acme", URI, START.into(), headers).await).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(code, "PMS_NIGHT_AUDIT_REQUEST_INVALID");
     }
@@ -750,17 +754,22 @@ mod tests {
         let mut headers = without(happy_headers(), "content-type");
         headers.push(("content-type", "text/plain".into()));
         assert_eq!(
-            error_code(call(state.clone(), "acme", URI, START.into(), headers).await).await.0,
+            error_code(call(state.clone(), "acme", URI, START.into(), headers).await)
+                .await
+                .0,
             StatusCode::UNPROCESSABLE_ENTITY
         );
         // Empty body.
         assert_eq!(
-            error_code(call(state.clone(), "acme", URI, Vec::new(), happy_headers()).await).await.0,
+            error_code(call(state.clone(), "acme", URI, Vec::new(), happy_headers()).await)
+                .await
+                .0,
             StatusCode::UNPROCESSABLE_ENTITY
         );
         // Non-object body.
         assert_eq!(
-            error_code(call(state.clone(), "acme", URI, b"[1]".to_vec(), happy_headers()).await).await,
+            error_code(call(state.clone(), "acme", URI, b"[1]".to_vec(), happy_headers()).await)
+                .await,
             (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "PMS_NIGHT_AUDIT_REQUEST_INVALID".to_owned()
@@ -794,10 +803,8 @@ mod tests {
             r#"{"operation":"night.resume","propertyId":"prop-1","expectedVersion":7}"#,
         ] {
             assert_eq!(
-                error_code(
-                    call(state.clone(), "acme", URI, body.into(), happy_headers()).await,
-                )
-                .await,
+                error_code(call(state.clone(), "acme", URI, body.into(), happy_headers()).await,)
+                    .await,
                 (
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "PMS_NIGHT_AUDIT_REQUEST_INVALID".to_owned()
@@ -816,10 +823,9 @@ mod tests {
             r#"{"operation":"night.start","propertyId":"","expectedVersion":7}"#,
         ] {
             assert_eq!(
-                error_code(
-                    call(state.clone(), "acme", URI, body.into(), happy_headers()).await,
-                )
-                .await.0,
+                error_code(call(state.clone(), "acme", URI, body.into(), happy_headers()).await,)
+                    .await
+                    .0,
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "body: {body}"
             );
@@ -831,8 +837,7 @@ mod tests {
     async fn happy_start_reaches_backend_with_selectors() {
         let (state, captured) = setup();
         let uri = format!("{URI}?branch=main");
-        let response =
-            call(state, "acme", &uri, START.into(), happy_headers()).await;
+        let response = call(state, "acme", &uri, START.into(), happy_headers()).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response.headers().get(header::CACHE_CONTROL).unwrap(),
@@ -861,8 +866,7 @@ mod tests {
     #[tokio::test]
     async fn happy_resume_maps_id_to_night_id() {
         let (state, captured) = setup();
-        let body =
-            r#"{"operation":"night.resume","propertyId":"prop-1","expectedVersion":7,"id":"night-9"}"#;
+        let body = r#"{"operation":"night.resume","propertyId":"prop-1","expectedVersion":7,"id":"night-9"}"#;
         let response = call(state, "acme", URI, body.into(), happy_headers()).await;
         assert_eq!(response.status(), StatusCode::OK);
         let captured = captured.lock().unwrap().clone().expect("backend called");
@@ -875,8 +879,7 @@ mod tests {
     #[tokio::test]
     async fn step_decodes_then_application_rejects_worker_only() {
         let (state, captured) = setup();
-        let body =
-            r#"{"operation":"night.step","propertyId":"prop-1","expectedVersion":7,"id":"night-9"}"#;
+        let body = r#"{"operation":"night.step","propertyId":"prop-1","expectedVersion":7,"id":"night-9"}"#;
         assert_eq!(
             error_code(call(state, "acme", URI, body.into(), happy_headers()).await).await,
             (StatusCode::FORBIDDEN, "PMS_WORKER_ONLY".to_owned())
@@ -896,14 +899,11 @@ mod tests {
         // version assert (409), never a transport 422.
         let missing = r#"{"operation":"night.start","propertyId":"prop-1"}"#;
         assert_eq!(
-            error_code(
-                call(state.clone(), "acme", URI, missing.into(), happy_headers()).await,
-            )
-            .await,
+            error_code(call(state.clone(), "acme", URI, missing.into(), happy_headers()).await,)
+                .await,
             (StatusCode::CONFLICT, "PMS_VERSION_CONFLICT".to_owned())
         );
-        let stale =
-            r#"{"operation":"night.start","propertyId":"prop-1","expectedVersion":999}"#;
+        let stale = r#"{"operation":"night.start","propertyId":"prop-1","expectedVersion":999}"#;
         assert_eq!(
             error_code(call(state, "acme", URI, stale.into(), happy_headers()).await).await,
             (StatusCode::CONFLICT, "PMS_VERSION_CONFLICT".to_owned())
@@ -913,19 +913,14 @@ mod tests {
     #[tokio::test]
     async fn duplicate_and_unknown_query_selectors_are_rejected() {
         let (state, _) = setup();
-        for uri in [
-            format!("{URI}?branch=a&branch=b"),
-            format!("{URI}?bogus=x"),
-        ] {
+        for uri in [format!("{URI}?branch=a&branch=b"), format!("{URI}?bogus=x")] {
             assert_eq!(
-                error_code(
-                    call(state.clone(), "acme", &uri, START.into(), happy_headers()).await,
-                )
-                .await.0,
+                error_code(call(state.clone(), "acme", &uri, START.into(), happy_headers()).await,)
+                    .await
+                    .0,
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "uri: {uri}"
             );
         }
     }
 }
-

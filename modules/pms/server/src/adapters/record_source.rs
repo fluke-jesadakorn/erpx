@@ -366,8 +366,8 @@ pub async fn lock_record_sources(c: &mut PgConnection) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::{CurrentRecordSource, Facts, PmsRecordSourceLink};
-    use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
     use erpx_platform_shared_server::public::CompanyId;
+    use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
 
     fn current(kind: &str, guest: Option<&str>) -> CurrentRecordSource {
         CurrentRecordSource {

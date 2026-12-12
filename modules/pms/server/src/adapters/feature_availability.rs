@@ -285,8 +285,8 @@ pub fn production_feature_guard_with(
             vec![text(key), text("isolated-engineering"), text(company_id)],
         )]);
     }
-    let lock = lock_statement(PMS_LOCK_FEATURE_ROLLOUT)
-        .expect("feature rollout lock must be registered");
+    let lock =
+        lock_statement(PMS_LOCK_FEATURE_ROLLOUT).expect("feature rollout lock must be registered");
     let mut statements = vec![ProductionFeatureStatement {
         sql: lock.sql.to_owned(),
         values: vec![text(company_id), text(module_id)],
@@ -484,7 +484,10 @@ pub fn production_route_gate(
     if deployment == Some("staging") && root == "people" && PAYROLL_SECONDS.contains(&second) {
         return Ok(ProductionRouteGate::Allowed);
     }
-    if root == "feature-catalogue" || root == "legal" || destination == "pos/sale/reverse_room_charge" {
+    if root == "feature-catalogue"
+        || root == "legal"
+        || destination == "pos/sale/reverse_room_charge"
+    {
         return Ok(ProductionRouteGate::Allowed);
     }
     if root == "finance" && matches!(second, "engines" | "group") {
@@ -543,9 +546,7 @@ pub fn assert_production_feature_route_with(
     match production_route_gate(environment, deployment, method, destination, engineering)? {
         ProductionRouteGate::Allowed => Ok(()),
         ProductionRouteGate::NeedsEnabledModules(_) if enabled_nonempty => Ok(()),
-        ProductionRouteGate::NeedsEnabledModules(_) => {
-            Err(FeatureAvailabilityError::NOT_ACTIVATED)
-        }
+        ProductionRouteGate::NeedsEnabledModules(_) => Err(FeatureAvailabilityError::NOT_ACTIVATED),
     }
 }
 
@@ -701,8 +702,7 @@ mod tests {
         hex::encode(Sha256::digest(value.as_bytes()))
     }
 
-    const BUILT: &str =
-        "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const BUILT: &str = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     // TS `engineeringVerificationPredicate('engineering_subject.company_id')`
     // for the sealed plain fixture (run 0123456789ab), oracle 2026-12-10.
@@ -738,13 +738,9 @@ mod tests {
             "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=c.id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))"
         );
         assert_eq!(
-            scheduled_feature_with(
-                "worker_company.id",
-                "collaboration",
-                true,
-                "FALSE",
-                &|| active("unbuilt")
-            ),
+            scheduled_feature_with("worker_company.id", "collaboration", true, "FALSE", &|| {
+                active("unbuilt")
+            }),
             "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=worker_company.id AND f.module_id='collaboration' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))"
         );
         // Registered non-release and unregistered modules are FALSE.
@@ -767,8 +763,7 @@ mod tests {
 
     #[test]
     fn production_with_engineering_wraps_subject() {
-        let legal =
-            scheduled_feature_with("c.id", "legal", true, ENG_SUBJECT, &|| active(BUILT));
+        let legal = scheduled_feature_with("c.id", "legal", true, ENG_SUBJECT, &|| active(BUILT));
         assert!(legal.starts_with("(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND "));
         assert!(legal.ends_with("FROM (SELECT c.id::text company_id) engineering_subject)"));
         assert_eq!(legal.len(), 7535);
@@ -778,8 +773,7 @@ mod tests {
         );
 
         // Non-release registered module: accepted arm is FALSE.
-        let agent =
-            scheduled_feature_with("c.id", "agent", true, ENG_SUBJECT, &|| active(BUILT));
+        let agent = scheduled_feature_with("c.id", "agent", true, ENG_SUBJECT, &|| active(BUILT));
         assert_eq!(
             agent,
             format!(
@@ -916,7 +910,10 @@ mod tests {
         let error = FeatureAvailabilityError::OUTSIDE_RELEASE_SCOPES;
         assert_eq!(error.status, 403);
         assert_eq!(error.code, "FEATURE_COMING_SOON");
-        assert_eq!(error.message, "This feature is outside the approved release scopes");
+        assert_eq!(
+            error.message,
+            "This feature is outside the approved release scopes"
+        );
         for module in ["agent", "ecommerce", "sales"] {
             assert_eq!(
                 production_feature_guard_with("key", "company", module, true, "FALSE", BUILT),
@@ -958,21 +955,12 @@ mod tests {
     #[test]
     fn guard_release_unbuilt_is_lock_then_fixed_guard() {
         for module in ["legal", "pms", "collaboration"] {
-            let statements = production_feature_guard_with(
-                "cmd-2",
-                "company",
-                module,
-                true,
-                "FALSE",
-                "unbuilt",
-            )
-            .expect("unbuilt guard");
+            let statements =
+                production_feature_guard_with("cmd-2", "company", module, true, "FALSE", "unbuilt")
+                    .expect("unbuilt guard");
             assert_eq!(statements.len(), 2, "{module}");
             assert_eq!(statements[0].sql, lock_sql());
-            assert_eq!(
-                statements[0].values,
-                vec![text("company"), text(module)]
-            );
+            assert_eq!(statements[0].values, vec![text("company"), text(module)]);
             let condition =
                 crate::adapters::native_read_sql::guard_statement(PMS_GUARD_FEATURE_ROLLOUT)
                     .expect("guard")
@@ -1021,15 +1009,9 @@ mod tests {
         );
 
         let fragment = eng_q();
-        let eng = production_feature_guard_with(
-            "cmd-4",
-            "company",
-            "legal",
-            true,
-            &fragment,
-            BUILT,
-        )
-        .expect("engineering guard");
+        let eng =
+            production_feature_guard_with("cmd-4", "company", "legal", true, &fragment, BUILT)
+                .expect("engineering guard");
         assert_eq!(eng.len(), 2);
         assert_eq!(
             eng[1].sql,
@@ -1049,14 +1031,7 @@ mod tests {
         );
         // Tampered fragment on the release path also fails closed.
         assert_eq!(
-            production_feature_guard_with(
-                "cmd-4",
-                "company",
-                "legal",
-                true,
-                "TRUE",
-                BUILT
-            ),
+            production_feature_guard_with("cmd-4", "company", "legal", true, "TRUE", BUILT),
             Err(FeatureAvailabilityError::UNAVAILABLE)
         );
     }
@@ -1114,7 +1089,12 @@ mod tests {
                 "people_payroll"
             ]))
         );
-        for destination in ["feature-catalogue", "legal", "legal/anything", "pos/sale/reverse_room_charge"] {
+        for destination in [
+            "feature-catalogue",
+            "legal",
+            "legal/anything",
+            "pos/sale/reverse_room_charge",
+        ] {
             assert_eq!(
                 production_route_gate(prod, None, "POST", destination, false),
                 Ok(ProductionRouteGate::Allowed),
@@ -1156,7 +1136,14 @@ mod tests {
             );
         }
         // Unknown people sub-route and unknown roots are outside the pilot.
-        for destination in ["people", "people/unknown", "support", "projects", "nope/x", ""] {
+        for destination in [
+            "people",
+            "people/unknown",
+            "support",
+            "projects",
+            "nope/x",
+            "",
+        ] {
             assert_eq!(
                 production_route_gate(prod, None, "POST", destination, false),
                 Err(FeatureAvailabilityError::OUTSIDE_PILOT_COMMAND),
@@ -1282,8 +1269,10 @@ mod tests {
     #[test]
     fn oasis_env_matrix() {
         let env = |pairs: &[(&str, &str)]| {
-            let owned: Vec<(String, String)> =
-                pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+            let owned: Vec<(String, String)> = pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
             move |name: &str| {
                 owned
                     .iter()

@@ -56,8 +56,9 @@ pub struct PmsHttpWorkspaceRequest<'a> {
 /// One bare workspace command on the exact `/pms` path. Transport facts
 /// only: the registered Holding target, the bounded `operation` name, the
 /// bounded idempotency key already enforced at ingress and the JSON command
-/// forwarded untouched. Guest-account operations are native on the separate
-/// `/pms/guest-account` router and must never be claimed here.
+/// forwarded untouched. Composition claims operations per slice: the
+/// guest-account family also served by `/pms/guest-account`, the internal
+/// `charge.import_pos` rejection, and `reservation.create`.
 pub struct PmsHttpWorkspaceCommandRequest<'a> {
     pub host: &'a str,
     pub holding_slug: &'a str,
@@ -365,11 +366,13 @@ pub trait PmsHttpBackend: Send + Sync {
     }
     /// Bare workspace commands on the exact `/pms` path. The default fails
     /// closed for every operation. Composition may opt in only for branches
-    /// it can mirror exactly; the retained blockers stay lead-owned:
-    /// guest-account operations (native on `/pms/guest-account`),
-    /// `charge.import_pos` (TS-internal rejection), attachment-bearing and
-    /// department/beta commands (TS exact errors), and every
-    /// `refund.*`/`booking.save` effect behind the published-booking flags.
+    /// it can mirror exactly; claimed so far are `reservation.create`, the
+    /// guest-account family (also native on `/pms/guest-account`), and the
+    /// exact rejections for `charge.import_pos` and direct `charge.reverse`.
+    /// The retained blockers stay lead-owned: attachment-bearing variants
+    /// beyond the guest-account rejection, the beta-area refusal (no Rust
+    /// selection flag yet), and every `refund.*`/`booking.save` effect
+    /// behind the published-booking flags.
     fn workspace_command<'a>(
         &'a self,
         _request: PmsHttpWorkspaceCommandRequest<'a>,
@@ -1166,9 +1169,7 @@ pub fn parse_public_recover_command(bytes: &[u8]) -> Result<(String, String), Bu
 /// one non-empty `attempt` value, capped at the native 200-char token
 /// limit with no whitespace or control characters (mirroring the
 /// retained public route poll guard).
-pub fn parse_booking_payment_status_attempt(
-    query: Option<&str>,
-) -> Result<String, BusinessError> {
+pub fn parse_booking_payment_status_attempt(query: Option<&str>) -> Result<String, BusinessError> {
     let query = query.ok_or_else(booking_payment_status_malformed)?;
     if query.len() > QUERY_LIMIT {
         return Err(booking_payment_status_malformed());
@@ -1189,7 +1190,9 @@ pub fn parse_booking_payment_status_attempt(
     let attempt = attempt.ok_or_else(booking_payment_status_malformed)?;
     if attempt.is_empty()
         || attempt.len() > 200
-        || attempt.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+        || attempt
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
     {
         return Err(booking_payment_status_malformed());
     }
@@ -1287,9 +1290,7 @@ fn public_change_quote_malformed() -> BusinessError {
 
 /// Bounded transport parser for guest change/cancel quotes: the JSON
 /// body must be one object (the backend item schema gates its fields).
-pub fn parse_public_change_quote_command(
-    bytes: &[u8],
-) -> Result<serde_json::Value, BusinessError> {
+pub fn parse_public_change_quote_command(bytes: &[u8]) -> Result<serde_json::Value, BusinessError> {
     if bytes.is_empty() || bytes.len() > BODY_LIMIT {
         return Err(public_change_quote_malformed());
     }
@@ -1349,8 +1350,7 @@ pub fn parse_public_cancel_command(bytes: &[u8]) -> Result<(), BusinessError> {
     if bytes.is_empty() {
         return Ok(());
     }
-    serde_json::from_slice::<serde_json::Value>(bytes)
-        .map_err(|_| public_cancel_malformed())?;
+    serde_json::from_slice::<serde_json::Value>(bytes).map_err(|_| public_cancel_malformed())?;
     Ok(())
 }
 
@@ -1372,8 +1372,7 @@ pub fn parse_public_manage_command(bytes: &[u8]) -> Result<(), BusinessError> {
     if bytes.is_empty() {
         return Ok(());
     }
-    serde_json::from_slice::<serde_json::Value>(bytes)
-        .map_err(|_| public_manage_malformed())?;
+    serde_json::from_slice::<serde_json::Value>(bytes).map_err(|_| public_manage_malformed())?;
     Ok(())
 }
 
@@ -1492,20 +1491,12 @@ pub fn parse_staff_booking_change_command(
     let object = value
         .as_object()
         .ok_or_else(staff_booking_change_malformed)?;
-    if object
-        .keys()
-        .any(|key| {
-            !matches!(
-                key.as_str(),
-                "action"
-                    | "reservationId"
-                    | "reason"
-                    | "override"
-                    | "items"
-                    | "proposalToken"
-            )
-        })
-    {
+    if object.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "action" | "reservationId" | "reason" | "override" | "items" | "proposalToken"
+        )
+    }) {
         return Err(staff_booking_change_malformed());
     }
     let action = value
@@ -1528,9 +1519,7 @@ pub fn parse_staff_booking_change_command(
     }
     let override_flag = match value.get("override") {
         None => false,
-        Some(raw) => raw
-            .as_bool()
-            .ok_or_else(staff_booking_change_malformed)?,
+        Some(raw) => raw.as_bool().ok_or_else(staff_booking_change_malformed)?,
     };
     let proposal_token = match value.get("proposalToken") {
         None => None,
@@ -1542,7 +1531,9 @@ pub fn parse_staff_booking_change_command(
         ),
     };
     if action.ends_with("-confirm")
-        && proposal_token.as_deref().is_none_or(|token| token.is_empty())
+        && proposal_token
+            .as_deref()
+            .is_none_or(|token| token.is_empty())
     {
         return Err(staff_booking_change_malformed());
     }
@@ -1601,10 +1592,7 @@ pub fn parse_create_stripe_payment_command(
     let key = idempotency_key
         .filter(|key| !key.is_empty())
         .ok_or_else(|| {
-            BusinessError::invalid(
-                "IDEMPOTENCY_KEY_REQUIRED",
-                "Provide a payment request key",
-            )
+            BusinessError::invalid("IDEMPOTENCY_KEY_REQUIRED", "Provide a payment request key")
         })?;
     if key.len() > 200 {
         return Err(stripe_payment_malformed());
@@ -1636,10 +1624,7 @@ pub fn parse_create_stripe_payment_command(
         .and_then(serde_json::Value::as_str)
         .filter(|kind| matches!(*kind, "receipt" | "deposit"))
         .ok_or_else(stripe_payment_malformed)?;
-    let amount_minor = match value
-        .get("amountMinor")
-        .and_then(serde_json::Value::as_i64)
-    {
+    let amount_minor = match value.get("amountMinor").and_then(serde_json::Value::as_i64) {
         Some(amount) if (1..=MAX_MONEY).contains(&amount) => amount,
         _ => return Err(stripe_payment_malformed()),
     };
@@ -1697,9 +1682,7 @@ pub struct PmsStripeRefundCommand {
 /// least 3 scalars, `recover` collapses a non-string `reason` to empty
 /// as the route presents it and forwards an optional bounded
 /// `payerEmail`, and `approve` forwards only the payment id.
-pub fn parse_stripe_refund_command(
-    bytes: &[u8],
-) -> Result<PmsStripeRefundCommand, BusinessError> {
+pub fn parse_stripe_refund_command(bytes: &[u8]) -> Result<PmsStripeRefundCommand, BusinessError> {
     if bytes.is_empty() || bytes.len() > BODY_LIMIT {
         return Err(stripe_refund_malformed());
     }
@@ -1708,9 +1691,7 @@ pub fn parse_stripe_refund_command(
     let payment_id = value
         .get("id")
         .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| {
-            BusinessError::invalid("PMS_REFUND_ID_REQUIRED", "Select a payment")
-        })?;
+        .ok_or_else(|| BusinessError::invalid("PMS_REFUND_ID_REQUIRED", "Select a payment"))?;
     if cp_len(payment_id) > 200 {
         return Err(stripe_refund_malformed());
     }
@@ -1721,10 +1702,7 @@ pub fn parse_stripe_refund_command(
         .ok_or_else(|| BusinessError::invalid("PMS_REFUND_ACTION", "Select a refund action"))?;
     let (amount_minor, reason, payer_email) = match action {
         "request" => {
-            let amount = match value
-                .get("amountMinor")
-                .and_then(serde_json::Value::as_i64)
-            {
+            let amount = match value.get("amountMinor").and_then(serde_json::Value::as_i64) {
                 Some(amount) if (1..=MAX_MONEY).contains(&amount) => amount,
                 _ => return Err(stripe_refund_malformed()),
             };
@@ -1853,9 +1831,7 @@ fn workspace_command_malformed() -> BusinessError {
 /// them); unknown or duplicate keys are refused. List views for `rooms`,
 /// `housekeeping` and `front-desk` are refused here because the native
 /// `/pms/rooms` and `/pms/front-desk` subpaths own them.
-pub fn parse_workspace_query(
-    query: Option<&str>,
-) -> Result<PmsWorkspaceSelection, BusinessError> {
+pub fn parse_workspace_query(query: Option<&str>) -> Result<PmsWorkspaceSelection, BusinessError> {
     let Some(query) = query else {
         return Ok(PmsWorkspaceSelection::default());
     };
@@ -1951,8 +1927,8 @@ pub fn parse_workspace_query(
             if PmsWorkspaceListSection::is_native_elsewhere(&section_name) {
                 return Err(workspace_invalid());
             }
-            let section = PmsWorkspaceListSection::parse(&section_name)
-                .ok_or_else(workspace_invalid)?;
+            let section =
+                PmsWorkspaceListSection::parse(&section_name).ok_or_else(workspace_invalid)?;
             let page = match page_raw.as_deref() {
                 None | Some("") => 0,
                 Some(raw) => raw.parse::<u32>().map_err(|_| workspace_invalid())?,
@@ -2311,10 +2287,13 @@ async fn workspace_command(
         if request.uri().query().is_some() {
             return Err(workspace_command_malformed());
         }
-        let key = unique_header(request.headers(), HeaderName::from_static("idempotency-key"))?
-            .filter(|value| !value.is_empty() && value.len() <= 200)
-            .ok_or_else(workspace_command_malformed)?
-            .to_owned();
+        let key = unique_header(
+            request.headers(),
+            HeaderName::from_static("idempotency-key"),
+        )?
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .ok_or_else(workspace_command_malformed)?
+        .to_owned();
         let headers = request.headers().clone();
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
@@ -2574,11 +2553,7 @@ async fn create_reservation_command(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
-        public_booking_json_origin(
-            request.headers(),
-            target,
-            create_reservation_malformed,
-        )?;
+        public_booking_json_origin(request.headers(), target, create_reservation_malformed)?;
         if request.uri().query().is_some() {
             return Err(create_reservation_malformed());
         }
@@ -2616,11 +2591,7 @@ async fn public_change_quote_command(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
-        public_booking_json_origin(
-            request.headers(),
-            target,
-            public_change_quote_malformed,
-        )?;
+        public_booking_json_origin(request.headers(), target, public_change_quote_malformed)?;
         if request.uri().query().is_some() {
             return Err(public_change_quote_malformed());
         }
@@ -2657,11 +2628,7 @@ async fn public_change_confirm_command(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
-        public_booking_json_origin(
-            request.headers(),
-            target,
-            public_change_confirm_malformed,
-        )?;
+        public_booking_json_origin(request.headers(), target, public_change_confirm_malformed)?;
         if request.uri().query().is_some() {
             return Err(public_change_confirm_malformed());
         }
@@ -3056,11 +3023,7 @@ async fn staff_booking_change_command(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
-        public_booking_json_origin(
-            request.headers(),
-            target,
-            staff_booking_change_malformed,
-        )?;
+        public_booking_json_origin(request.headers(), target, staff_booking_change_malformed)?;
         if request.uri().query().is_some() {
             return Err(staff_booking_change_malformed());
         }
@@ -3179,10 +3142,9 @@ mod tests {
         parse_create_stripe_payment_command, parse_public_cancel_command,
         parse_public_change_confirm_command, parse_public_change_quote_command,
         parse_public_document_command, parse_public_manage_command, parse_public_offers_command,
-        parse_public_recover_command,
-        parse_refund_command, parse_staff_booking_change_command,
-        parse_staff_booking_search_command, parse_stripe_refund_command,
-        parse_workspace_command, parse_workspace_query, plan_read_command,
+        parse_public_recover_command, parse_refund_command, parse_staff_booking_change_command,
+        parse_staff_booking_search_command, parse_stripe_refund_command, parse_workspace_command,
+        parse_workspace_query, plan_read_command,
     };
     use crate::domain::pms_workspace::{
         PmsWorkspaceListSection, PmsWorkspaceSelection, PmsWorkspaceView,
@@ -3279,10 +3241,9 @@ mod tests {
                 .expect("search only");
         assert_eq!(search["arrival"], "2026-01-01");
         assert_eq!(property_id, None);
-        let (_, property_id) = parse_public_offers_command(
-            br#"{"search":{},"propertyId":"hotel-1"}"#,
-        )
-        .expect("with property");
+        let (_, property_id) =
+            parse_public_offers_command(br#"{"search":{},"propertyId":"hotel-1"}"#)
+                .expect("with property");
         assert_eq!(property_id.as_deref(), Some("hotel-1"));
         for body in [
             br#"{"propertyId":"hotel-1"}"#.as_slice(),
@@ -3340,8 +3301,7 @@ mod tests {
     #[test]
     fn booking_reconcile_parser_requires_one_bounded_payment_id() {
         assert_eq!(
-            parse_booking_reconcile_command(br#"{"paymentId":"pay-1"}"#)
-                .expect("one payment id"),
+            parse_booking_reconcile_command(br#"{"paymentId":"pay-1"}"#).expect("one payment id"),
             "pay-1"
         );
         for body in [
@@ -3442,7 +3402,9 @@ mod tests {
         assert!(parse_public_cancel_command(b"").is_ok());
         assert!(parse_public_cancel_command(br#"{}"#).is_ok());
         assert_eq!(
-            parse_public_cancel_command(b"not json").expect_err("malformed cancel").code,
+            parse_public_cancel_command(b"not json")
+                .expect_err("malformed cancel")
+                .code,
             "PMS_PUBLIC_CANCEL_REQUEST_INVALID"
         );
     }
@@ -3482,8 +3444,8 @@ mod tests {
 
     #[test]
     fn workspace_query_views_mirror_retained_schema() {
-        let selection = parse_workspace_query(Some("view=choices&kind=guest&q=%20ann%20"))
-            .expect("choices");
+        let selection =
+            parse_workspace_query(Some("view=choices&kind=guest&q=%20ann%20")).expect("choices");
         assert_eq!(
             selection.view,
             PmsWorkspaceView::Choices {
@@ -3558,7 +3520,9 @@ mod tests {
             "PMS_WORKSPACE_RANGE_INVALID"
         );
         assert_eq!(
-            workspace_err(Some("view=list&section=cashier&from=2026-02-30&to=2026-03-01")),
+            workspace_err(Some(
+                "view=list&section=cashier&from=2026-02-30&to=2026-03-01"
+            )),
             "PMS_WORKSPACE_RANGE_INVALID"
         );
         // Known keys irrelevant to the view are stripped by the retained
@@ -3707,9 +3671,10 @@ mod tests {
 
     #[test]
     fn staff_booking_search_parser_bounds_property_and_requires_input() {
-        let (property_id, input) =
-            parse_staff_booking_search_command(br#"{"propertyId":"prop-1","input":{"arrival":"2026-01-01"}}"#)
-                .expect("bounded search");
+        let (property_id, input) = parse_staff_booking_search_command(
+            br#"{"propertyId":"prop-1","input":{"arrival":"2026-01-01"}}"#,
+        )
+        .expect("bounded search");
         assert_eq!(property_id, "prop-1");
         assert_eq!(input["arrival"], "2026-01-01");
         // Input may be any JSON value; the backend schema gates its shape.
@@ -3828,8 +3793,8 @@ mod tests {
         assert_eq!(command.action, "request");
         assert_eq!(command.amount_minor, Some(100));
         assert_eq!(command.reason, "Guest asked");
-        let command =
-            parse_stripe_refund_command(br#"{"action":"approve","id":"pay-1"}"#).expect("approve shape");
+        let command = parse_stripe_refund_command(br#"{"action":"approve","id":"pay-1"}"#)
+            .expect("approve shape");
         assert_eq!(command.amount_minor, None);
         let command = parse_stripe_refund_command(
             br#"{"action":"recover","id":"pay-1","reason":7,"payerEmail":"a@b.co"}"#,
@@ -3838,14 +3803,35 @@ mod tests {
         assert_eq!(command.reason, "");
         assert_eq!(command.payer_email.as_deref(), Some("a@b.co"));
         for (body, code) in [
-            (br#"{"action":"request","amountMinor":100,"reason":"Guest asked"}"#.as_slice(), "PMS_REFUND_ID_REQUIRED"),
-            (br#"{"action":"request","id":7,"amountMinor":100,"reason":"Guest asked"}"#.as_slice(), "PMS_REFUND_ID_REQUIRED"),
+            (
+                br#"{"action":"request","amountMinor":100,"reason":"Guest asked"}"#.as_slice(),
+                "PMS_REFUND_ID_REQUIRED",
+            ),
+            (
+                br#"{"action":"request","id":7,"amountMinor":100,"reason":"Guest asked"}"#
+                    .as_slice(),
+                "PMS_REFUND_ID_REQUIRED",
+            ),
             (br#"[]"#.as_slice(), "PMS_REFUND_ID_REQUIRED"),
             (br#"{"id":"pay-1"}"#.as_slice(), "PMS_REFUND_ACTION"),
-            (br#"{"action":"settle","id":"pay-1"}"#.as_slice(), "PMS_REFUND_ACTION"),
-            (br#"{"action":"request","id":"pay-1","amountMinor":0,"reason":"Guest asked"}"#.as_slice(), "PMS_STRIPE_REFUND_INVALID"),
-            (br#"{"action":"request","id":"pay-1","amountMinor":100,"reason":" ab "}"#.as_slice(), "PMS_STRIPE_REFUND_INVALID"),
-            (br#"{"action":"recover","id":"pay-1","payerEmail":7}"#.as_slice(), "PMS_STRIPE_REFUND_INVALID"),
+            (
+                br#"{"action":"settle","id":"pay-1"}"#.as_slice(),
+                "PMS_REFUND_ACTION",
+            ),
+            (
+                br#"{"action":"request","id":"pay-1","amountMinor":0,"reason":"Guest asked"}"#
+                    .as_slice(),
+                "PMS_STRIPE_REFUND_INVALID",
+            ),
+            (
+                br#"{"action":"request","id":"pay-1","amountMinor":100,"reason":" ab "}"#
+                    .as_slice(),
+                "PMS_STRIPE_REFUND_INVALID",
+            ),
+            (
+                br#"{"action":"recover","id":"pay-1","payerEmail":7}"#.as_slice(),
+                "PMS_STRIPE_REFUND_INVALID",
+            ),
         ] {
             assert_eq!(
                 parse_stripe_refund_command(body)
@@ -4052,8 +4038,8 @@ mod tests {
             response.into_body(),
             16 * 1024,
         )
-            .await
-            .unwrap();
+        .await
+        .unwrap();
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
@@ -4391,7 +4377,10 @@ mod tests {
         .await;
         let (status, value) = response_json(response).await;
         assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(value["error"]["code"], "PMS_PUBLIC_DOCUMENT_REQUEST_INVALID");
+        assert_eq!(
+            value["error"]["code"],
+            "PMS_PUBLIC_DOCUMENT_REQUEST_INVALID"
+        );
         // Unknown Holding slug is the target 404.
         let response = super::public_document_command(
             super::State(staff_state()),
@@ -4411,10 +4400,9 @@ mod tests {
 
     #[test]
     fn public_recover_parser_bounds_number_and_email() {
-        let (number, email) = parse_public_recover_command(
-            br#"{"number":" BK-1 ","email":" ADA@example.com "}"#,
-        )
-        .expect("trimmed bounded credentials");
+        let (number, email) =
+            parse_public_recover_command(br#"{"number":" BK-1 ","email":" ADA@example.com "}"#)
+                .expect("trimmed bounded credentials");
         assert_eq!(number, "BK-1");
         // Case is preserved at ingress; the owner lower-cases the match key.
         assert_eq!(email, "ADA@example.com");
@@ -4447,8 +4435,10 @@ mod tests {
                 "{body:?}"
             );
         }
-        let oversized_number =
-            format!(r#"{{"number":"{}","email":"ada@example.com"}}"#, "x".repeat(101));
+        let oversized_number = format!(
+            r#"{{"number":"{}","email":"ada@example.com"}}"#,
+            "x".repeat(101)
+        );
         assert_eq!(
             parse_public_recover_command(oversized_number.as_bytes())
                 .expect_err("oversized number")
@@ -4750,8 +4740,7 @@ mod tests {
 
     #[tokio::test]
     async fn stripe_payment_http_gates_origin_idempotency_unknown_host() {
-        let create_body =
-            r#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#;
+        let create_body = r#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#;
         // Missing Origin: the retained route exact-origin gate refuses.
         let response = super::create_stripe_payment_command(
             super::State(staff_state()),

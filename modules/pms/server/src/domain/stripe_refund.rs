@@ -117,9 +117,7 @@ pub fn provider_unavailable() -> BusinessError {
 }
 
 fn bounded(value: &str, max: usize) -> bool {
-    !value.is_empty()
-        && value.chars().count() <= max
-        && !value.chars().any(char::is_control)
+    !value.is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
 }
 
 pub fn validate(facts: &StripeRefundApproveFacts) -> Result<(), BusinessError> {
@@ -143,9 +141,16 @@ pub fn require_approval_permission(actor: &PmsBoardActor) -> Result<(), Business
 
 /// TS `scope(actor, s)`: foreign Company, foreign Branch or a department
 /// workspace is a 404, never a 403/permission leak.
-pub fn require_scope(actor: &PmsBoardActor, company_id: &str, branch_id: &str) -> Result<(), BusinessError> {
+pub fn require_scope(
+    actor: &PmsBoardActor,
+    company_id: &str,
+    branch_id: &str,
+) -> Result<(), BusinessError> {
     if company_id != actor.company_id
-        || actor.branch_id.as_deref().is_some_and(|branch| branch != branch_id)
+        || actor
+            .branch_id
+            .as_deref()
+            .is_some_and(|branch| branch != branch_id)
         || actor.department_id.is_some()
     {
         return Err(scope_not_found());
@@ -168,7 +173,11 @@ pub fn require_independent(
     match row {
         Some(row)
             if row.refund_state.as_deref() == Some("requested")
-                && !same_person(actor, person_ids, row.refund_requested_by.as_deref().unwrap_or("")) =>
+                && !same_person(
+                    actor,
+                    person_ids,
+                    row.refund_requested_by.as_deref().unwrap_or(""),
+                ) =>
         {
             Ok(())
         }
@@ -179,12 +188,18 @@ pub fn require_independent(
 /// TS `remainingReceipt`: an approval on a succeeded, unposted row needs the
 /// original receipt entry before its unused amount can be compared.
 pub fn require_receipt_entry(entry_id: Option<&str>) -> Result<&str, BusinessError> {
-    entry_id.filter(|value| !value.is_empty()).ok_or_else(receipt_missing)
+    entry_id
+        .filter(|value| !value.is_empty())
+        .ok_or_else(receipt_missing)
 }
 
 /// The counter payment kind selects the guest-account pocket.
 pub fn pocket(kind: &str) -> &'static str {
-    if kind == "deposit" { "deposit" } else { "advance" }
+    if kind == "deposit" {
+        "deposit"
+    } else {
+        "advance"
+    }
 }
 
 pub fn online_accounting_approved(config_json: &str) -> bool {
@@ -209,7 +224,13 @@ pub fn require_accounting(config_json: &str, entry_id: Option<&str>) -> Result<(
     Ok(())
 }
 
-fn posting(entry_id: &str, suffix: &str, date: &str, lines: Vec<PmsPostingLine>, effects: &mut PmsRefundEffects) {
+fn posting(
+    entry_id: &str,
+    suffix: &str,
+    date: &str,
+    lines: Vec<PmsPostingLine>,
+    effects: &mut PmsRefundEffects,
+) {
     let lines: Vec<PmsPostingLine> = lines
         .into_iter()
         .filter(|line| line.debit != 0 || line.credit != 0)
@@ -259,10 +280,18 @@ pub fn apply_counter_refund_liability(
     } else if amount == facts.advance {
         facts.advance_tax
     } else {
-        proportion(facts.advance_tax, amount, facts.advance).ok_or_else(record_invalid_for_adapter)?
+        proportion(facts.advance_tax, amount, facts.advance)
+            .ok_or_else(record_invalid_for_adapter)?
     };
-    let data = account.data.as_object_mut().ok_or_else(record_invalid_for_adapter)?;
-    let reserved_key = if pocket == "deposit" { "depositRefundReserved" } else { "refundReserved" };
+    let data = account
+        .data
+        .as_object_mut()
+        .ok_or_else(record_invalid_for_adapter)?;
+    let reserved_key = if pocket == "deposit" {
+        "depositRefundReserved"
+    } else {
+        "refundReserved"
+    };
     data.insert(pocket.to_owned(), json!(balance - amount));
     data.insert("advanceTax".into(), json!(facts.advance_tax - tax));
     data.insert(reserved_key.into(), json!(reserved - amount));
@@ -320,8 +349,16 @@ pub fn apply_counter_refund_liability(
         "refund-liability",
         business_date,
         vec![
-            PmsPostingLine { account: pocket.to_owned(), debit: amount, credit: 0 },
-            PmsPostingLine { account: "refundPayable".into(), debit: 0, credit: amount },
+            PmsPostingLine {
+                account: pocket.to_owned(),
+                debit: amount,
+                credit: 0,
+            },
+            PmsPostingLine {
+                account: "refundPayable".into(),
+                debit: 0,
+                credit: amount,
+            },
         ],
         effects,
     );
@@ -330,8 +367,16 @@ pub fn apply_counter_refund_liability(
         "refund-tax",
         business_date,
         vec![
-            PmsPostingLine { account: "tax".into(), debit: tax, credit: 0 },
-            PmsPostingLine { account: "prepaidTax".into(), debit: 0, credit: tax },
+            PmsPostingLine {
+                account: "tax".into(),
+                debit: tax,
+                credit: 0,
+            },
+            PmsPostingLine {
+                account: "prepaidTax".into(),
+                debit: 0,
+                credit: tax,
+            },
         ],
         effects,
     );
@@ -365,7 +410,13 @@ mod tests {
         if pocket_name == "advance" {
             data["advanceTax"] = json!(350);
         }
-        PmsRecord { id: "guest-1".into(), kind: "guest_account".into(), version: 1, updated_at: 0, data }
+        PmsRecord {
+            id: "guest-1".into(),
+            kind: "guest_account".into(),
+            version: 1,
+            updated_at: 0,
+            data,
+        }
     }
 
     fn row(kind: &str) -> StripeRefundPaymentRow {
@@ -390,11 +441,16 @@ mod tests {
         assert!(require_approval_permission(&actor()).is_ok());
         let mut dept = actor();
         dept.department_id = Some("dept".into());
-        assert_eq!(require_approval_permission(&dept).unwrap_err().code, "PMS_APPROVAL_REQUIRED");
+        assert_eq!(
+            require_approval_permission(&dept).unwrap_err().code,
+            "PMS_APPROVAL_REQUIRED"
+        );
         let requested = row("receipt");
         assert!(require_independent(Some(&requested), &actor(), &[]).is_ok());
         assert_eq!(
-            require_independent(Some(&requested), &actor(), &["cashier".into()]).unwrap_err().code,
+            require_independent(Some(&requested), &actor(), &["cashier".into()])
+                .unwrap_err()
+                .code,
             "PMS_INDEPENDENT_REFUND_APPROVAL"
         );
         assert_eq!(
@@ -408,7 +464,15 @@ mod tests {
         let mut account = account("deposit");
         reserve_refund(&mut account, "deposit", 1000, "entry-1", 10).unwrap();
         let mut effects = PmsRefundEffects::default();
-        let entry = apply_counter_refund_liability(&mut account, &row("deposit"), "entry-1", "2026-12-11", 20, &mut effects).unwrap();
+        let entry = apply_counter_refund_liability(
+            &mut account,
+            &row("deposit"),
+            "entry-1",
+            "2026-12-11",
+            20,
+            &mut effects,
+        )
+        .unwrap();
         assert_eq!(account.data["deposit"], 4000);
         assert_eq!(account.data["depositRefundReserved"], 0);
         assert_eq!(account.data["refundHolds"][0]["amount"], 0);
@@ -422,7 +486,15 @@ mod tests {
         let mut account = account("advance");
         reserve_refund(&mut account, "advance", 1000, "entry-1", 10).unwrap();
         let mut effects = PmsRefundEffects::default();
-        apply_counter_refund_liability(&mut account, &row("receipt"), "entry-1", "2026-12-11", 20, &mut effects).unwrap();
+        apply_counter_refund_liability(
+            &mut account,
+            &row("receipt"),
+            "entry-1",
+            "2026-12-11",
+            20,
+            &mut effects,
+        )
+        .unwrap();
         assert_eq!(account.data["advance"], 4000);
         assert_eq!(account.data["advanceTax"], 350 - 70);
         assert_eq!(effects.postings.len(), 2);
@@ -432,8 +504,17 @@ mod tests {
     fn accounting_gate_needs_both_approval_and_entry() {
         let approved = r#"{"onlineAccounting":{"approvedBy":"finance"}}"#;
         assert!(require_accounting(approved, Some("entry-1")).is_ok());
-        assert_eq!(require_accounting("{}", Some("entry-1")).unwrap_err().code, "PMS_REFUND_ACCOUNTING_REQUIRED");
-        assert_eq!(require_accounting(approved, None).unwrap_err().code, "PMS_REFUND_ACCOUNTING_REQUIRED");
-        assert_eq!(require_receipt_entry(None).unwrap_err().code, "PMS_ORIGINAL_RECEIPT_MISSING");
+        assert_eq!(
+            require_accounting("{}", Some("entry-1")).unwrap_err().code,
+            "PMS_REFUND_ACCOUNTING_REQUIRED"
+        );
+        assert_eq!(
+            require_accounting(approved, None).unwrap_err().code,
+            "PMS_REFUND_ACCOUNTING_REQUIRED"
+        );
+        assert_eq!(
+            require_receipt_entry(None).unwrap_err().code,
+            "PMS_ORIGINAL_RECEIPT_MISSING"
+        );
     }
 }

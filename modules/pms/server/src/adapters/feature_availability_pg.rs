@@ -130,10 +130,7 @@ impl<'c> PgFeatureAvailability<'c> {
 
     fn require_transaction(&self) -> Result<(), Error> {
         if !self.connection.is_in_transaction() {
-            return Err(PersistenceError::new(
-                "PMS_FEATURE_GUARD_TRANSACTION_REQUIRED",
-            )
-            .into());
+            return Err(PersistenceError::new("PMS_FEATURE_GUARD_TRANSACTION_REQUIRED").into());
         }
         Ok(())
     }
@@ -232,9 +229,7 @@ impl<'c> PgFeatureAvailability<'c> {
         environment: Option<&str>,
         deployment: Option<&str>,
     ) -> Result<(), Error> {
-        if environment != Some("production")
-            || matches!(method, "GET" | "HEAD" | "OPTIONS")
-        {
+        if environment != Some("production") || matches!(method, "GET" | "HEAD" | "OPTIONS") {
             return Ok(());
         }
         let engineering = self.engineering(company_id).await?;

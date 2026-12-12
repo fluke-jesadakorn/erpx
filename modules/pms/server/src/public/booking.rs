@@ -26,24 +26,22 @@ pub use crate::adapters::booking_postgres::{
     PgPmsBookingMailRepository, drain_booking_mail_turn, queue_booking_mail_on_postgres,
 };
 pub use crate::adapters::quote_postgres::staff_booking_search_on_postgres;
-pub use crate::application::quote::StaffBookingScope;
 pub use crate::application::booking::{
     BOOKING_RECOVERY_MESSAGE, PUBLIC_BOOKING_ATTEMPT_TTL_MS, PUBLIC_BOOKING_QUOTE_TTL_MS,
     PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingDeliveryReport, PmsBookingMailCipher,
     PmsBookingMailConfig, PmsBookingMailProvider, PmsBookingMailRepository,
-    PmsBookingPurchaseFlags, PmsBookingPurchaseGuard, PmsBookingSettlementOutcome,
-    PmsGuestDocumentEntry, PmsGuestDocumentResponse, PmsGuestDocumentRow, PmsManageBookingResponse,
-    PmsManageDocumentRow, PmsManageRate, PmsManageRefundRow, PmsPendingChange,
-    PmsPendingChangePayment, PmsPosConnection, PmsPublicBookingAllocationInsert,
-    PmsPublicBookingChangeInsert, PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert,
-    PmsPublicBookingChangeRow, PmsPublicBookingCheckoutFacts, PmsPublicBookingCheckoutRequest,
-    PmsPublicBookingCheckoutSession, PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentIntentFacts,
-    PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
-    PmsPublicBookingRepository, PmsRecoveryMatch,
-    PmsBookingPaymentDrainReport, PmsBookingRefundProcessor, PmsPublicBookingSnapshot,
-    PmsPublicBookingStripe, PmsPublicBookingStripeReader, PmsPublicOffersHotel,
-    PublicBookingPaymentStatus, PublicBookingResponse, PublicChangeQuoteResponse,
-    PublicQuoteResponse, UnavailablePmsBookingRefundProcessor,
+    PmsBookingPaymentDrainReport, PmsBookingPurchaseFlags, PmsBookingPurchaseGuard,
+    PmsBookingRefundProcessor, PmsBookingSettlementOutcome, PmsGuestDocumentEntry,
+    PmsGuestDocumentResponse, PmsGuestDocumentRow, PmsManageBookingResponse, PmsManageDocumentRow,
+    PmsManageRate, PmsManageRefundRow, PmsPendingChange, PmsPendingChangePayment, PmsPosConnection,
+    PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert, PmsPublicBookingChangeLookup,
+    PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow, PmsPublicBookingCheckoutFacts,
+    PmsPublicBookingCheckoutRequest, PmsPublicBookingCheckoutSession,
+    PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentIntentFacts, PmsPublicBookingPaymentRow,
+    PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow, PmsPublicBookingRepository,
+    PmsPublicBookingSnapshot, PmsPublicBookingStripe, PmsPublicBookingStripeReader,
+    PmsPublicOffersHotel, PmsRecoveryMatch, PublicBookingPaymentStatus, PublicBookingResponse,
+    PublicChangeQuoteResponse, PublicQuoteResponse, UnavailablePmsBookingRefundProcessor,
     UnavailablePmsBookingStripeReader, authorize_booking_link, booking_mail_body,
     booking_mail_idempotency_key, booking_management_summary, booking_payment_status,
     booking_rate_limit, cancel_public_reservation, confirm_booking_change,
@@ -51,6 +49,7 @@ pub use crate::application::booking::{
     guest_booking_document, manage_booking, public_catalog, public_change_quote, public_offers,
     public_quote, queue_booking_mail, reconcile_booking_payment, recover_booking_access,
 };
+pub use crate::application::quote::StaffBookingScope;
 pub use crate::application::room_board::PmsBoardFuture;
 pub use crate::domain::booking::{
     BLOCKED_MAIL_CODES, DEFAULT_RATE_LIMIT, DELIVERY_BATCH, MAIL_BLOCK_RETRY_MS, MAIL_LEASE_MS,

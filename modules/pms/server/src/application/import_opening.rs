@@ -12,9 +12,9 @@
 //! the lead's composition step: call this after the cutover gate and the
 //! simulated report, on the same connection/unit as the import command.
 use crate::domain::import_opening::{
-    claim_invoice_id, customer_error, expected_gl_balances, gl_difference_error,
+    OpeningReceivable, claim_invoice_id, customer_error, expected_gl_balances, gl_difference_error,
     journal_error_invalid, journal_error_missing, journal_error_no_balances,
-    receivable_error_match, receivable_error_schedules, totals_are_zero, OpeningReceivable,
+    receivable_error_match, receivable_error_schedules, totals_are_zero,
 };
 use crate::domain::pms_import::PreviewTotals;
 use crate::domain::property_cutover::CutoverAccounts;

@@ -1628,7 +1628,11 @@ pub fn render_scheduled_feature_exists(company: &str, module: &str, active: &str
 }
 
 /// Render the engineering-subject wrapper fragment from the bundled contract.
-pub fn render_scheduled_feature_eng_wrap(company: &str, accepted: &str, engineering: &str) -> String {
+pub fn render_scheduled_feature_eng_wrap(
+    company: &str,
+    accepted: &str,
+    engineering: &str,
+) -> String {
     let filled = fill_scheduled_slot(PMS_SCHEDULED_FEATURE_ENG_WRAP, "accepted", accepted);
     let filled = fill_scheduled_slot(&filled, "engineering", engineering);
     fill_scheduled_slot(&filled, "company", company)
@@ -2810,8 +2814,8 @@ ORDER BY id"
         );
         assert_eq!(booking.bind_count, 4);
 
-        let booking_status =
-            read_statement(PMS_RD_POS_BOOKING_PAYMENT_ID_STATUS).expect("pos booking payment id status read");
+        let booking_status = read_statement(PMS_RD_POS_BOOKING_PAYMENT_ID_STATUS)
+            .expect("pos booking payment id status read");
         assert_eq!(
             booking_status.sql,
             "SELECT id FROM pms_booking_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=? AND status IN ('confirmed','cancelled','refund_review')"
@@ -2845,8 +2849,8 @@ ORDER BY id"
 
     #[test]
     fn pos_stripe_succeeded_and_refund_request_reads_match_retired_literals() {
-        let succeeded =
-            read_statement(PMS_RD_POS_STRIPE_PAYMENT_ID_SUCCEEDED).expect("pos stripe payment id succeeded read");
+        let succeeded = read_statement(PMS_RD_POS_STRIPE_PAYMENT_ID_SUCCEEDED)
+            .expect("pos stripe payment id succeeded read");
         assert_eq!(
             succeeded.sql,
             "SELECT id FROM pms_stripe_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'"
@@ -2861,8 +2865,8 @@ ORDER BY id"
         );
         assert_eq!(refund_succeeded.bind_count, 4);
 
-        let refund_request =
-            read_statement(PMS_RD_POS_BOOKING_REFUND_REQUEST).expect("pos booking refund request read");
+        let refund_request = read_statement(PMS_RD_POS_BOOKING_REFUND_REQUEST)
+            .expect("pos booking refund request read");
         assert_eq!(
             refund_request.sql,
             "SELECT r.id FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE r.provider_id=? AND p.company_id=? AND p.account_id=? AND p.livemode=?"
@@ -4257,7 +4261,8 @@ ORDER BY id"
                 ("company_id", "pms"),
                 ("i.company_id", "agent"),
             ] {
-                let port = scheduled_feature_with(company, module, production, engineering, &active);
+                let port =
+                    scheduled_feature_with(company, module, production, engineering, &active);
                 let rendered = if !production {
                     "TRUE".to_owned()
                 } else if engineering == "FALSE" {
@@ -4267,16 +4272,16 @@ ORDER BY id"
                         "FALSE".to_owned()
                     }
                 } else {
-                    let accepted = if crate::adapters::feature_availability::is_release_module(module)
-                    {
-                        render_scheduled_feature_exists(
-                            "engineering_subject.company_id",
-                            module,
-                            &active(),
-                        )
-                    } else {
-                        "FALSE".to_owned()
-                    };
+                    let accepted =
+                        if crate::adapters::feature_availability::is_release_module(module) {
+                            render_scheduled_feature_exists(
+                                "engineering_subject.company_id",
+                                module,
+                                &active(),
+                            )
+                        } else {
+                            "FALSE".to_owned()
+                        };
                     render_scheduled_feature_eng_wrap(company, &accepted, engineering)
                 };
                 assert_eq!(rendered, port, "{company} {module} {artifact} {production}");
@@ -4296,9 +4301,20 @@ ORDER BY id"
         assert_eq!(PMS_SCHEDULED_FEATURE_EXISTS.matches("{company}").count(), 1);
         assert_eq!(PMS_SCHEDULED_FEATURE_EXISTS.matches("{module}").count(), 1);
         assert_eq!(PMS_SCHEDULED_FEATURE_EXISTS.matches("{active}").count(), 1);
-        assert_eq!(PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{accepted}").count(), 1);
-        assert_eq!(PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{engineering}").count(), 1);
-        assert_eq!(PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{company}").count(), 1);
+        assert_eq!(
+            PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{accepted}").count(),
+            1
+        );
+        assert_eq!(
+            PMS_SCHEDULED_FEATURE_ENG_WRAP
+                .matches("{engineering}")
+                .count(),
+            1
+        );
+        assert_eq!(
+            PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{company}").count(),
+            1
+        );
         assert_eq!(PMS_SCHEDULED_ACTIVE_ROLLOUT.matches("{alias}").count(), 4);
         assert_eq!(PMS_SCHEDULED_ACTIVE_ROLLOUT.matches("{legal}").count(), 1);
         assert_eq!(PMS_SCHEDULED_ACTIVE_ROLLOUT.matches("{prod}").count(), 1);

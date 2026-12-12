@@ -110,13 +110,13 @@ impl CutoverFacts {
     /// property carries no currency; after [`check_cutover`] passes the
     /// currency is the gate's THB, so the builder resolves.
     pub fn money_capture_facts(&self) -> Option<crate::domain::money_capture::MoneyCaptureFacts> {
-        self.currency.as_ref().map(|currency| {
-            crate::domain::money_capture::MoneyCaptureFacts {
+        self.currency
+            .as_ref()
+            .map(|currency| crate::domain::money_capture::MoneyCaptureFacts {
                 business_date: self.business_date.clone(),
                 currency: currency.clone(),
                 currency_scale: Some(self.currency_scale),
-            }
-        })
+            })
     }
 }
 

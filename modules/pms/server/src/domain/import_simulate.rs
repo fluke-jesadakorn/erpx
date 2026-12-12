@@ -53,7 +53,7 @@
 //! record reads over sparse legacy rows use the JS-truthiness helpers'
 //! defaults.
 use super::pms_import::PreviewReportError;
-use super::room_board::{cp_len, ecma_trim, parse_date, PmsRecord};
+use super::room_board::{PmsRecord, cp_len, ecma_trim, parse_date};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -4059,12 +4059,14 @@ mod tests {
             );
         }
         // In-house on cutover with a room is fine.
-        assert!(validate_reservation_opening(&ReservationOpeningInput {
-            state: "in_house",
-            arrival: "2026-01-01",
-            ..opening_input()
-        })
-        .is_ok());
+        assert!(
+            validate_reservation_opening(&ReservationOpeningInput {
+                state: "in_house",
+                arrival: "2026-01-01",
+                ..opening_input()
+            })
+            .is_ok()
+        );
 
         let error = validate_reservation_opening(&ReservationOpeningInput {
             opening_advance_tax: 501,
@@ -4087,12 +4089,14 @@ mod tests {
             error.message,
             "Opening receivables need the original Finance opening invoice ID."
         );
-        assert!(validate_reservation_opening(&ReservationOpeningInput {
-            opening_due: 100,
-            opening_invoice_id: Some("inv-1"),
-            ..opening_input()
-        })
-        .is_ok());
+        assert!(
+            validate_reservation_opening(&ReservationOpeningInput {
+                opening_due: 100,
+                opening_invoice_id: Some("inv-1"),
+                ..opening_input()
+            })
+            .is_ok()
+        );
 
         // Precedence: dates > room > tax > receivable.
         let error = validate_reservation_opening(&ReservationOpeningInput {
@@ -4762,11 +4766,13 @@ mod tests {
             reservations: &reservations,
         })
         .unwrap();
-        assert!(output
-            .report
-            .errors
-            .iter()
-            .any(|e| e.row == "guests.g1" && e.code == "PMS_IMPORT_DUPLICATE"));
+        assert!(
+            output
+                .report
+                .errors
+                .iter()
+                .any(|e| e.row == "guests.g1" && e.code == "PMS_IMPORT_DUPLICATE")
+        );
         assert!(!output.report.can_approve);
     }
 
@@ -5469,10 +5475,12 @@ mod tests {
         let policy = &records[6].data["bookingPolicy"];
         assert_eq!(policy["deadline"], json!(1793511000000_i64));
         assert_eq!(policy["timezone"], json!("America/New_York"));
-        assert!(policy["text"]
-            .as_str()
-            .unwrap()
-            .contains("until 2026-11-01 01:30 (America/New_York)"));
+        assert!(
+            policy["text"]
+                .as_str()
+                .unwrap()
+                .contains("until 2026-11-01 01:30 (America/New_York)")
+        );
         // Deadline wall time 2026-03-08 02:30 is inside the spring gap:
         // collect-class PMS_POLICY_TIME before any insert.
         let mut input = standalone_create_input(None);

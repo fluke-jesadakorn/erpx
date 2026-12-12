@@ -116,7 +116,9 @@ fn remaining_from(
     let mut deposit: Vec<(String, i64)> = Vec::new();
     for entry in entries {
         let data = &entry.data;
-        if text(data, "kind") == Some("payment") && text(data, "reference") != Some("deposit-application") {
+        if text(data, "kind") == Some("payment")
+            && text(data, "reference") != Some("deposit-application")
+        {
             advance.push((entry.id.clone(), int(data, "total")));
         }
         if text(data, "kind") == Some("deposit") {
@@ -128,7 +130,8 @@ fn remaining_from(
         if text(data, "reference") == Some("deposit-application") {
             subtract(&mut deposit, &funding(data));
         } else if text(data, "description") == Some("payment.refund_liability")
-            || (text(data, "kind") == Some("refund") && text(data, "description") != Some("payment.refund_settle"))
+            || (text(data, "kind") == Some("refund")
+                && text(data, "description") != Some("payment.refund_settle"))
         {
             let pocket = text(data, "refundPocket")
                 .map(str::to_owned)
@@ -159,7 +162,11 @@ fn remaining_from(
             }
         }
     }
-    let budget = if pocket == "deposit" { &deposit } else { &advance };
+    let budget = if pocket == "deposit" {
+        &deposit
+    } else {
+        &advance
+    };
     budget
         .iter()
         .find(|(id, _)| id == entry_id)
@@ -197,7 +204,10 @@ pub struct PgPmsStripeRefundPurchaseGuard {
 
 impl Default for PgPmsStripeRefundPurchaseGuard {
     fn default() -> Self {
-        Self { enforced: false, settle_existing_allowed: true }
+        Self {
+            enforced: false,
+            settle_existing_allowed: true,
+        }
     }
 }
 
@@ -315,16 +325,22 @@ impl PmsStripeRefundRepository for PgPmsStripeRefundRepository<'_> {
                     "Guest receipt history exceeds this view.",
                 )));
             }
-            let mut entries: Vec<PmsRecord> = rows.iter().map(record_row).collect::<Result<_, _>>()?;
+            let mut entries: Vec<PmsRecord> =
+                rows.iter().map(record_row).collect::<Result<_, _>>()?;
             // TS sorts by `data.at`, then id, before budgets are built.
-            entries.sort_by(|a, b| int(&a.data, "at").cmp(&int(&b.data, "at")).then_with(|| a.id.cmp(&b.id)));
+            entries.sort_by(|a, b| {
+                int(&a.data, "at")
+                    .cmp(&int(&b.data, "at"))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
             let refund_ids: Vec<String> = entries
                 .iter()
                 .filter(|entry| {
                     text(&entry.data, "refundPocket").is_none()
                         && (text(&entry.data, "description") == Some("payment.refund_liability")
                             || (text(&entry.data, "kind") == Some("refund")
-                                && text(&entry.data, "description") != Some("payment.refund_settle")))
+                                && text(&entry.data, "description")
+                                    != Some("payment.refund_settle")))
                 })
                 .filter_map(|entry| text(&entry.data, "originalId").map(str::to_owned))
                 .collect();
@@ -392,7 +408,10 @@ impl PmsStripeRefundRepository for PgPmsStripeRefundRepository<'_> {
             .await?
             .rows_affected();
             if changed != 1 {
-                return Err(Error::from(conflict("PMS_REFUND_STATE", "Refund state changed")));
+                return Err(Error::from(conflict(
+                    "PMS_REFUND_STATE",
+                    "Refund state changed",
+                )));
             }
             Ok(())
         })
@@ -443,8 +462,7 @@ impl PmsStripeRefundRepository for PgPmsStripeRefundRepository<'_> {
                     "Guest allocation history exceeds this view.",
                 )));
             }
-            let records: Vec<PmsRecord> =
-                rows.iter().map(record_row).collect::<Result<_, _>>()?;
+            let records: Vec<PmsRecord> = rows.iter().map(record_row).collect::<Result<_, _>>()?;
             Ok(PmsRefundAllocationFacts::from_records(&records))
         })
     }
@@ -477,19 +495,46 @@ mod pure_tests {
     use serde_json::json;
 
     fn entry(id: &str, at: i64, data: Value) -> PmsRecord {
-        PmsRecord { id: id.into(), kind: "entry".into(), version: 1, updated_at: at, data }
+        PmsRecord {
+            id: id.into(),
+            kind: "entry".into(),
+            version: 1,
+            updated_at: at,
+            data,
+        }
     }
 
     #[test]
     fn remaining_subtracts_allocations_and_liabilities_without_holds() {
         let entries = vec![
-            entry("entry-1", 1, json!({"kind":"payment","reference":"pi-1","total":5000,"at":1,"guestAccountId":"guest-1"})),
-            entry("entry-2", 2, json!({"kind":"allocation","description":"Allocate advance payment","total":2000,"at":2,"guestAccountId":"guest-1","funding":[{"entryId":"entry-1","amount":2000}]})),
-            entry("entry-3", 3, json!({"kind":"allocation","description":"payment.refund_liability","refundPocket":"advance","total":1000,"at":3,"guestAccountId":"guest-1","funding":[{"entryId":"entry-1","amount":1000}]})),
+            entry(
+                "entry-1",
+                1,
+                json!({"kind":"payment","reference":"pi-1","total":5000,"at":1,"guestAccountId":"guest-1"}),
+            ),
+            entry(
+                "entry-2",
+                2,
+                json!({"kind":"allocation","description":"Allocate advance payment","total":2000,"at":2,"guestAccountId":"guest-1","funding":[{"entryId":"entry-1","amount":2000}]}),
+            ),
+            entry(
+                "entry-3",
+                3,
+                json!({"kind":"allocation","description":"payment.refund_liability","refundPocket":"advance","total":1000,"at":3,"guestAccountId":"guest-1","funding":[{"entryId":"entry-1","amount":1000}]}),
+            ),
         ];
-        assert_eq!(remaining_from(&entries, &HashMap::new(), "advance", "entry-1"), 2000);
-        assert_eq!(remaining_from(&entries, &HashMap::new(), "deposit", "entry-1"), 0);
-        assert_eq!(remaining_from(&entries, &HashMap::new(), "advance", "missing"), 0);
+        assert_eq!(
+            remaining_from(&entries, &HashMap::new(), "advance", "entry-1"),
+            2000
+        );
+        assert_eq!(
+            remaining_from(&entries, &HashMap::new(), "deposit", "entry-1"),
+            0
+        );
+        assert_eq!(
+            remaining_from(&entries, &HashMap::new(), "advance", "missing"),
+            0
+        );
     }
 
     #[test]
@@ -498,10 +543,26 @@ mod pure_tests {
         pockets.insert("refund-1".to_owned(), "deposit".to_owned());
         let entries = vec![
             entry("dep-1", 1, json!({"kind":"deposit","total":3000,"at":1})),
-            entry("entry-9", 2, json!({"kind":"refund","description":"payment.refund","originalId":"refund-1","at":2,"funding":[{"entryId":"dep-1","amount":500}]})),
-            entry("pay-1", 3, json!({"kind":"payment","reference":"pi-2","total":5000,"at":3})),
-            entry("pay-2", 4, json!({"kind":"payment","reference":"pi-3","total":5000,"at":4})),
-            entry("alloc", 5, json!({"kind":"allocation","description":"Allocate advance payment","total":7000,"at":5})),
+            entry(
+                "entry-9",
+                2,
+                json!({"kind":"refund","description":"payment.refund","originalId":"refund-1","at":2,"funding":[{"entryId":"dep-1","amount":500}]}),
+            ),
+            entry(
+                "pay-1",
+                3,
+                json!({"kind":"payment","reference":"pi-2","total":5000,"at":3}),
+            ),
+            entry(
+                "pay-2",
+                4,
+                json!({"kind":"payment","reference":"pi-3","total":5000,"at":4}),
+            ),
+            entry(
+                "alloc",
+                5,
+                json!({"kind":"allocation","description":"Allocate advance payment","total":7000,"at":5}),
+            ),
         ];
         assert_eq!(remaining_from(&entries, &pockets, "deposit", "dep-1"), 2500);
         assert_eq!(remaining_from(&entries, &pockets, "advance", "pay-1"), 0);
@@ -511,13 +572,19 @@ mod pure_tests {
     #[tokio::test]
     async fn purchase_guard_preserves_disabled_contract_until_enforced() {
         let guard = PgPmsStripeRefundPurchaseGuard::default();
-        guard.require_approve("prop-1", Some("pms.approve"), 1).await.unwrap();
+        guard
+            .require_approve("prop-1", Some("pms.approve"), 1)
+            .await
+            .unwrap();
 
         let allowed = PgPmsStripeRefundPurchaseGuard {
             enforced: true,
             settle_existing_allowed: true,
         };
-        allowed.require_approve("prop-1", Some("pms.approve"), 1).await.unwrap();
+        allowed
+            .require_approve("prop-1", Some("pms.approve"), 1)
+            .await
+            .unwrap();
 
         let denied = PgPmsStripeRefundPurchaseGuard {
             enforced: true,
@@ -573,9 +640,21 @@ mod tests {
         .await
         .unwrap();
         for (id, at, data) in [
-            ("entry-1", 1, r#"{"guestAccountId":"guest-1","kind":"payment","reference":"pi-1","total":5000,"at":1}"#),
-            ("entry-2", 2, r#"{"guestAccountId":"guest-1","kind":"allocation","description":"Allocate advance payment","total":2000,"at":2,"funding":[{"entryId":"entry-1","amount":2000}]}"#),
-            ("entry-3", 3, r#"{"guestAccountId":"guest-1","kind":"allocation","description":"payment.refund_liability","refundPocket":"advance","total":1000,"at":3,"funding":[{"entryId":"entry-1","amount":1000}]}"#),
+            (
+                "entry-1",
+                1,
+                r#"{"guestAccountId":"guest-1","kind":"payment","reference":"pi-1","total":5000,"at":1}"#,
+            ),
+            (
+                "entry-2",
+                2,
+                r#"{"guestAccountId":"guest-1","kind":"allocation","description":"Allocate advance payment","total":2000,"at":2,"funding":[{"entryId":"entry-1","amount":2000}]}"#,
+            ),
+            (
+                "entry-3",
+                3,
+                r#"{"guestAccountId":"guest-1","kind":"allocation","description":"payment.refund_liability","refundPocket":"advance","total":1000,"at":3,"funding":[{"entryId":"entry-1","amount":1000}]}"#,
+            ),
         ] {
             sqlx::query(
                 "INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at) \
