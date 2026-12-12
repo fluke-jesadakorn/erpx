@@ -4,7 +4,7 @@
 //! application resolves the source owner and replay identity, and the Postgres
 //! adapter owns the transaction that stores bytes and writes publication rows.
 
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use erpx_platform_shared_server::public::BusinessError;
 
@@ -70,6 +70,60 @@ pub trait PublicationStore: Send + Sync {
         files: std::sync::Arc<dyn PublicationFileStore>,
         request: &PreparedCreate,
     ) -> PublicationFuture<'_, PublicationRow>;
+}
+
+/// Bridge-derived actor facts for one publication list. Every field is extracted
+/// by `http::list` from a unique bridge-injected header (the dev proxy strips all
+/// browser `x-erpx-*`); no field is caller- or browser-supplied, and no privilege
+/// is asserted by a header.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PublicationActor {
+    pub company_id: String,
+    pub user_id: String,
+    pub holding_id: String,
+    pub assignment_id: String,
+    pub branch_slug: Option<String>,
+    pub department_slug: Option<String>,
+    pub modules: Vec<String>,
+}
+
+/// Per-request environment lookup (TS `process.env` default), injected so tests
+/// never mutate process env.
+pub type PublicationEnvironment = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Owner publish-probe port for `canManage` (retained
+/// `publicationTargetPolicy(..., "publish")` inside `listAttachmentPublications`).
+///
+/// Contract:
+/// * `Ok(true)` — publish authorization succeeds for this exact target.
+/// * `Ok(false)` — publish authorization denies with Forbidden (403) only.
+///   The 403→`false` mapping is owned by the adapter implementation, not here.
+/// * `Err(e)` — any other failure (missing assignment, unsupported target,
+///   unavailable); the caller propagates it and returns no rows.
+pub trait PublicationManagePort: Send + Sync {
+    fn can_manage<'a>(
+        &'a self,
+        actor: &'a PublicationActor,
+        target_type: &'a str,
+        target_id: &'a str,
+        now: i64,
+    ) -> PublicationFuture<'a, bool>;
+}
+
+/// Retained derivation: read-only posture forces `false` without probing;
+/// otherwise the port decides.
+pub async fn resolve_can_manage(
+    port: &dyn PublicationManagePort,
+    actor: &PublicationActor,
+    target_type: &str,
+    target_id: &str,
+    read_only: bool,
+    now: i64,
+) -> Result<bool, BusinessError> {
+    if read_only {
+        return Ok(false);
+    }
+    port.can_manage(actor, target_type, target_id, now).await
 }
 
 /// Transport facts collected by the HTTP adapter, already origin/key checked.
@@ -412,5 +466,96 @@ mod tests {
             .expect_err("unavailable source fails");
         assert_eq!(error.code, "PUBLICATION_SOURCE_NOT_FOUND");
         assert_eq!(*created.lock().unwrap(), 0);
+    }
+
+    fn actor() -> PublicationActor {
+        PublicationActor {
+            company_id: "company-1".into(),
+            user_id: "user-1".into(),
+            holding_id: "holding-1".into(),
+            assignment_id: "assignment-1".into(),
+            branch_slug: None,
+            department_slug: None,
+            modules: vec!["marketing".into()],
+        }
+    }
+
+    struct ManageProbe {
+        result: Result<bool, BusinessError>,
+        calls: std::sync::Arc<std::sync::Mutex<u32>>,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<(PublicationActor, String, String, i64)>>>,
+    }
+
+    impl ManageProbe {
+        fn new(result: Result<bool, BusinessError>) -> Self {
+            Self {
+                result,
+                calls: std::sync::Arc::new(std::sync::Mutex::new(0)),
+                seen: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+            }
+        }
+    }
+
+    impl PublicationManagePort for ManageProbe {
+        fn can_manage<'a>(
+            &'a self,
+            actor: &'a PublicationActor,
+            target_type: &'a str,
+            target_id: &'a str,
+            now: i64,
+        ) -> PublicationFuture<'a, bool> {
+            *self.calls.lock().unwrap() += 1;
+            self.seen.lock().unwrap().push((
+                actor.clone(),
+                target_type.to_owned(),
+                target_id.to_owned(),
+                now,
+            ));
+            let result = self.result.clone();
+            Box::pin(async move { result })
+        }
+    }
+
+    #[tokio::test]
+    async fn read_only_skips_manage_probe() {
+        let probe = ManageProbe::new(Ok(true));
+        let allowed = resolve_can_manage(&probe, &actor(), "holding_brand", "holding-1", true, 7)
+            .await
+            .expect("read-only resolves false");
+        assert!(!allowed);
+        assert_eq!(*probe.calls.lock().unwrap(), 0);
+        let denied = ManageProbe::new(Err(BusinessError::invalid("UNUSED", "Unused.")));
+        assert!(
+            !resolve_can_manage(&denied, &actor(), "holding_brand", "holding-1", true, 7)
+                .await
+                .expect("read-only resolves false")
+        );
+        assert_eq!(*denied.calls.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn manage_probe_result_passes_through_verbatim() {
+        for expected in [Ok(true), Ok(false)] {
+            let probe = ManageProbe::new(expected.clone());
+            let got = resolve_can_manage(&probe, &actor(), "holding_brand", "holding-1", false, 7)
+                .await
+                .expect("probe resolves");
+            assert_eq!(Ok(got), expected);
+            assert_eq!(*probe.calls.lock().unwrap(), 1);
+            assert_eq!(
+                probe.seen.lock().unwrap().as_slice(),
+                [(actor(), "holding_brand".into(), "holding-1".into(), 7)]
+            );
+        }
+        let failure = BusinessError::new(
+            erpx_platform_shared_server::public::FailureKind::NotFound,
+            "ATTACHMENT_TARGET_NOT_FOUND",
+            "The selected record was not found.",
+        );
+        let probe = ManageProbe::new(Err(failure.clone()));
+        let error = resolve_can_manage(&probe, &actor(), "holding_brand", "holding-1", false, 7)
+            .await
+            .expect_err("probe error propagates");
+        assert_eq!(error, failure);
     }
 }

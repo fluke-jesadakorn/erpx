@@ -18,8 +18,11 @@ use erpx_platform_runtime_server::public::http_support::{
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, RecordId};
 
+use crate::domain::attachment_features::attachments_v2_read_only;
+
 use super::application::{
-    CreateRequest, PublicationFileStore, PublicationStore, create_publication,
+    CreateRequest, PublicationActor, PublicationEnvironment, PublicationFileStore,
+    PublicationManagePort, PublicationStore, create_publication, resolve_can_manage,
 };
 use serde::Serialize;
 
@@ -31,7 +34,10 @@ const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
 const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 const CONTEXT_HOLDING: HeaderName = HeaderName::from_static("x-erpx-context-holding");
-const MANAGE_HEADER: HeaderName = HeaderName::from_static("x-erpx-files-publications-manage");
+const CONTEXT_ASSIGNMENT: HeaderName = HeaderName::from_static("x-erpx-context-assignment");
+const CONTEXT_MODULES: HeaderName = HeaderName::from_static("x-erpx-context-modules");
+const WORKSPACE_BRANCH: HeaderName = HeaderName::from_static("x-erpx-workspace-branch");
+const WORKSPACE_DEPARTMENT: HeaderName = HeaderName::from_static("x-erpx-workspace-department");
 
 /// Exact registered Holding target. No wildcard or fallback host is accepted.
 pub struct MediaPublicationsTarget {
@@ -45,6 +51,8 @@ struct TargetState {
     origin: String,
     store: Arc<dyn PublicationStore>,
     files: Arc<dyn PublicationFileStore>,
+    manage: Arc<dyn PublicationManagePort>,
+    environment: PublicationEnvironment,
 }
 
 struct AppState {
@@ -117,6 +125,62 @@ fn identity(headers: &HeaderMap, name: HeaderName) -> Result<String, BusinessErr
         .filter(|value| RecordId::new(*value).is_ok())
         .ok_or_else(|| invalid("MEDIA_PUBLICATIONS_INVALID", "Use one bounded request."))?;
     Ok(value.to_owned())
+}
+
+/// Bounded non-empty identity without the `RecordId` alphabet (assignment ids).
+fn bounded_identity(headers: &HeaderMap, name: HeaderName) -> Result<String, BusinessError> {
+    let value = unique_header(headers, name)?
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .ok_or_else(|| invalid("MEDIA_PUBLICATIONS_INVALID", "Use one bounded request."))?;
+    Ok(value.to_owned())
+}
+
+fn optional_slug(headers: &HeaderMap, name: HeaderName) -> Result<Option<String>, BusinessError> {
+    match unique_header(headers, name)? {
+        None => Ok(None),
+        Some(value) if !value.is_empty() && value.len() <= 128 => Ok(Some(value.to_owned())),
+        Some(_) => Err(invalid(
+            "MEDIA_PUBLICATIONS_INVALID",
+            "Use one bounded request.",
+        )),
+    }
+}
+
+fn modules(headers: &HeaderMap) -> Result<Vec<String>, BusinessError> {
+    let Some(value) = unique_header(headers, CONTEXT_MODULES)? else {
+        return Ok(Vec::new());
+    };
+    if value.len() > 4096 {
+        return Err(invalid(
+            "MEDIA_PUBLICATIONS_INVALID",
+            "Use one bounded request.",
+        ));
+    }
+    let parsed: Vec<String> = value
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    if parsed.len() > 128 || parsed.iter().any(|item| item.len() > 128) {
+        return Err(invalid(
+            "MEDIA_PUBLICATIONS_INVALID",
+            "Use one bounded request.",
+        ));
+    }
+    Ok(parsed)
+}
+
+fn actor(headers: &HeaderMap) -> Result<PublicationActor, BusinessError> {
+    Ok(PublicationActor {
+        company_id: identity(headers, CONTEXT_COMPANY)?,
+        user_id: identity(headers, CONTEXT_USER)?,
+        holding_id: identity(headers, CONTEXT_HOLDING)?,
+        assignment_id: bounded_identity(headers, CONTEXT_ASSIGNMENT)?,
+        branch_slug: optional_slug(headers, WORKSPACE_BRANCH)?,
+        department_slug: optional_slug(headers, WORKSPACE_DEPARTMENT)?,
+        modules: modules(headers)?,
+    })
 }
 
 fn percent_decode(value: &str) -> String {
@@ -223,11 +287,13 @@ fn from_state(
             MediaPublicationsTarget,
             Arc<dyn PublicationStore>,
             Arc<dyn PublicationFileStore>,
+            Arc<dyn PublicationManagePort>,
+            PublicationEnvironment,
         ),
     >,
 ) -> Result<Arc<AppState>, BusinessError> {
     let mut configured = BTreeMap::new();
-    for (target, store, files) in entries {
+    for (target, store, files, manage, environment) in entries {
         if target.host.is_empty()
             || !valid_slug(&target.holding_slug)
             || !valid_origin(&target.origin)
@@ -238,6 +304,8 @@ fn from_state(
                         origin: target.origin,
                         store,
                         files,
+                        manage,
+                        environment,
                     },
                 )
                 .is_some()
@@ -268,6 +336,8 @@ fn now_millis() -> i64 {
 pub fn media_publications_router(
     store: Arc<dyn PublicationStore>,
     files: Arc<dyn PublicationFileStore>,
+    manage: Arc<dyn PublicationManagePort>,
+    environment: PublicationEnvironment,
     targets: Vec<MediaPublicationsTarget>,
 ) -> Result<Router, BusinessError> {
     Ok(Router::new()
@@ -275,28 +345,39 @@ pub fn media_publications_router(
             "/api/v1/holdings/{holding_slug}/media-publications",
             get(list).post(create),
         )
-        .with_state(from_state(
-            targets
-                .into_iter()
-                .map(|target| (target, store.clone(), files.clone())),
-        )?))
+        .with_state(from_state(targets.into_iter().map(|target| {
+            (
+                target,
+                store.clone(),
+                files.clone(),
+                manage.clone(),
+                environment.clone(),
+            )
+        }))?))
 }
 
 /// Per-holding constructor: each `(target, pool)` pair owns its own store while
 /// the byte store is shared at composition. Two Holdings never share a pool.
 pub fn media_publications_router_for_holdings(
-    targets: Vec<(MediaPublicationsTarget, DatabasePool)>,
+    targets: Vec<(
+        MediaPublicationsTarget,
+        DatabasePool,
+        Arc<dyn PublicationManagePort>,
+    )>,
     files: Arc<dyn PublicationFileStore>,
+    environment: PublicationEnvironment,
 ) -> Result<Router, BusinessError> {
     Ok(Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/media-publications",
             get(list).post(create),
         )
-        .with_state(from_state(targets.into_iter().map(|(target, pool)| {
-            let store: Arc<dyn PublicationStore> = Arc::new(PgPublicationStore::new(pool));
-            (target, store, files.clone())
-        }))?))
+        .with_state(from_state(targets.into_iter().map(
+            |(target, pool, manage)| {
+                let store: Arc<dyn PublicationStore> = Arc::new(PgPublicationStore::new(pool));
+                (target, store, files.clone(), manage, environment.clone())
+            },
+        ))?))
 }
 
 async fn list(
@@ -306,7 +387,7 @@ async fn list(
 ) -> Response {
     let result = async move {
         let target = target_for(&state, request.headers(), &slug)?;
-        let company = identity(request.headers(), CONTEXT_COMPANY)?;
+        let actor = actor(request.headers())?;
         let target_type = query_value(&request, "targetType")
             .filter(|value| !value.is_empty())
             .ok_or_else(|| {
@@ -329,13 +410,19 @@ async fn list(
                 "This target does not publish media.",
             ));
         }
-        let manage = matches!(
-            unique_header(request.headers(), MANAGE_HEADER)?,
-            Some("true")
-        );
+        let read_only = attachments_v2_read_only(&*target.environment);
+        let can_manage = resolve_can_manage(
+            target.manage.as_ref(),
+            &actor,
+            &target_type,
+            &target_id,
+            read_only,
+            now_millis(),
+        )
+        .await?;
         let payload = target
             .store
-            .list(&company, &target_type, &target_id, manage)
+            .list(&actor.company_id, &target_type, &target_id, can_manage)
             .await?;
         Ok(payload)
     }
@@ -409,7 +496,8 @@ async fn create(
 mod tests {
     use super::*;
     use crate::adapters::native_media_publications::application::{
-        PreparedCreate, PublicationFuture, PublicationObject, SourceLink,
+        PreparedCreate, PublicationActor, PublicationFuture, PublicationManagePort,
+        PublicationObject, SourceLink,
     };
     use crate::adapters::native_media_publications::domain::{
         PublicationList, PublicationRow, stable_id,
@@ -460,6 +548,7 @@ mod tests {
     struct Probe {
         writes: Arc<Mutex<u32>>,
         stored: Arc<Mutex<Vec<String>>>,
+        lists: Arc<Mutex<Vec<bool>>>,
         link: SourceLink,
     }
 
@@ -468,9 +557,49 @@ mod tests {
             Self {
                 writes,
                 stored,
+                lists: Arc::new(Mutex::new(Vec::new())),
                 link: source(),
             }
         }
+    }
+
+    struct ManageProbe {
+        result: Result<bool, BusinessError>,
+        calls: Arc<Mutex<u32>>,
+        actors: Arc<Mutex<Vec<PublicationActor>>>,
+    }
+
+    impl ManageProbe {
+        fn new(result: Result<bool, BusinessError>) -> Self {
+            Self {
+                result,
+                calls: Arc::new(Mutex::new(0)),
+                actors: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+    }
+
+    impl PublicationManagePort for ManageProbe {
+        fn can_manage<'a>(
+            &'a self,
+            actor: &'a PublicationActor,
+            _: &'a str,
+            _: &'a str,
+            _: i64,
+        ) -> PublicationFuture<'a, bool> {
+            *self.calls.lock().unwrap() += 1;
+            self.actors.lock().unwrap().push(actor.clone());
+            let result = self.result.clone();
+            Box::pin(async move { result })
+        }
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> PublicationEnvironment {
+        let map: BTreeMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).into(), (*v).into()))
+            .collect();
+        Arc::new(move |key| map.get(key).cloned())
     }
 
     impl PublicationStore for Probe {
@@ -479,8 +608,9 @@ mod tests {
             _: &str,
             target_type: &str,
             target_id: &str,
-            _: bool,
+            can_manage: bool,
         ) -> PublicationFuture<'_, PublicationList> {
+            self.lists.lock().unwrap().push(can_manage);
             let (target_type, target_id) = (target_type.to_owned(), target_id.to_owned());
             Box::pin(async move {
                 let mut item = row();
@@ -550,8 +680,29 @@ mod tests {
     }
 
     async fn serve_probe(probe: Probe, files: Files) -> (u16, tokio::task::JoinHandle<()>) {
-        let router =
-            media_publications_router(Arc::new(probe), Arc::new(files), vec![target()]).unwrap();
+        serve_probe_with(
+            probe,
+            files,
+            Arc::new(ManageProbe::new(Ok(false))),
+            env(&[]),
+        )
+        .await
+    }
+
+    async fn serve_probe_with(
+        probe: Probe,
+        files: Files,
+        manage: Arc<dyn PublicationManagePort>,
+        environment: PublicationEnvironment,
+    ) -> (u16, tokio::task::JoinHandle<()>) {
+        let router = media_publications_router(
+            Arc::new(probe),
+            Arc::new(files),
+            manage,
+            environment,
+            vec![target()],
+        )
+        .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -587,7 +738,16 @@ mod tests {
             "Host: {host}\r\n\
              x-erpx-context-company: company-1\r\n\
              x-erpx-context-user: user-1\r\n\
-             x-erpx-context-holding: holding-1\r\n"
+             x-erpx-context-holding: holding-1\r\n\
+             x-erpx-context-assignment: assignment-1\r\n\
+             x-erpx-context-modules: marketing\r\n"
+        )
+    }
+
+    fn get_with(host: &str, query: &str, block: &str) -> String {
+        format!(
+            "GET /api/v1/holdings/acme/media-publications?{query} HTTP/1.1\r\nHost: {host}\r\n{block}\
+             Accept: application/json\r\nConnection: close\r\n\r\n"
         )
     }
 
@@ -919,11 +1079,208 @@ mod tests {
         let store: Arc<dyn PublicationStore> =
             Arc::new(Probe::new(Arc::new(Mutex::new(0)), stored.clone()));
         let files: Arc<dyn PublicationFileStore> = Arc::new(Files(stored));
-        assert!(media_publications_router(store.clone(), files.clone(), vec![target()]).is_ok());
+        let manage: Arc<dyn PublicationManagePort> = Arc::new(ManageProbe::new(Ok(false)));
+        let environment = env(&[]);
         assert!(
-            media_publications_router(store.clone(), files.clone(), vec![target(), target()])
-                .is_err()
+            media_publications_router(
+                store.clone(),
+                files.clone(),
+                manage.clone(),
+                environment.clone(),
+                vec![target()]
+            )
+            .is_ok()
         );
-        assert!(media_publications_router(store, files, vec![]).is_err());
+        assert!(
+            media_publications_router(
+                store.clone(),
+                files.clone(),
+                manage.clone(),
+                environment.clone(),
+                vec![target(), target()]
+            )
+            .is_err()
+        );
+        assert!(media_publications_router(store, files, manage, environment, vec![]).is_err());
+    }
+
+    const QUERY: &str = "targetType=holding_brand&targetId=acme";
+    const ACTOR_HEADERS: &str = "x-erpx-context-company: company-1\r\n\
+         x-erpx-context-user: user-1\r\n\
+         x-erpx-context-holding: holding-1\r\n\
+         x-erpx-context-assignment: assignment-1\r\n\
+         x-erpx-context-modules: marketing\r\n";
+
+    async fn serve_manage(
+        result: Result<bool, BusinessError>,
+        environment: PublicationEnvironment,
+    ) -> (
+        u16,
+        tokio::task::JoinHandle<()>,
+        Arc<Mutex<Vec<bool>>>,
+        Arc<Mutex<u32>>,
+        Arc<Mutex<Vec<PublicationActor>>>,
+    ) {
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let probe = Probe::new(Arc::new(Mutex::new(0)), stored.clone());
+        let lists = probe.lists.clone();
+        let manage = ManageProbe::new(result);
+        let (calls, actors) = (manage.calls.clone(), manage.actors.clone());
+        let (port, server) =
+            serve_probe_with(probe, Files(stored), Arc::new(manage), environment).await;
+        (port, server, lists, calls, actors)
+    }
+
+    #[tokio::test]
+    async fn get_derives_can_manage_from_probe_without_manage_header() {
+        let (port, server, lists, calls, actors) = serve_manage(Ok(true), env(&[])).await;
+        let (status, _, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get("acme.jesadakorn.com", QUERY),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(lists.lock().unwrap().as_slice(), [true]);
+        assert_eq!(*calls.lock().unwrap(), 1);
+        let seen = actors.lock().unwrap();
+        assert_eq!(seen[0].assignment_id, "assignment-1");
+        assert_eq!(seen[0].modules, ["marketing"]);
+        assert_eq!(seen[0].branch_slug, None);
+    }
+
+    #[tokio::test]
+    async fn get_ignores_spoofed_manage_header_even_when_duplicated() {
+        let (port, server, lists, _, _) = serve_manage(Ok(false), env(&[])).await;
+        let raw = get_with(
+            "acme.jesadakorn.com",
+            QUERY,
+            &format!(
+                "{ACTOR_HEADERS}x-erpx-files-publications-manage: true\r\n\
+                 x-erpx-files-publications-manage: true\r\n"
+            ),
+        );
+        let (status, _, _) = http(std::net::SocketAddr::from(([127, 0, 0, 1], port)), &raw).await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(lists.lock().unwrap().as_slice(), [false]);
+    }
+
+    #[tokio::test]
+    async fn get_read_only_env_skips_probe_and_v2_wins_over_read_only() {
+        let (port, server, lists, calls, _) =
+            serve_manage(Ok(true), env(&[("ERPX_ATTACHMENTS_READ_ONLY", "true")])).await;
+        let (status, _, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get("acme.jesadakorn.com", QUERY),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(lists.lock().unwrap().as_slice(), [false]);
+        assert_eq!(*calls.lock().unwrap(), 0);
+
+        let (port, server, lists, calls, _) = serve_manage(
+            Ok(true),
+            env(&[
+                ("ERPX_ATTACHMENTS_V2", "true"),
+                ("ERPX_ATTACHMENTS_READ_ONLY", "true"),
+            ]),
+        )
+        .await;
+        let (status, _, _) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get("acme.jesadakorn.com", QUERY),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(lists.lock().unwrap().as_slice(), [true]);
+        assert_eq!(*calls.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn get_manage_probe_error_aborts_without_listing() {
+        let failure = BusinessError::new(
+            FailureKind::NotFound,
+            "ATTACHMENT_TARGET_NOT_FOUND",
+            "The selected record was not found.",
+        );
+        let (port, server, lists, _, _) = serve_manage(Err(failure), env(&[])).await;
+        let (status, raw, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get("acme.jesadakorn.com", QUERY),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(body["error"]["code"], "ATTACHMENT_TARGET_NOT_FOUND");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"ATTACHMENT_TARGET_NOT_FOUND\",\"message\":\"The selected record was not found.\"}}"
+        );
+        assert!(lists.lock().unwrap().is_empty());
+
+        let failure = BusinessError::new(
+            FailureKind::Unavailable,
+            "MEDIA_PUBLICATIONS_UNAVAILABLE",
+            "The native media publication service is unavailable.",
+        );
+        let (port, server, lists, _, _) = serve_manage(Err(failure), env(&[])).await;
+        let (status, _, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get("acme.jesadakorn.com", QUERY),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 503);
+        assert_eq!(body["error"]["code"], "MEDIA_PUBLICATIONS_UNAVAILABLE");
+        assert!(lists.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn get_requires_bounded_actor_headers() {
+        let no_assignment = "x-erpx-context-company: company-1\r\n\
+             x-erpx-context-user: user-1\r\n\
+             x-erpx-context-holding: holding-1\r\n";
+        let duplicate_assignment =
+            format!("{ACTOR_HEADERS}x-erpx-context-assignment: assignment-2\r\n");
+        let oversized_modules = format!(
+            "x-erpx-context-company: company-1\r\n\
+             x-erpx-context-user: user-1\r\n\
+             x-erpx-context-holding: holding-1\r\n\
+             x-erpx-context-assignment: assignment-1\r\n\
+             x-erpx-context-modules: {}\r\n",
+            "a".repeat(4097)
+        );
+        let (port, server, lists, calls, _) = serve_manage(Ok(true), env(&[])).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        for block in [
+            no_assignment,
+            duplicate_assignment.as_str(),
+            oversized_modules.as_str(),
+        ] {
+            let raw = get_with("acme.jesadakorn.com", QUERY, block);
+            let (status, raw_body, body) = http(addr, &raw).await;
+            assert_eq!(status, 422, "{raw_body}");
+            assert_eq!(body["error"]["code"], "MEDIA_PUBLICATIONS_INVALID");
+        }
+        server.abort();
+        assert_eq!(*calls.lock().unwrap(), 0);
+        assert!(lists.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn get_absent_modules_yields_empty_actor_modules() {
+        let (port, server, _, _, actors) = serve_manage(Ok(false), env(&[])).await;
+        let block = "x-erpx-context-company: company-1\r\n\
+             x-erpx-context-user: user-1\r\n\
+             x-erpx-context-holding: holding-1\r\n\
+             x-erpx-context-assignment: assignment-1\r\n";
+        let raw = get_with("acme.jesadakorn.com", QUERY, block);
+        let (status, _, _) = http(std::net::SocketAddr::from(([127, 0, 0, 1], port)), &raw).await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert!(actors.lock().unwrap()[0].modules.is_empty());
     }
 }
