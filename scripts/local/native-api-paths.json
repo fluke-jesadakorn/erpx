@@ -217,6 +217,18 @@
     },
     {
       "method": "GET",
+      "path": "executive/{id}/recipients"
+    },
+    {
+      "method": "GET",
+      "path": "executive/{id}/preview-contexts"
+    },
+    {
+      "method": "GET",
+      "path": "executive/{id}/transfer-candidates"
+    },
+    {
+      "method": "GET",
       "path": "supplier-promises/{id}"
     },
     {

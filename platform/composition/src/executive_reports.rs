@@ -1749,30 +1749,39 @@ mod read_tests {
         .expect("read router")
     }
 
-    /// The GET catch-all must merge with the mounted sibling executive
-    /// routes (ezze reads, generation jobs) without an axum routing
-    /// panic, in either merge order.
+    /// The explicit GET read routes must merge with the mounted
+    /// sibling executive routes (ezze reads, generation generate/jobs,
+    /// report revoke) without an axum routing panic, in either merge
+    /// order. This merge panicked while the reads were a `{*rest}`
+    /// catch-all (N125): matchit cannot nest a catch-all under
+    /// `{report_id}` children.
     #[test]
-    fn read_catch_all_merges_with_sibling_executive_routes() {
-        let siblings = Router::new()
-            .route(
-                "/api/v1/holdings/{holding_slug}/executive/ezze-demo/access",
-                get(sibling_ok),
-            )
-            .route(
-                "/api/v1/holdings/{holding_slug}/executive/ezze-demo/metrics",
-                get(sibling_ok),
-            )
-            .route(
-                "/api/v1/holdings/{holding_slug}/executive/{report_id}/jobs",
-                get(sibling_ok),
-            );
-        let _merged = read_router().merge(siblings);
-        let siblings = Router::new().route(
-            "/api/v1/holdings/{holding_slug}/executive/ezze-demo/access",
-            get(sibling_ok),
-        );
-        let _merged = siblings.merge(read_router());
+    fn executive_read_routes_merge_with_sibling_executive_routes() {
+        fn siblings() -> Router {
+            Router::new()
+                .route(
+                    "/api/v1/holdings/{holding_slug}/executive/ezze-demo/access",
+                    get(sibling_ok),
+                )
+                .route(
+                    "/api/v1/holdings/{holding_slug}/executive/ezze-demo/metrics",
+                    get(sibling_ok),
+                )
+                .route(
+                    "/api/v1/holdings/{holding_slug}/executive/{report_id}/jobs",
+                    get(sibling_ok),
+                )
+                .route(
+                    "/api/v1/holdings/{holding_slug}/executive/{report_id}/generate",
+                    post(sibling_ok),
+                )
+                .route(
+                    "/api/v1/holdings/{holding_slug}/executive/{report_id}/revoke",
+                    post(sibling_ok),
+                )
+        }
+        let _merged = read_router().merge(siblings());
+        let _merged = siblings().merge(read_router());
     }
 
     #[tokio::test]

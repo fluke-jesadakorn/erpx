@@ -1,5 +1,5 @@
-//! Native HTTP ingress for the executive report READ catch-all
-//! `GET /api/v1/holdings/{slug}/executive[[...path]]`, mirroring the retained
+//! Native HTTP ingress for the executive report READ routes
+//! `GET /api/v1/holdings/{slug}/executive…`, mirroring the retained
 //! TS route and `application/executive/reports.ts` read functions:
 //!
 //! | GET subpath | Retained behavior |
@@ -8,11 +8,11 @@
 //! | `/{id}` | `reportView` |
 //! | `/{id}/data` | `reportData` (query filters only when `from` present) |
 //! | `/{id}/context` | `requireAuthor`, then `canEdit` gate, then `executiveAiContext` |
-//! | `/{id}/jobs` | `generationHistory` |
+//! | `/{id}/jobs` | owned by the generation router; no route here |
 //! | `/{id}/recipients?q=` | `recipients` (query sliced to 100 chars) |
 //! | `/{id}/preview-contexts?recipientId=` | `recipientPreviewContexts` |
 //! | `/{id}/transfer-candidates` | `ownershipCandidates` |
-//! | anything else | 404 `NOT_FOUND` |
+//! | anything else | no route here (axum 404); TS keeps serving via gateway |
 //!
 //! Registration follows the `daily_plan_http` / `calendar_http` style: exact
 //! registered Holding host/slug targets, `{data}` envelope with
@@ -1095,15 +1095,6 @@ fn missing_target() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
 }
 
-/// Retained catch-all 404 (TS `NOT_FOUND` for unknown Executive resources).
-fn executive_not_found() -> BusinessError {
-    BusinessError::new(
-        FailureKind::NotFound,
-        "NOT_FOUND",
-        "This Executive resource does not exist.",
-    )
-}
-
 fn target<'a>(
     state: &'a ExecutiveReportHttpState,
     headers: &HeaderMap,
@@ -1148,6 +1139,9 @@ impl RawQuery {
     }
 }
 
+/// Explicit GET registrations only: no catch-all, so this router merges
+/// with the detailed sibling executive routes in PDA. `jobs` stays with
+/// the generation router; `events` and evidence stay on TS (no route).
 pub fn executive_report_router(
     targets: Vec<ExecutiveReportHttpTarget>,
 ) -> Result<Router, BusinessError> {
@@ -1158,8 +1152,28 @@ pub fn executive_report_router(
             get(read_library),
         )
         .route(
-            "/api/v1/holdings/{holding_slug}/executive/{*rest}",
-            get(read_catch_all),
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}",
+            get(read_view),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/data",
+            get(read_data),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/context",
+            get(read_context),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/recipients",
+            get(read_recipients),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/preview-contexts",
+            get(read_preview_contexts),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/transfer-candidates",
+            get(read_transfer_candidates),
         )
         .with_state(Arc::new(state)))
 }
@@ -1192,9 +1206,25 @@ async fn read_library(
     finish(result, &finish_slug).await
 }
 
-async fn read_catch_all(
+async fn read_view(
     State(state): State<Arc<ExecutiveReportHttpState>>,
-    Path((slug, rest)): Path<(String, String)>,
+    Path((slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let finish_slug = slug.clone();
+    let result = async move {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        let host = target.host.clone();
+        target.backend.view(&headers, &host, &slug, &report_id).await
+    }
+    .await;
+    finish(result, &finish_slug).await
+}
+
+async fn read_data(
+    State(state): State<Arc<ExecutiveReportHttpState>>,
+    Path((slug, report_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
     let finish_slug = slug.clone();
@@ -1203,46 +1233,100 @@ async fn read_catch_all(
         let headers = request.headers().clone();
         let target = target(&state, &headers, &slug)?;
         let host = target.host.clone();
-        let backend = &target.backend;
         let query = RawQuery::from_uri(&uri);
-        let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
-        match segments.as_slice() {
-            [] => backend.library(&headers, &host, &slug).await,
-            // Evidence search/read stays on the TS cross-owner sources.
-            ["evidence", ..] => Err(executive_not_found()),
-            [id] => backend.view(&headers, &host, &slug, id).await,
-            // The retained TS handler destructures `[id, action, recordId]`
-            // and ignores deeper segments for every non-evidence action.
-            [id, "data", ..] => {
-                let filters = if query.has("from") {
-                    Some(parse_filters_query(
-                        query.pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())),
-                    )?)
-                } else {
-                    None
-                };
-                backend.data(&headers, &host, &slug, id, filters).await
-            }
-            [id, "context", ..] => backend.context(&headers, &host, &slug, id).await,
-            [id, "jobs", ..] => backend.jobs(&headers, &host, &slug, id).await,
-            [id, "recipients", ..] => {
-                let q: String = query.get("q").unwrap_or("").chars().take(100).collect();
-                backend.recipients(&headers, &host, &slug, id, &q).await
-            }
-            [id, "preview-contexts", ..] => {
-                let recipient_id = query.get("recipientId").unwrap_or("").to_owned();
-                backend
-                    .preview_contexts(&headers, &host, &slug, id, &recipient_id)
-                    .await
-            }
-            [id, "transfer-candidates", ..] => {
-                backend
-                    .transfer_candidates(&headers, &host, &slug, id)
-                    .await
-            }
-            // Includes the SSE `events` stream: left on TS, no route here.
-            _ => Err(executive_not_found()),
-        }
+        let filters = if query.has("from") {
+            Some(parse_filters_query(
+                query.pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+            )?)
+        } else {
+            None
+        };
+        target
+            .backend
+            .data(&headers, &host, &slug, &report_id, filters)
+            .await
+    }
+    .await;
+    finish(result, &finish_slug).await
+}
+
+async fn read_context(
+    State(state): State<Arc<ExecutiveReportHttpState>>,
+    Path((slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let finish_slug = slug.clone();
+    let result = async move {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        let host = target.host.clone();
+        target
+            .backend
+            .context(&headers, &host, &slug, &report_id)
+            .await
+    }
+    .await;
+    finish(result, &finish_slug).await
+}
+
+async fn read_recipients(
+    State(state): State<Arc<ExecutiveReportHttpState>>,
+    Path((slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let finish_slug = slug.clone();
+    let result = async move {
+        let uri = request.uri().to_string();
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        let host = target.host.clone();
+        let query = RawQuery::from_uri(&uri);
+        let q: String = query.get("q").unwrap_or("").chars().take(100).collect();
+        target
+            .backend
+            .recipients(&headers, &host, &slug, &report_id, &q)
+            .await
+    }
+    .await;
+    finish(result, &finish_slug).await
+}
+
+async fn read_preview_contexts(
+    State(state): State<Arc<ExecutiveReportHttpState>>,
+    Path((slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let finish_slug = slug.clone();
+    let result = async move {
+        let uri = request.uri().to_string();
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        let host = target.host.clone();
+        let query = RawQuery::from_uri(&uri);
+        let recipient_id = query.get("recipientId").unwrap_or("").to_owned();
+        target
+            .backend
+            .preview_contexts(&headers, &host, &slug, &report_id, &recipient_id)
+            .await
+    }
+    .await;
+    finish(result, &finish_slug).await
+}
+
+async fn read_transfer_candidates(
+    State(state): State<Arc<ExecutiveReportHttpState>>,
+    Path((slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let finish_slug = slug.clone();
+    let result = async move {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        let host = target.host.clone();
+        target
+            .backend
+            .transfer_candidates(&headers, &host, &slug, &report_id)
+            .await
     }
     .await;
     finish(result, &finish_slug).await
@@ -1704,6 +1788,18 @@ mod tests {
         repo: FakeRepo,
         ports: FakePorts,
     ) -> (std::net::SocketAddr, Arc<Mutex<Vec<String>>>) {
+        let (addr, calls, _backend) = start_full(repo, ports).await;
+        (addr, calls)
+    }
+
+    async fn start_full(
+        repo: FakeRepo,
+        ports: FakePorts,
+    ) -> (
+        std::net::SocketAddr,
+        Arc<Mutex<Vec<String>>>,
+        Arc<dyn ExecutiveReportBackend>,
+    ) {
         let calls = ports.calls.clone();
         let service = ExecutiveReportService::with_clock(repo, Arc::new(ports), || NOW);
         let backend: Arc<dyn ExecutiveReportBackend> = Arc::new(service);
@@ -1711,7 +1807,7 @@ mod tests {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),
             origin: "https://acme.example.test".into(),
-            backend,
+            backend: backend.clone(),
         }])
         .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1719,7 +1815,24 @@ mod tests {
         tokio::spawn(async move {
             let _ = serve(listener, router).await;
         });
-        (addr, calls)
+        (addr, calls, backend)
+    }
+
+    /// `jobs` is served by the generation router, not this one; the
+    /// service gate/reversal behavior is asserted on the backend directly.
+    async fn jobs_for(
+        backend: &Arc<dyn ExecutiveReportBackend>,
+        user: &str,
+    ) -> Result<Value, BusinessError> {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "acme.example.test".parse().unwrap());
+        headers.insert(
+            header::HeaderName::from_static("x-test-actor"),
+            user.parse().unwrap(),
+        );
+        backend
+            .jobs(&headers, "acme.example.test", "acme", "report-1")
+            .await
     }
 
     async fn get(addr: std::net::SocketAddr, path: &str, user: &str) -> (u16, Value, String) {
@@ -2077,7 +2190,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn jobs_context_gates_and_unknown_subpaths() {
+    async fn context_gates_and_unknown_subpaths() {
         let viewer_owner = actor("owner-1", &["executive.report.create"]);
         let mut ports = ports_with(vec![viewer_owner]);
         ports.blocked.insert("blocked-author".into());
@@ -2087,17 +2200,11 @@ mod tests {
         );
         ports.actors.insert("blocked-author".into(), blocked);
         ports.authors.insert("blocked-author".into());
-        let (addr, _calls) = start(owner_repo(), ports).await;
+        let (addr, _calls, backend) = start_full(owner_repo(), ports).await;
 
         // canEdit false -> empty history (TS returns []).
-        let (status, body, _) = get(
-            addr,
-            "/api/v1/holdings/acme/executive/report-1/jobs",
-            "owner-1",
-        )
-        .await;
-        assert_eq!(status, 200);
-        assert_eq!(body["data"], json!([]));
+        let jobs = jobs_for(&backend, "owner-1").await.unwrap();
+        assert_eq!(jobs, json!([]));
 
         // Context gate: author passes requireAuthor, then canEdit blocks.
         let (status, body, _) = get(
@@ -2118,18 +2225,15 @@ mod tests {
         assert_eq!(status, 403);
         assert_eq!(body["error"]["code"], "EXECUTIVE_AUTHOR_REQUIRED");
 
+        // Unknown executive subpaths have no route here (axum 404); the
+        // TS handler still serves those paths through the gateway.
         for path in [
             "/api/v1/holdings/acme/executive/report-1/events",
             "/api/v1/holdings/acme/executive/evidence",
             "/api/v1/holdings/acme/executive/report-1/bogus",
         ] {
-            let (status, body, _) = get(addr, path, "owner-1").await;
+            let (status, _, _) = get(addr, path, "owner-1").await;
             assert_eq!(status, 404, "{path}");
-            assert_eq!(body["error"]["code"], "NOT_FOUND", "{path}");
-            assert_eq!(
-                body["error"]["message"], "This Executive resource does not exist.",
-                "{path}"
-            );
         }
     }
 
@@ -2151,21 +2255,12 @@ mod tests {
                 permissions: vec![],
             },
         );
-        let (addr, _calls) = start(repo, ports).await;
+        let (addr, _calls, backend) = start_full(repo, ports).await;
 
-        let (status, body, _) = get(
-            addr,
-            "/api/v1/holdings/acme/executive/report-1/jobs",
-            "owner-1",
-        )
-        .await;
-        assert_eq!(status, 200);
-        assert_eq!(body["data"][0]["id"], "job-1");
-        assert_eq!(body["data"][1]["id"], "job-2");
-        assert_eq!(
-            body["data"][0]["proposal"]["definition"]["theme"],
-            "midnight"
-        );
+        let jobs = jobs_for(&backend, "owner-1").await.unwrap();
+        assert_eq!(jobs[0]["id"], "job-1");
+        assert_eq!(jobs[1]["id"], "job-2");
+        assert_eq!(jobs[0]["proposal"]["definition"]["theme"], "midnight");
 
         let (status, body, _) = get(
             addr,
@@ -2200,8 +2295,6 @@ mod tests {
 
     const ERR_TARGET: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
     const ERR_REPORT: &str = r#"{"error":{"code":"REPORT_NOT_FOUND","message":"This report is unavailable or has not been shared with you."}}"#;
-    const ERR_RESOURCE: &str =
-        r#"{"error":{"code":"NOT_FOUND","message":"This Executive resource does not exist."}}"#;
     const ERR_UNAUTH: &str =
         r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in required."}}"#;
     const ERR_READ_ONLY: &str = r#"{"error":{"code":"REPORT_READ_ONLY","message":"Only report authors can inspect AI context."}}"#;
@@ -2233,7 +2326,7 @@ mod tests {
 
     #[tokio::test]
     async fn success_bodies_are_byte_exact() {
-        let (addr, _calls) = start(owner_repo(), ports_with(vec![owner_actor()])).await;
+        let (addr, _calls, backend) = start_full(owner_repo(), ports_with(vec![owner_actor()])).await;
 
         let (status, _, text) = get(addr, "/api/v1/holdings/acme/executive", "owner-1").await;
         assert_eq!(status, 200);
@@ -2290,14 +2383,8 @@ mod tests {
         assert_eq!(status, 200);
         assert_eq!(raw_body(&text), r#"{"data":[{"id":"u9","name":"Nora"}]}"#);
 
-        let (status, _, text) = get(
-            addr,
-            "/api/v1/holdings/acme/executive/report-1/jobs",
-            "owner-1",
-        )
-        .await;
-        assert_eq!(status, 200);
-        let expected = json!({"data": [
+        let jobs = jobs_for(&backend, "owner-1").await.unwrap();
+        let expected = json!([
             {"createdAt": 100, "error": null, "id": "job-1", "question": "first",
              "proposal": {"definition": {"accent": "violet", "density": "comfortable",
                             "description": "", "navigation": "sections",
@@ -2306,8 +2393,8 @@ mod tests {
              "state": "ready"},
             {"createdAt": 200, "error": null, "id": "job-2", "proposal": null,
              "question": "second", "state": "ready"},
-        ]});
-        assert_eq!(raw_body(&text), serde_json::to_string(&expected).unwrap());
+        ]);
+        assert_eq!(jobs, expected);
     }
 
     #[tokio::test]
@@ -2393,48 +2480,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn extra_segments_dispatch_like_ts_and_recipient_q_truncates() {
+    async fn deeper_segments_are_not_routed_and_recipient_q_truncates() {
         let repo = owner_repo();
         let seen_q = repo.seen_recipient_q.clone();
         let (addr, _calls) = start(repo, ports_with(vec![owner_actor()])).await;
 
-        let (status, body, _) = get(
-            addr,
+        // Explicit routes only: deeper segments under a registered
+        // action are no longer dispatched like the TS catch-all; the
+        // gateway keeps serving those paths from TS.
+        for path in [
             "/api/v1/holdings/acme/executive/report-1/data/extra?from=2026-01-01&to=2026-01-31&currency=THB",
-            "owner-1",
-        )
-        .await;
-        assert_eq!(status, 200);
-        assert_eq!(body["data"]["mode"], "owner");
-
-        let (status, body, _) = get(
-            addr,
             "/api/v1/holdings/acme/executive/report-1/jobs/anything",
-            "owner-1",
-        )
-        .await;
-        assert_eq!(status, 200);
-        assert_eq!(body["data"][0]["id"], "job-1");
+            "/api/v1/holdings/acme/executive/report-1/bogus/extra",
+            "/api/v1/holdings/acme/executive/report-1/events/extra",
+            "/api/v1/holdings/acme/executive/evidence/invoiced-sales/record-1",
+        ] {
+            let (status, _, _) = get(addr, path, "owner-1").await;
+            assert_eq!(status, 404, "{path}");
+        }
 
         let long_q = "x".repeat(150);
         let (status, _, text) = get(
             addr,
-            &format!("/api/v1/holdings/acme/executive/report-1/recipients/extra?q={long_q}"),
+            &format!("/api/v1/holdings/acme/executive/report-1/recipients?q={long_q}"),
             "owner-1",
         )
         .await;
         assert_eq!(status, 200);
         assert_eq!(raw_body(&text), r#"{"data":[{"id":"u9","name":"Nora"}]}"#);
         assert_eq!(*seen_q.lock().unwrap(), vec!["x".repeat(100)]);
-
-        for path in [
-            "/api/v1/holdings/acme/executive/report-1/bogus/extra",
-            "/api/v1/holdings/acme/executive/report-1/events/extra",
-            "/api/v1/holdings/acme/executive/evidence/invoiced-sales/record-1",
-        ] {
-            let (status, _, text) = get(addr, path, "owner-1").await;
-            assert_eq!(status, 404, "{path}");
-            assert_eq!(raw_body(&text), ERR_RESOURCE, "{path}");
-        }
     }
 }
