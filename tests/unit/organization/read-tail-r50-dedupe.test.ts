@@ -7,7 +7,6 @@ const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const org = read('organization.ts');
-const planning = read('planning-resource-sources.ts');
 const placement = read('people-hire-placement-facts.ts');
 const directory = read('people-directory-facts.ts');
 const staff = read('staff-defaults.ts');
@@ -26,7 +25,6 @@ const posOracle = (projection: string, tail: string) => `SELECT ${projection}${P
 
 const NODE_SITES: [file: string, tail: string, source: string][] = [
   ['organization.ts', 'hierarchy_revision=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?', org],
-  ['planning-resource-sources.ts', "kind IN ('branch','headquarters') AND status='active'", planning],
   ['people-hire-placement-facts.ts', "status='active'", placement],
   ['people-hire-placement-facts.ts', "branch_id=? AND status='active'", placement],
   ['people-directory-facts.ts', "branch_id=? AND kind='department' AND status='active'", directory],
@@ -69,6 +67,8 @@ describe('Organization read-tail r50 dedupe', () => {
       'public/learning-talent-snapshot-sources.ts',
       'public/production-read-projections.ts',
       'public/collaboration-messaging-projections.ts',
+      'adapters/planning-resource-sources.ts',
+      'public/planning-resource-sources.ts',
     ]) {
       expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
@@ -81,7 +81,7 @@ describe('Organization read-tail r50 dedupe', () => {
       }
     };
     walkRs(srcRoot);
-    for (const kind of ['org_read_']) expect(nativeRs).toContain(kind);
+    for (const kind of ['org_read_', 'planning_resource_branch_guard', "kind IN ('branch','headquarters') AND status='active'"]) expect(nativeRs).toContain(kind);
   });
 
 

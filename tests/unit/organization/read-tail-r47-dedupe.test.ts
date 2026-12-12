@@ -6,14 +6,16 @@ const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 
-// The pre-r47 (BEFORE=239) inline literal head. Both guard sites now
-// dispatch by parameterized deployment context to nativeOrgGuard kinds;
-// the exact open/prod SQL bytes are pinned in the Rust registry tests.
+// The pre-r47 (BEFORE=239) inline literal head. The collaboration guard
+// site now dispatches by parameterized deployment context to nativeOrgGuard
+// kinds; the exact open/prod SQL bytes are pinned in the Rust registry
+// tests. The executive-generation workspace guard TS file is retired: its
+// kinds live only in the Rust owner (asserted in the retired test below).
 const INLINE = 'EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND ';
 
 describe('Organization read-tail r47 parameterized head', () => {
-  test('both guard sites dispatch deployment context to native guard kinds', () => {
-    for (const file of ['collaboration-reply-rollout.ts', 'executive-generation-workspace-guard.ts']) {
+  test('guard site dispatches deployment context to native guard kinds', () => {
+    for (const file of ['collaboration-reply-rollout.ts']) {
       const src = read(file);
       // Parameterized dispatch gates: non-production, engineering-attestation
       // fragment, and compiled-artifact version (see dispatched table below).
@@ -59,6 +61,8 @@ describe('Organization read-tail r47 parameterized head', () => {
       'public/learning-talent-snapshot-sources.ts',
       'public/production-read-projections.ts',
       'public/collaboration-messaging-projections.ts',
+      'adapters/executive-generation-workspace-guard.ts',
+      'public/executive-generation-workspace-guard.ts',
     ]) {
       expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
@@ -77,7 +81,6 @@ describe('Organization read-tail r47 parameterized head', () => {
   test('inline literals are gone, call sites delegate with one bind, locks and native stay untouched', () => {
     const dispatched: [string, string, string, string, string][] = [
       ['collaboration-reply-rollout.ts', 'org_guard_conversation_rollout_open', 'org_guard_conversation_rollout_prod', 'org_guard_conversation_rollout_eng', 'org_guard_conversation_rollout_built'],
-      ['executive-generation-workspace-guard.ts', 'org_guard_executive_workspace_rollout_open', 'org_guard_executive_workspace_rollout_prod', 'org_guard_executive_workspace_rollout_eng', 'org_guard_executive_workspace_rollout_built'],
     ];
     for (const [file, openKind, prodKind, engKind, builtKind] of dispatched) {
       const src = read(file);

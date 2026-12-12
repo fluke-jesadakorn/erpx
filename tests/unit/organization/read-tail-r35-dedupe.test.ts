@@ -7,7 +7,6 @@ const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const finalRoot = read('final-root-owner-projection-sources.ts');
-const lastAudit = read('last-audit-owner-projection-sources.ts');
 const org = read('org-sources.ts');
 const platform = read('platform-owner-projection-sources.ts');
 const talent = read('talent-settlement-sources.ts');
@@ -65,6 +64,8 @@ describe('Organization read-tail r35 bare owner projection family', () => {
       'public/learning-talent-snapshot-sources.ts',
       'public/production-read-projections.ts',
       'public/collaboration-messaging-projections.ts',
+      'adapters/last-audit-owner-projection-sources.ts',
+      'public/last-audit-owner-projection-sources.ts',
     ]) {
       expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
@@ -77,7 +78,7 @@ describe('Organization read-tail r35 bare owner projection family', () => {
       }
     };
     walkRs(srcRoot);
-    for (const kind of ['department_id', 'company_id', 'person_id', 'updated_by', 'updated_at', 'department_heads', 'engagement_id', 'previous_level_id', 'level_id', 'actor_id', 'command_id', 'created_at', 'staff_level_history', 'level_number']) expect(nativeRs).toContain(kind);
+    for (const kind of ['department_id', 'company_id', 'person_id', 'updated_by', 'updated_at', 'department_heads', 'engagement_id', 'previous_level_id', 'level_id', 'actor_id', 'command_id', 'created_at', 'staff_level_history', 'level_number', 'spending_template_publish', 'spending_template_read', 'spending_approval_templates', 'exceptions_json']) expect(nativeRs).toContain(kind);
   });
 
   test('remaining spaced JOIN constants stay byte-identical and are not merged', async () => {
@@ -99,9 +100,9 @@ describe('Organization read-tail r35 bare owner projection family', () => {
       'SELECT "company_id","status","version" FROM company_business_acceptance',
       'SELECT id,company_id,branch_id,kind,status FROM organization_nodes',
     ]) {
-      for (const src of [finalRoot, lastAudit, org, platform, talent]) expect(src).not.toContain(sql);
+      for (const src of [finalRoot, org, platform, talent]) expect(src).not.toContain(sql);
     }
-    for (const src of [finalRoot, lastAudit, org, platform]) expect(src.split('ownerProjection(').length - 1).toBeGreaterThanOrEqual(1);
+    for (const src of [finalRoot, org, platform]) expect(src.split('ownerProjection(').length - 1).toBeGreaterThanOrEqual(1);
     // W296 retired the talent placements TS literal; only the native lock stays.
     expect(talent).not.toContain('ownerProjection(');
     expect(talent).not.toContain('talentSettlementPlacements');
@@ -109,7 +110,6 @@ describe('Organization read-tail r35 bare owner projection family', () => {
 
     const { ORG_NODES_SOURCE, ORG_POSITIONS_SOURCE } = await import('../../../modules/organization/server/src/adapters/org-sources');
     const { finalRootOwnerProjectionSources } = await import('../../../modules/organization/server/src/adapters/final-root-owner-projection-sources');
-    const { lastAuditOwnerProjectionSources } = await import('../../../modules/organization/server/src/adapters/last-audit-owner-projection-sources');
     const { platformOwnerProjectionSources } = await import('../../../modules/organization/server/src/adapters/platform-owner-projection-sources');
     const ownerWrite = read('organization_owner_write.rs');
     expect(ORG_NODES_SOURCE).toBe(ownerProjection('"id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision"','organization_nodes'));
@@ -117,7 +117,7 @@ describe('Organization read-tail r35 bare owner projection family', () => {
     expect(finalRootOwnerProjectionSources.department_heads).toBe(ownerProjection('"department_id","company_id","person_id","version","updated_by","updated_at"','department_heads'));
     expect(finalRootOwnerProjectionSources.staff_level_history).toBe(ownerProjection('"id","engagement_id","previous_level_id","level_id","actor_id","reason","command_id","created_at","insertion_order"','staff_level_history'));
     expect(finalRootOwnerProjectionSources.staff_levels).toBe(ownerProjection('"id","company_id","code","name","rank","active","version","created_at","updated_at","level_number"','staff_levels'));
-    expect(lastAuditOwnerProjectionSources.spending_approval_templates).toBe(ownerProjection('"company_id","version","exceptions_json","reason","updated_by","updated_at"','spending_approval_templates'));
+    expect(ownerWrite).toContain('INSERT INTO spending_approval_templates(company_id,version,exceptions_json,reason,updated_by,updated_at)');
     expect(platformOwnerProjectionSources.company_business_acceptance).toBe(ownerProjection('"company_id","status","version"','company_business_acceptance'));
     expect(ownerWrite).toContain('ORG_LOCK_TALENT_SETTLEMENT_PLACEMENTS');
     expect(ownerWrite).toContain('org_lock_talent_settlement_placements');
@@ -127,7 +127,7 @@ describe('Organization read-tail r35 bare owner projection family', () => {
   test('locks and native-read-tail guarantees are retained', () => {
     const talent = read('talent-settlement-sources.ts');
     expect(talent).toContain("'org_lock_talent_settlement_placements'");
-    for (const src of [finalRoot, lastAudit, org, platform, talent]) expect(src).not.toContain('UPDATE ');
+    for (const src of [finalRoot, org, platform, talent]) expect(src).not.toContain('UPDATE ');
   });
 });
 
