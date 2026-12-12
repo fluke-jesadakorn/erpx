@@ -5041,6 +5041,8 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut commerce_invoicing_targets = Vec::new();
         #[cfg(feature = "existing-business")]
+        let mut commerce_masters_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
         let mut customer_360_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut customer_portal_targets = Vec::new();
@@ -9805,6 +9807,19 @@ async fn assemble_checked(
                     ),
                 },
             );
+            commerce_masters_targets.push(
+                erpx_commerce_server::public::commerce_masters_http::CommerceMastersHttpTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: crate::commerce_masters::commerce_masters_backend(
+                        pools[i + 1].clone(),
+                        clock.clone(),
+                        authorizer.clone(),
+                        config.policy.clone(),
+                    ),
+                },
+            );
         }
         #[cfg(feature = "existing-business")]
         if !commerce_targets.is_empty() {
@@ -9840,6 +9855,15 @@ async fn assemble_checked(
                     commerce_invoicing_targets,
                 )
                 .map_err(|_| "PRIVATE_API_COMMERCE_INVOICING_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !commerce_masters_targets.is_empty() {
+            router = router.merge(
+                erpx_commerce_server::public::commerce_masters_http::commerce_masters_http_router(
+                    commerce_masters_targets,
+                )
+                .map_err(|_| "PRIVATE_API_COMMERCE_MASTERS_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]

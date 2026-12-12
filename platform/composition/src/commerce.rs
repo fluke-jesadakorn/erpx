@@ -2006,3 +2006,54 @@ impl<C: Clock + Send + Sync + 'static> CommerceReceiptHttpBackend for CommerceBa
 fn _router(targets: Vec<CommerceOrderHttpTarget>) -> Result<axum::Router, BusinessError> {
     erpx_commerce_server::public::order_http::commerce_order_http_router(targets)
 }
+
+// Commerce returns session port: the posting-prerequisites session
+// adapter (Holding work authorizer) projected onto the returns actor
+// facts. Journal/invoice ports remain deny-by-default in the PDA mount
+// until real Finance implementations land (approve/complete fail
+// closed 503; request is fully served).
+use erpx_commerce_server::public::commerce_returns_backend::{
+    CommerceReturnsActor, CommerceReturnsBackendFuture, CommerceReturnsSessionPort,
+};
+use erpx_commerce_server::public::commerce_returns_http::CommerceReturnsHttpRequest;
+use erpx_finance_server::public::native_r3_posting_prereq::PostingPrereqSessionPort as _;
+
+pub(crate) struct CommerceReturnsSessionAdapter {
+    sessions: Arc<crate::posting_prereq_bind::PostingPrereqSessionAdapter>,
+}
+
+impl CommerceReturnsSessionPort for CommerceReturnsSessionAdapter {
+    fn resolve<'a>(
+        &'a self,
+        request: CommerceReturnsHttpRequest<'a>,
+    ) -> CommerceReturnsBackendFuture<'a, CommerceReturnsActor> {
+        Box::pin(async move {
+            let session = self
+                .sessions
+                .resolve(request.host, request.holding_slug, request.headers)
+                .await?;
+            Ok(CommerceReturnsActor {
+                user_id: session.actor.user_id.clone(),
+                person_user_ids: session.person_user_ids.clone(),
+                company_id: session.actor.company_id.clone(),
+                branch_id: session.actor.branch_id.clone(),
+                department_id: session.actor.department_id.clone(),
+                sales: session.has_permission("commerce.sales"),
+                purchase: session.has_permission("commerce.purchase"),
+                approve: session.has_permission("commerce.approve"),
+                finance_approve: session.has_permission("finance.approve"),
+            })
+        })
+    }
+}
+
+pub(crate) fn commerce_returns_session_adapter(
+    authorizer: Arc<HoldingWorkAuthorizer>,
+    policy: Arc<AccountPolicy>,
+) -> Arc<CommerceReturnsSessionAdapter> {
+    Arc::new(CommerceReturnsSessionAdapter {
+        sessions: Arc::new(crate::posting_prereq_bind::PostingPrereqSessionAdapter::new(
+            authorizer, policy,
+        )),
+    })
+}
