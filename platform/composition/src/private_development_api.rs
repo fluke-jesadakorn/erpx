@@ -13572,6 +13572,17 @@ async fn assemble_checked(
                     .map(|h| (h.host.clone(), h.registration.slug.clone()))
             })
             .collect(),
+        due_draft_targets: config
+            .finance_journal_reads
+            .keys()
+            .filter_map(|holding_id| {
+                config
+                    .holdings
+                    .iter()
+                    .find(|h| &h.registration.holding_id == holding_id)
+                    .map(|h| (h.host.clone(), h.registration.slug.clone()))
+            })
+            .collect(),
         bank_targets: config
             .finance_journal_reads
             .keys()
@@ -13841,6 +13852,7 @@ struct Boundary {
     branding_targets: BTreeSet<(String, String)>,
     bank_targets: BTreeSet<(String, String)>,
     generic_payment_targets: BTreeSet<(String, String)>,
+    due_draft_targets: BTreeSet<(String, String)>,
     bank_workspace_targets: BTreeSet<(String, String)>,
     service_read_targets: BTreeSet<(String, String)>,
     work_role_targets: BTreeSet<(String, String)>,
@@ -15745,6 +15757,39 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             .contains(&(host.to_owned(), (*slug).to_owned())),
         _ => false,
     };
+    let finance_due_draft = match (
+        request.method(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ) {
+        (
+            &axum::http::Method::POST,
+            ["", "api", "v1", "holdings", slug, "finance", "due-drafts"],
+        ) => state
+            .due_draft_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "finance",
+                "due-drafts",
+                id,
+                "retry" | "cancel",
+            ],
+        ) if !id.is_empty() => state
+            .due_draft_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        _ => false,
+    };
     let finance_supplier_bill = match (
         request.method(),
         request
@@ -17463,6 +17508,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || branding
         || bank
         || generic_payment
+        || finance_due_draft
         || finance_supplier_bill
         || finance_period_close
         || finance_workspace
@@ -17526,6 +17572,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || brand
             || bank
             || generic_payment
+            || finance_due_draft
             || finance_supplier_bill
             || finance_period_close
             || finance_field_journal_flow
