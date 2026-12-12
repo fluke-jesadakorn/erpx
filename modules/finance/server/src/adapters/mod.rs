@@ -161,6 +161,8 @@ pub(crate) mod portal_commerce_locks;
 pub(crate) mod finance_owner_write;
 pub(crate) mod finance_owner_write_http;
 pub(crate) mod finance_owner_write_postgres;
+pub(crate) mod hospitality_tax_documents_http;
+pub(crate) mod hospitality_tax_documents_postgres;
 pub mod finance_root_aggregate;
 pub(crate) mod finance_deferred_effects;
 pub(crate) mod native_finance_lock_sql;

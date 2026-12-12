@@ -29,6 +29,7 @@ pub(crate) mod service_no_charge;
 pub(crate) mod finance_setup;
 
 pub(crate) mod finance_owner_write;
+pub(crate) mod hospitality_tax_documents;
 pub(crate) mod revenue;
 pub(crate) mod assets_accounting;
 pub(crate) mod assets_posting_setup;
