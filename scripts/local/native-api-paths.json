@@ -624,6 +624,14 @@
     },
     {
       "method": "POST",
+      "path": "commerce/warehouses"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/warehouses/{id}"
+    },
+    {
+      "method": "POST",
       "path": "billing/plans/revise"
     },
     {
