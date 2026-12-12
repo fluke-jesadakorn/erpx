@@ -108,6 +108,7 @@ pub trait GenericBindVersionPort: Send + Sync {
         actor: &'a AttachmentDispatchActor,
         set: &'a FieldBindSet,
         expected_version: i64,
+        command_id: &'a str,
     ) -> PgWorkFuture<'a, (), BusinessError>;
 
     #[allow(clippy::too_many_arguments)]
@@ -157,6 +158,7 @@ impl GenericBindVersionPort for NoGenericBindVersionPort {
         _: &'a AttachmentDispatchActor,
         _: &'a FieldBindSet,
         _: i64,
+        _: &'a str,
     ) -> PgWorkFuture<'a, (), BusinessError> {
         Box::pin(async move { Err(guard_unavailable().into()) })
     }

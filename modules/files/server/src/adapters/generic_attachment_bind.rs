@@ -144,7 +144,7 @@ impl<Z: GenericBindAuthorizePort, V: GenericBindVersionPort> PgOwnerCommandEffec
         &mut self,
         c: &mut PgConnection,
         actor: &CommandActor,
-        _: &WorkflowRequest,
+        command: &WorkflowRequest,
     ) -> Result<WorkflowOutput, Error> {
         if actor.user_id.as_str() != self.actor.user_id || &actor.company_id != self.company {
             return Err(changed_error());
@@ -174,7 +174,7 @@ impl<Z: GenericBindAuthorizePort, V: GenericBindVersionPort> PgOwnerCommandEffec
         }
         let manifest = self.source.prepare(c, self.policy_version).await?;
         self.versions
-            .assert_version(c, self.actor, &set, self.expected)
+            .assert_version(c, self.actor, &set, self.expected, &command.key)
             .await?;
         let result = GenericBindResult {
             set_id: set.id.clone(),
@@ -525,6 +525,7 @@ mod tests {
             _: &'a AttachmentDispatchActor,
             _: &'a FieldBindSet,
             _: i64,
+            _: &'a str,
         ) -> PgWorkFuture<'a, (), BusinessError> {
             Box::pin(async move {
                 self.calls.lock().unwrap().push("assert");
