@@ -246,3 +246,364 @@ pub fn sso_openapi() -> utoipa::openapi::OpenApi {
     struct SsoApi;
     SsoApi::openapi()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        application::{
+            account_ports::{AccountFuture, AuthenticationSecrets},
+            account_sso::{
+                AccountSsoRepository, AuthorizeSso, ConsumeSso, SsoConsumption, SsoCryptography,
+            },
+        },
+        domain::account_auth::{
+            AccountPolicy, HoldingOrigin, OpaqueSecret, ProductOrigin, SecretDigest, SecretPurpose,
+        },
+    };
+    use axum::body::{Body, to_bytes};
+    use erpx_platform_shared_server::public::{Clock, HoldingId, TimestampMillis};
+    use std::{collections::VecDeque, sync::Mutex};
+    use tower::ServiceExt;
+
+    const TXN: &str = "12345678-1234-4234-8234-1234567890ab";
+    const TOKEN: &str = "0123abcd0123abcd0123abcd0123abcd0123abcd0123abcd0123abcd0123abcd";
+    const EXPIRES_MS: i64 = 1_796_407_200_000; // Fri, 04 Dec 2026 18:00:00 GMT
+    const CLEAR: &str = "__Host-erpx-sso=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0";
+
+    fn s43(c: char) -> String {
+        c.to_string().repeat(43)
+    }
+    struct FakeCrypto {
+        issued: Mutex<VecDeque<String>>,
+    }
+    impl SsoCryptography for FakeCrypto {
+        fn issue(&self) -> Result<SsoSecret, BusinessError> {
+            SsoSecret::new(self.issued.lock().unwrap().pop_front().unwrap())
+        }
+        fn digest(&self, value: &str) -> SsoDigest {
+            let mut out: String = value
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                        c
+                    } else {
+                        'x'
+                    }
+                })
+                .take(43)
+                .collect();
+            while out.len() < 43 {
+                out.push('x');
+            }
+            SsoDigest::new(out).unwrap()
+        }
+        fn transaction_id(&self) -> Result<SsoTransactionId, BusinessError> {
+            SsoTransactionId::new(TXN.into())
+        }
+    }
+    struct FakeRepo {
+        callback: Option<String>,
+        authorize_error: bool,
+        consume_error: bool,
+    }
+    impl AccountSsoRepository for FakeRepo {
+        fn start(&self, _input: BrowserSsoTransaction) -> AccountFuture<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn authorize(&self, _input: AuthorizeSso) -> AccountFuture<'_, Option<String>> {
+            Box::pin(async move {
+                if self.authorize_error {
+                    Err(rejected_sso())
+                } else {
+                    Ok(self.callback.clone())
+                }
+            })
+        }
+        fn consume(&self, _input: ConsumeSso) -> AccountFuture<'_, SsoConsumption> {
+            Box::pin(async move {
+                if self.consume_error {
+                    Err(rejected_sso())
+                } else {
+                    Ok(SsoConsumption {
+                        session_id: "child-session-id".into(),
+                        expires_at: EXPIRES_MS,
+                        return_path: SsoReturnPath::stored(
+                            "/holdings/acme/finance/documents?status=paid".into(),
+                        )
+                        .unwrap(),
+                    })
+                }
+            })
+        }
+    }
+    struct FakeSessions;
+    impl AuthenticationSecrets for FakeSessions {
+        fn issue(&self) -> Result<OpaqueSecret, BusinessError> {
+            OpaqueSecret::new(TOKEN.into())
+        }
+        fn digest(&self, _purpose: SecretPurpose, _secret: &OpaqueSecret) -> SecretDigest {
+            SecretDigest::new("e".repeat(64)).unwrap()
+        }
+        fn identifier(&self) -> Result<String, BusinessError> {
+            Ok(TXN.into())
+        }
+    }
+    struct FixedClock;
+    impl Clock for FixedClock {
+        fn now(&self) -> TimestampMillis {
+            TimestampMillis::new(1_700_000_000_000)
+        }
+    }
+    fn router(
+        callback: Option<String>,
+        authorize_error: bool,
+        consume_error: bool,
+        issued: Vec<String>,
+    ) -> Router {
+        let policy = SsoPolicy::new(AccountPolicy {
+            account_origin: "https://account.example.test".into(),
+            account_host: "account.example.test".into(),
+            environment: "development".into(),
+            require_email_verification: true,
+            holdings: vec![HoldingOrigin {
+                origin: "https://acme.example.test".into(),
+                host: "acme.example.test".into(),
+                audience: "holding:development:h001:acme.example.test".into(),
+            }],
+            products: vec![ProductOrigin {
+                origin: "https://finance.example.test".into(),
+                host: "finance.example.test".into(),
+                audience: "finance".into(),
+                holding_id: HoldingId::new("h001").unwrap(),
+            }],
+        })
+        .unwrap();
+        account_sso_router(Arc::new(AccountSso::new(
+            policy,
+            Arc::new(FakeRepo {
+                callback,
+                authorize_error,
+                consume_error,
+            }),
+            Arc::new(FakeCrypto {
+                issued: Mutex::new(issued.into()),
+            }),
+            Arc::new(FakeSessions),
+            Arc::new(FixedClock),
+        )))
+    }
+    fn plain() -> Router {
+        router(None, false, false, vec![])
+    }
+    async fn send(
+        router: Router,
+        method: &str,
+        host: &str,
+        uri: &str,
+        cookie: Option<String>,
+    ) -> Response {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", host);
+        if let Some(cookie) = cookie {
+            request = request.header("cookie", cookie);
+        }
+        router
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+    fn assert_private(response: &Response) {
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+    fn cookies(response: &Response) -> Vec<String> {
+        response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|v| v.to_str().unwrap().to_owned())
+            .collect()
+    }
+    fn location(response: &Response) -> String {
+        response.headers()["location"].to_str().unwrap().to_owned()
+    }
+    async fn body(response: Response) -> Vec<u8> {
+        to_bytes(response.into_body(), 8192).await.unwrap().to_vec()
+    }
+
+    #[tokio::test]
+    async fn account_sso_start_redirects_exactly_to_account_authorize_with_browser_cookie() {
+        let (b, v, s) = (s43('b'), s43('v'), s43('s'));
+        let response = send(
+            router(None, false, false, vec![b.clone(), v.clone(), s.clone()]),
+            "GET",
+            "acme.example.test",
+            "/sso/start?next=%2Fholdings%2Facme%2Ffinance%2Fdocuments%3Fstatus%3Dpaid",
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            location(&response),
+            format!(
+                "https://account.example.test/sso/authorize?transaction={TXN}&state={s}&challenge={v}"
+            )
+        );
+        assert_eq!(
+            cookies(&response),
+            [format!(
+                "__Host-erpx-sso={TXN}.{b}.{v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
+            )]
+        );
+        assert_private(&response);
+        assert!(body(response).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn account_sso_wrong_audience_hosts_are_exact_404_and_post_is_405() {
+        for (host, uri) in [
+            ("account.example.test", "/sso/start"),
+            ("unknown.example.test", "/sso/start"),
+            (
+                "acme.example.test",
+                &format!(
+                    "/sso/authorize?transaction={TXN}&state={}&challenge={}",
+                    s43('s'),
+                    s43('d')
+                ),
+            ),
+            (
+                "account.example.test",
+                &format!("/sso/callback?code={}&state={}", s43('c'), s43('s')),
+            ),
+        ] {
+            let response = send(plain(), "GET", host, uri, None).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{host} {uri}");
+            assert!(!response.headers().contains_key(header::SET_COOKIE));
+            assert_private(&response);
+            assert_eq!(body(response).await, b"Not found.");
+        }
+        let response = send(plain(), "POST", "acme.example.test", "/sso/callback", None).await;
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[tokio::test]
+    async fn account_sso_authorize_anonymous_continues_through_login_with_exact_continuation() {
+        let (s, d) = (s43('s'), s43('d'));
+        let response = send(
+            router(None, false, false, vec![s43('c')]),
+            "GET",
+            "account.example.test",
+            &format!("/sso/authorize?transaction={TXN}&state={s}&challenge={d}"),
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            location(&response),
+            format!("https://account.example.test/login?sso={TXN}&state={s}&challenge={d}")
+        );
+        assert!(cookies(&response).is_empty());
+        assert_private(&response);
+        assert!(body(response).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn account_sso_authorize_grants_exact_callback_code_and_state() {
+        let (s, d, c) = (s43('s'), s43('d'), s43('c'));
+        let response = send(
+            router(
+                Some("https://finance.example.test/sso/callback".into()),
+                false,
+                false,
+                vec![c.clone()],
+            ),
+            "GET",
+            "account.example.test",
+            &format!("/sso/authorize?transaction={TXN}&state={s}&challenge={d}"),
+            Some(format!("__Secure-erpx-account.session_token={TOKEN}")),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            location(&response),
+            format!("https://finance.example.test/sso/callback?code={c}&state={s}")
+        );
+        assert!(cookies(&response).is_empty());
+        assert_private(&response);
+    }
+
+    #[tokio::test]
+    async fn account_sso_authorize_expired_recovers_cleanly_without_continuation_leak() {
+        let (s, d) = (s43('s'), s43('d'));
+        let response = send(
+            router(None, true, false, vec![s43('c')]),
+            "GET",
+            "account.example.test",
+            &format!("/sso/authorize?transaction={TXN}&state={s}&challenge={d}"),
+            Some(format!("__Secure-erpx-account.session_token={TOKEN}")),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            location(&response),
+            "https://account.example.test/login?reason=sso_expired"
+        );
+        assert_eq!(cookies(&response), [CLEAR]);
+        assert_private(&response);
+    }
+
+    #[tokio::test]
+    async fn account_sso_callback_sets_product_cookie_clears_browser_and_redirects_clean() {
+        let cookie = format!("__Host-erpx-sso={TXN}.{}.{}", s43('b'), s43('v'));
+        let response = send(
+            plain(),
+            "GET",
+            "finance.example.test",
+            &format!("/sso/callback?code={}&state={}", s43('c'), s43('s')),
+            Some(cookie),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            location(&response),
+            "https://finance.example.test/holdings/acme/finance/documents?status=paid"
+        );
+        assert_eq!(
+            cookies(&response),
+            [
+                format!(
+                    "__Host-erpx-product={TOKEN}; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Fri, 04 Dec 2026 18:00:00 GMT"
+                ),
+                CLEAR.to_owned(),
+            ]
+        );
+        assert_private(&response);
+        assert!(body(response).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn account_sso_callback_replay_and_missing_browser_cookie_recover_with_app() {
+        let uri = format!("/sso/callback?code={}&state={}", s43('c'), s43('s'));
+        let expected = "https://account.example.test/login?reason=sso_expired&app=finance";
+        let cookie = format!("__Host-erpx-sso={TXN}.{}.{}", s43('b'), s43('v'));
+        for (consume_error, cookie) in [(true, Some(cookie)), (false, None)] {
+            let response = send(
+                router(None, false, consume_error, vec![]),
+                "GET",
+                "finance.example.test",
+                &uri,
+                cookie,
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::SEE_OTHER);
+            assert_eq!(location(&response), expected);
+            assert_eq!(cookies(&response), [CLEAR]);
+            assert_private(&response);
+        }
+    }
+}
