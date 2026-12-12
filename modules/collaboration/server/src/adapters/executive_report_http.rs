@@ -1211,7 +1211,9 @@ async fn read_catch_all(
             // Evidence search/read stays on the TS cross-owner sources.
             ["evidence", ..] => Err(executive_not_found()),
             [id] => backend.view(&headers, &host, &slug, id).await,
-            [id, "data"] => {
+            // The retained TS handler destructures `[id, action, recordId]`
+            // and ignores deeper segments for every non-evidence action.
+            [id, "data", ..] => {
                 let filters = if query.has("from") {
                     Some(parse_filters_query(
                         query.pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())),
@@ -1221,19 +1223,19 @@ async fn read_catch_all(
                 };
                 backend.data(&headers, &host, &slug, id, filters).await
             }
-            [id, "context"] => backend.context(&headers, &host, &slug, id).await,
-            [id, "jobs"] => backend.jobs(&headers, &host, &slug, id).await,
-            [id, "recipients"] => {
+            [id, "context", ..] => backend.context(&headers, &host, &slug, id).await,
+            [id, "jobs", ..] => backend.jobs(&headers, &host, &slug, id).await,
+            [id, "recipients", ..] => {
                 let q: String = query.get("q").unwrap_or("").chars().take(100).collect();
                 backend.recipients(&headers, &host, &slug, id, &q).await
             }
-            [id, "preview-contexts"] => {
+            [id, "preview-contexts", ..] => {
                 let recipient_id = query.get("recipientId").unwrap_or("").to_owned();
                 backend
                     .preview_contexts(&headers, &host, &slug, id, &recipient_id)
                     .await
             }
-            [id, "transfer-candidates"] => {
+            [id, "transfer-candidates", ..] => {
                 backend
                     .transfer_candidates(&headers, &host, &slug, id)
                     .await
@@ -2173,5 +2175,266 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "TRANSFER_SHARE_LIMIT");
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: String) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn raw_body(resp: &str) -> &str {
+        resp.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn raw_status(resp: &str) -> u16 {
+        resp.lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    const ERR_TARGET: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const ERR_REPORT: &str = r#"{"error":{"code":"REPORT_NOT_FOUND","message":"This report is unavailable or has not been shared with you."}}"#;
+    const ERR_RESOURCE: &str =
+        r#"{"error":{"code":"NOT_FOUND","message":"This Executive resource does not exist."}}"#;
+    const ERR_UNAUTH: &str =
+        r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in required."}}"#;
+    const ERR_READ_ONLY: &str = r#"{"error":{"code":"REPORT_READ_ONLY","message":"Only report authors can inspect AI context."}}"#;
+    const ERR_VALIDATION: &str =
+        r#"{"error":{"code":"VALIDATION_FAILED","message":"Unexpected key"}}"#;
+    const ERR_TRANSFER_LIMIT: &str = r#"{"error":{"code":"TRANSFER_SHARE_LIMIT","message":"Revoke some shares before transferring this report."}}"#;
+
+    fn widget(id: &str, title: &str, metric: &str) -> Value {
+        json!({"description": "", "id": id, "kind": "kpi", "metric": metric,
+               "section": "Overview", "title": title, "width": "half"})
+    }
+
+    fn expected_definition(title: &str) -> Value {
+        json!({
+            "accent": "violet", "density": "comfortable", "description": "",
+            "navigation": "sections", "theme": "midnight", "title": title,
+            "widgets": [
+                widget("w1", "Sales", "invoiced-sales"),
+                widget("w1-dup", "Sales again", "invoiced-sales"),
+                {"breakdown": "warehouse", "comparePeriod": "previous-period",
+                 "description": "", "id": "w2", "kind": "kpi",
+                 "metric": "available-stock", "section": "Overview",
+                 "title": "Stock", "width": "half"},
+                {"description": "", "id": "w3", "kind": "html", "metric": "headcount",
+                 "section": "Overview", "title": "People", "width": "half"},
+            ],
+        })
+    }
+
+    #[tokio::test]
+    async fn success_bodies_are_byte_exact() {
+        let (addr, _calls) = start(owner_repo(), ports_with(vec![owner_actor()])).await;
+
+        let (status, _, text) = get(addr, "/api/v1/holdings/acme/executive", "owner-1").await;
+        assert_eq!(status, 200);
+        assert!(text.contains("cache-control: private, no-store"));
+        let expected = json!({"data": {
+            "accessSetup": [], "canCreate": true,
+            "catalog": [{"available": true, "id": "invoiced-sales"}],
+            "coverage": {"coverage": "fake"}, "eligible": true,
+            "reports": [{"description": "", "id": "report-1", "owner": true,
+                         "shared": true, "theme": "midnight", "title": "Owner title",
+                         "updatedAt": 123, "version": 4, "widgets": 4}],
+        }});
+        assert_eq!(raw_body(&text), serde_json::to_string(&expected).unwrap());
+
+        let (status, _, text) =
+            get(addr, "/api/v1/holdings/acme/executive/report-1", "owner-1").await;
+        assert_eq!(status, 200);
+        let expected = json!({"data": {
+            "canEdit": true, "canShare": true, "definitionVersion": 1,
+            "definition": expected_definition("Owner title"),
+            "filters": {"currency": "THB", "from": "2026-01-01", "to": "2026-12-31"},
+            "id": "report-1", "lockedFilters": false, "owner": true,
+            "revisions": [{"createdAt": 900, "version": 3}],
+            "shares": [{"expiresAt": null, "id": "share-1", "mode": "recipient",
+                        "name": "Viewer One", "recipientId": "viewer-1",
+                        "role": "viewer", "version": 2, "widgetIds": ["w1"]}],
+            "updatedAt": 123, "version": 4,
+        }});
+        assert_eq!(raw_body(&text), serde_json::to_string(&expected).unwrap());
+
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/data?from=2026-01-01&to=2026-01-31&currency=THB",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let hit = |metric: &str| json!({"metric": metric, "total": "5"});
+        let expected = json!({"data": {
+            "comparisons": {"w2": hit("available-stock")},
+            "documents": {"w3": {"accent": "violet", "data": hit("headcount"), "htmlFor": "w3"}},
+            "metrics": {"available-stock:warehouse": hit("available-stock"),
+                        "headcount": hit("headcount"), "invoiced-sales": hit("invoiced-sales")},
+            "mode": "owner", "shareVersion": 0, "updatedAt": NOW, "version": 4,
+        }});
+        assert_eq!(raw_body(&text), serde_json::to_string(&expected).unwrap());
+
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/recipients?q=nor",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(raw_body(&text), r#"{"data":[{"id":"u9","name":"Nora"}]}"#);
+
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/jobs",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let expected = json!({"data": [
+            {"createdAt": 100, "error": null, "id": "job-1", "question": "first",
+             "proposal": {"definition": {"accent": "violet", "density": "comfortable",
+                            "description": "", "navigation": "sections",
+                            "theme": "midnight", "title": "T", "widgets": []},
+                          "followUps": [], "message": "m"},
+             "state": "ready"},
+            {"createdAt": 200, "error": null, "id": "job-2", "proposal": null,
+             "question": "second", "state": "ready"},
+        ]});
+        assert_eq!(raw_body(&text), serde_json::to_string(&expected).unwrap());
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_byte_exact_and_post_is_405() {
+        let viewer_owner = actor("owner-1", &["executive.report.create"]);
+        let (addr, _calls) = start(owner_repo(), ports_with(vec![viewer_owner])).await;
+
+        let resp = raw_http(
+            addr,
+            "GET /api/v1/holdings/acme/executive HTTP/1.1\r\nHost: evil.example.test\r\n\
+             x-test-actor: owner-1\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 404);
+        assert_eq!(raw_body(&resp), ERR_TARGET);
+
+        let resp = raw_http(
+            addr,
+            "POST /api/v1/holdings/acme/executive HTTP/1.1\r\nHost: acme.example.test\r\n\
+             x-test-actor: owner-1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 405);
+        assert_eq!(raw_body(&resp), "");
+
+        let (status, _, text) = get(addr, "/api/v1/holdings/acme/executive", "ghost").await;
+        assert_eq!(status, 401);
+        assert_eq!(raw_body(&text), ERR_UNAUTH);
+
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-404",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(raw_body(&text), ERR_REPORT);
+
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/context",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(raw_body(&text), ERR_READ_ONLY);
+
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/data?from=2026-01-01&bogus=1",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), ERR_VALIDATION);
+
+        let mut repo = owner_repo();
+        repo.ownership_shares = (0..501)
+            .map(|i| ShareRefRow {
+                id: format!("s{i}"),
+                version: 1,
+            })
+            .collect();
+        let owner = actor(
+            "owner-1",
+            &[
+                "executive.report.edit",
+                "executive.report.share",
+                "executive.report.create",
+            ],
+        );
+        let (addr, _calls) = start(repo, ports_with(vec![owner])).await;
+        let (status, _, text) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/transfer-candidates",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), ERR_TRANSFER_LIMIT);
+    }
+
+    #[tokio::test]
+    async fn extra_segments_dispatch_like_ts_and_recipient_q_truncates() {
+        let repo = owner_repo();
+        let seen_q = repo.seen_recipient_q.clone();
+        let (addr, _calls) = start(repo, ports_with(vec![owner_actor()])).await;
+
+        let (status, body, _) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/data/extra?from=2026-01-01&to=2026-01-31&currency=THB",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["mode"], "owner");
+
+        let (status, body, _) = get(
+            addr,
+            "/api/v1/holdings/acme/executive/report-1/jobs/anything",
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"][0]["id"], "job-1");
+
+        let long_q = "x".repeat(150);
+        let (status, _, text) = get(
+            addr,
+            &format!("/api/v1/holdings/acme/executive/report-1/recipients/extra?q={long_q}"),
+            "owner-1",
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(raw_body(&text), r#"{"data":[{"id":"u9","name":"Nora"}]}"#);
+        assert_eq!(*seen_q.lock().unwrap(), vec!["x".repeat(100)]);
+
+        for path in [
+            "/api/v1/holdings/acme/executive/report-1/bogus/extra",
+            "/api/v1/holdings/acme/executive/report-1/events/extra",
+            "/api/v1/holdings/acme/executive/evidence/invoiced-sales/record-1",
+        ] {
+            let (status, _, text) = get(addr, path, "owner-1").await;
+            assert_eq!(status, 404, "{path}");
+            assert_eq!(raw_body(&text), ERR_RESOURCE, "{path}");
+        }
     }
 }
