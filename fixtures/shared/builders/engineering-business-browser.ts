@@ -14,7 +14,6 @@ import {saveCount,transitionCount,countSchema} from "@erpx/inventory-server/publ
 import {saveProductionResource,saveProductionResourceCalendar} from "../../../tests/support/planning";
 import {createChannel,createListing,createCart,addCartLine,changeEcommerce} from "@erpx/ecommerce-server/public/ecommerce";
 import {posCommand} from '@erpx/pos-server/public/pos-core';
-import {prepareCustomerAccessNotice1} from "../../../tests/support/collaboration/customer-authority-notifications-fixture";
 
 type Fixture=Awaited<ReturnType<typeof seedExpenseCompany>>;
 type Input={run:string;db:SqlDatabase;f:Fixture};
@@ -149,7 +148,6 @@ export async function seedEngineeringBusinessBrowser({run,db,f}:Input){
     db.prepare('INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at) VALUES(?,?,?,?,?,?,?)').bind(command,'customer.access.request',source.userId,'0'.repeat(64),id,JSON.stringify({id,version:1,status:'pending'}),createdAt),
     db.prepare('INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,f.company,orderId,party,email,expiresAt,'pending',reason,source.userId,createdAt,createdAt),
     db.prepare("INSERT INTO customer_access_events VALUES(?,?,1,'request',?,?,?)").bind(`customer-access-event-${command}`,id,source.userId,reason,createdAt),
-    prepareCustomerAccessNotice1(db,command,id),
    ]);
    return {id};
   }
