@@ -24,7 +24,9 @@ import {metricCatalogFor} from "@erpx/platform-runtime-server/public/executive/m
 import {posCommand} from '@erpx/pos-server/public/pos-core';
 import {posSeedCommand} from '../../support/helpers/pos-native-seed';
 import {one,all,run} from '@erpx/platform-runtime-server/public/runtime/sql';
-import { accountKeys,saleAmounts,portion,recipeQuantities,formatPosMoney,businessDate } from "@erpx/pos-server/public/rules/pos";
+import { accountKeys,formatPosMoney,businessDate } from "@erpx/pos-server/public/rules/pos";
+import { portion,recipeQuantities } from "@erpx/pos-server/domain/pos";
+import { scaledAmount } from "@erpx/commerce-ui/lib/commerce-math";
 import { defaultConfig,pmsAccountKeys } from "@erpx/pms-server/public/rules/pms";
 import {drainPos,posStripeWebhook,verifyPosStripeSignature} from '@erpx/pos-server/public/pos-stripe';
 import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
@@ -41,6 +43,15 @@ const hotelManager={...actor,userId:'hotel-manager',assignmentId:'hotel-manager'
 let serial=0;
 const seedPos=posSeedCommand(db);
 const command=(op:string,input:unknown,who=actor,key=`pos-test-command-${++serial}`)=>seedPos(who,op,input,key);
+// Retired owner definition (58dac1c709 removed the export); kept verbatim, as in pos-native-seed.ts.
+function saleAmounts(quantity:number,price:number,taxBps:number,inclusive:boolean,discount=0){
+ const gross=scaledAmount(price,quantity,1000);
+ if(discount>gross)throw new Error('DISCOUNT_EXCEEDS_PRICE');
+ const discounted=gross-discount;
+ const subtotal=inclusive?scaledAmount(discounted,10000,10000+taxBps):discounted;
+ const tax=inclusive?discounted-subtotal:scaledAmount(subtotal,taxBps,10000);
+ return {subtotal,tax,total:subtotal+tax,discount};
+}
 async function change(op:string,saleId:string,extra:Record<string,unknown>={},who=actor){const row=await one(db,'SELECT * FROM pos_sales WHERE id=?',saleId);return command(op,{id:saleId,expectedVersion:row!.version,...extra},who);}
 async function createSale(mode='retail'){
  const sale=await command('sale.create',{shiftId:mode==='retail'?'shift-retail':'shift-kitchen',serviceMode:mode==='retail'?'retail':'dine_in'});return String(sale.id);

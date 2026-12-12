@@ -23,7 +23,9 @@ fn conflict() -> BusinessError {
 }
 
 /// The authoritative owner SQL for every retired Manufacturing write literal.
-fn kind_sql(kind: &str) -> &'static str {
+/// `pub(crate)` so the production order executor reuses the exact texts/binds
+/// in its own serializable unit instead of duplicating literals.
+pub(crate) fn kind_sql(kind: &str) -> &'static str {
     match kind {
         "posting" => "INSERT INTO manufacturing_order_postings\
              (id,company_id,order_id,source_order_version,phase,profile_id,profile_version,\
