@@ -14,8 +14,9 @@
 //! periods), as the TS route returns it.
 //!
 //! The same path also accepts POST account creation: one bounded
-//! Idempotency-Key, a bounded `CreateAccountInput` body whose `chartId`
-//! must equal the path chart, and the composition backend runs
+//! Idempotency-Key and a bounded `CreateAccountInput` body. The path
+//! chart wins: any body `chartId` is overwritten with the path chart
+//! (retained TS + composition parity), and the composition backend runs
 //! `create_account` on its serializable owner unit. The reply `data`
 //! envelope is the created `AccountResult`.
 use crate::adapters::finance_setup::{AccountResult, CreateAccountInput, FinanceChartAccounts};
@@ -59,8 +60,8 @@ pub trait FinanceChartAccountsHttpBackend: Send + Sync {
     ) -> FinanceChartAccountsHttpFuture<'a, FinanceChartAccounts>;
 
     /// Composition runs `create_account` on its serializable owner unit
-    /// under the supplied Idempotency-Key; the path chart has already been
-    /// matched against `input.chart_id` by the router.
+    /// under the supplied Idempotency-Key; the router has already
+    /// overwritten `input.chart_id` with the path chart.
     fn create_account<'a>(
         &'a self,
         request: FinanceChartAccountsCreateHttpRequest<'a>,
@@ -321,11 +322,9 @@ async fn create_account_handler(
             .map_err(|_| {
                 BusinessError::invalid("BODY_TOO_LARGE", "Use a smaller account request.")
             })?;
-        let input: CreateAccountInput =
+        let mut input: CreateAccountInput =
             serde_json::from_slice(&body).map_err(|_| create_invalid())?;
-        if input.chart_id != chart_id {
-            return Err(create_invalid());
-        }
+        input.chart_id.clone_from(&chart_id);
         backend
             .create_account(FinanceChartAccountsCreateHttpRequest {
                 host: &host,
@@ -462,7 +461,7 @@ mod tests {
 
     struct FakeBackend {
         mode: FakeMode,
-        created: std::sync::Mutex<Vec<(String, String, String)>>,
+        created: std::sync::Mutex<Vec<(String, String, String, String)>>,
     }
 
     fn sample_account() -> AccountResult {
@@ -503,6 +502,7 @@ mod tests {
         ) -> FinanceChartAccountsHttpFuture<'a, AccountResult> {
             self.created.lock().unwrap().push((
                 request.chart_id.to_owned(),
+                request.input.chart_id.clone(),
                 request.key.as_str().to_owned(),
                 request.input.code.clone(),
             ));
@@ -698,6 +698,7 @@ mod tests {
             backend.created.lock().unwrap().as_slice(),
             [(
                 "chart-1".to_owned(),
+                "chart-1".to_owned(),
                 "acct-key-0001".to_owned(),
                 "1000".to_owned()
             )]
@@ -770,13 +771,6 @@ mod tests {
             (
                 GOOD_ORIGIN,
                 GOOD_URI,
-                r#"{"chartId":"chart-2","code":"1000","name":"Cash","category":"asset"}"#,
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "FINANCE_CHART_ACCOUNT_CREATE_INVALID",
-            ),
-            (
-                GOOD_ORIGIN,
-                GOOD_URI,
                 r#"{"code":"1000","name":"Cash","category":"asset"}"#,
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "FINANCE_CHART_ACCOUNT_CREATE_INVALID",
@@ -813,6 +807,127 @@ mod tests {
             let (actual, value) = payload(response).await;
             assert_eq!(actual, status, "{code}");
             assert_eq!(value["error"]["code"], code);
+        }
+    }
+
+    #[tokio::test]
+    async fn get_and_post_success_exact_bodies() {
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let response = chart_accounts_handler(
+            State(state.clone()),
+            Path(("acme".to_owned(), "chart-1".to_owned())),
+            get_request(GOOD_ORIGIN, GOOD_URI),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            value,
+            serde_json::json!({"data": {"chart": {"id": "chart-1", "name": "Main"}, "accounts": [{"id": "account-1", "code": "1000"}], "periods": [{"id": "period-1"}]}})
+        );
+        let response = create_account_handler(
+            State(state),
+            Path(("acme".to_owned(), "chart-1".to_owned())),
+            post_request(GOOD_ORIGIN, GOOD_KEY, GOOD_URI, GOOD_BODY),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            value,
+            serde_json::json!({"data": {"id": "acct-key-0001", "chartId": "chart-1", "code": "1000", "name": "Cash", "category": "asset", "currency": "THB", "isControl": false, "controlKind": "none", "companyId": "company-1", "version": 1}})
+        );
+    }
+
+    #[tokio::test]
+    async fn post_path_chart_wins_over_body_chart_id() {
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let response = create_account_handler(
+            State(state),
+            Path(("acme".to_owned(), "chart-1".to_owned())),
+            post_request(
+                GOOD_ORIGIN,
+                GOOD_KEY,
+                GOOD_URI,
+                r#"{"chartId":"chart-2","code":"1000","name":"Cash","category":"asset"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["chartId"], "chart-1");
+        assert_eq!(
+            backend.created.lock().unwrap().as_slice(),
+            [(
+                "chart-1".to_owned(),
+                "chart-1".to_owned(),
+                "acct-key-0001".to_owned(),
+                "1000".to_owned()
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn error_responses_pin_exact_code_and_message() {
+        const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+        const ORIGIN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+        const QUERY: (&str, &str) = (
+            "FINANCE_CHART_ACCOUNTS_QUERY_INVALID",
+            "The chart accounts read uses the chart in the path without a query selector.",
+        );
+        const CHART_GONE: (&str, &str) = ("CHART_NOT_FOUND", "Ledger not found in this Company.");
+        const KEY: (&str, &str) = (
+            "IDEMPOTENCY_KEY_REQUIRED",
+            "Idempotency-Key is required.",
+        );
+        const CREATE_INVALID: (&str, &str) = (
+            "FINANCE_CHART_ACCOUNT_CREATE_INVALID",
+            "Use an account code, name, category and control kind in the path chart.",
+        );
+        let get_cases: Vec<(FakeMode, Option<&str>, &str, (String, String), StatusCode, (&str, &str))> = vec![
+            (FakeMode::Ok, GOOD_ORIGIN, GOOD_URI, ("other".to_owned(), "chart-1".to_owned()), StatusCode::NOT_FOUND, NOT_FOUND),
+            (FakeMode::Ok, Some("https://evil.example.com"), GOOD_URI, ("acme".to_owned(), "chart-1".to_owned()), StatusCode::FORBIDDEN, ORIGIN),
+            (FakeMode::Ok, GOOD_ORIGIN, "/api/v1/holdings/acme/finance/charts/chart-1/accounts?view=setup", ("acme".to_owned(), "chart-1".to_owned()), StatusCode::UNPROCESSABLE_ENTITY, QUERY),
+            (FakeMode::Ok, GOOD_ORIGIN, GOOD_URI, ("acme".to_owned(), String::new()), StatusCode::NOT_FOUND, NOT_FOUND),
+            (FakeMode::ChartNotFound, GOOD_ORIGIN, GOOD_URI, ("acme".to_owned(), "chart-404".to_owned()), StatusCode::NOT_FOUND, CHART_GONE),
+        ];
+        for (mode, origin, uri, path, status, (code, message)) in get_cases {
+            let (_backend, state) = fake_state(mode);
+            let response =
+                chart_accounts_handler(State(state), Path(path), get_request(origin, uri)).await;
+            let (actual, value) = payload(response).await;
+            assert_eq!(actual, status, "{code}");
+            assert_eq!(
+                value,
+                serde_json::json!({"error": {"code": code, "message": message}}),
+                "{code}"
+            );
+        }
+        let post_cases: Vec<(FakeMode, Option<&str>, Option<&str>, &str, &str, StatusCode, (&str, &str))> = vec![
+            (FakeMode::Ok, GOOD_ORIGIN, None, GOOD_URI, GOOD_BODY, StatusCode::UNPROCESSABLE_ENTITY, KEY),
+            (FakeMode::Ok, GOOD_ORIGIN, GOOD_KEY, GOOD_URI, "{not json", StatusCode::UNPROCESSABLE_ENTITY, CREATE_INVALID),
+            (FakeMode::Ok, GOOD_ORIGIN, GOOD_KEY, GOOD_URI, r#"{"chartId":"chart-1","code":"1000","name":"Cash","category":"asset","bogus":1}"#, StatusCode::UNPROCESSABLE_ENTITY, CREATE_INVALID),
+            (FakeMode::Ok, GOOD_ORIGIN, GOOD_KEY, GOOD_URI, r#"{"code":"1000","name":"Cash","category":"asset"}"#, StatusCode::UNPROCESSABLE_ENTITY, CREATE_INVALID),
+            (FakeMode::Ok, Some("https://evil.example.com"), GOOD_KEY, GOOD_URI, GOOD_BODY, StatusCode::FORBIDDEN, ORIGIN),
+            (FakeMode::Ok, GOOD_ORIGIN, GOOD_KEY, "/api/v1/holdings/acme/finance/charts/chart-1/accounts?view=setup", GOOD_BODY, StatusCode::UNPROCESSABLE_ENTITY, QUERY),
+            (FakeMode::CodeExists, GOOD_ORIGIN, GOOD_KEY, GOOD_URI, GOOD_BODY, StatusCode::CONFLICT, ("ACCOUNT_CODE_EXISTS", "This account code already exists in the chart.")),
+            (FakeMode::ChartNotFound, GOOD_ORIGIN, GOOD_KEY, GOOD_URI, GOOD_BODY, StatusCode::NOT_FOUND, CHART_GONE),
+        ];
+        for (mode, origin, key, uri, body, status, (code, message)) in post_cases {
+            let (_backend, state) = fake_state(mode);
+            let response = create_account_handler(
+                State(state),
+                Path(("acme".to_owned(), "chart-1".to_owned())),
+                post_request(origin, key, uri, body),
+            )
+            .await;
+            let (actual, value) = payload(response).await;
+            assert_eq!(actual, status, "{code}");
+            assert_eq!(
+                value,
+                serde_json::json!({"error": {"code": code, "message": message}}),
+                "{code}"
+            );
         }
     }
 }
