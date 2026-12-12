@@ -252,10 +252,6 @@
     },
     {
       "method": "GET",
-      "path": "pos/initial-physical-stock/{id}"
-    },
-    {
-      "method": "GET",
       "path": "hospitality/setup/properties"
     },
     {
@@ -660,18 +656,6 @@
     },
     {
       "method": "POST",
-      "path": "media-publications/order"
-    },
-    {
-      "method": "POST",
-      "path": "media-publications/{id}/approve"
-    },
-    {
-      "method": "POST",
-      "path": "media-publications/{id}/revoke"
-    },
-    {
-      "method": "POST",
       "path": "iam/roles"
     },
     {
@@ -809,14 +793,6 @@
     {
       "method": "POST",
       "path": "support/ticket-portal/{bindingId}/responses"
-    },
-    {
-      "method": "POST",
-      "path": "commerce/fulfillments/{id}/invoice"
-    },
-    {
-      "method": "POST",
-      "path": "commerce/invoices/{id}/settle"
     },
     {
       "method": "POST",
