@@ -489,3 +489,262 @@ pub fn account_openapi() -> utoipa::openapi::OpenApi {
     api.merge(super::account_device_http::device_openapi());
     api
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+
+    fn text(response: &Response) -> String {
+        response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .map(|value| value.to_str().unwrap().to_owned())
+            .unwrap_or_default()
+    }
+
+    async fn body(response: Response) -> String {
+        String::from_utf8(to_bytes(response.into_body(), 8192).await.unwrap().to_vec()).unwrap()
+    }
+
+    fn assert_private(response: &Response) {
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        assert_eq!(response.headers()["vary"], "Origin, Cookie");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    // Retained TS client (account-auth.ts) requires error bodies to be
+    // exactly {"error":{"code":..,"message":..}}; the 404 disguise stays
+    // the plain "Not found." text the TS transport test feeds the client.
+    #[tokio::test]
+    async fn account_http_failure_envelope_and_not_found_bytes_are_exact() {
+        for (kind, status) in [
+            (FailureKind::InvalidInput, StatusCode::BAD_REQUEST),
+            (FailureKind::Unauthenticated, StatusCode::UNAUTHORIZED),
+            (FailureKind::Forbidden, StatusCode::FORBIDDEN),
+            (FailureKind::Conflict, StatusCode::CONFLICT),
+            (FailureKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            let response = failure(BusinessError::new(kind, "SOME_CODE", "Some message."));
+            assert_eq!(response.status(), status);
+            assert_eq!(text(&response), "application/json");
+            assert_private(&response);
+            assert!(!response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+            assert_eq!(
+                body(response).await,
+                r#"{"error":{"code":"SOME_CODE","message":"Some message."}}"#
+            );
+        }
+        let response = failure(BusinessError::new(
+            FailureKind::NotFound,
+            "NOT_FOUND",
+            "Not found.",
+        ));
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(text(&response), "text/plain; charset=utf-8");
+        assert_private(&response);
+        assert_eq!(body(response).await, "Not found.");
+    }
+
+    #[tokio::test]
+    async fn account_http_private_headers_echo_only_a_validated_origin() {
+        let bare = private("ok".into_response(), None);
+        assert_private(&bare);
+        assert!(!bare.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+        let cors = private(
+            "ok".into_response(),
+            Some("https://account.example.test"),
+        );
+        assert_eq!(
+            cors.headers()["access-control-allow-origin"],
+            "https://account.example.test"
+        );
+        assert_eq!(cors.headers()["access-control-allow-credentials"], "true");
+        assert_eq!(body(cors).await, "ok");
+    }
+
+    #[test]
+    fn account_http_cookie_strings_are_exact() {
+        let mut persistent = "ok".into_response();
+        cookie(&mut persistent, ACCOUNT_COOKIE, "hex64value", true);
+        assert_eq!(
+            persistent.headers()["set-cookie"],
+            "__Secure-erpx-account.session_token=hex64value; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200"
+        );
+        let mut session = "ok".into_response();
+        cookie(&mut session, DEVICE_COOKIE, "hex64value", false);
+        assert_eq!(
+            session.headers()["set-cookie"],
+            "__Host-erpx-device=hex64value; Path=/; Secure; HttpOnly; SameSite=Lax"
+        );
+        let mut cleared = "ok".into_response();
+        clear_cookie(&mut cleared, ACCOUNT_COOKIE);
+        assert_eq!(
+            cleared.headers()["set-cookie"],
+            "__Secure-erpx-account.session_token=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+        );
+    }
+
+    fn headers_with_cookie(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.append(header::COOKIE, HeaderValue::from_str(value).unwrap());
+        headers
+    }
+
+    #[test]
+    fn account_http_presented_parses_account_and_holding_proofs() {
+        let active = "a".repeat(64);
+        let device = "b".repeat(64);
+        let saved_value = "c".repeat(64);
+        let handle = "00000000-0000-4000-8000-000000000001";
+        let cookie = format!(
+            "{ACCOUNT_COOKIE}={active}; {DEVICE_COOKIE}={device}; {SAVED_PREFIX}{handle}={saved_value}; unrelated=1"
+        );
+        let proof = presented(
+            &headers_with_cookie(&cookie),
+            &RequestAudience::Account,
+        )
+        .unwrap();
+        assert_eq!(proof.active.unwrap().expose(), active);
+        assert_eq!(proof.browser.unwrap().expose(), device);
+        assert_eq!(proof.saved.len(), 1);
+        assert_eq!(proof.saved[0].0.as_str(), handle);
+        assert_eq!(proof.saved[0].1.expose(), saved_value);
+
+        // Holding audience reads only the product cookie; device and
+        // saved proofs are not presented there.
+        let product = "Ab3_-".repeat(8) + "Ab3";
+        let cookie = format!(
+            "{PRODUCT_COOKIE}={product}; {DEVICE_COOKIE}={device}; {SAVED_PREFIX}{handle}={saved_value}"
+        );
+        let proof = presented(
+            &headers_with_cookie(&cookie),
+            &RequestAudience::Holding {
+                audience: "acme".into(),
+            },
+        )
+        .unwrap();
+        assert!(proof.active.is_some());
+        assert!(proof.browser.is_none());
+        assert!(proof.saved.is_empty());
+    }
+
+    #[test]
+    fn account_http_presented_tolerates_malformed_active_and_caps_saved() {
+        // A malformed or retired active cookie is absent, never a 500.
+        let cookie = format!("{ACCOUNT_COOKIE}=short; {DEVICE_COOKIE}={}", "b".repeat(64));
+        let proof = presented(&headers_with_cookie(&cookie), &RequestAudience::Account).unwrap();
+        assert!(proof.active.is_none());
+        assert!(proof.browser.is_some());
+
+        // Legacy saved entries that are not current proofs are ignored;
+        // at most the five newest-proof slots are kept.
+        let mut parts = vec![format!("{ACCOUNT_COOKIE}={}", "a".repeat(64))];
+        parts.push(format!("{}not-a-handle={}", SAVED_PREFIX, "c".repeat(64)));
+        for index in 0..7 {
+            parts.push(format!(
+                "{SAVED_PREFIX}00000000-0000-4000-8000-00000000000{index}={}",
+                "c".repeat(64)
+            ));
+        }
+        let proof =
+            presented(&headers_with_cookie(&parts.join("; ")), &RequestAudience::Account).unwrap();
+        assert_eq!(proof.saved.len(), 5);
+    }
+
+    #[test]
+    fn account_http_presented_rejects_ambiguous_oversized_and_bare_items() {
+        let duplicate = format!(
+            "{ACCOUNT_COOKIE}={0}; {ACCOUNT_COOKIE}={0}",
+            "a".repeat(64)
+        );
+        let error = presented(&headers_with_cookie(&duplicate), &RequestAudience::Account)
+            .err()
+            .unwrap();
+        assert_eq!(error.code, "AMBIGUOUS_COOKIE_HEADER");
+
+        let oversized = format!("unrelated={}", "x".repeat(9000));
+        let error = presented(&headers_with_cookie(&oversized), &RequestAudience::Account)
+            .err()
+            .unwrap();
+        assert_eq!(error.code, "COOKIE_HEADER_TOO_LARGE");
+
+        let error = presented(&headers_with_cookie("bare-item"), &RequestAudience::Account)
+            .err()
+            .unwrap();
+        assert_eq!(error.code, "INVALID_COOKIE_HEADER");
+    }
+
+    #[test]
+    fn account_http_one_header_rejects_duplicates() {
+        let mut headers = HeaderMap::new();
+        headers.append("origin", HeaderValue::from_static("https://a.example.test"));
+        headers.append("origin", HeaderValue::from_static("https://b.example.test"));
+        let error = one_header(&headers, "origin").unwrap_err();
+        assert_eq!(error.code, "AMBIGUOUS_REQUEST_AUTHORITY");
+        assert_eq!(one_header(&headers, "host").unwrap(), None);
+    }
+
+    #[test]
+    fn account_http_checked_return_accepts_only_local_paths() {
+        assert!(checked_return(None).is_ok());
+        assert!(checked_return(Some("/onboarding")).is_ok());
+        for path in ["//evil.test", "https://evil.test", "/a\\b", "/a\r\nb", "/a\0b"] {
+            let error = checked_return(Some(path)).unwrap_err();
+            assert_eq!(error.code, "INVALID_RETURN_PATH", "{path:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn account_http_json_requires_json_content_type_and_bounded_body() {
+        let request = Request::builder()
+            .header("content-type", "text/plain")
+            .body(Body::from(r#"{"email":"a@example.test"}"#))
+            .unwrap();
+        let error = json::<serde_json::Value>(request).await.unwrap_err();
+        assert_eq!(error.code, "JSON_CONTENT_TYPE_REQUIRED");
+
+        let request = Request::builder()
+            .header("content-type", "application/json; charset=utf-8")
+            .body(Body::from(r#"{"email":"a@example.test"}"#))
+            .unwrap();
+        let value: serde_json::Value = json(request).await.unwrap();
+        assert_eq!(value["email"], "a@example.test");
+
+        let request = Request::builder()
+            .header("content-type", "application/json")
+            .body(Body::from("{broken"))
+            .unwrap();
+        let error = json::<serde_json::Value>(request).await.unwrap_err();
+        assert_eq!(error.code, "INVALID_REQUEST_BODY");
+
+        let request = Request::builder()
+            .header("content-type", "application/json")
+            .body(Body::from("a".repeat(8193)))
+            .unwrap();
+        let error = json::<serde_json::Value>(request).await.unwrap_err();
+        assert_eq!(error.code, "REQUEST_BODY_TOO_LARGE");
+    }
+
+    #[test]
+    fn account_http_session_response_bytes_match_ts_client_shape() {
+        let session = crate::domain::account_auth::AccountSession {
+            id: "session-1".into(),
+            user: crate::domain::account_auth::AccountUser {
+                id: "fixture-a".into(),
+                name: "Fixture A".into(),
+                email: "a@example.test".into(),
+                email_verified: true,
+                image: None,
+            },
+            authenticated_at: 1_800_000_000_000,
+            expires_at: 1_800_043_200_000,
+        };
+        let value = response_session(session).unwrap();
+        assert_eq!(
+            serde_json::to_string(&value).unwrap(),
+            r#"{"session":{"id":"session-1","userId":"fixture-a","expiresAt":"2027-01-15T20:00:00Z","createdAt":"2027-01-15T08:00:00Z","updatedAt":"2027-01-15T08:00:00Z"},"user":{"id":"fixture-a","name":"Fixture A","email":"a@example.test","emailVerified":true,"image":null}}"#
+        );
+    }
+}
