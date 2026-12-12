@@ -75,6 +75,7 @@ pub mod native_people_list;
 pub mod native_leave_calendar;
 pub mod native_r3_leave_summary;
 pub mod native_r3_worker_people_options;
+pub mod native_r3_project_worker_startup;
 pub mod native_r3_expenses;
 pub mod native_r3_self_service;
 pub mod native_r3_people_core;
