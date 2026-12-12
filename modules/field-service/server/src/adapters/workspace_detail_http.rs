@@ -267,10 +267,13 @@ impl FieldWorkspaceDetailState {
         slug: &str,
         order_id: &str,
     ) -> Result<Value, BusinessError> {
+        // Predecessor order (composition `read_detail`): exact Host/Holding
+        // target and browser Origin are resolved before the order id, so a
+        // bad id with a wrong Origin is 403, not 404.
+        let target = self.target(headers, slug)?;
         if !valid_order_id(order_id) {
             return Err(missing());
         }
-        let target = self.target(headers, slug)?;
         let value = target
             .backend
             .detail(FieldDetailRequest {
@@ -396,5 +399,234 @@ mod tests {
         let mut bad = target();
         bad.origin = "http://acme.jesadakorn.com".into();
         assert!(FieldWorkspaceDetailState::new(vec![bad]).is_err());
+    }
+
+    #[test]
+    fn configuration_error_exact_code() {
+        let target = FieldWorkspaceDetailTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            holding_id: "h1".into(),
+            origin: "http://acme.jesadakorn.com".into(),
+            backend: Arc::new(Noop),
+        };
+        let error = field_workspace_detail_router(vec![target]).unwrap_err();
+        assert_eq!(error.code, "FIELD_SERVICE_WORKSPACE_DETAIL_CONFIG_INVALID");
+        assert_eq!(error.message, "Use exact distinct registered Holding targets.");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+    }
+
+    struct Fake {
+        workspace: Value,
+        detail: Value,
+    }
+    impl FieldWorkspaceDetailBackend for Fake {
+        fn workspace<'a>(
+            &'a self,
+            _: FieldWorkspaceRequest<'a>,
+        ) -> FieldWorkspaceDetailFuture<'a, Value> {
+            let value = self.workspace.clone();
+            Box::pin(async move { Ok(value) })
+        }
+        fn detail<'a>(
+            &'a self,
+            _: FieldDetailRequest<'a>,
+        ) -> FieldWorkspaceDetailFuture<'a, Value> {
+            let value = self.detail.clone();
+            Box::pin(async move { Ok(value) })
+        }
+    }
+
+    struct FailFake;
+    impl FieldWorkspaceDetailBackend for FailFake {
+        fn workspace<'a>(
+            &'a self,
+            _: FieldWorkspaceRequest<'a>,
+        ) -> FieldWorkspaceDetailFuture<'a, Value> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "BACKEND_DENIED",
+                    "Backend denied.",
+                ))
+            })
+        }
+        fn detail<'a>(
+            &'a self,
+            _: FieldDetailRequest<'a>,
+        ) -> FieldWorkspaceDetailFuture<'a, Value> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "BACKEND_DENIED",
+                    "Backend denied.",
+                ))
+            })
+        }
+    }
+
+    fn state_with(backend: Arc<dyn FieldWorkspaceDetailBackend>) -> FieldWorkspaceDetailState {
+        FieldWorkspaceDetailState::new(vec![FieldWorkspaceDetailTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            holding_id: "h1".into(),
+            origin: "https://acme.jesadakorn.com".into(),
+            backend,
+        }])
+        .unwrap()
+    }
+    fn good_headers() -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "acme.jesadakorn.com".parse().unwrap());
+        headers.insert(
+            header::ORIGIN,
+            "https://acme.jesadakorn.com".parse().unwrap(),
+        );
+        headers
+    }
+    fn wrong_origin_headers() -> HeaderMap {
+        let mut headers = good_headers();
+        headers.insert(
+            header::ORIGIN,
+            "https://other.example.com".parse().unwrap(),
+        );
+        headers
+    }
+    async fn status_and_body(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+    const NOT_FOUND_BODY: &str =
+        "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}";
+    const MALFORMED_BODY: &str = "{\"error\":{\"code\":\"FIELD_SERVICE_WORKSPACE_DETAIL_INVALID\",\"message\":\"Use one bounded Field workspace or detail read.\"}}";
+    const ORIGIN_BODY: &str =
+        "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the application origin.\"}}";
+    const SOURCE_BODY: &str = "{\"error\":{\"code\":\"FIELD_SERVICE_WORKSPACE_DETAIL_SOURCE_INVALID\",\"message\":\"The native Field workspace response is unavailable.\"}}";
+
+    #[tokio::test]
+    async fn workspace_success_exact_bytes_and_cache_headers() {
+        let payload = serde_json::json!({"context":{"userId":"u1"},"data":{"orders":[],"workspaceKey":"k"}});
+        let state = state_with(Arc::new(Fake {
+            workspace: payload.clone(),
+            detail: payload.clone(),
+        }));
+        let response = state.workspace(&good_headers(), "acme").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
+        assert_eq!(
+            response.headers().get(header::REFERRER_POLICY).unwrap(),
+            "no-referrer"
+        );
+        assert_eq!(
+            response.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+            "nosniff"
+        );
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/json"
+        );
+        let (_, body) = status_and_body(response).await;
+        assert_eq!(body, serde_json::to_string(&payload).unwrap());
+    }
+
+    #[tokio::test]
+    async fn detail_success_exact_bytes_and_cache_headers() {
+        let payload =
+            serde_json::json!({"context":{"userId":"u1"},"data":{"order":{"id":"o1"}}});
+        let state = state_with(Arc::new(Fake {
+            workspace: payload.clone(),
+            detail: payload.clone(),
+        }));
+        let response = state.detail(&good_headers(), "acme", "o1").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
+        let (_, body) = status_and_body(response).await;
+        assert_eq!(body, serde_json::to_string(&payload).unwrap());
+    }
+
+    #[tokio::test]
+    async fn workspace_error_branches_exact_bytes() {
+        let payload = serde_json::json!({"context":{},"data":{}});
+        let state = state_with(Arc::new(Fake {
+            workspace: payload.clone(),
+            detail: payload,
+        }));
+        assert_eq!(
+            status_and_body(state.workspace(&good_headers(), "other").await).await,
+            (StatusCode::NOT_FOUND, NOT_FOUND_BODY.to_owned())
+        );
+        assert_eq!(
+            status_and_body(state.workspace(&HeaderMap::new(), "acme").await).await,
+            (StatusCode::NOT_FOUND, NOT_FOUND_BODY.to_owned())
+        );
+        assert_eq!(
+            status_and_body(state.workspace(&wrong_origin_headers(), "acme").await).await,
+            (StatusCode::FORBIDDEN, ORIGIN_BODY.to_owned())
+        );
+        let mut duplicate = good_headers();
+        duplicate.append(header::HOST, "acme.jesadakorn.com".parse().unwrap());
+        assert_eq!(
+            status_and_body(state.workspace(&duplicate, "acme").await).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, MALFORMED_BODY.to_owned())
+        );
+        // Backend BusinessError passes through verbatim (status/code/message).
+        let failing = state_with(Arc::new(FailFake));
+        assert_eq!(
+            status_and_body(failing.workspace(&good_headers(), "acme").await).await,
+            (
+                StatusCode::FORBIDDEN,
+                "{\"error\":{\"code\":\"BACKEND_DENIED\",\"message\":\"Backend denied.\"}}"
+                    .to_owned()
+            )
+        );
+        // Backend payload without the {context,data} envelope is unavailable.
+        let bare = state_with(Arc::new(Fake {
+            workspace: serde_json::json!({"data":{}}),
+            detail: serde_json::json!({"data":{}}),
+        }));
+        assert_eq!(
+            status_and_body(bare.workspace(&good_headers(), "acme").await).await,
+            (StatusCode::SERVICE_UNAVAILABLE, SOURCE_BODY.to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn detail_error_branches_exact_bytes() {
+        let payload =
+            serde_json::json!({"context":{},"data":{"order":{"id":"o1"}}});
+        let state = state_with(Arc::new(Fake {
+            workspace: payload.clone(),
+            detail: payload,
+        }));
+        // Closed id admission after target+Origin resolution.
+        assert_eq!(
+            status_and_body(state.detail(&good_headers(), "acme", "a/b").await).await,
+            (StatusCode::NOT_FOUND, NOT_FOUND_BODY.to_owned())
+        );
+        // Wrong Origin wins over a bad id (composition predecessor order).
+        assert_eq!(
+            status_and_body(
+                state.detail(&wrong_origin_headers(), "acme", "a/b").await
+            )
+            .await,
+            (StatusCode::FORBIDDEN, ORIGIN_BODY.to_owned())
+        );
+        // Backend order id differing from the path id is unavailable, not leaked.
+        let mismatched = serde_json::json!({"context":{},"data":{"order":{"id":"other"}}});
+        let state = state_with(Arc::new(Fake {
+            workspace: mismatched.clone(),
+            detail: mismatched,
+        }));
+        assert_eq!(
+            status_and_body(state.detail(&good_headers(), "acme", "o1").await).await,
+            (StatusCode::SERVICE_UNAVAILABLE, SOURCE_BODY.to_owned())
+        );
     }
 }
