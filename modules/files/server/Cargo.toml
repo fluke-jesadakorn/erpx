@@ -219,3 +219,7 @@ path = "../../../tests/unit/files/rust-finance-attachment-command.test.rs"
 [[test]]
 name = "finance_attachment_command_postgres"
 path = "../../../tests/integration/files/rust-finance-attachment-command-postgres.test.rs"
+
+[[test]]
+name = "leave_evidence_postgres"
+path = "../../../tests/integration/files/rust-leave-evidence-postgres.test.rs"

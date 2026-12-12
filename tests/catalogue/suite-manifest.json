@@ -38597,6 +38597,119 @@
       ]
     },
     {
+      "id": "files.rust-leave-evidence-postgres.integration",
+      "lane": "integration",
+      "owner": "files",
+      "modules": [
+        "people_payroll"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "The leave-evidence Files binder must preserve exact Company scope, draft set/link states, context/target/version guards, required counts, scanned-available sources, transactional set/link writes, bound witness events with TS-hash ids, and serializable bundle-lock exclusion."
+      },
+      "files": [
+        "tests/integration/files/rust-leave-evidence-postgres.test.rs"
+      ],
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-files-server",
+        "targets": [
+          "leave_evidence_postgres"
+        ]
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "modules/files/server/Cargo.toml"
+      ],
+      "apps": [
+        "admin"
+      ],
+      "packages": [
+        "@erpx/agent-server",
+        "@erpx/assets-server",
+        "@erpx/benefits-server",
+        "@erpx/benefits-ui",
+        "@erpx/billing-ui",
+        "@erpx/brand-server",
+        "@erpx/collaboration-server",
+        "@erpx/collaboration-ui",
+        "@erpx/commerce-server",
+        "@erpx/commerce-ui",
+        "@erpx/commercial-server",
+        "@erpx/crm-server",
+        "@erpx/customer-360-server",
+        "@erpx/customer-authority-server",
+        "@erpx/ecommerce-server",
+        "@erpx/files-server",
+        "@erpx/finance-server",
+        "@erpx/finance-ui",
+        "@erpx/identity-access-server",
+        "@erpx/identity-access-ui",
+        "@erpx/inventory-server",
+        "@erpx/inventory-ui",
+        "@erpx/learning-server",
+        "@erpx/legal-server",
+        "@erpx/legal-ui",
+        "@erpx/maintenance-server",
+        "@erpx/manage-erpx-server",
+        "@erpx/manufacturing-server",
+        "@erpx/marketing-server",
+        "@erpx/operations-server",
+        "@erpx/organization-server",
+        "@erpx/organization-ui",
+        "@erpx/people-payroll-server",
+        "@erpx/people-payroll-ui",
+        "@erpx/planning-server",
+        "@erpx/platform-administration-server",
+        "@erpx/platform-catalogue",
+        "@erpx/platform-contracts",
+        "@erpx/platform-native-sdk",
+        "@erpx/platform-runtime-server",
+        "@erpx/platform-runtime-ui",
+        "@erpx/platform-shared-server",
+        "@erpx/platform-shared-ui",
+        "@erpx/platform-workplace",
+        "@erpx/pms-server",
+        "@erpx/pos-server",
+        "@erpx/procurement-server",
+        "@erpx/procurement-ui",
+        "@erpx/projects-server",
+        "@erpx/projects-ui",
+        "@erpx/quality-server",
+        "@erpx/quality-ui",
+        "@erpx/records-server",
+        "@erpx/records-ui",
+        "@erpx/sales-server",
+        "@erpx/sales-ui",
+        "@erpx/support-server",
+        "@erpx/talent-server",
+        "@erpx/work-projection-server",
+        "@erpx/work-projection-ui",
+        "@erpx/workflow-server"
+      ],
+      "postgres": {
+        "mode": "raw",
+        "slots": [
+          "CONTROL_DB",
+          "CONTROL_READ_DB",
+          "H001_DB",
+          "H001_READ_DB",
+          "H002_DB",
+          "H002_READ_DB",
+          "H003_DB",
+          "H003_READ_DB"
+        ],
+        "migratedSlots": []
+      }
+    },
+    {
       "id": "files.rust-malware-scanner.unit",
       "lane": "unit",
       "owner": "files",
@@ -179546,7 +179659,8 @@
       ],
       "files": [
         "tests/unit/files/attachment-link-status-route-gone.test.ts",
-        "tests/unit/files/native-document-derivative.test.ts"
+        "tests/unit/files/native-document-derivative.test.ts",
+        "tests/unit/files/sanitization-attestation-route-gone.test.ts"
       ],
       "fixture": "none",
       "requires": {
