@@ -28,6 +28,21 @@ use std::sync::Arc;
 
 pub(crate) type TxResult<T> = Result<T, PgTransactionError<BusinessError>>;
 
+/// Retained TS `saved()`/`liveDeviceParent` live-binding predicates
+/// (`device-account-store.ts`): account audience, parentless, authenticated
+/// at or before now, absolute expiry after now and capped at
+/// authenticated+43200000, session row unexpired. Shared by the reserve and
+/// issue capacity counts so neither can drift from the proven read path.
+const SQL_SAVED_ACCOUNT_USER_IDS: &str = "SELECT s.\"userId\" FROM account_device_accounts a JOIN session s ON s.id=a.session_id JOIN sso_session_bindings b ON b.session_id=s.id WHERE a.browser_id=$1 AND b.audience='account' AND b.environment=$2 AND b.parent_session_id IS NULL AND b.authenticated_at<=$3 AND b.absolute_expires_at>$3 AND b.absolute_expires_at<=b.authenticated_at+43200000 AND s.\"expiresAt\"::timestamptz>to_timestamp($3::double precision/1000)";
+const SQL_BROWSER: &str = "SELECT revision,active_session_id,pending_nonce,pending_until FROM account_device_browsers WHERE id=$1";
+const SQL_CREDENTIAL: &str = r#"SELECT u.id,u.name,u.email,u.image,u."emailVerified" verified,a.password,COALESCE(p.status,'active') status FROM "user" u JOIN account a ON a."userId"=u.id AND a."providerId"='credential' AND a."accountId"=u.id AND a.issuer='local:credential' LEFT JOIN principals p ON p.user_id=u.id WHERE lower(u.email)=$1 LIMIT 2"#;
+const SQL_THROTTLE_SIGN_IN: &str = r#"INSERT INTO "rateLimit"(id,key,count,"lastRequest") VALUES($1,$1,1,$2) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN "rateLimit"."lastRequest"<=$2-60000 THEN 1 ELSE "rateLimit".count+1 END,"lastRequest"=$2 RETURNING count"#;
+const SQL_RELEASE_SIGN_IN_PENDING: &str = "UPDATE account_device_browsers SET pending_nonce=NULL,pending_until=NULL WHERE id=$1 AND pending_nonce=$2";
+const SQL_ISSUE_ACCOUNT_SESSION: &str = r#"INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","userId") VALUES($1,to_char(to_timestamp($2::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$3,to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$5)"#;
+const SQL_ISSUE_ACCOUNT_BINDING: &str = "INSERT INTO sso_session_bindings(session_id,audience,environment,authenticated_at,absolute_expires_at) VALUES($1,'account',$2,$3,$4)";
+const SQL_SIGN_OUT_PARENT: &str = "SELECT parent_session_id FROM sso_session_bindings WHERE session_id=$1 AND environment=$2";
+const SQL_SIGN_OUT_BROWSER: &str = "SELECT browser_id FROM account_device_accounts WHERE session_id=$1";
+
 /// Account persistence. Child retirement retains a non-retrying Control writer
 /// through monotonic Holding fences; a later Control failure never undoes them.
 pub struct PostgresAccountRepository {
@@ -89,7 +104,7 @@ pub(crate) async fn browser(
     connection: &mut PgConnection,
     id: &SecretDigest,
 ) -> TxResult<Option<Browser>> {
-    let row = sqlx::query("SELECT revision,active_session_id,pending_nonce,pending_until FROM account_device_browsers WHERE id=$1").bind(id.as_str()).fetch_optional(connection).await?;
+    let row = sqlx::query(SQL_BROWSER).bind(id.as_str()).fetch_optional(connection).await?;
     row.map(|row| {
         Ok(Browser {
             revision: row.try_get("revision")?,
@@ -189,7 +204,7 @@ pub(crate) async fn credential(
     connection: &mut PgConnection,
     email: &EmailAddress,
 ) -> TxResult<Option<CredentialSnapshot>> {
-    let rows = sqlx::query(r#"SELECT u.id,u.name,u.email,u.image,u."emailVerified" verified,a.password,COALESCE(p.status,'active') status FROM "user" u JOIN account a ON a."userId"=u.id AND a."providerId"='credential' AND a."accountId"=u.id AND a.issuer='local:credential' LEFT JOIN principals p ON p.user_id=u.id WHERE lower(u.email)=$1 LIMIT 2"#).bind(email.as_str()).fetch_all(connection).await?;
+    let rows = sqlx::query(SQL_CREDENTIAL).bind(email.as_str()).fetch_all(connection).await?;
     if rows.len() != 1 {
         return Ok(None);
     }
@@ -215,7 +230,7 @@ async fn throttle(connection: &mut PgConnection, email: &EmailAddress, now: i64)
         "rust-account-sign-in:{}",
         hex::encode(Sha256::digest(email.as_str().as_bytes()))
     );
-    let count: i64 = sqlx::query_scalar(r#"INSERT INTO "rateLimit"(id,key,count,"lastRequest") VALUES($1,$1,1,$2) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN "rateLimit"."lastRequest"<=$2-60000 THEN 1 ELSE "rateLimit".count+1 END,"lastRequest"=$2 RETURNING count"#).bind(key).bind(now).fetch_one(connection).await?;
+    let count: i64 = sqlx::query_scalar(SQL_THROTTLE_SIGN_IN).bind(key).bind(now).fetch_one(connection).await?;
     if count > 10 {
         return Err(BusinessError::new(
             FailureKind::Conflict,
@@ -298,7 +313,7 @@ impl AccountRepository for PostgresAccountRepository {
             revision(&row, input.expected_revision, input.now)?;
             let credential = credential(connection, &input.email).await?;
             // Capacity is a browser invariant, including sessions whose saved proof was not supplied.
-            let accounts=sqlx::query_scalar::<_,String>("SELECT s.\"userId\" FROM account_device_accounts a JOIN session s ON s.id=a.session_id JOIN sso_session_bindings b ON b.session_id=s.id WHERE a.browser_id=$1 AND b.audience='account' AND b.environment=$2 AND b.parent_session_id IS NULL AND b.absolute_expires_at>$3 AND s.\"expiresAt\"::timestamptz>to_timestamp($3::double precision/1000)").bind(id.as_str()).bind(&environment).bind(input.now).fetch_all(&mut *connection).await?;
+            let accounts=sqlx::query_scalar::<_,String>(SQL_SAVED_ACCOUNT_USER_IDS).bind(id.as_str()).bind(&environment).bind(input.now).fetch_all(&mut *connection).await?;
             if accounts.len() >= MAXIMUM_SAVED_ACCOUNTS && !credential.as_ref().is_some_and(|credential| accounts.contains(&credential.user_id)) { return Err(BusinessError::new(FailureKind::Conflict,"DEVICE_ACCOUNT_LIMIT","Remove a saved account before adding another.").into()); }
             let until = input.now.checked_add(SIGN_IN_RESERVATION_MS).ok_or_else(denied)?.min(prepared.recovery_expires_at.unwrap_or(i64::MAX));
             sqlx::query("UPDATE account_device_browsers SET pending_nonce=$2,pending_until=$3,updated_at=$4 WHERE id=$1").bind(id.as_str()).bind(input.nonce.as_str()).bind(until).bind(input.now).execute(connection).await?;
@@ -396,7 +411,7 @@ impl AccountRepository for PostgresAccountRepository {
         Box::pin(async move {
             finish(self.unit.run(options(), |connection| { let value=reservation.clone(); Box::pin(async move {
             lock_session_writes(connection).await?;
-            sqlx::query("UPDATE account_device_browsers SET pending_nonce=NULL,pending_until=NULL WHERE id=$1 AND pending_nonce=$2").bind(value.browser.as_str()).bind(value.nonce.as_str()).execute(&mut *connection).await?;
+            sqlx::query(SQL_RELEASE_SIGN_IN_PENDING).bind(value.browser.as_str()).bind(value.nonce.as_str()).execute(&mut *connection).await?;
             if value.created_browser { sqlx::query("DELETE FROM account_device_browsers d WHERE id=$1 AND pending_nonce IS NULL AND active_session_id IS NULL AND NOT EXISTS(SELECT 1 FROM account_device_accounts a WHERE a.browser_id=d.id)").bind(value.browser.as_str()).execute(connection).await?; }
             Ok(())
         }) }).await)
@@ -647,8 +662,8 @@ impl AccountRepository for PostgresAccountRepository {
                                         select_browser(connection, &id, None, now, &environment, &holdings, invalidation.as_ref()).await?;
                                     }
                                     RequestAudience::Holding { .. } => {
-                                        let parent:String=sqlx::query_scalar("SELECT parent_session_id FROM sso_session_bindings WHERE session_id=$1 AND environment=$2").bind(&session.id).bind(&environment).fetch_one(&mut *connection).await?;
-                                        let browser:String=sqlx::query_scalar("SELECT browser_id FROM account_device_accounts WHERE session_id=$1").bind(&parent).fetch_one(&mut *connection).await?;
+                                        let parent:String=sqlx::query_scalar(SQL_SIGN_OUT_PARENT).bind(&session.id).bind(&environment).fetch_one(&mut *connection).await?;
+                                        let browser:String=sqlx::query_scalar(SQL_SIGN_OUT_BROWSER).bind(&parent).fetch_one(&mut *connection).await?;
                                         expire_family(connection,&parent,&environment,&holdings,invalidation.as_ref()).await?;
                                         select_browser(connection,&SecretDigest::new(browser)?,None,now,&environment,&holdings,invalidation.as_ref()).await?;
                                     }
@@ -681,7 +696,7 @@ pub(crate) async fn issue_account_session(
     clock: &(dyn Clock + Send + Sync),
     holdings: &ConfiguredHoldingRegistry,
 ) -> TxResult<CompletedSignIn> {
-    let accounts=sqlx::query_scalar::<_,String>("SELECT s.\"userId\" FROM account_device_accounts a JOIN session s ON s.id=a.session_id JOIN sso_session_bindings b ON b.session_id=s.id WHERE a.browser_id=$1 AND b.audience='account' AND b.environment=$2 AND b.parent_session_id IS NULL AND b.absolute_expires_at>$3 AND s.\"expiresAt\"::timestamptz>to_timestamp($3::double precision/1000)").bind(input.browser.as_str()).bind(environment).bind(input.now).fetch_all(&mut *connection).await?;
+    let accounts=sqlx::query_scalar::<_,String>(SQL_SAVED_ACCOUNT_USER_IDS).bind(input.browser.as_str()).bind(environment).bind(input.now).fetch_all(&mut *connection).await?;
     if accounts.len() >= MAXIMUM_SAVED_ACCOUNTS && !accounts.contains(&input.user_id) {
         return Err(BusinessError::new(
             FailureKind::Conflict,
@@ -698,8 +713,8 @@ pub(crate) async fn issue_account_session(
         .now
         .checked_add(SESSION_LIFETIME_MS)
         .ok_or_else(denied)?;
-    sqlx::query(r#"INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","userId") VALUES($1,to_char(to_timestamp($2::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$3,to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$5)"#).bind(&input.session_id).bind(expires).bind(input.session_digest.as_str()).bind(input.now).bind(&input.user_id).execute(&mut *connection).await?;
-    sqlx::query("INSERT INTO sso_session_bindings(session_id,audience,environment,authenticated_at,absolute_expires_at) VALUES($1,'account',$2,$3,$4)").bind(&input.session_id).bind(environment).bind(input.now).bind(expires).execute(&mut *connection).await?;
+    sqlx::query(SQL_ISSUE_ACCOUNT_SESSION).bind(&input.session_id).bind(expires).bind(input.session_digest.as_str()).bind(input.now).bind(&input.user_id).execute(&mut *connection).await?;
+    sqlx::query(SQL_ISSUE_ACCOUNT_BINDING).bind(&input.session_id).bind(environment).bind(input.now).bind(expires).execute(&mut *connection).await?;
     sqlx::query(
         "INSERT INTO account_device_accounts(session_id,browser_id,handle) VALUES($1,$2,$3)",
     )
@@ -745,4 +760,192 @@ pub(crate) async fn issue_account_session(
     .await?
     .ok_or_else(denied)?;
     Ok(CompletedSignIn { session, devices })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::postgres::PersistenceError;
+
+    fn browser_row(
+        revision: i64,
+        pending: Option<&str>,
+        until: Option<i64>,
+    ) -> Browser {
+        Browser {
+            revision,
+            active: None,
+            pending: pending.map(str::to_owned),
+            until,
+        }
+    }
+
+    fn business(result: TxResult<()>) -> BusinessError {
+        match result.unwrap_err() {
+            PgTransactionError::Business(error) => error,
+            PgTransactionError::Persistence(error) => {
+                panic!("expected business error, got persistence {error:?}")
+            }
+        }
+    }
+
+    // DB-free parity: `finish` is the exact error envelope every account
+    // caller maps a transaction outcome to. A business error passes
+    // through untouched; any persistence failure collapses to the one
+    // retained 503 body, never leaking SQL or driver detail.
+    #[test]
+    fn finish_preserves_business_errors_and_collapses_persistence_errors() {
+        assert_eq!(finish(Ok(7_u32)).unwrap(), 7);
+
+        let denied = finish::<()>(Err(denied().into())).unwrap_err();
+        assert_eq!(denied.kind, FailureKind::Unauthenticated);
+        assert_eq!(denied.code, "INVALID_EMAIL_OR_PASSWORD");
+        assert_eq!(
+            denied.message,
+            "Check your email, password or approved Directory sign-in."
+        );
+
+        let unavailable =
+            finish::<()>(Err(PgTransactionError::Persistence(PersistenceError::new(
+                "ACCOUNT_TEST_SQLSTATE",
+            ))))
+            .unwrap_err();
+        assert_eq!(unavailable.kind, FailureKind::Unavailable);
+        assert_eq!(unavailable.code, "ACCOUNT_PERSISTENCE_UNAVAILABLE");
+        assert_eq!(
+            unavailable.message,
+            "Account authentication is temporarily unavailable."
+        );
+    }
+
+    #[test]
+    fn authority_lock_options_are_the_single_account_lock() {
+        let options = options();
+        let lock = options.session_lock.expect("account authority lock");
+        assert_eq!(lock.namespace, "erpx-account-authority-v1");
+        assert_eq!(lock.key, "control");
+        assert!(!options.prefer_indexed_reads);
+    }
+
+    // TS `check(browser, revision)`: a mismatched revision is the exact
+    // 409 DEVICE_ACCOUNTS_CHANGED body. The Rust range guard additionally
+    // rejects revisions at/above MAX_DEVICE_REVISION before the CAS
+    // updates (`revision<$4`) could overflow the JS-safe bound.
+    #[test]
+    fn revision_rejects_mismatch_and_out_of_range_revisions() {
+        assert!(revision(&browser_row(3, None, None), Some(3), 100).is_ok());
+        assert!(revision(&browser_row(0, None, None), None, 100).is_ok());
+
+        for (row_revision, expected) in [
+            (3_i64, Some(2_i64)),
+            (MAX_DEVICE_REVISION, Some(MAX_DEVICE_REVISION)),
+            (-1, Some(-1)),
+            (-1, None),
+        ] {
+            let error = business(revision(
+                &browser_row(row_revision, None, None),
+                expected,
+                100,
+            ));
+            assert_eq!(error.kind, FailureKind::Conflict);
+            assert_eq!(error.code, "DEVICE_ACCOUNTS_CHANGED");
+            assert_eq!(
+                error.message,
+                "Your saved accounts changed. Review the current accounts and try again."
+            );
+        }
+    }
+
+    // TS `check` pending fence: block only while a pending nonce is
+    // unexpired (`pending_until > now`, strict). At the exact expiry
+    // instant, with no expiry, or with no nonce, the fence is open.
+    #[test]
+    fn revision_blocks_only_an_unexpired_pending_sign_in() {
+        let error = business(revision(&browser_row(1, Some("nonce"), Some(101)), Some(1), 100));
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "ACCOUNT_SIGN_IN_PENDING");
+        assert_eq!(
+            error.message,
+            "Finish the current sign-in before changing saved accounts."
+        );
+
+        assert!(revision(&browser_row(1, Some("nonce"), Some(100)), Some(1), 100).is_ok());
+        assert!(revision(&browser_row(1, Some("nonce"), None), Some(1), 100).is_ok());
+        assert!(revision(&browser_row(1, None, Some(101)), Some(1), 100).is_ok());
+    }
+
+    // The capacity count is the retained TS `saved()` live set without
+    // the presenting proof: account audience, configured environment,
+    // parentless binding authenticated at or before now, absolute expiry
+    // after now and within authenticated+43200000, session unexpired.
+    // Future-authenticated or over-cap bindings never counted in TS, so
+    // they must not consume one of the five slots here either.
+    #[test]
+    fn saved_account_capacity_sql_matches_retained_ts_live_predicates() {
+        assert_eq!(
+            SQL_SAVED_ACCOUNT_USER_IDS,
+            "SELECT s.\"userId\" FROM account_device_accounts a JOIN session s ON s.id=a.session_id JOIN sso_session_bindings b ON b.session_id=s.id WHERE a.browser_id=$1 AND b.audience='account' AND b.environment=$2 AND b.parent_session_id IS NULL AND b.authenticated_at<=$3 AND b.absolute_expires_at>$3 AND b.absolute_expires_at<=b.authenticated_at+43200000 AND s.\"expiresAt\"::timestamptz>to_timestamp($3::double precision/1000)"
+        );
+        assert_eq!(SESSION_LIFETIME_MS, 43_200_000);
+    }
+
+    #[test]
+    fn credential_and_browser_read_sql_keep_exact_bindings() {
+        assert_eq!(
+            SQL_BROWSER,
+            "SELECT revision,active_session_id,pending_nonce,pending_until FROM account_device_browsers WHERE id=$1"
+        );
+        assert_eq!(
+            SQL_CREDENTIAL,
+            r#"SELECT u.id,u.name,u.email,u.image,u."emailVerified" verified,a.password,COALESCE(p.status,'active') status FROM "user" u JOIN account a ON a."userId"=u.id AND a."providerId"='credential' AND a."accountId"=u.id AND a.issuer='local:credential' LEFT JOIN principals p ON p.user_id=u.id WHERE lower(u.email)=$1 LIMIT 2"#
+        );
+    }
+
+    // TS `release` clears the pending fence only on the exact nonce CAS;
+    // the throttle upsert keeps the retained 60s window reset.
+    #[test]
+    fn throttle_and_release_sql_keep_exact_window_and_nonce_cas() {
+        assert_eq!(
+            SQL_THROTTLE_SIGN_IN,
+            r#"INSERT INTO "rateLimit"(id,key,count,"lastRequest") VALUES($1,$1,1,$2) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN "rateLimit"."lastRequest"<=$2-60000 THEN 1 ELSE "rateLimit".count+1 END,"lastRequest"=$2 RETURNING count"#
+        );
+        assert_eq!(
+            SQL_RELEASE_SIGN_IN_PENDING,
+            "UPDATE account_device_browsers SET pending_nonce=NULL,pending_until=NULL WHERE id=$1 AND pending_nonce=$2"
+        );
+    }
+
+    // Issued central sessions register the retained account-audience
+    // binding (parentless: no parent column, so NULL) for the configured
+    // environment, authenticated_at=now and absolute expiry=now+12h; the
+    // session row carries the same expiry instant. Holding sign-out
+    // resolves child -> parent -> browser under the exact environment.
+    #[test]
+    fn issued_session_and_sign_out_sql_keep_exact_audience_bindings() {
+        assert_eq!(
+            SQL_ISSUE_ACCOUNT_BINDING,
+            "INSERT INTO sso_session_bindings(session_id,audience,environment,authenticated_at,absolute_expires_at) VALUES($1,'account',$2,$3,$4)"
+        );
+        assert_eq!(
+            SQL_ISSUE_ACCOUNT_SESSION,
+            r#"INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","userId") VALUES($1,to_char(to_timestamp($2::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$3,to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$5)"#
+        );
+        assert_eq!(
+            SQL_SIGN_OUT_PARENT,
+            "SELECT parent_session_id FROM sso_session_bindings WHERE session_id=$1 AND environment=$2"
+        );
+        assert_eq!(
+            SQL_SIGN_OUT_BROWSER,
+            "SELECT browser_id FROM account_device_accounts WHERE session_id=$1"
+        );
+    }
+
+    // Retained TS device constants: five saved accounts, a 2-minute
+    // sign-in reservation (`now + 120000`), and the JS-safe revision cap.
+    #[test]
+    fn device_limits_match_retained_ts_constants() {
+        assert_eq!(MAXIMUM_SAVED_ACCOUNTS, 5);
+        assert_eq!(SIGN_IN_RESERVATION_MS, 120_000);
+        assert_eq!(MAX_DEVICE_REVISION, 9_007_199_254_740_991);
+    }
 }
