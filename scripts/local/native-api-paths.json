@@ -949,6 +949,50 @@
     {
       "method": "POST",
       "path": "assets/financial-assets/disposals/{id}/cancel"
+    },
+    {
+      "method": "GET",
+      "path": "requests"
+    },
+    {
+      "method": "POST",
+      "path": "requests"
+    },
+    {
+      "method": "GET",
+      "path": "requests/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "requests/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "requests/{id}/actions"
+    },
+    {
+      "method": "GET",
+      "path": "requests/{id}/ai"
+    },
+    {
+      "method": "POST",
+      "path": "requests/{id}/ai"
+    },
+    {
+      "method": "GET",
+      "path": "collaboration"
+    },
+    {
+      "method": "POST",
+      "path": "collaboration"
+    },
+    {
+      "method": "GET",
+      "path": "operations"
+    },
+    {
+      "method": "POST",
+      "path": "operations"
     }
   ],
   "platform": [
