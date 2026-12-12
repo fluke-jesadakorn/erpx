@@ -381,7 +381,15 @@ async fn upload_handler(
     let headers = request.headers().clone();
     let body = match to_bytes(request.into_body(), MAX_EVIDENCE_BYTES + 1).await {
         Ok(body) => body,
-        Err(_) => return error_response(file_too_large()),
+        Err(_) => {
+            // Retained TS validates origin/key/mime before the size bound,
+            // so an oversize body goes through the same transport checks
+            // (only its length is consulted) instead of answering 413 first.
+            let oversize = vec![0u8; MAX_EVIDENCE_BYTES + 1];
+            return state
+                .upload(&headers, &holding_slug, query.as_deref(), &oversize)
+                .await;
+        }
     };
     state.upload(&headers, &holding_slug, query.as_deref(), &body).await
 }
@@ -804,5 +812,240 @@ mod tests {
             block_on(state.download(&h, "acme", "ev-1", None)),
             StatusCode::FORBIDDEN, "FORBIDDEN", "Evidence is private to Platform billing.",
         );
+    }
+
+    // --- Router wire parity (raw HTTP against the composed router) ---
+
+    const HOST: &str = "holding.erpxbrowser.test:3102";
+    const ORIGIN: &str = "http://127.0.0.1:3102";
+    const UPLOAD_ROUTE: &str = "/api/v1/holdings/acme/billing/evidence";
+    const DOWNLOAD_ROUTE: &str = "/api/v1/holdings/acme/billing/evidence/ev-1";
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = billing_evidence_transfer_router(vec![BillingEvidenceTransferHttpTarget {
+            host: HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ORIGIN.into(),
+            backend: fake,
+        }])
+        .unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: &[u8]) -> (u16, String, Vec<u8>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_lowercase();
+        let body = bytes
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .map_or_else(Vec::new, |at| bytes[at + 4..].to_vec());
+        (status, head, body)
+    }
+
+    fn assert_secured(head: &str) {
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+    }
+
+    fn upload_request(
+        route: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        mime: &str,
+        body: &[u8],
+    ) -> Vec<u8> {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        let key = key.map_or_else(String::new, |value| format!("Idempotency-Key: {value}\r\n"));
+        let mut raw = format!(
+            "POST {route} HTTP/1.1\r\nHost: {HOST}\r\n{origin}{key}Content-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        raw.extend_from_slice(body);
+        raw
+    }
+
+    #[tokio::test]
+    async fn router_upload_and_download_pin_exact_wire_contract() {
+        let fake = Arc::new(Fake::default());
+        let addr = serve_router(fake.clone()).await;
+
+        let raw = upload_request(
+            UPLOAD_ROUTE,
+            Some(ORIGIN),
+            Some("billing:evidence:1"),
+            "application/pdf",
+            &[1, 2, 3],
+        );
+        let (status, head, body) = http_raw(addr, &raw).await;
+        assert_eq!(status, 202);
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert_secured(&head);
+        assert_eq!(
+            body,
+            br#"{"context":{"companyId":"acme-co"},"data":{"id":"ev-1","state":"quarantined"}}"#
+        );
+
+        let raw = format!(
+            "GET {DOWNLOAD_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n"
+        );
+        let (status, head, body) = http_raw(addr, raw.as_bytes()).await;
+        assert_eq!(status, 200);
+        assert!(head.contains("content-type: application/pdf"), "{head}");
+        assert!(
+            head.contains("content-disposition: attachment; filename*=utf-8''my%20invoice.pdf"),
+            "{head}"
+        );
+        assert_secured(&head);
+        assert_eq!(body, vec![1, 2, 3]);
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["upload:acme:application/pdf:evidence", "download:acme:ev-1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn router_transport_errors_pin_exact_bytes_codes_and_order() {
+        let fake = Arc::new(Fake::default());
+        let addr = serve_router(fake.clone()).await;
+
+        let cases: Vec<(Vec<u8>, u16, String)> = vec![
+            (
+                upload_request(UPLOAD_ROUTE, Some(ORIGIN), None, "application/pdf", &[1]),
+                422,
+                exact_error("KEY_REQUIRED", "Upload command key required."),
+            ),
+            (
+                upload_request(
+                    UPLOAD_ROUTE,
+                    Some("https://evil.example"),
+                    Some("billing:evidence:1"),
+                    "application/pdf",
+                    &[1],
+                ),
+                403,
+                exact_error("ORIGIN_FORBIDDEN", "Use the application origin."),
+            ),
+            (
+                upload_request(
+                    "/api/v1/holdings/other/billing/evidence",
+                    Some(ORIGIN),
+                    Some("billing:evidence:1"),
+                    "application/pdf",
+                    &[1],
+                ),
+                404,
+                exact_error("NOT_FOUND", "Not found."),
+            ),
+            (
+                upload_request(
+                    &format!("{UPLOAD_ROUTE}?holdingId=h001"),
+                    Some(ORIGIN),
+                    Some("billing:evidence:1"),
+                    "application/pdf",
+                    &[1],
+                ),
+                422,
+                exact_error("BILLING_REQUEST_INVALID", "Use one bounded Billing request."),
+            ),
+        ];
+        for (raw, status, expected) in cases {
+            let (got, head, body) = http_raw(addr, &raw).await;
+            assert_eq!(got, status, "{expected}");
+            assert_secured(&head);
+            assert_eq!(body, expected.as_bytes(), "{expected}");
+        }
+
+        // Duplicate Idempotency-Key headers are rejected before the backend.
+        let dup = "POST /api/v1/holdings/acme/billing/evidence HTTP/1.1\r\nHost: holding.erpxbrowser.test:3102\r\nIdempotency-Key: billing:evidence:1\r\nIdempotency-Key: billing:evidence:2\r\nContent-Type: application/pdf\r\nContent-Length: 1\r\nConnection: close\r\n\r\n1";
+        let (status, _head, body) = http_raw(addr, dup.as_bytes()).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            exact_error("BILLING_REQUEST_INVALID", "Use one bounded Billing request.").as_bytes()
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn router_oversize_body_validates_transport_before_413() {
+        let fake = Arc::new(Fake::default());
+        let addr = serve_router(fake.clone()).await;
+        let big = vec![0u8; MAX_EVIDENCE_BYTES + 2];
+
+        // Retained TS order: key/mime precede the size bound.
+        let raw = upload_request(UPLOAD_ROUTE, Some(ORIGIN), None, "application/pdf", &big);
+        let (status, _head, body) = http_raw(addr, &raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            exact_error("KEY_REQUIRED", "Upload command key required.").as_bytes()
+        );
+
+        let raw = upload_request(
+            UPLOAD_ROUTE,
+            Some(ORIGIN),
+            Some("billing:evidence:1"),
+            "application/pdf",
+            &big,
+        );
+        let (status, head, body) = http_raw(addr, &raw).await;
+        assert_eq!(status, 413);
+        assert_secured(&head);
+        assert_eq!(
+            body,
+            exact_error("FILE_TOO_LARGE", "Maximum 10 MiB.").as_bytes()
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn router_method_and_unknown_route_use_axum_defaults() {
+        let fake = Arc::new(Fake::default());
+        let addr = serve_router(fake).await;
+
+        for raw in [
+            format!("GET {UPLOAD_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n"),
+            format!("POST {DOWNLOAD_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
+            format!("DELETE {UPLOAD_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n"),
+        ] {
+            let (status, _head, body) = http_raw(addr, raw.as_bytes()).await;
+            assert_eq!(status, 405, "{raw}");
+            assert!(body.is_empty(), "{raw}");
+        }
+
+        let raw = format!(
+            "GET /api/v1/holdings/acme/billing/unknown HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _head, body) = http_raw(addr, raw.as_bytes()).await;
+        assert_eq!(status, 404);
+        assert!(body.is_empty());
     }
 }
