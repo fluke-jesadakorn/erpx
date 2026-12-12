@@ -848,6 +848,10 @@ mod tests {
 
     #[tokio::test]
     async fn refund_status_and_context_reads() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping refund_status_and_context_reads: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(2, |pool| async move {
             seed(&pool).await;
             let mut connection = pool.raw().acquire().await.unwrap();

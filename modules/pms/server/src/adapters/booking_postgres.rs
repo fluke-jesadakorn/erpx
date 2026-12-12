@@ -1916,6 +1916,10 @@ mod tests {
 
     #[tokio::test]
     async fn booking_mail_postgres_lifecycle() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping booking_mail_postgres_lifecycle: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(2, |pool| async move {
             seed(&pool).await;
             let config = PmsBookingMailConfig::new(
@@ -2109,6 +2113,10 @@ mod tests {
 
     #[tokio::test]
     async fn public_booking_postgres_round_trip() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping public_booking_postgres_round_trip: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         use crate::domain::room_board::PmsRecord;
         fixture::with_database(2, |pool| async move {
             seed(&pool).await;

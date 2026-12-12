@@ -599,6 +599,10 @@ mod tests {
 
     #[tokio::test]
     async fn stripe_refund_repository_round_trip() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping stripe_refund_repository_round_trip: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(2, |pool| async move {
             seed(&pool).await;
             let mut connection = pool.raw().acquire().await.unwrap();
