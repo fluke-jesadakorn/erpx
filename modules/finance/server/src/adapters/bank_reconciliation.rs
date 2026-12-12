@@ -120,7 +120,7 @@ async fn account(
     .bind(actor.company_id.as_str())
     .fetch_optional(&mut *c)
     .await?
-    .ok_or_else(|| invalid("BANK_ACCOUNT_INVALID", "Select an active cash or bank account from the primary book."))?;
+    .ok_or_else(|| invalid("BANK_ACCOUNT_INVALID", "Select an active cash or bank account from the primary book. Secondary books use the same business statement."))?;
     let account: Value = row.try_get("account")?;
     Ok((
         account.clone(),
@@ -383,12 +383,6 @@ pub async fn prepare_bank_import(
     clock: &impl Clock,
 ) -> Result<PreparedBankImport, Error> {
     serializable(c).await?;
-    if input.rows.is_empty() || input.rows.len() > 500 {
-        return Err(invalid(
-            "STATEMENT_SIZE",
-            "Import between one and 500 statement rows.",
-        ));
-    }
     let hash = digest(input)?;
     let replay = receipt(c, key, &hash).await?;
     if replay.is_some() {
@@ -405,6 +399,12 @@ pub async fn prepare_bank_import(
             at: 0,
             replay,
         });
+    }
+    if input.rows.len() > 500 {
+        return Err(invalid(
+            "STATEMENT_SIZE",
+            "Import at most 500 statement rows.",
+        ));
     }
     let (_, base, currency) = account(c, actor, &input.bank_account).await?;
     money_scale(c, actor.company_id.as_str(), &currency).await?;
@@ -644,4 +644,165 @@ pub async fn read_bank_workspace(
     .fetch_all(&mut *c)
     .await?;
     Ok(json!({"statements":statements,"transactions":rows,"payments":payments}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_shared_server::public::{AssignmentId, CompanyId, HoldingId, UserId};
+
+    fn import_input() -> BankImportInput {
+        BankImportInput {
+            bank_account: "bank".into(),
+            statement_number: "ST-1".into(),
+            statement_date: "2026-01-31".into(),
+            opening: "0.00".into(),
+            closing: "15.00".into(),
+            closing_fx_rate: Some("1.0".into()),
+            source_hash: "hash-1".into(),
+            rows: vec![BankImportRow {
+                external_id: "EXT-1".into(),
+                transaction_date: "2026-01-05".into(),
+                description: Some("Customer settlement".into()),
+                amount: "15.00".into(),
+                currency: "THB".into(),
+            }],
+        }
+    }
+
+    #[test]
+    fn import_input_serializes_exact_camel_case_body() {
+        assert_eq!(
+            serde_json::to_string(&import_input()).unwrap(),
+            r#"{"bankAccount":"bank","statementNumber":"ST-1","statementDate":"2026-01-31","opening":"0.00","closing":"15.00","closingFxRate":"1.0","sourceHash":"hash-1","rows":[{"externalId":"EXT-1","transactionDate":"2026-01-05","description":"Customer settlement","amount":"15.00","currency":"THB"}]}"#
+        );
+    }
+
+    #[test]
+    fn import_input_omits_none_optionals() {
+        let mut input = import_input();
+        input.closing_fx_rate = None;
+        input.rows[0].description = None;
+        assert_eq!(
+            serde_json::to_string(&input).unwrap(),
+            r#"{"bankAccount":"bank","statementNumber":"ST-1","statementDate":"2026-01-31","opening":"0.00","closing":"15.00","sourceHash":"hash-1","rows":[{"externalId":"EXT-1","transactionDate":"2026-01-05","amount":"15.00","currency":"THB"}]}"#
+        );
+    }
+
+    #[test]
+    fn import_input_deserializes_ts_body_and_ignores_unknown_fields() {
+        let input: BankImportInput = serde_json::from_str(
+            r#"{"settlementPaymentId":"pay-1","bankAccount":"bank","statementNumber":"ST-1","statementDate":"2026-01-31","opening":"0.00","closing":"15.00","sourceHash":"hash-1","rows":[{"externalId":"EXT-1","transactionDate":"2026-01-05","amount":"15.00","currency":"THB"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(input.bank_account, "bank");
+        assert_eq!(input.closing_fx_rate, None);
+        assert_eq!(input.rows[0].description, None);
+    }
+
+    #[test]
+    fn reconcile_input_round_trips_exact_body_and_ignores_attachments() {
+        let input: BankReconcileInput = serde_json::from_str(
+            r#"{"expectedVersion":1,"matchedType":"payment","matchedId":"bank-payment","proof":"Reviewed the statement row against the released receipt.","attachmentSetIds":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(input.expected_version, 1);
+        assert_eq!(input.matched_type, "payment");
+        assert_eq!(input.matched_id, "bank-payment");
+        assert_eq!(
+            serde_json::to_string(&input).unwrap(),
+            r#"{"expectedVersion":1,"matchedType":"payment","matchedId":"bank-payment","proof":"Reviewed the statement row against the released receipt."}"#
+        );
+    }
+
+    #[test]
+    fn digest_is_sha256_of_the_exact_serialized_input() {
+        let input = import_input();
+        let literal = r#"{"bankAccount":"bank","statementNumber":"ST-1","statementDate":"2026-01-31","opening":"0.00","closing":"15.00","closingFxRate":"1.0","sourceHash":"hash-1","rows":[{"externalId":"EXT-1","transactionDate":"2026-01-05","description":"Customer settlement","amount":"15.00","currency":"THB"}]}"#;
+        let expected = format!("{:x}", Sha256::digest(literal.as_bytes()));
+        assert_eq!(digest(&input).unwrap(), expected);
+        assert_eq!(expected.len(), 64);
+        let mut changed = import_input();
+        changed.source_hash = "hash-2".into();
+        assert_ne!(digest(&changed).unwrap(), expected);
+    }
+
+    #[test]
+    fn invalid_and_conflict_carry_exact_code_message_and_kind() {
+        let PgTransactionError::Business(size) =
+            invalid("STATEMENT_SIZE", "Import at most 500 statement rows.")
+        else {
+            panic!("expected business error");
+        };
+        assert_eq!(
+            (size.kind, size.code, size.message),
+            (
+                FailureKind::InvalidInput,
+                "STATEMENT_SIZE",
+                "Import at most 500 statement rows."
+            )
+        );
+        let PgTransactionError::Business(account) = invalid(
+            "BANK_ACCOUNT_INVALID",
+            "Select an active cash or bank account from the primary book. Secondary books use the same business statement.",
+        ) else {
+            panic!("expected business error");
+        };
+        assert_eq!(
+            (account.kind, account.code, account.message),
+            (
+                FailureKind::InvalidInput,
+                "BANK_ACCOUNT_INVALID",
+                "Select an active cash or bank account from the primary book. Secondary books use the same business statement."
+            )
+        );
+        let PgTransactionError::Business(duplicate) = conflict(
+            "DUPLICATE_STATEMENT",
+            "This statement was already imported.",
+        ) else {
+            panic!("expected business error");
+        };
+        assert_eq!(
+            (duplicate.kind, duplicate.code, duplicate.message),
+            (
+                FailureKind::Conflict,
+                "DUPLICATE_STATEMENT",
+                "This statement was already imported."
+            )
+        );
+    }
+
+    #[test]
+    fn journal_error_remaps_to_the_bank_amount_message() {
+        let original = journal_minor("not-money", 2).unwrap_err();
+        let PgTransactionError::Business(error) = journal_error(original.clone()) else {
+            panic!("expected business error");
+        };
+        assert_eq!(error.kind, original.kind);
+        assert_eq!(error.code, original.code);
+        assert_eq!(error.message, "The bank statement amount is invalid.");
+    }
+
+    #[test]
+    fn statement_id_is_bound_to_the_command_key() {
+        let plan = PreparedBankImport {
+            actor: FinanceActor {
+                user_id: UserId::new("fixture-a").unwrap(),
+                holding_id: HoldingId::new("h001").unwrap(),
+                company_id: CompanyId::new("company").unwrap(),
+                assignment_id: AssignmentId::new("bank-fixture").unwrap(),
+            },
+            key: "bank-import-1".into(),
+            input: import_input(),
+            amounts: Vec::new(),
+            opening: 0,
+            closing: 0,
+            rate: 1_000_000,
+            base_closing: 0,
+            hash: "hash".into(),
+            at: 0,
+            replay: None,
+        };
+        assert_eq!(plan.statement_id(), "statement-bank-import-1");
+    }
 }
