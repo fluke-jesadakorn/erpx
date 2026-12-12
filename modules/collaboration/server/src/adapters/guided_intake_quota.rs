@@ -90,6 +90,39 @@ mod tests {
 
     #[test]
     fn count_sql_is_month_bound() {
-        assert!(SOCIAL_MONTHLY_USAGE_COUNT_SQL.contains("company_id=$1 AND month=$2"));
+        assert_eq!(
+            SOCIAL_MONTHLY_USAGE_COUNT_SQL,
+            "SELECT count(*)::bigint FROM social_ai_usage WHERE company_id=$1 AND month=$2"
+        );
+    }
+
+    #[test]
+    fn predicate_fragment_matches_the_retained_registry_arm() {
+        // The retained TS `guard4` delegate staged the native
+        // `ag_guard_guided_intake_quota` registry SQL; its Social arm is
+        // this fragment with `?` binds at positions 3-4 of the 9-bind
+        // guard. Standalone, the same arm renumbers to `$1`/`$2`.
+        const REGISTRY: &str =
+            include_str!("../../../../agent/server/src/adapters/native_read_sql.rs");
+        let retained_arm = "(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?)";
+        assert!(REGISTRY.contains(retained_arm));
+        assert_eq!(
+            ASSISTANT_QUOTA_MONTHLY_PREDICATE_SQL,
+            retained_arm
+                .replace("company_id=?", "company_id=$1")
+                .replace("month=?", "month=$2")
+        );
+    }
+
+    #[test]
+    fn wire_shape_and_verbatim_binds_are_pinned() {
+        let statement = collaboration_monthly_quota_guard("key:guard", "company ", "2026-11");
+        assert_eq!(
+            serde_json::to_string(&statement).unwrap(),
+            r#"{"key":"key:guard","label":"assistant-quota","sql":"(SELECT count(*) FROM social_ai_usage WHERE company_id=$1 AND month=$2)","values":["company ","2026-11"]}"#
+        );
+        // Binds pass through verbatim, as the retained `guard4` delegate
+        // forwarded company/month unchanged.
+        assert_eq!(statement.values, vec![json!("company "), json!("2026-11")]);
     }
 }
