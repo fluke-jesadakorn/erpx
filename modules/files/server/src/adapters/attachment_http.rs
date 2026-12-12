@@ -13,7 +13,7 @@ use crate::domain::attachment_read::{
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
+    StatusCode, body::to_bytes, header, routing::get, routing::post, routing::put, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_projects_server::public::project_attachment_read_http::{
@@ -87,6 +87,22 @@ pub struct AttachmentLinkHttpRequest<'a> {
     pub source_link_id: &'a str,
     pub caption: Option<&'a str>,
     pub command_key: &'a str,
+}
+
+/// One bounded generic upload completion (Stage 1: starter owners,
+/// non-compatibility and compatibility stage-for-domain only). The router
+/// proves exact Host/slug, Origin shape, header uniqueness and the 10 MiB
+/// body bound; the composition backend owns the current WorkContext, the
+/// universal-reservation load, target read/write authorization, the
+/// conditional quarantine put, replay-by-checksum and the scan-now drain.
+pub struct AttachmentUploadHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub upload_id: &'a str,
+    pub content_type: Option<&'a str>,
+    pub content_length: Option<&'a str>,
+    pub bytes: &'a [u8],
 }
 
 pub struct PmsRecordBindHttpError {
@@ -225,6 +241,20 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
     ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
         Box::pin(async { Err(content_unavailable()) })
     }
+    /// Generic (non-Project, non-specialized) link content. Return `None`
+    /// only when no native Generic authority is mounted behind this seam or
+    /// the link is outside the Generic owner; the router maps `None` to
+    /// 204 so the shared dispatcher keeps its existing fallback instead of
+    /// serving bytes without authority. The reply filename is the wire
+    /// filename: the preview variant already carries the `preview-`
+    /// prefix (as `content_http_reply` produces from the generic content
+    /// use case) and the router adds no second prefix.
+    fn shared_generic_content<'a>(
+        &'a self,
+        _: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async { Ok(None) })
+    }
     fn withdraw<'a>(
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
@@ -242,6 +272,18 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
     fn link_existing<'a>(
         &'a self,
         _: AttachmentLinkHttpRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
+    /// Generic bare upload completion (Stage 1 starter owners only:
+    /// non-compatibility and compatibility stage-for-domain, including the
+    /// scan-now gate) stays fail-closed until the composition backend
+    /// mounts the serializable complete+scan execution behind this seam.
+    /// Deferred owners (leave, finance-version, publication brands,
+    /// compatibility bind) are refused by the Stage-1 plan, never guessed.
+    fn complete_generic_upload<'a>(
+        &'a self,
+        _: AttachmentUploadHttpRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
         Box::pin(async { Err(content_unavailable()) })
     }
@@ -381,6 +423,20 @@ fn created(body: Value) -> Response {
 
 fn bounded(body: Value) -> Response {
     let mut response = (StatusCode::OK, Json(body)).into_response();
+    for (name, value) in [
+        (header::CACHE_CONTROL, "private, no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+fn accepted(body: Value) -> Response {
+    let mut response = (StatusCode::ACCEPTED, Json(body)).into_response();
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
         (header::REFERRER_POLICY, "no-referrer"),
@@ -722,6 +778,25 @@ fn verified_link_content_response(
     Ok(response)
 }
 
+/// Generic shared-link wire shaping. Mirrors the retained generic route
+/// headers exactly (`Content-Type`, disposition, `private, no-store`,
+/// `nosniff`, `Accept-Ranges: none`, inline-only CSP) with no media
+/// allowlist and no extra prefix: the generic use case already names the
+/// preview wire filename.
+fn verified_generic_content_response(
+    reply: AttachmentContentHttpReply,
+    variant: &str,
+) -> Result<Response, BusinessError> {
+    if reply.inline != (variant == "preview") || reply.filename.is_empty() {
+        return Err(content_unavailable());
+    }
+    let mut response = verified_content_response(reply)?;
+    let headers = response.headers_mut();
+    headers.remove("x-erpx-checksum-sha256");
+    headers.remove(header::REFERRER_POLICY);
+    Ok(response)
+}
+
 fn ordinary_content_response(
     mut reply: AttachmentContentHttpReply,
     variant: &str,
@@ -732,7 +807,11 @@ fn ordinary_content_response(
     if reply.inline && let Some(original) = reply.filename.strip_prefix("preview-") {
         reply.filename = original.to_owned();
     }
-    let mut response = content_response(reply, variant)?;
+    // Retained generic route parity: the ordinary (public) wire serves any
+    // non-empty stored media type that passed the content selection gates
+    // (csv/xlsx/docx originals included). The private strict path keeps the
+    // `content_response` allowlist. Byte/checksum verification still applies.
+    let mut response = verified_content_response(reply)?;
     let headers = response.headers_mut();
     headers.remove(HeaderName::from_static("x-erpx-checksum-sha256"));
     headers.remove(header::REFERRER_POLICY);
@@ -746,19 +825,19 @@ fn ordinary_content_response(
 pub fn attachment_read_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, true, false, false, false, false)
+    routes(targets, true, true, false, false, false, false, false)
 }
 
 pub fn attachment_read_router_without_withdraw(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, false, false, false, false, false)
+    routes(targets, true, false, false, false, false, false, false)
 }
 
 pub fn attachment_withdraw_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, true, true, false, false, false)
+    routes(targets, false, true, true, false, false, false, false)
 }
 
 /// Bare-path generic `POST /attachment-sets` create. Kept on its own router
@@ -767,7 +846,7 @@ pub fn attachment_withdraw_router(
 pub fn attachment_create_set_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, false, true, false)
+    routes(targets, false, false, false, false, true, false, false)
 }
 
 /// Generic `POST /attachment-sets/{setId}/links` reuse. Kept on its own
@@ -775,13 +854,25 @@ pub fn attachment_create_set_router(
 pub fn attachment_link_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, false, false, true)
+    routes(targets, false, false, false, false, false, true, false)
+}
+
+/// Generic bare `PUT /uploads/{uploadId}/content` completion (Stage 1
+/// starter owners). Kept on its own router so composition can mount it
+/// beside the create/link routers without changing either one's
+/// registered verbs. Not mounted by composition in this stage: the
+/// retained TS handler stays authoritative until the execution backend
+/// and the gateway flip land.
+pub fn attachment_upload_router(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, false, false, false, false, false, false, true)
 }
 
 pub fn pms_record_bind_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, true, false, false)
+    routes(targets, false, false, false, true, false, false, false)
 }
 
 fn routes(
@@ -792,6 +883,7 @@ fn routes(
     pms_record_bind: bool,
     create_set: bool,
     link_existing: bool,
+    upload: bool,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -842,6 +934,9 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-brand-content",
             get(shared_brand_content),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-generic-content",
+            get(shared_generic_content),
         );
     }
     if create_set {
@@ -854,6 +949,12 @@ fn routes(
         router = router.route(
             "/api/v1/holdings/{holding_slug}/attachment-sets/{set_id}/links",
             post(link_existing_attachment),
+        );
+    }
+    if upload {
+        router = router.route(
+            "/api/v1/holdings/{holding_slug}/uploads/{upload_id}/content",
+            put(upload_content),
         );
     }
     if reads {
@@ -1073,6 +1174,83 @@ async fn create_attachment_set(
             *response.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
             response
         }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn upload_content(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, upload_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        let target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some_and(|value| !value.is_empty()) {
+            return Err(malformed());
+        }
+        // Retained bare route: a present Origin must equal the public
+        // origin; an absent Origin is not rejected at the router (the
+        // backend still owns current WorkContext resolution).
+        let origin = unique_header(&headers, header::ORIGIN)?;
+        if origin.is_some_and(|origin| origin != target.origin) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        if !valid_link_id(&upload_id) {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "UPLOAD_NOT_FOUND",
+                "Upload intent was not migrated to an authorized attachment set.",
+            ));
+        }
+        let content_type =
+            unique_header(&headers, header::CONTENT_TYPE)?.map(str::to_owned);
+        let content_length =
+            unique_header(&headers, header::CONTENT_LENGTH)?.map(str::to_owned);
+        // Retained bound is the reservation's declared bytes; the router
+        // enforces only the outer 10 MiB transport bound and the backend
+        // preflight enforces the exact declared match.
+        let bytes = to_bytes(request.into_body(), CONTENT_BODY_LIMIT)
+            .await
+            .map_err(|_| {
+                BusinessError::invalid(
+                    "UPLOAD_SIZE",
+                    "Content-Length must exactly match the bounded file reservation.",
+                )
+            })?;
+        target
+            .backend
+            .complete_generic_upload(AttachmentUploadHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                upload_id: &upload_id,
+                content_type: content_type.as_deref(),
+                content_length: content_length.as_deref(),
+                bytes: &bytes,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => accepted(reply.value()),
+        // The bare route's scan gate is 423 Locked and its MinIO-full
+        // refusal is 507; both codes ride the Conflict/Unavailable kinds
+        // in-process and are mapped back to their wire statuses here.
+        Err(error) if error.code == "ATTACHMENT_NOT_AVAILABLE" => (
+            StatusCode::LOCKED,
+            Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+        )
+            .into_response(),
+        Err(error) if error.code == "UPLOAD_STORAGE_FULL" => (
+            StatusCode::INSUFFICIENT_STORAGE,
+            Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+        )
+            .into_response(),
         Err(error) => error_response(error),
     }
 }
@@ -1484,12 +1662,21 @@ async fn shared_brand_content(
     shared_private_content(state, slug, link_id, request, PrivateContentOwner::Brand).await
 }
 
+async fn shared_generic_content(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    shared_private_content(state, slug, link_id, request, PrivateContentOwner::Generic).await
+}
+
 enum PrivateContentOwner {
     SupplierBill,
     Messaging,
     Incident,
     Ticket,
     Brand,
+    Generic,
 }
 
 async fn shared_private_content(
@@ -1529,6 +1716,7 @@ async fn shared_private_content(
             variant,
             page: None,
         };
+        let generic = matches!(owner, PrivateContentOwner::Generic);
         let reply = match owner {
             PrivateContentOwner::SupplierBill => {
                 target.backend.shared_supplier_bill_content(request).await
@@ -1537,9 +1725,16 @@ async fn shared_private_content(
             PrivateContentOwner::Incident => target.backend.shared_incident_content(request).await,
             PrivateContentOwner::Ticket => target.backend.shared_ticket_content(request).await,
             PrivateContentOwner::Brand => target.backend.shared_brand_content(request).await,
+            PrivateContentOwner::Generic => target.backend.shared_generic_content(request).await,
         };
         reply?
-            .map(|reply| verified_link_content_response(reply, variant))
+            .map(|reply| {
+                if generic {
+                    verified_generic_content_response(reply, variant)
+                } else {
+                    verified_link_content_response(reply, variant)
+                }
+            })
             .transpose()
     }
     .await;
@@ -1608,6 +1803,14 @@ async fn content_by_attachment(
         }
     }) {
         Ok(response) => response,
+        // Retained generic service: a quarantined/rejected source is 423
+        // LOCKED on this wire, not the generic Conflict mapping (mirrors the
+        // shared-private content arm above).
+        Err(error) if error.code == "ATTACHMENT_NOT_AVAILABLE" => (
+            StatusCode::LOCKED,
+            Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+        )
+            .into_response(),
         Err(error) => error_response(error),
     }
 }
@@ -1693,6 +1896,59 @@ mod tests {
                 })
             })
         }
+        fn complete_generic_upload<'a>(
+            &'a self,
+            request: AttachmentUploadHttpRequest<'a>,
+        ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+            self.seen.lock().unwrap().push(format!(
+                "upload|{}|{}|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                request.upload_id,
+                request.content_type.unwrap_or("-"),
+                request.content_length.unwrap_or("-"),
+                request.bytes.len(),
+            ));
+            let upload_id = request.upload_id.to_owned();
+            Box::pin(async move {
+                match upload_id.as_str() {
+                    // Compat scan gate: source is not yet available.
+                    "up-scan" => Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "ATTACHMENT_NOT_AVAILABLE",
+                        "The file did not pass security scanning.",
+                    )),
+                    // Provider storage-full refusal.
+                    "up-full" => Err(BusinessError::new(
+                        FailureKind::Unavailable,
+                        "UPLOAD_STORAGE_FULL",
+                        "File storage is temporarily full. Your draft is saved; try the upload again later.",
+                    )),
+                    // Reservation expired or minted for another actor.
+                    "up-missing" => Err(BusinessError::new(
+                        FailureKind::NotFound,
+                        "UPLOAD_NOT_FOUND",
+                        "Upload intent not found or expired.",
+                    )),
+                    // Compatibility context drift.
+                    "up-compat" => Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "ATTACHMENT_COMPATIBILITY_CONTEXT_CHANGED",
+                        "This legacy upload no longer matches an approved domain binding context.",
+                    )),
+                    _ => Ok(AttachmentReadHttpReply {
+                        data: serde_json::json!({
+                            "uploadIntentId": upload_id,
+                            "attachmentLinkId": "link-1",
+                            "sourceId": format!("attachment-{upload_id}"),
+                            "state": "quarantined",
+                            "status": "scan_pending",
+                        }),
+                        context: serde_json::json!({"holdingSlug": "acme"}),
+                    }),
+                }
+            })
+        }
         fn shared_supplier_bill_content<'a>(
             &'a self,
             request: AttachmentContentHttpByLinkRequest<'a>,
@@ -1732,6 +1988,71 @@ mod tests {
                     inline: preview,
                     body: bytes.to_vec(),
                     checksum_sha256: if request.link_id == "corrupt" {
+                        "0".repeat(64)
+                    } else {
+                        hex::encode(Sha256::digest(bytes))
+                    },
+                }))
+            })
+        }
+        fn shared_generic_content<'a>(
+            &'a self,
+            request: AttachmentContentHttpByLinkRequest<'a>,
+        ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+            self.seen.lock().unwrap().push(format!(
+                "generic|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                request.link_id,
+                request.variant,
+            ));
+            assert_eq!(request.page, None);
+            Box::pin(async move {
+                match request.link_id {
+                    // Outside the Generic owner: the shared dispatcher
+                    // fallback signal.
+                    "other-owner" => return Ok(None),
+                    "generic-quarantined" => {
+                        return Err(BusinessError::new(
+                            FailureKind::Conflict,
+                            "ATTACHMENT_NOT_AVAILABLE",
+                            "The file is still quarantined or was rejected.",
+                        ));
+                    }
+                    "generic-missing-store" => {
+                        return Err(BusinessError::new(
+                            FailureKind::Unavailable,
+                            "FILE_UNAVAILABLE",
+                            "The private file is temporarily unavailable.",
+                        ));
+                    }
+                    "generic-preview-missing" => {
+                        return Err(BusinessError::new(
+                            FailureKind::NotFound,
+                            "ATTACHMENT_PREVIEW_NOT_FOUND",
+                            "A safe preview is not available.",
+                        ));
+                    }
+                    _ => {}
+                }
+                let preview = request.variant == "preview";
+                let bytes = if preview {
+                    PREVIEW
+                } else {
+                    b"name,amount\nfee,100\n"
+                };
+                Ok(Some(AttachmentContentHttpReply {
+                    media_type: if preview { "image/webp" } else { "text/csv" }.into(),
+                    // Wire filename, as the generic use case produces it:
+                    // the preview variant already carries the prefix.
+                    filename: if preview {
+                        "preview-préview (2).csv".into()
+                    } else {
+                        "préview (2).csv".into()
+                    },
+                    inline: preview,
+                    body: bytes.to_vec(),
+                    checksum_sha256: if request.link_id == "generic-corrupt" {
                         "0".repeat(64)
                     } else {
                         hex::encode(Sha256::digest(bytes))
@@ -1795,6 +2116,23 @@ mod tests {
                 request.page.unwrap_or(0)
             ));
             Box::pin(async move {
+                if request.attachment_id == "quarantined" {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "ATTACHMENT_NOT_AVAILABLE",
+                        "The file is still quarantined or was rejected.",
+                    ));
+                }
+                if request.attachment_id == "csv-attachment" {
+                    let bytes = b"name,amount\nfee,100\n";
+                    return Ok(AttachmentContentHttpReply {
+                        media_type: "text/csv".into(),
+                        filename: "résumé fees.csv".into(),
+                        inline: false,
+                        body: bytes.to_vec(),
+                        checksum_sha256: hex::encode(Sha256::digest(bytes)),
+                    });
+                }
                 Ok(AttachmentContentHttpReply {
                     media_type: "image/webp".into(),
                     filename: "preview.png".into(),
@@ -2012,6 +2350,45 @@ mod tests {
         assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
         let corrupted = AttachmentContentHttpReply { body: b"changed".to_vec(), ..preview };
         assert!(ordinary_content_response(corrupted, "preview").is_err());
+
+        // Retained generic route parity: any stored media type that passed
+        // selection is served on the ordinary wire (no private allowlist).
+        for (media_type, filename, body) in [
+            ("text/csv", "résumé fees.csv", b"name,amount\nfee,100\n".as_slice()),
+            (
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "fees.xlsx",
+                b"PK\x03\x04 native sheet".as_slice(),
+            ),
+        ] {
+            let reply = AttachmentContentHttpReply {
+                media_type: media_type.into(),
+                filename: filename.into(),
+                inline: false,
+                body: body.to_vec(),
+                checksum_sha256: hex::encode(Sha256::digest(body)),
+            };
+            let response = ordinary_content_response(reply, "original").unwrap();
+            assert_eq!(response.headers()[header::CONTENT_TYPE], media_type);
+            assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-store");
+            assert_eq!(response.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+            assert_eq!(response.headers()[HeaderName::from_static("accept-ranges")], "none");
+            assert!(!response.headers().contains_key("x-erpx-checksum-sha256"));
+            assert!(!response.headers().contains_key(header::REFERRER_POLICY));
+        }
+        let csv = AttachmentContentHttpReply {
+            media_type: "text/csv".into(),
+            filename: "résumé fees.csv".into(),
+            inline: false,
+            body: b"name,amount\nfee,100\n".to_vec(),
+            checksum_sha256: hex::encode(Sha256::digest(b"name,amount\nfee,100\n")),
+        };
+        let response = ordinary_content_response(csv, "original").unwrap();
+        assert_eq!(
+            response.headers()[header::CONTENT_DISPOSITION],
+            "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9%20fees.csv"
+        );
     }
 
     #[tokio::test]
@@ -2089,6 +2466,75 @@ mod tests {
             seen.lock().unwrap().last().unwrap(),
             "attachment|acme.example.test|acme|attachment-1|preview|0",
         );
+    }
+
+    #[tokio::test]
+    async fn ordinary_attachment_content_serves_any_stored_media_and_quarantine_is_locked() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = attachment_read_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe {
+                seen: seen.clone(),
+                broken: false,
+            }),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { serve(listener, router).await.unwrap() });
+        let public = |path: &str| {
+            get(path, "acme.example.test")
+                .replace("Connection:", "X-Erpx-Api-Transport: public\r\nConnection:")
+        };
+
+        // Public ordinary wire: a stored text/csv original is served as-is
+        // (no media allowlist), with the retained generic header set.
+        let (status, headers, body) = http(
+            addr,
+            public("/api/v1/holdings/acme/attachments/csv-attachment/content?variant=original"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, b"name,amount\nfee,100\n");
+        assert!(headers.contains("content-type: text/csv"));
+        assert!(headers.contains(
+            "content-disposition: attachment; filename*=utf-8''r%c3%a9sum%c3%a9%20fees.csv"
+        ));
+        assert!(headers.contains("content-security-policy: default-src 'none'; sandbox"));
+        assert!(headers.contains("cache-control: private, no-store"));
+        assert!(headers.contains("x-content-type-options: nosniff"));
+        assert!(headers.contains("accept-ranges: none"));
+        assert!(!headers.contains("x-erpx-checksum-sha256"));
+        assert!(!headers.contains("referrer-policy"));
+
+        // Private strict wire keeps the media allowlist: csv fails closed.
+        let (status, _, _) = http(
+            addr,
+            get(
+                "/api/v1/holdings/acme/attachments/csv-attachment/content?variant=original",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(status, 503);
+
+        // Quarantined source: 423 LOCKED with the retained code/message on
+        // both the public ordinary and private wires.
+        for raw in [
+            public("/api/v1/holdings/acme/attachments/quarantined/content"),
+            get(
+                "/api/v1/holdings/acme/attachments/quarantined/content",
+                "acme.example.test",
+            ),
+        ] {
+            let (status, _, body) = http(addr, raw).await;
+            assert_eq!(status, 423);
+            assert_eq!(
+                body,
+                br#"{"error":{"code":"ATTACHMENT_NOT_AVAILABLE","message":"The file is still quarantined or was rejected."}}"#
+            );
+        }
+        server.abort();
     }
 
     #[tokio::test]
@@ -2481,6 +2927,267 @@ mod tests {
             bytes,
             br#"{"error":{"code":"ATTACHMENT_CONTENT_UNAVAILABLE","message":"The native file reader is unavailable."}}"#
                 .as_slice()
+        );
+    }
+
+    #[tokio::test]
+    async fn generic_shared_content_mirrors_retained_generic_route() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = pms_record_bind_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe {
+                seen: seen.clone(),
+                broken: false,
+            }),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { serve(listener, router).await.unwrap() });
+        let path = |id: &str, query: &str| {
+            format!(
+                "/api/v1/holdings/acme/attachment-links/{id}/shared-generic-content{query}"
+            )
+        };
+        let request = |method, path: String, host, extra: &str| {
+            format!(
+                "{method} {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nRange: bytes=1-2\r\n{extra}Connection: close\r\n\r\n"
+            )
+        };
+        // Retained generic route: exact bytes, media type, disposition
+        // (preview- prefixed only on the preview variant), private
+        // no-store, nosniff, accept-ranges none, inline-only CSP, and no
+        // checksum/referrer leaks. Generic has no media allowlist:
+        // text/csv originals are served as-is.
+        for (query, variant, media_type, body, disposition) in [
+            (
+                "?variant=original",
+                "original",
+                "text/csv",
+                b"name,amount\nfee,100\n".as_slice(),
+                "attachment; filename*=utf-8''pr%c3%a9view%20(2).csv",
+            ),
+            (
+                "?variant=preview",
+                "preview",
+                "image/webp",
+                PREVIEW,
+                "inline; filename*=utf-8''preview-pr%c3%a9view%20(2).csv",
+            ),
+        ] {
+            let (status, headers, bytes) = http(
+                addr,
+                request("GET", path("generic-link", query), "acme.example.test", ""),
+            )
+            .await;
+            assert_eq!(status, 200, "{query}");
+            assert_eq!(bytes, body);
+            assert!(headers.contains(&format!("content-type: {media_type}")));
+            assert!(headers.contains(&format!("content-disposition: {disposition}")));
+            assert!(headers.contains("cache-control: private, no-store"));
+            assert!(headers.contains("x-content-type-options: nosniff"));
+            assert!(headers.contains("accept-ranges: none"));
+            assert_eq!(
+                headers.contains("content-security-policy: sandbox; default-src 'none'"),
+                variant == "preview",
+            );
+            assert!(!headers.contains("x-erpx-checksum-sha256"));
+            assert!(!headers.contains("referrer-policy"));
+        }
+
+        for (id, query, host, extra, expected, expected_body) in [
+            ("generic-quarantined", "", "acme.example.test", "", 423, br#"{"error":{"code":"ATTACHMENT_NOT_AVAILABLE","message":"The file is still quarantined or was rejected."}}"#.as_slice()),
+            ("generic-missing-store", "", "acme.example.test", "", 503, br#"{"error":{"code":"FILE_UNAVAILABLE","message":"The private file is temporarily unavailable."}}"#.as_slice()),
+            ("generic-preview-missing", "?variant=preview", "acme.example.test", "", 404, br#"{"error":{"code":"ATTACHMENT_PREVIEW_NOT_FOUND","message":"A safe preview is not available."}}"#.as_slice()),
+            ("generic-corrupt", "", "acme.example.test", "", 503, br#"{"error":{"code":"ATTACHMENT_CONTENT_UNAVAILABLE","message":"The native file reader is unavailable."}}"#.as_slice()),
+            ("other-owner", "", "acme.example.test", "", 204, b"".as_slice()),
+            ("generic-link", "?variant=thumb", "acme.example.test", "", 422, br#"{"error":{"code":"ATTACHMENT_REQUEST_INVALID","message":"Review the file request."}}"#.as_slice()),
+            ("generic-link", "", "foreign.example.test", "", 404, br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#.as_slice()),
+            ("generic-link", "", "acme.example.test", "X-ERPX-API-Transport: public\r\n", 404, br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#.as_slice()),
+        ] {
+            let (status, headers, body) =
+                http(addr, request("GET", path(id, query), host, extra)).await;
+            assert_eq!(status, expected, "{id}{query}");
+            assert_eq!(body, expected_body, "{id}{query}");
+            if expected == 204 {
+                assert!(headers.contains("cache-control: private, no-store"));
+            }
+        }
+        let (status, _, _) = http(
+            addr,
+            request("HEAD", path("generic-link", ""), "acme.example.test", ""),
+        )
+        .await;
+        assert_eq!(status, 405);
+        assert_eq!(
+            seen.lock().unwrap()[..2],
+            [
+                "generic|acme.example.test|acme|generic-link|original",
+                "generic|acme.example.test|acme|generic-link|preview",
+            ],
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn generic_shared_content_default_backend_keeps_fallback_signal() {
+        // No composition Generic authority mounted: the trait default
+        // claims no link (204) and serves no bytes, preserving the
+        // dispatcher's existing fallback instead of inventing authority.
+        let router = pms_record_bind_router(vec![target(
+            "acme.example.test",
+            Arc::new(DefaultBackend),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move { serve(listener, router).await.unwrap() });
+        let (status, headers, body) = http(
+            addr,
+            get(
+                "/api/v1/holdings/acme/attachment-links/link-1/shared-generic-content?variant=original",
+                "acme.example.test",
+            ),
+        )
+        .await;
+        assert_eq!(status, 204);
+        assert!(body.is_empty());
+        assert!(headers.contains("cache-control: private, no-store"));
+    }
+
+    fn put_upload(path: &str, host: &str, origin: Option<&str>, body: &[u8]) -> String {
+        let origin = origin.map(|value| format!("Origin: {value}\r\n")).unwrap_or_default();
+        format!(
+            "PUT {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nContent-Type: text/csv\r\nContent-Length: {}\r\n{origin}Connection: close\r\n\r\n{}",
+            body.len(),
+            std::str::from_utf8(body).unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn upload_route_shapes_stage1_replies_and_errors() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = attachment_upload_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe {
+                seen: seen.clone(),
+                broken: false,
+            }),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { serve(listener, router).await.unwrap() });
+        let path = |id: &str| format!("/api/v1/holdings/acme/uploads/{id}/content");
+        let origin = Some("https://acme.example.test");
+        let csv = b"a,b\n1,2\n";
+
+        // Non-compatibility completion: 202 with the retained payload.
+        let (status, headers, body) = http(
+            addr,
+            put_upload(&path("up-1"), "acme.example.test", origin, csv),
+        )
+        .await;
+        assert_eq!(status, 202);
+        assert!(headers.contains("cache-control: private, no-store"));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap(),
+            serde_json::json!({
+                "data": {
+                    "uploadIntentId": "up-1",
+                    "attachmentLinkId": "link-1",
+                    "sourceId": "attachment-up-1",
+                    "state": "quarantined",
+                    "status": "scan_pending",
+                },
+                "context": {"holdingSlug": "acme"},
+            })
+        );
+        assert_eq!(
+            seen.lock().unwrap()[0],
+            "upload|acme.example.test|acme|up-1|text/csv|8|8"
+        );
+
+        // Transport refusals before the backend: foreign origin, unknown
+        // Holding target, malformed id shape and a query string.
+        for (raw, expected, expected_body) in [
+            (
+                put_upload(&path("up-1"), "acme.example.test", Some("https://evil.example.test"), csv),
+                403,
+                br#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#.as_slice(),
+            ),
+            (
+                put_upload(&path("up-1"), "foreign.example.test", origin, csv),
+                404,
+                br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#.as_slice(),
+            ),
+            (
+                put_upload(&path(&"u".repeat(201)), "acme.example.test", origin, csv),
+                404,
+                br#"{"error":{"code":"UPLOAD_NOT_FOUND","message":"Upload intent was not migrated to an authorized attachment set."}}"#.as_slice(),
+            ),
+            (
+                put_upload(&format!("{}?x=1", path("up-1")), "acme.example.test", origin, csv),
+                422,
+                br#"{"error":{"code":"ATTACHMENT_REQUEST_INVALID","message":"Review the file request."}}"#.as_slice(),
+            ),
+        ] {
+            let (status, _, body) = http(addr, raw).await;
+            assert_eq!(status, expected);
+            assert_eq!(body, expected_body);
+        }
+
+        // Backend refusals keep their wire statuses: 423 scan gate, 507
+        // storage full, 404 expired reservation, 409 compatibility drift.
+        for (id, expected, expected_body) in [
+            ("up-scan", 423, br#"{"error":{"code":"ATTACHMENT_NOT_AVAILABLE","message":"The file did not pass security scanning."}}"#.as_slice()),
+            ("up-full", 507, br#"{"error":{"code":"UPLOAD_STORAGE_FULL","message":"File storage is temporarily full. Your draft is saved; try the upload again later."}}"#.as_slice()),
+            ("up-missing", 404, br#"{"error":{"code":"UPLOAD_NOT_FOUND","message":"Upload intent not found or expired."}}"#.as_slice()),
+            ("up-compat", 409, br#"{"error":{"code":"ATTACHMENT_COMPATIBILITY_CONTEXT_CHANGED","message":"This legacy upload no longer matches an approved domain binding context."}}"#.as_slice()),
+        ] {
+            let (status, _, body) =
+                http(addr, put_upload(&path(id), "acme.example.test", origin, csv)).await;
+            assert_eq!(status, expected, "{id}");
+            assert_eq!(body, expected_body, "{id}");
+        }
+
+        // The upload route is PUT-only.
+        let (status, _, _) = http(
+            addr,
+            get(&path("up-1"), "acme.example.test"),
+        )
+        .await;
+        assert_eq!(status, 405);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn upload_route_default_backend_fails_closed() {
+        // No composition execution mounted behind the seam: the trait
+        // default refuses with 503 and stores nothing, so the retained TS
+        // handler stays authoritative instead of a half-native complete.
+        let router = attachment_upload_router(vec![target(
+            "acme.example.test",
+            Arc::new(DefaultBackend),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move { serve(listener, router).await.unwrap() });
+        let (status, _, body) = http(
+            addr,
+            put_upload(
+                "/api/v1/holdings/acme/uploads/up-1/content",
+                "acme.example.test",
+                Some("https://acme.example.test"),
+                b"a,b\n1,2\n",
+            ),
+        )
+        .await;
+        assert_eq!(status, 503);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap(),
+            serde_json::json!({"error": {"code": "ATTACHMENT_CONTENT_UNAVAILABLE", "message": "The native file reader is unavailable."}})
         );
     }
 }

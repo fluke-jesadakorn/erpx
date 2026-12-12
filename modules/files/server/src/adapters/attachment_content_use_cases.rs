@@ -15,6 +15,14 @@ use sha2::{Digest, Sha256};
 
 pub type Error = PgTransactionError<BusinessError>;
 
+fn file_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "FILE_UNAVAILABLE",
+        "The private file is temporarily unavailable.",
+    )
+}
+
 /// Verified bytes plus the exact disposition facts the HTTP adapter returns.
 #[derive(Clone, Debug)]
 pub struct AttachmentContentRead {
@@ -97,6 +105,17 @@ where
         )
         .into());
     }
+    // Retained generic service order: a Project target is refused before
+    // authorization and before any access audit is written; the native
+    // Project reader owns those links.
+    if facts.target_type == "project" {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "NATIVE_PROJECT_FILES_REQUIRED",
+            "Project files are served by the native project file service.",
+        )
+        .into());
+    }
     let result = read_authorized(c, ports, store, &facts, user_id, variant).await;
     let outcome = match &result {
         Ok(_) => AttachmentContentAccess::Allowed,
@@ -123,6 +142,8 @@ where
 {
     ports.authorize(c, facts).await?;
     let selection = select(facts, variant, user_id)?;
+    // Retained generic service: a missing or unverifiable stored object is
+    // the single 503 FILE_UNAVAILABLE denial, audited with that reason.
     let body = store
         .read_verified(
             &selection.object_key,
@@ -130,16 +151,12 @@ where
             &selection.checksum_sha256,
             MAX_CONTENT_BYTES as usize,
         )
-        .await?;
+        .await
+        .map_err(|_| PgTransactionError::Business(file_unavailable()))?;
     if body.len() != selection.bytes
         || hex::encode(Sha256::digest(&body)) != selection.checksum_sha256
     {
-        return Err(BusinessError::new(
-            FailureKind::Conflict,
-            "ATTACHMENT_READ_CHANGED",
-            "The file changed. Reload before opening it.",
-        )
-        .into());
+        return Err(file_unavailable().into());
     }
     Ok(AttachmentContentRead {
         media_type: selection.media_type,
@@ -183,7 +200,7 @@ where
             // from a missing link.
             Err(PgTransactionError::Business(error))
                 if matches!(error.kind, FailureKind::Forbidden | FailureKind::NotFound)
-                    && error.code != "ATTACHMENT_CONTENT_NOT_AVAILABLE" =>
+                    && error.code != "ATTACHMENT_NOT_AVAILABLE" =>
             {
                 denial = Some(error);
             }
@@ -359,6 +376,125 @@ mod tests {
         assert_eq!(
             *accesses.lock().unwrap(),
             vec!["co-1|link-1|reader|original|allowed|7"]
+        );
+    }
+
+    struct FailingStore;
+    impl OriginalByteStore for FailingStore {
+        async fn read_verified(
+            &self,
+            _: &str,
+            _: usize,
+            _: &str,
+            _: usize,
+        ) -> Result<Vec<u8>, BusinessError> {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "FILE_ORIGINAL_STORAGE",
+                "The verified private file is unavailable.",
+            ))
+        }
+    }
+
+    #[tokio::test]
+    async fn project_target_is_refused_before_authority_and_audit() {
+        let accesses = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut project = facts(hex::encode(Sha256::digest(BODY)));
+        project.target_type = "project".into();
+        let ports = FakePorts {
+            facts: project,
+            denied: false,
+            accesses: accesses.clone(),
+        };
+        let store = FakeStore {
+            bytes: BODY.to_vec(),
+        };
+        let error = read_attachment_content(
+            &mut (),
+            &ports,
+            &store,
+            "co-1",
+            "reader",
+            "link-1",
+            ContentVariant::Original,
+            7,
+        )
+        .await
+        .unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "NATIVE_PROJECT_FILES_REQUIRED");
+                assert_eq!(error.kind, FailureKind::Unavailable);
+            }
+            PgTransactionError::Persistence(_) => panic!("business refusal expected"),
+        }
+        assert!(accesses.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn quarantined_source_and_store_failure_use_retained_generic_codes() {
+        let accesses = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut quarantined = facts(hex::encode(Sha256::digest(BODY)));
+        quarantined.source_state = Some("quarantined".into());
+        let ports = FakePorts {
+            facts: quarantined,
+            denied: false,
+            accesses: accesses.clone(),
+        };
+        let store = FakeStore {
+            bytes: BODY.to_vec(),
+        };
+        let error = read_attachment_content(
+            &mut (),
+            &ports,
+            &store,
+            "co-1",
+            "reader",
+            "link-1",
+            ContentVariant::Original,
+            7,
+        )
+        .await
+        .unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "ATTACHMENT_NOT_AVAILABLE");
+                assert_eq!(error.kind, FailureKind::Conflict);
+            }
+            PgTransactionError::Persistence(_) => panic!("business refusal expected"),
+        }
+        assert_eq!(
+            *accesses.lock().unwrap(),
+            vec!["co-1|link-1|reader|original|ATTACHMENT_NOT_AVAILABLE|7"]
+        );
+
+        let ports = FakePorts {
+            facts: facts(hex::encode(Sha256::digest(BODY))),
+            denied: false,
+            accesses: accesses.clone(),
+        };
+        let error = read_attachment_content(
+            &mut (),
+            &ports,
+            &FailingStore,
+            "co-1",
+            "reader",
+            "link-1",
+            ContentVariant::Original,
+            8,
+        )
+        .await
+        .unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "FILE_UNAVAILABLE");
+                assert_eq!(error.kind, FailureKind::Unavailable);
+            }
+            PgTransactionError::Persistence(_) => panic!("business refusal expected"),
+        }
+        assert_eq!(
+            accesses.lock().unwrap().last().unwrap(),
+            "co-1|link-1|reader|original|FILE_UNAVAILABLE|8"
         );
     }
 

@@ -121,17 +121,25 @@ fn not_found() -> BusinessError {
 
 fn not_available() -> BusinessError {
     BusinessError::new(
-        FailureKind::NotFound,
-        "ATTACHMENT_CONTENT_NOT_AVAILABLE",
-        "The file is not available.",
+        FailureKind::Conflict,
+        "ATTACHMENT_NOT_AVAILABLE",
+        "The file is still quarantined or was rejected.",
     )
 }
 
 fn preview_not_found() -> BusinessError {
     BusinessError::new(
         FailureKind::NotFound,
-        "ATTACHMENT_PREVIEW_NOT_AVAILABLE",
-        "The file preview is not available.",
+        "ATTACHMENT_PREVIEW_NOT_FOUND",
+        "A safe preview is not available.",
+    )
+}
+
+fn file_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "FILE_UNAVAILABLE",
+        "The private file is temporarily unavailable.",
     )
 }
 
@@ -146,11 +154,16 @@ pub fn select(
     if facts.link_state == "withdrawn" || facts.link_state == "expired" {
         return Err(not_found());
     }
-    if facts.link_state == "draft" && facts.created_by != user_id {
+    if facts.link_state == "draft"
+        && facts.created_by != user_id
+        && facts.target_type != "leave_request"
+    {
         return Err(not_found());
     }
-    if facts.source_state.as_deref() != Some("available")
-        || facts.scanned_at.is_none()
+    if facts.source_state.as_deref() != Some("available") {
+        return Err(not_available());
+    }
+    if facts.scanned_at.is_none()
         || facts.scanner_definition_at.is_none()
         || facts.revoked_at.is_some()
         || facts.destroyed_at.is_some()
@@ -163,14 +176,14 @@ pub fn select(
             .bytes
             .is_none_or(|value| !(1..=MAX_CONTENT_BYTES).contains(&value))
     {
-        return Err(not_available());
+        return Err(file_unavailable());
     }
     let (object_key, bytes, checksum, media_type, filename, inline) = match variant {
         ContentVariant::Original => (
-            facts.object_key.clone().ok_or_else(not_available)?,
-            facts.bytes.ok_or_else(not_available)?,
-            facts.checksum_sha256.clone().ok_or_else(not_available)?,
-            facts.media_type.clone().ok_or_else(not_available)?,
+            facts.object_key.clone().ok_or_else(preview_not_found)?,
+            facts.bytes.ok_or_else(file_unavailable)?,
+            facts.checksum_sha256.clone().ok_or_else(file_unavailable)?,
+            facts.media_type.clone().ok_or_else(file_unavailable)?,
             facts
                 .original_name
                 .clone()
@@ -188,13 +201,13 @@ pub fn select(
                     .preview_object_key
                     .clone()
                     .ok_or_else(preview_not_found)?,
-                facts.preview_bytes.ok_or_else(preview_not_found)?,
-                checksum.ok_or_else(preview_not_found)?,
+                facts.preview_bytes.ok_or_else(file_unavailable)?,
+                checksum.ok_or_else(file_unavailable)?,
                 facts
                     .preview_media_type
                     .clone()
                     .filter(|value| !value.is_empty())
-                    .ok_or_else(preview_not_found)?,
+                    .ok_or_else(file_unavailable)?,
                 format!(
                     "preview-{}",
                     facts
@@ -208,7 +221,7 @@ pub fn select(
         }
     };
     if !(1..=MAX_CONTENT_BYTES).contains(&bytes) {
-        return Err(not_available());
+        return Err(file_unavailable());
     }
     Ok(ContentSelection {
         object_key,
@@ -287,22 +300,58 @@ mod tests {
     fn quarantine_draft_revocation_and_bad_checksum_fail_closed() {
         let mut row = facts();
         row.scanned_at = None;
-        assert!(select(&row, ContentVariant::Original, "actor").is_err());
+        let error = select(&row, ContentVariant::Original, "actor").unwrap_err();
+        assert_eq!(error.code, "FILE_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Unavailable);
         let mut row = facts();
         row.revoked_at = Some(1);
         assert!(select(&row, ContentVariant::Original, "actor").is_err());
         let mut row = facts();
         row.link_state = "draft".into();
-        assert!(select(&row, ContentVariant::Original, "other").is_err());
+        let error = select(&row, ContentVariant::Original, "other").unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_LINK_NOT_FOUND");
         assert!(select(&row, ContentVariant::Original, "actor").is_ok());
+        // Retained generic service: a draft Leave evidence link stays
+        // readable by reviewers other than its creator.
+        let mut row = row.clone();
+        row.target_type = "leave_request".into();
+        assert!(select(&row, ContentVariant::Original, "other").is_ok());
         let mut row = facts();
         row.checksum_sha256 = Some("bad".into());
         assert!(select(&row, ContentVariant::Original, "actor").is_err());
         let mut row = facts();
         row.preview_checksum_sha256 = None;
-        assert!(select(&row, ContentVariant::Preview, "actor").is_err());
+        let error = select(&row, ContentVariant::Preview, "actor").unwrap_err();
+        assert_eq!(error.code, "FILE_UNAVAILABLE");
         let mut row = facts();
         row.bytes = Some(MAX_CONTENT_BYTES + 1);
         assert!(select(&row, ContentVariant::Original, "actor").is_err());
+    }
+
+    #[test]
+    fn generic_codes_match_the_retained_attachment_content_service() {
+        // source_state gate: 423 ATTACHMENT_NOT_AVAILABLE (Conflict kind;
+        // the shared HTTP layer maps this code to LOCKED).
+        let mut row = facts();
+        row.source_state = Some("scanning".into());
+        let error = select(&row, ContentVariant::Original, "actor").unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_NOT_AVAILABLE");
+        assert_eq!(error.message, "The file is still quarantined or was rejected.");
+        assert_eq!(error.kind, FailureKind::Conflict);
+        // Missing object key for either variant: 404 preview-not-found.
+        let mut row = facts();
+        row.object_key = None;
+        let error = select(&row, ContentVariant::Original, "actor").unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_PREVIEW_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        let mut row = facts();
+        row.preview_object_key = None;
+        let error = select(&row, ContentVariant::Preview, "actor").unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_PREVIEW_NOT_FOUND");
+        // Withdrawn/expired links stay hidden as missing links.
+        let mut row = facts();
+        row.link_state = "withdrawn".into();
+        let error = select(&row, ContentVariant::Original, "actor").unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_LINK_NOT_FOUND");
     }
 }
