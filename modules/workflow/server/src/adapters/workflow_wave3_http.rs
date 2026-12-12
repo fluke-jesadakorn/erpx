@@ -421,6 +421,14 @@ fn workflow_wave3_company_router_with_state(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
+
+    const SUCCESS_BODY: &str =
+        r#"{"data":{"sql":"UPDATE customer_access_bindings SET version=version+1","values":[1]}}"#;
+    const INVALID_BODY: &str = r#"{"error":{"code":"WORKFLOW_WAVE3_REQUEST_INVALID","message":"Use one bounded Customer Authority write request."}}"#;
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const ORIGIN_BODY: &str = r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}"#;
+    const COMMAND: &str = r#"{"kind":"wf_command_receipt","values":[1],"now":1}"#;
 
     #[test]
     fn configuration_rejects_invalid_targets() {
@@ -435,18 +443,187 @@ mod tests {
         let mut bad = target.clone();
         bad.origin = "http://acme.example.test".into();
         assert!(workflow_wave3_browser_router(vec![bad]).is_err());
+        assert!(workflow_wave3_browser_router(vec![target.clone(), target]).is_err());
+        assert!(workflow_wave3_company_router(vec![(
+            "company-1".into(),
+            Arc::new(FakeBackend) as Arc<dyn WorkflowWave3Backend>,
+        )])
+        .is_ok());
     }
 
     struct FakeBackend;
     impl WorkflowWave3Backend for FakeBackend {
-        fn statement<'a>(&'a self, _request: WorkflowWave3Request<'a>) -> WorkflowWave3Future<'a> {
+        fn statement<'a>(&'a self, request: WorkflowWave3Request<'a>) -> WorkflowWave3Future<'a> {
+            assert_eq!(request.kind, "wf_command_receipt");
+            assert_eq!(request.key, "workflow-key-0001");
             Box::pin(async {
                 Ok(WorkflowWave3Statement {
                     sql: "UPDATE customer_access_bindings SET version=version+1".to_owned(),
-                    values: vec![],
+                    values: vec![serde_json::json!(1)],
                 })
             })
         }
+    }
+
+    fn request(origin: Option<&str>, key: Option<&str>, body: &str) -> Request {
+        let mut builder = Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("content-type", "application/json");
+        if let Some(origin) = origin {
+            builder = builder.header("origin", origin);
+        }
+        if let Some(key) = key {
+            builder = builder.header("idempotency-key", key);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), BODY_LIMIT).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn browser_state() -> Arc<AppState> {
+        Arc::new(AppState {
+            targets: BTreeMap::from([(
+                ("acme.example.test".to_owned(), "acme".to_owned()),
+                WorkflowWave3Target {
+                    host: "acme.example.test".into(),
+                    holding_slug: "acme".into(),
+                    origin: "https://acme.example.test".into(),
+                    backend: Arc::new(FakeBackend),
+                },
+            )]),
+            holding_targets: BTreeMap::new(),
+            company_targets: BTreeMap::new(),
+            execute_targets: BTreeMap::new(),
+            default_company: None,
+            default_execute: None,
+        })
+    }
+
+    fn company_state() -> Arc<AppState> {
+        Arc::new(AppState {
+            targets: BTreeMap::new(),
+            holding_targets: BTreeMap::new(),
+            company_targets: BTreeMap::from([(
+                "company-1".to_owned(),
+                Arc::new(FakeBackend) as Arc<dyn WorkflowWave3Backend>,
+            )]),
+            execute_targets: BTreeMap::new(),
+            default_company: None,
+            default_execute: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn browser_write_success_pins_exact_body_and_headers() {
+        let response = browser_write(
+            State(browser_state()),
+            Path("acme".into()),
+            request(
+                Some("https://acme.example.test"),
+                Some("workflow-key-0001"),
+                COMMAND,
+            ),
+        )
+        .await;
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
+        assert_eq!(body_text(response).await, (StatusCode::OK, SUCCESS_BODY.to_owned()));
+    }
+
+    #[tokio::test]
+    async fn browser_write_error_branches_pin_exact_bodies() {
+        let state = browser_state();
+        let response = browser_write(
+            State(state.clone()),
+            Path("acme".into()),
+            request(
+                Some("https://evil.test"),
+                Some("workflow-key-0001"),
+                COMMAND,
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::FORBIDDEN, ORIGIN_BODY.to_owned())
+        );
+        let response = browser_write(
+            State(state.clone()),
+            Path("acme".into()),
+            request(Some("https://acme.example.test"), None, COMMAND),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+        let response = browser_write(
+            State(state.clone()),
+            Path("unknown".into()),
+            request(
+                Some("https://acme.example.test"),
+                Some("workflow-key-0001"),
+                COMMAND,
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::NOT_FOUND, NOT_FOUND_BODY.to_owned())
+        );
+        let response = browser_write(
+            State(state),
+            Path("acme".into()),
+            request(
+                Some("https://acme.example.test"),
+                Some("workflow-key-0001"),
+                r#"{"kind":"not_a_kind","values":[1]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn company_write_success_and_error_branches_pin_exact_bodies() {
+        let state = company_state();
+        let response = company_write(
+            State(state.clone()),
+            Path("company-1".into()),
+            request(None, Some("workflow-key-0001"), COMMAND),
+        )
+        .await;
+        assert_eq!(body_text(response).await, (StatusCode::OK, SUCCESS_BODY.to_owned()));
+        let response = company_write(
+            State(state.clone()),
+            Path("unknown-company".into()),
+            request(None, Some("workflow-key-0001"), COMMAND),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::NOT_FOUND, NOT_FOUND_BODY.to_owned())
+        );
+        let response = company_write(
+            State(state),
+            Path("company-1".into()),
+            request(None, Some("workflow-key-0001"), r#"{"kind":"not_a_kind","values":[]}"#),
+        )
+        .await;
+        assert_eq!(
+            body_text(response).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, INVALID_BODY.to_owned())
+        );
     }
 }
 
