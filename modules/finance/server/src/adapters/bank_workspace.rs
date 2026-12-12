@@ -188,6 +188,20 @@ async fn rows(c: &mut PgConnection, sql: &str, binds: &[&str]) -> Result<Vec<Val
         .collect()
 }
 
+fn present_cursor(raw: Option<&str>) -> Option<&str> {
+    raw.filter(|value| !value.is_empty())
+}
+
+/// Cursor emission mirrors the retained list-page reader: backwards pages
+/// emit a previous cursor only on overflow, forwards pages only with a
+/// cursor; the next cursor is the mirror image.
+fn page_cursors(reverse: bool, overflow: bool, has_cursor: bool, non_empty: bool) -> (bool, bool) {
+    (
+        non_empty && if reverse { overflow } else { has_cursor },
+        non_empty && if reverse { has_cursor } else { overflow },
+    )
+}
+
 async fn page(
     c: &mut PgConnection,
     base: &str,
@@ -195,7 +209,7 @@ async fn page(
     cursor: Option<&str>,
     scope: &str,
 ) -> Result<BankWorkspacePage, Error> {
-    let cursor = cursor.map(decode_cursor).transpose()?;
+    let cursor = present_cursor(cursor).map(decode_cursor).transpose()?;
     if cursor.as_ref().is_some_and(|cursor| cursor.scope != scope) {
         return Err(invalid_cursor());
     }
@@ -230,7 +244,9 @@ async fn page(
         rows.reverse();
     }
     let items = rows.into_iter().map(parse).collect::<Result<Vec<_>, _>>()?;
-    let previous_cursor = if !items.is_empty() && (reverse || cursor.is_some()) {
+    let (emit_previous, emit_next) =
+        page_cursors(reverse, overflow, cursor.is_some(), !items.is_empty());
+    let previous_cursor = if emit_previous {
         let first = &items[0];
         Some(encode_cursor(
             first
@@ -247,7 +263,7 @@ async fn page(
     } else {
         None
     };
-    let next_cursor = if !items.is_empty() && (reverse || overflow) {
+    let next_cursor = if emit_next {
         let last = &items[items.len() - 1];
         Some(encode_cursor(
             last.get("page_key")
@@ -410,4 +426,261 @@ pub async fn read_bank_workspace(
         payments,
         selected_transaction,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine;
+
+    const STATEMENT_SCOPE: &str =
+        "9604cb3e56e8124ecf97a8cd22659fe87dd8ccb8a76201e55af983c914e7e030";
+    const TRANSACTION_SCOPE: &str =
+        "9a7caf3c9fae87d2f2ef8d50666447e2bed90e312801a709d1547c8f16ebaabc";
+    const STATEMENT_CURSOR: &str = "eyJrZXkiOiIyMDI2LTAxLTE1IiwiaWQiOiJzdG10LTAwMSIsInJldmVyc2UiOmZhbHNlLCJzY29wZSI6Ijk2MDRjYjNlNTZlODEyNGVjZjk3YThjZDIyNjU5ZmU4N2RkOGNjYjhhNzYyMDFlNTVhZjk4M2M5MTRlN2UwMzAifQ";
+
+    fn business(error: &Error) -> BusinessError {
+        match error {
+            PgTransactionError::Business(inner) => inner.clone(),
+            other => panic!("expected business error, got {other:?}"),
+        }
+    }
+
+    fn b64url(text: &str) -> String {
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes())
+    }
+
+    #[test]
+    fn bank_workspace_query_serializes_exactly() {
+        assert_eq!(
+            serde_json::to_string(&BankWorkspaceQuery::default()).unwrap(),
+            "{}"
+        );
+        let query = BankWorkspaceQuery {
+            print: Some("1".into()),
+            transaction_cursor: Some("tc".into()),
+            statement_cursor: Some("sc".into()),
+            matched_transaction_id: Some("txn-010".into()),
+            new: Some("1".into()),
+            chart: Some("chart".into()),
+            view: Some("unmatched".into()),
+            q: Some("rent".into()),
+        };
+        assert_eq!(
+            serde_json::to_string(&query).unwrap(),
+            "{\"print\":\"1\",\"transactionCursor\":\"tc\",\"statementCursor\":\"sc\",\"matchedTransactionId\":\"txn-010\",\"new\":\"1\",\"chart\":\"chart\",\"view\":\"unmatched\",\"q\":\"rent\"}"
+        );
+    }
+
+    #[test]
+    fn bank_workspace_body_serializes_exactly() {
+        let workspace = BankWorkspace {
+            accounts: vec![json!({"id": "bank"})],
+            statements: Vec::new(),
+            statement_page: Some(BankWorkspacePage {
+                items: vec![json!({"id": "stmt-001"})],
+                next_cursor: Some("nc".into()),
+                previous_cursor: None,
+                has_more: true,
+            }),
+            transactions: Vec::new(),
+            transaction_page: None,
+            payments: Vec::new(),
+            selected_transaction: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&workspace).unwrap(),
+            "{\"accounts\":[{\"id\":\"bank\"}],\"statements\":[],\"statementPage\":{\"items\":[{\"id\":\"stmt-001\"}],\"nextCursor\":\"nc\",\"previousCursor\":null,\"hasMore\":true},\"transactions\":[],\"transactionPage\":null,\"payments\":[],\"selectedTransaction\":null}"
+        );
+    }
+
+    #[test]
+    fn bank_workspace_scope_hashes_match_retained_reader() {
+        assert_eq!(
+            scope_hash(&json!(["company", "bank-statements", "chart"])).unwrap(),
+            STATEMENT_SCOPE
+        );
+        assert_eq!(
+            scope_hash(&json!([
+                "company",
+                "bank-transactions",
+                "chart",
+                "unmatched",
+                ""
+            ]))
+            .unwrap(),
+            TRANSACTION_SCOPE
+        );
+    }
+
+    #[test]
+    fn bank_workspace_cursor_bytes_match_retained_reader() {
+        assert_eq!(
+            encode_cursor("2026-01-15", "stmt-001", false, STATEMENT_SCOPE).unwrap(),
+            STATEMENT_CURSOR
+        );
+        let decoded = decode_cursor(STATEMENT_CURSOR).unwrap();
+        assert_eq!(decoded.key, "2026-01-15");
+        assert_eq!(decoded.id, "stmt-001");
+        assert!(!decoded.reverse);
+        assert_eq!(decoded.scope, STATEMENT_SCOPE);
+    }
+
+    #[test]
+    fn bank_workspace_cursor_rejects_malformed_values() {
+        let expected =
+            BusinessError::invalid("INVALID_CURSOR", "Restart this search to load results.");
+        let short_scope =
+            b64url("{\"key\":\"k\",\"id\":\"i\",\"reverse\":false,\"scope\":\"short\"}");
+        let wrong_type = b64url(&format!(
+            "{{\"key\":\"k\",\"id\":\"i\",\"reverse\":\"no\",\"scope\":\"{}\"}}",
+            "a".repeat(64)
+        ));
+        for raw in [
+            "".to_owned(),
+            "x".repeat(4097),
+            "!!!".to_owned(),
+            b64url("not json"),
+            short_scope,
+            wrong_type,
+        ] {
+            assert_eq!(
+                business(&decode_cursor(&raw).unwrap_err()),
+                expected,
+                "cursor {raw:?} must be rejected as INVALID_CURSOR"
+            );
+        }
+    }
+
+    #[test]
+    fn bank_workspace_empty_cursor_means_first_page() {
+        assert_eq!(present_cursor(None), None);
+        assert_eq!(present_cursor(Some("")), None);
+        assert_eq!(present_cursor(Some("abc")), Some("abc"));
+    }
+
+    #[test]
+    fn bank_workspace_page_cursors_match_list_page() {
+        // (reverse, overflow, has_cursor, non_empty) -> (previous, next)
+        let cases = [
+            ((false, false, false, true), (false, false)),
+            ((false, true, false, true), (false, true)),
+            ((false, false, true, true), (true, false)),
+            ((false, true, true, true), (true, true)),
+            ((true, false, true, true), (false, true)),
+            ((true, true, true, true), (true, true)),
+            ((true, false, true, false), (false, false)),
+            ((false, true, true, false), (false, false)),
+        ];
+        for ((reverse, overflow, has_cursor, non_empty), expected) in cases {
+            assert_eq!(
+                page_cursors(reverse, overflow, has_cursor, non_empty),
+                expected,
+                "reverse={reverse} overflow={overflow} has_cursor={has_cursor} non_empty={non_empty}"
+            );
+        }
+    }
+
+    #[test]
+    fn bank_workspace_query_limits_match() {
+        assert!(valid_query(&BankWorkspaceQuery::default()));
+        let at_limit = BankWorkspaceQuery {
+            print: Some("p".repeat(16)),
+            transaction_cursor: Some("t".repeat(4096)),
+            statement_cursor: Some("s".repeat(4096)),
+            matched_transaction_id: Some("m".repeat(200)),
+            new: Some("n".repeat(16)),
+            chart: Some("c".repeat(200)),
+            view: Some("v".repeat(40)),
+            q: Some("q".repeat(200)),
+        };
+        assert!(valid_query(&at_limit));
+        let over = [
+            BankWorkspaceQuery {
+                print: Some("p".repeat(17)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                transaction_cursor: Some("t".repeat(4097)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                statement_cursor: Some("s".repeat(4097)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                matched_transaction_id: Some("m".repeat(201)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                new: Some("n".repeat(17)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                chart: Some("c".repeat(201)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                view: Some("v".repeat(41)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                q: Some("q".repeat(201)),
+                ..Default::default()
+            },
+            BankWorkspaceQuery {
+                q: Some("a\nb".into()),
+                ..Default::default()
+            },
+        ];
+        for query in over {
+            assert!(!valid_query(&query));
+        }
+    }
+
+    #[test]
+    fn bank_workspace_errors_match_retained_codes() {
+        assert_eq!(
+            business(&invalid_query()),
+            BusinessError::invalid(
+                "FINANCE_BANK_QUERY_INVALID",
+                "Use the bank reconciliation filters."
+            )
+        );
+        assert_eq!(
+            business(&invalid_cursor()),
+            BusinessError::invalid("INVALID_CURSOR", "Restart this search to load results.")
+        );
+        assert_eq!(
+            business(&unavailable()),
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "FINANCE_BANK_WORKSPACE_UNAVAILABLE",
+                "The bank reconciliation workspace is unavailable."
+            )
+        );
+    }
+
+    #[test]
+    fn bank_workspace_sql_bases_match_retained_reads() {
+        for fragment in [
+            "JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=s.company_id",
+            "JOIN finance_charts c ON c.id=a.chart_id AND c.company_id=s.company_id",
+            "WHERE s.company_id=$1 AND ($2='' OR a.chart_id=$2)",
+            "'currency',a.currency,'base_currency',c.base_currency",
+            "'page_key',s.statement_date",
+        ] {
+            assert!(STATEMENT_BASE.contains(fragment), "missing: {fragment}");
+        }
+        for fragment in [
+            "JOIN finance_bank_statements s ON s.id=t.statement_id AND s.company_id=t.company_id",
+            "JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=t.company_id",
+            "WHERE t.company_id=$1 AND ($2='' OR a.chart_id=$2)",
+            "AND ($3<>'unmatched' OR t.match_status<>'matched')",
+            "strpos(lower(t.external_id||' '||COALESCE(t.description,'')),lower($4))>0",
+            "'page_key',t.transaction_date",
+        ] {
+            assert!(TRANSACTION_BASE.contains(fragment), "missing: {fragment}");
+        }
+    }
 }
