@@ -78,3 +78,34 @@ pub async fn observe_commerce_reservation_party(
     let id = row.ok_or_else(unavailable)?;
     Ok(CommerceReservationParty { unit, id })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Retained TS (purchase-boundary.ts scoped, commerce-order-read.ts):
+    // ApiError(404, "ORDER_NOT_FOUND", "Order not found in this workspace.")
+    // for a missing or out-of-workspace order/party.
+    #[test]
+    fn commerce_reservation_party_missing_matches_retained_ts() {
+        let PgTransactionError::Business(error) = unavailable() else {
+            panic!("business error");
+        };
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(error.code, "ORDER_NOT_FOUND");
+        assert_eq!(error.message, "Order not found in this workspace.");
+        assert_eq!(
+            error.to_string(),
+            "ORDER_NOT_FOUND: Order not found in this workspace."
+        );
+    }
+
+    #[test]
+    fn commerce_reservation_party_id_is_retained_exactly() {
+        let party = CommerceReservationParty {
+            unit: ("db".into(), 7, "tx".into(), "start".into()),
+            id: "customer".into(),
+        };
+        assert_eq!(party.id(), "customer");
+    }
+}
