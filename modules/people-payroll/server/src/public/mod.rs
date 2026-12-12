@@ -108,5 +108,6 @@ pub mod native_r3_overtime_commands;
 pub mod native_r3_people_country_packs;
 pub mod native_leave_calendar { pub use crate::adapters::native_leave_calendar::*; }
 pub mod native_r3_staff;
+pub mod native_r3_people_access;
 
 pub mod assistant_quota_sql;

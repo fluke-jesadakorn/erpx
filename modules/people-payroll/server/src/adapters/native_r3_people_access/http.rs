@@ -173,15 +173,39 @@ fn ok(data: Value) -> Response {
     response
 }
 
+fn decode_query_component(value: &str) -> String {
+    let spaced = value.replace('+', " ");
+    let bytes = spaced.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `URLSearchParams` parity: percent-decoded keys/values, bare keys map to
+/// an empty value, repeated keys keep every value (`getAll` for compare).
 fn params(query: Option<&str>) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if let Some(query) = query {
         for pair in query.split('&') {
-            if let Some((key, value)) = pair.split_once('=') {
-                out.entry(key.to_owned()).or_default().push(
-                    value.replace('+', " ").replace("%20", " "),
-                );
+            if pair.is_empty() {
+                continue;
             }
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            out.entry(decode_query_component(key))
+                .or_default()
+                .push(decode_query_component(value));
         }
     }
     out
@@ -384,5 +408,43 @@ mod tests {
 
         let (code, _) = serve(ports(true), request(base, "iam.read")).await;
         assert_eq!(code, 503);
+    }
+
+    #[tokio::test]
+    async fn tree_compare_success_and_missing_object_follow_the_retained_route() {
+        let base = "/api/v1/holdings/acme/people/access";
+        let (code, body) = serve(ports(false), request(&format!("{base}/tree"), "iam.read")).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["root"], json!("root"));
+        assert_eq!(body["data"]["currentUserId"], json!("u-9"));
+
+        let (code, body) = serve(
+            ports(false),
+            request(&format!("{base}/compare?assignment=as-1"), "iam.read"),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["assignments"][0]["id"], json!("as-1"));
+
+        let (code, body) =
+            serve(ports(false), request(&format!("{base}/objects/person:gone"), "iam.read")).await;
+        assert_eq!(code, 404);
+        assert_eq!(body["error"]["code"], json!("ACCESS_OBJECT_NOT_FOUND"));
+
+        // Percent-encoded search terms decode like `URLSearchParams`.
+        let (code, body) =
+            serve(ports(false), request(&format!("{base}/entries?q=%41da"), "iam.read")).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["total"], json!(1));
+    }
+
+    #[test]
+    fn query_params_decode_like_url_search_params() {
+        let parsed =
+            params(Some("node=root&q=a+b%20c&assignment=as-1&assignment=as-2&bare"));
+        assert_eq!(parsed["node"], vec!["root"]);
+        assert_eq!(parsed["q"], vec!["a b c"]);
+        assert_eq!(parsed["assignment"], vec!["as-1", "as-2"]);
+        assert_eq!(parsed["bare"], vec![""]);
     }
 }
