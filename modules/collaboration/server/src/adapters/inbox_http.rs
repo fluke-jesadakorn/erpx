@@ -255,12 +255,42 @@ pub async fn read_summary(
     read(state, slug, InboxReadKind::Summary, request).await
 }
 
-fn notification_search(value: Option<&str>) -> String {
-    let value = value
-        .unwrap_or_default()
-        .trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
-    let utf16: Vec<_> = value.encode_utf16().take(100).collect();
+/// Exact retained JS `String.prototype.trim` set (WhiteSpace +
+/// LineTerminator, including U+FEFF). Rust `char::is_whitespace` differs:
+/// it also trims U+0085, which JS keeps, and it keeps U+FEFF, which JS trims.
+fn js_trim(value: &str) -> &str {
+    value.trim_matches(|character: char| {
+        matches!(
+            character,
+            '\u{0009}'..='\u{000d}'
+                | '\u{0020}'
+                | '\u{00a0}'
+                | '\u{1680}'
+                | '\u{2000}'..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+        )
+    })
+}
+
+/// Retained JS `slice(0, max)` over UTF-16 code units, with a split
+/// surrogate read back as U+FFFD, as the URL round trip in the retained
+/// proxy produces.
+fn utf16_window(value: &str, max: usize) -> String {
+    let utf16: Vec<_> = value.encode_utf16().take(max).collect();
     String::from_utf16_lossy(&utf16)
+}
+
+fn notification_search(value: Option<&str>) -> String {
+    utf16_window(js_trim(value.unwrap_or_default()), 100)
+}
+
+fn people_search(value: Option<&str>) -> String {
+    utf16_window(js_trim(value.unwrap_or_default()), 160)
 }
 
 pub async fn read_notifications(
@@ -297,9 +327,8 @@ pub async fn read_people(
     Query(query): Query<InboxQuery>,
     request: Request,
 ) -> Response {
-    let search = query.q.as_deref().unwrap_or("").trim();
     let kind = InboxReadKind::People {
-        query: search.chars().take(160).collect(),
+        query: people_search(query.q.as_deref()),
     };
     read(state, slug, kind, request).await
 }
@@ -600,6 +629,88 @@ mod tests {
         let text = format!(" \u{feff}{}😀tail ", "x".repeat(99));
         assert_eq!(notification_search(Some(&text)), format!("{}�", "x".repeat(99)));
         assert_eq!(notification_search(None), "");
+    }
+
+    #[test]
+    fn search_trim_uses_the_js_set_not_rust_whitespace() {
+        // JS trim removes the full WhiteSpace + LineTerminator set,
+        // including U+FEFF (which Rust is_whitespace keeps).
+        for ch in [
+            '\u{0009}', '\u{000a}', '\u{000b}', '\u{000c}', '\u{000d}', '\u{0020}', '\u{00a0}',
+            '\u{1680}', '\u{2000}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}',
+            '\u{3000}', '\u{feff}',
+        ] {
+            let text = format!("{ch}abc{ch}");
+            assert_eq!(js_trim(&text), "abc", "U+{:04X}", ch as u32);
+            assert_eq!(notification_search(Some(&text)), "abc", "U+{:04X}", ch as u32);
+        }
+        // JS trim keeps U+0085 NEL and U+200B (which Rust is_whitespace
+        // would trim the former of).
+        for ch in ['\u{0085}', '\u{200b}'] {
+            let text = format!("{ch}abc{ch}");
+            assert_eq!(js_trim(&text), text, "U+{:04X}", ch as u32);
+            assert_eq!(notification_search(Some(&text)), text, "U+{:04X}", ch as u32);
+        }
+        assert_eq!(notification_search(Some("\u{0085}abc\u{0085}")), "\u{0085}abc\u{0085}");
+        assert_eq!(notification_search(Some("\u{feff}abc\u{feff}")), "abc");
+    }
+
+    #[test]
+    fn people_search_uses_js_trim_and_the_utf16_window() {
+        // JS trim: U+FEFF is removed, U+0085 is kept.
+        assert_eq!(people_search(Some("\u{feff} \u{0085}Ada\u{0085} \u{feff}")), "\u{0085}Ada\u{0085}");
+        assert_eq!(people_search(Some("\u{feff}Ada\u{feff}")), "Ada");
+        assert_eq!(people_search(None), "");
+        // The 160 bound counts UTF-16 code units like JS slice(0, 160):
+        // 160 astral characters (320 units) are cut to 80, and a split
+        // surrogate reads back as U+FFFD.
+        assert_eq!(people_search(Some(&"😀".repeat(160))), "😀".repeat(80));
+        assert_eq!(people_search(Some(&"😀".repeat(80))), "😀".repeat(80));
+        let split = format!("{}😀tail", "x".repeat(159));
+        assert_eq!(people_search(Some(&split)), format!("{}�", "x".repeat(159)));
+        assert_eq!(people_search(Some(&"u".repeat(200))), "u".repeat(160));
+    }
+
+    #[tokio::test]
+    async fn notifications_and_people_forward_the_js_trimmed_searches() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(make_target(backend.clone()));
+        let response = read_notifications(
+            State(st.clone()),
+            Path("acme".into()),
+            Query(InboxQuery {
+                search: Some("\u{0085}needle\u{0085}".into()),
+                ..query()
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(exact(response).await.0, StatusCode::OK);
+        let response = read_people(
+            State(st),
+            Path("acme".into()),
+            Query(InboxQuery {
+                q: Some("\u{feff}\u{0085}Ada\u{0085}\u{feff}".into()),
+                ..query()
+            }),
+            get_request(),
+        )
+        .await;
+        assert_eq!(exact(response).await.0, StatusCode::OK);
+        assert_eq!(
+            backend.details.lock().unwrap().as_slice(),
+            [
+                format!(
+                    "notifications|view={:?}|category={:?}|search={:?}|cursor={:?}|limit={}",
+                    None::<String>,
+                    None::<String>,
+                    "\u{0085}needle\u{0085}",
+                    None::<String>,
+                    30
+                ),
+                format!("people|q={:?}", "\u{0085}Ada\u{0085}"),
+            ]
+        );
     }
 
     #[tokio::test]
