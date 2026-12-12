@@ -1049,8 +1049,13 @@ pub async fn reschedule_roster_shift_on(
 }
 
 #[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use sqlx::Connection as _;
 
     // Persistence failures keep the stub's fail-closed code; pin it
     // so the mapping cannot drift silently.
@@ -1140,5 +1145,116 @@ mod tests {
             conflict_message(&[DATES_ISSUE, LEAVE_ISSUE, OVERLAP_ISSUE]),
             "Shift falls outside the staff engagement dates. Approved leave overlaps this shift. Another assigned shift overlaps this time."
         );
+    }
+
+    /// PG-gated engine exercise on a minimal schema (iam_* stubs,
+    /// hr/organization/roster tables): happy-path reschedule
+    /// (receipt, shift/week rows, history) plus the stale-version
+    /// 409. Holds a tracked transaction (`begin_with`) so PG-side
+    /// transaction checks see a real unit. Early-returns when
+    /// `ERPX_TEST_ADMIN_URL` is unset (env-unset unit runs).
+    #[tokio::test]
+    async fn pg_gated_reschedule_runs_on_minimal_schema() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(1, |pool| async move {
+            let mut connection = pool.raw().acquire().await.unwrap();
+            sqlx::raw_sql(sqlx::AssertSqlSafe(
+                "CREATE TABLE hr_people(id text PRIMARY KEY,user_id text,company_id text,legal_name text,preferred_name text,email text,phone text,country_code text,status text,version bigint,created_by text,created_at bigint,updated_at bigint,merged_into_id text,work_email text,work_phone text);\
+                 CREATE TABLE hr_engagements(id text PRIMARY KEY,person_id text,company_id text,branch_id text,department_id text,worker_type text,employment_type text,status text,start_date text,end_date text,manager_person_id text,job_title text,currency text,version bigint,created_by text,created_at bigint,updated_at bigint,pay_group_id text,level_id text,position_id text,self_service_top_level integer);\
+                 CREATE TABLE staff_levels(id text PRIMARY KEY,company_id text,code text,name text,rank integer,active integer,version bigint,created_at bigint,updated_at bigint,level_number integer);\
+                 CREATE TABLE organization_positions(id text PRIMARY KEY,company_id text,branch_id text,department_id text,title text,level_id text,reports_to_position_id text,is_ceo integer,active integer,version bigint,created_by text,created_at bigint,updated_at bigint,requirements text,roster_required integer);\
+                 CREATE TABLE assignments(id text PRIMARY KEY,user_id text,role text,modules_json text,company_id text,branch_id text,valid_from bigint,valid_until bigint,revoked_at bigint,version bigint,scope_kind text,scope_node_id text,parent_id text,source text,source_id text);\
+                 CREATE TABLE organization_nodes(id text PRIMARY KEY,company_id text,parent_id text,status text,kind text,display_name text,branch_id text);\
+                 CREATE TABLE people_roster_weeks(id text PRIMARY KEY,company_id text,branch_id text,department_id text,week_start text,timezone text,state text,version bigint NOT NULL DEFAULT 1,created_by text,created_at bigint,updated_at bigint);\
+                 CREATE TABLE people_roster_shifts(id text PRIMARY KEY,week_id text,template_id text,name text,local_date text,start_time text,end_time text,starts_at bigint,ends_at bigint,capacity integer,version bigint NOT NULL DEFAULT 1,state text NOT NULL DEFAULT 'active');\
+                 CREATE TABLE people_roster_assignments(id text PRIMARY KEY,shift_id text,person_id text,engagement_id text,state text NOT NULL DEFAULT 'assigned');\
+                 CREATE TABLE people_roster_locks(company_id text PRIMARY KEY,version bigint NOT NULL DEFAULT 1);\
+                 CREATE TABLE people_roster_history(id text PRIMARY KEY,company_id text,department_id text,week_id text,request_id text,record_id text,action text,actor_id text,reason text,evidence_json text,created_at bigint);\
+                 CREATE TABLE people_roster_requests(id text PRIMARY KEY,company_id text,department_id text,state text,target_shift_id text,source_assignment_id text,target_assignment_id text,decision_note text,version bigint,updated_at bigint,requester_person_id text,coworker_person_id text);\
+                 CREATE TABLE employees(id text PRIMARY KEY,company_id text,person_id text);\
+                 CREATE TABLE leave_requests(id text PRIMARY KEY,company_id text,employee_id text,person_id text,state text,start_date text,end_date text,days integer);\
+                 CREATE TABLE leave_day_segments(id text PRIMARY KEY,request_id text,company_id text,leave_date text);\
+                 CREATE FUNCTION iam_role_allows(text,text,text) RETURNS boolean LANGUAGE sql AS $$SELECT true$$;\
+                 CREATE FUNCTION iam_assignment_active(text,bigint) RETURNS boolean LANGUAGE sql AS $$SELECT true$$;\
+                 CREATE FUNCTION iam_principal_active(text,text,bigint) RETURNS boolean LANGUAGE sql AS $$SELECT true$$;\
+                 CREATE FUNCTION iam_same_person(text,text,text) RETURNS boolean LANGUAGE sql AS $$SELECT $1=$2$$;\
+                 INSERT INTO hr_people(id,user_id,company_id,legal_name,status,merged_into_id) VALUES('person-actor','actor-1','company-1','Actor One','active',NULL),('person-1','staff-1','company-1','Staff One','active',NULL);\
+                 INSERT INTO organization_positions(id,company_id,department_id,title,is_ceo,active,roster_required) VALUES('pos-1','company-1','dept-1','Operator',0,1,1);\
+                 INSERT INTO hr_engagements(id,person_id,company_id,department_id,status,start_date,end_date,position_id) VALUES('eng-actor','person-actor','company-1','dept-1','active','2000-01-01',NULL,NULL),('eng-1','person-1','company-1','dept-1','active','2000-01-01',NULL,'pos-1');\
+                 INSERT INTO assignments(id,user_id,company_id,valid_from,valid_until,revoked_at) VALUES('asg-actor','actor-1','company-1',0,4102444800000,NULL),('asg-staff','staff-1','company-1',0,4102444800000,NULL);\
+                 INSERT INTO organization_nodes(id,company_id,parent_id,status,kind,display_name,branch_id) VALUES('dept-1','company-1',NULL,'active','department','People',NULL);\
+                 INSERT INTO people_roster_weeks(id,company_id,branch_id,department_id,week_start,timezone,state,version) VALUES('week-1','company-1',NULL,'dept-1','2027-01-04','UTC','draft',1);\
+                 INSERT INTO people_roster_shifts(id,week_id,name,local_date,start_time,end_time,starts_at,ends_at,version,state) VALUES('shift-1','week-1','Morning','2027-01-05','09:00','17:00',1799139600000,1799168400000,1,'active');\
+                 INSERT INTO people_roster_assignments(id,shift_id,person_id,engagement_id,state) VALUES('ra-1','shift-1','person-1','eng-1','assigned')",
+            ))
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+
+            let actor = RosterRescheduleActor {
+                company_id: "company-1".into(),
+                user_id: "actor-1".into(),
+                role: Some("hr_admin".into()),
+                ..Default::default()
+            };
+            let input = RosterShiftRescheduleInput {
+                id: "shift-1".into(),
+                expected_version: 1,
+                date: "2027-01-06".into(),
+                start_time: "10:00".into(),
+                end_time: "18:00".into(),
+                reason: "Coverage change".into(),
+            };
+            const NOW: i64 = 1_798_761_600_000;
+
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            let receipt = reschedule_roster_shift_on(&mut tx, &actor, &input, NOW)
+                .await
+                .unwrap();
+            assert_eq!(receipt.id, "shift-1");
+            assert_eq!(receipt.version, 2);
+            assert_eq!(receipt.status, "active");
+            assert!(receipt.warnings.is_empty());
+
+            let (local_date, start_time, shift_version): (String, String, i64) =
+                sqlx::query_as(
+                    "SELECT local_date,start_time,version FROM people_roster_shifts WHERE id='shift-1'",
+                )
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(
+                (local_date.as_str(), start_time.as_str(), shift_version),
+                ("2027-01-06", "10:00", 2)
+            );
+            let week_version: i64 = sqlx::query_scalar(
+                "SELECT version FROM people_roster_weeks WHERE id='week-1'",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert_eq!(week_version, 2);
+            let history: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM people_roster_history WHERE record_id='shift-1' AND action='shift.reschedule'",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert_eq!(history, 1);
+
+            // Stale expected_version now conflicts (409).
+            let error = reschedule_roster_shift_on(&mut tx, &actor, &input, NOW)
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "ROSTER_CHANGED");
+            assert_eq!(error.kind, FailureKind::Conflict);
+            tx.commit().await.unwrap();
+        })
+        .await;
     }
 }
