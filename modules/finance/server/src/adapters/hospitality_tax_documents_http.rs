@@ -189,8 +189,15 @@ fn status_code(kind: FailureKind) -> StatusCode {
 }
 
 fn error_response(error: BusinessError) -> Response {
+    // TS `taxDocumentRequest` answers 413 DOCUMENT_TOO_LARGE; no
+    // FailureKind maps to 413, so this exact code pins the status.
+    let status = if error.code == "DOCUMENT_TOO_LARGE" {
+        StatusCode::PAYLOAD_TOO_LARGE
+    } else {
+        status_code(error.kind)
+    };
     (
-        status_code(error.kind),
+        status,
         Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
     )
         .into_response()
@@ -340,7 +347,8 @@ impl HospitalityTaxDocumentsHttpState {
             return Err(document_too_large());
         }
         if body.is_empty() {
-            return Err(invalid_json("Document details are required."));
+            // TS reads a present-but-empty stream and JSON.parse('') fails.
+            return Err(invalid_json("Use valid JSON."));
         }
         let mut command: TaxDocumentCommand = serde_json::from_slice(body)
             .map_err(|_| invalid_json("Use valid JSON."))?;
@@ -498,6 +506,11 @@ mod tests {
         serde_json::from_slice(&bytes).unwrap()
     }
 
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
     #[test]
     fn command_key_shape_matches_ts_regex() {
         assert!(valid_command_key("abcd1234"));
@@ -598,11 +611,15 @@ mod tests {
             "COMMAND_KEY_REQUIRED"
         );
 
-        // Oversized body (after header facts pass) -> DOCUMENT_TOO_LARGE.
+        // Oversized body (after header facts pass) -> 413 DOCUMENT_TOO_LARGE.
         let response = state
             .tax_document_command(&headers(&valid), "acme", &vec![b'x'; BODY_LIMIT + 1])
             .await;
-        assert_eq!(body_json(response).await["error"]["code"], "DOCUMENT_TOO_LARGE");
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"DOCUMENT_TOO_LARGE","message":"Shorten the document details."}}"#
+        );
 
         // Invalid JSON -> INVALID_JSON.
         let response = state
@@ -634,5 +651,139 @@ mod tests {
         let value = body_json(response).await;
         assert_eq!(value["data"]["state"], "recorded");
         assert_eq!(value["data"]["version"], 1);
+    }
+
+    #[tokio::test]
+    async fn exact_bodies_pin_ts_bytes() {
+        let state = HospitalityTaxDocumentsHttpState::new(vec![target()]).unwrap();
+        let valid = [
+            ("origin", "https://acme.jesadakorn.com"),
+            ("idempotency-key", "abcd1234"),
+        ];
+        // GET success: exact {data} envelope bytes.
+        let response = state
+            .tax_document_view(
+                &headers(&[]),
+                "acme",
+                Some("invoiceId=00000000-0000-4000-8000-000000000001"),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"data":{"canRecord":true,"canReview":false,"documents":[],"invoice":{"currency":"THB","id":"00000000-0000-4000-8000-000000000001","sourceType":"pos","status":"paid","taxMinor":700,"totalMinor":10700},"userId":"cashier"}}"#
+        );
+        // GET missing invoiceId -> 422 VALIDATION_FAILED.
+        let response = state.tax_document_view(&headers(&[]), "acme", None).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"VALIDATION_FAILED","message":"Use a valid document identifier."}}"#
+        );
+        // POST missing Origin -> 403 ORIGIN_FORBIDDEN.
+        let response = state
+            .tax_document_command(&headers(&[("idempotency-key", "abcd1234")]), "acme", &record_body())
+            .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+        // POST bad key -> 422 COMMAND_KEY_REQUIRED.
+        let response = state
+            .tax_document_command(
+                &headers(&[
+                    ("origin", "https://acme.jesadakorn.com"),
+                    ("idempotency-key", "x"),
+                ]),
+                "acme",
+                &record_body(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key."}}"#
+        );
+        // POST empty/garbage body -> 422 INVALID_JSON "Use valid JSON."
+        for body in [&b""[..], b"not json"] {
+            let response = state.tax_document_command(&headers(&valid), "acme", body).await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(
+                body_text(response).await,
+                r#"{"error":{"code":"INVALID_JSON","message":"Use valid JSON."}}"#
+            );
+        }
+        // POST schema refine failure -> 422 VALIDATION_FAILED, TS refine message.
+        let mut bad: serde_json::Value = serde_json::from_slice(&record_body()).unwrap();
+        bad["documentTaxMinor"] = serde_json::json!(99999);
+        let response = state
+            .tax_document_command(&headers(&valid), "acme", &serde_json::to_vec(&bad).unwrap())
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"VALIDATION_FAILED","message":"Document tax cannot exceed its total."}}"#
+        );
+        // POST success: exact {data} bytes.
+        let response = state
+            .tax_document_command(&headers(&valid), "acme", &record_body())
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"data":{"id":"00000000-0000-4000-8000-000000000001","state":"recorded","version":1}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn router_handlers_pin_streaming_precedence_and_mount() {
+        assert!(hospitality_tax_documents_router(vec![target()]).is_ok());
+        let state = Arc::new(HospitalityTaxDocumentsHttpState::new(vec![target()]).unwrap());
+        let oversized = vec![b'x'; BODY_LIMIT + 1];
+        let post = |origin: Option<&str>| {
+            let mut builder = Request::builder()
+                .method("POST")
+                .uri("/api/v1/holdings/acme/hospitality-tax-documents")
+                .header("host", "acme.jesadakorn.com")
+                .header("idempotency-key", "abcd1234");
+            if let Some(origin) = origin {
+                builder = builder.header("origin", origin);
+            }
+            builder
+                .body(
+                    erpx_platform_runtime_server::public::http_support::body::Body::from(oversized.clone()),
+                )
+                .unwrap()
+        };
+        // Over-bound stream after header facts pass -> exact 413 bytes.
+        let response = tax_document_command_handler(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            post(Some("https://acme.jesadakorn.com")),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"DOCUMENT_TOO_LARGE","message":"Shorten the document details."}}"#
+        );
+        // Origin precedes the body bound on the streaming path too.
+        let response =
+            tax_document_command_handler(State(state.clone()), Path("acme".to_owned()), post(None))
+                .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(body_json(response).await["error"]["code"], "ORIGIN_FORBIDDEN");
+        // GET handler reads invoiceId from the request URI query.
+        let request = Request::builder()
+            .method("GET")
+            .uri("/api/v1/holdings/acme/hospitality-tax-documents?invoiceId=00000000-0000-4000-8000-000000000001")
+            .header("host", "acme.jesadakorn.com")
+            .body(erpx_platform_runtime_server::public::http_support::body::Body::empty())
+            .unwrap();
+        let response =
+            tax_document_view_handler(State(state), Path("acme".to_owned()), request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response).await["data"]["invoice"]["totalMinor"], 10700);
     }
 }
