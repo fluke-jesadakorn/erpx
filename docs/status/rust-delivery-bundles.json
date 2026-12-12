@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 37060,
+    "revision": 37062,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T17:02:40.987Z",
-      "expiresAt": "2026-12-12T17:32:40.987Z",
+      "heartbeatAt": "2026-12-12T17:18:36.881Z",
+      "expiresAt": "2026-12-12T17:48:36.881Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -363600,7 +363600,7 @@
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T17:02:40.995Z",
+    "updatedAt": "2026-12-12T17:18:36.891Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
