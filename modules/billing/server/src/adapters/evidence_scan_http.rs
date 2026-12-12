@@ -448,4 +448,319 @@ mod tests {
         let response = block_on(state.drain(&json_headers(), "other", None, b"{}"));
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
+
+    const REQUEST_INVALID: (&str, &str) = (
+        "BILLING_REQUEST_INVALID",
+        "Use one bounded Billing request.",
+    );
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!("{{\"error\":{{\"code\":\"{code}\",\"message\":\"{message}\"}}}}")
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    // Wire passthrough the retained TS client depends on: 4xx keeps the
+    // native status/code/message; the offline-freeze conflict and the
+    // fail-closed unavailable backend keep their exact envelopes.
+    #[test]
+    fn backend_conflict_and_unavailable_keep_exact_envelopes() {
+        let conflict = Arc::new(Fake {
+            error: Mutex::new(Some(
+                crate::domain::evidence_scan::offline_scan_requires_freeze(),
+            )),
+            ..Fake::default()
+        });
+        let state = state_with(conflict);
+        let response = block_on(state.drain(&json_headers(), "acme", None, b"{}"));
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(response.headers().get("content-type").unwrap(), "application/json");
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(
+                "OFFLINE_BILLING_SCAN_REQUIRES_UPLOAD_FREEZE",
+                "Offline Billing evidence scans require frozen uploads."
+            )
+        );
+
+        let unavailable = Arc::new(Fake {
+            error: Mutex::new(Some(BusinessError::new(
+                FailureKind::Unavailable,
+                "BILLING_EVIDENCE_SCAN_BACKEND_UNAVAILABLE",
+                "The native Billing evidence scan backend is unavailable.",
+            ))),
+            ..Fake::default()
+        });
+        let state = state_with(unavailable);
+        let response = block_on(state.drain(&json_headers(), "acme", None, b"{}"));
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(
+                "BILLING_EVIDENCE_SCAN_BACKEND_UNAVAILABLE",
+                "The native Billing evidence scan backend is unavailable."
+            )
+        );
+
+        // No Host header at all: the registered target cannot be selected.
+        let state = state_with(Arc::new(Fake::default()));
+        let response = block_on(state.drain(&HeaderMap::new(), "acme", None, b"{}"));
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(NOT_FOUND.0, NOT_FOUND.1)
+        );
+    }
+
+    const ROUTER_HOST: &str = "acme.example.test";
+    const ROUTER_ORIGIN: &str = "https://acme.example.test";
+    const DRAIN_ROUTE: &str = "/api/v1/holdings/acme/billing/evidence/scans/drain";
+    const DRAIN_OK: &str = "{\"context\":{\"companyId\":\"acme-co\"},\"data\":{\"processed\":3}}";
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let router = billing_evidence_scan_router(vec![BillingEvidenceScanHttpTarget {
+            host: ROUTER_HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ROUTER_ORIGIN.into(),
+            backend: fake,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    fn raw_post(
+        path: &str,
+        host: &str,
+        origin: Option<&str>,
+        content_type: Option<&str>,
+        body: &str,
+    ) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        let content_type =
+            content_type.map_or_else(String::new, |value| format!("Content-Type: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{origin}{content_type}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    // TS-shaped wire: the retained client POSTs Host + Origin
+    // https://{host} + Content-Type application/json with a compact
+    // {limit?, offlineMigration?} body ({} for the jobs drain) and reads
+    // {data:{processed}} from the 200 reply.
+    #[tokio::test]
+    async fn router_serves_ts_shaped_drain_and_rejects_edges_exact() {
+        let fake = Arc::new(Fake::default());
+        let addr = serve_router(fake.clone()).await;
+        let json = Some("application/json");
+
+        let (status, head, text) = http_raw(
+            addr,
+            raw_post(
+                DRAIN_ROUTE,
+                ROUTER_HOST,
+                Some(ROUTER_ORIGIN),
+                json,
+                "{\"limit\":10,\"offlineMigration\":true}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, DRAIN_OK);
+        let head = head.to_ascii_lowercase();
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(
+            head.contains("x-content-type-options: nosniff"),
+            "{head}"
+        );
+
+        // Worker shape: empty JSON object uses the retained defaults.
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(DRAIN_ROUTE, ROUTER_HOST, Some(ROUTER_ORIGIN), json, "{}"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, DRAIN_OK);
+
+        // Partial bodies: each field defaults independently.
+        for body in ["{\"limit\":5}", "{\"offlineMigration\":true}"] {
+            let (status, _, text) = http_raw(
+                addr,
+                raw_post(DRAIN_ROUTE, ROUTER_HOST, Some(ROUTER_ORIGIN), json, body),
+            )
+            .await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(text, DRAIN_OK, "{body}");
+        }
+
+        // House convention: absent Origin is served, present must be exact.
+        let (status, _, text) =
+            http_raw(addr, raw_post(DRAIN_ROUTE, ROUTER_HOST, None, json, "{}")).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, DRAIN_OK);
+
+        let (status, head, text) = http_raw(
+            addr,
+            raw_post(
+                DRAIN_ROUTE,
+                ROUTER_HOST,
+                Some("https://evil.example"),
+                json,
+                "{}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(DRAIN_ROUTE, "evil.example.test", None, json, "{}"),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/other/billing/evidence/scans/drain",
+                ROUTER_HOST,
+                Some(ROUTER_ORIGIN),
+                json,
+                "{}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+
+        for (path, ct, body) in [
+            (format!("{DRAIN_ROUTE}?limit=10"), json, "{}"),
+            (DRAIN_ROUTE.to_owned(), Some("text/plain"), "{}"),
+            (DRAIN_ROUTE.to_owned(), None, "{}"),
+            (DRAIN_ROUTE.to_owned(), json, "{\"limit\":0}"),
+            (DRAIN_ROUTE.to_owned(), json, "{\"limit\":101}"),
+            (DRAIN_ROUTE.to_owned(), json, "{\"limit\":-1}"),
+            (DRAIN_ROUTE.to_owned(), json, "{\"offlineMigration\":\"true\"}"),
+            (DRAIN_ROUTE.to_owned(), json, "not-json"),
+        ] {
+            let (status, _, text) = http_raw(
+                addr,
+                raw_post(&path, ROUTER_HOST, Some(ROUTER_ORIGIN), ct, body),
+            )
+            .await;
+            assert_eq!(status, 422, "{path} {body}");
+            assert_eq!(
+                text,
+                exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+                "{path} {body}"
+            );
+        }
+
+        // A charset parameter keeps the media type application/json.
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                DRAIN_ROUTE,
+                ROUTER_HOST,
+                Some(ROUTER_ORIGIN),
+                Some("application/json; charset=utf-8"),
+                "{}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, DRAIN_OK);
+
+        let duplicate_origin = format!(
+            "POST {DRAIN_ROUTE} HTTP/1.1\r\nHost: {ROUTER_HOST}\r\nContent-Type: application/json\r\nOrigin: {ROUTER_ORIGIN}\r\nOrigin: {ROUTER_ORIGIN}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        );
+        let (status, _, text) = http_raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let oversized = "x".repeat(BODY_LIMIT + 1);
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(DRAIN_ROUTE, ROUTER_HOST, Some(ROUTER_ORIGIN), json, &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let (status, _, text) =
+            http_raw(addr, raw_get(DRAIN_ROUTE, ROUTER_HOST, Some(ROUTER_ORIGIN))).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        for path in [
+            "/api/v1/holdings/acme/billing/evidence/scans",
+            "/api/v1/holdings/acme/billing/evidence/scans/drain/",
+        ] {
+            let (status, _, text) = http_raw(
+                addr,
+                raw_post(path, ROUTER_HOST, Some(ROUTER_ORIGIN), json, "{}"),
+            )
+            .await;
+            assert_eq!(status, 404, "{path}");
+            assert_eq!(text, "", "{path}");
+        }
+
+        let expected: Vec<String> = vec![
+            "drain:acme:10:true".into(),
+            format!("drain:acme:{DEFAULT_DRAIN_LIMIT}:false"),
+            "drain:acme:5:false".into(),
+            format!("drain:acme:{DEFAULT_DRAIN_LIMIT}:true"),
+            format!("drain:acme:{DEFAULT_DRAIN_LIMIT}:false"),
+            format!("drain:acme:{DEFAULT_DRAIN_LIMIT}:false"),
+        ];
+        assert_eq!(fake.seen.lock().unwrap().as_slice(), expected.as_slice());
+    }
 }
