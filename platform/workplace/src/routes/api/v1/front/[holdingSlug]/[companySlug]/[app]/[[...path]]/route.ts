@@ -21,7 +21,7 @@ import {frontCompanyQuickAccessRequest,frontLegacyQuickAccessRequest} from '@erp
 import {boundedBody} from '@erpx/legal-server/public/legal/body';
 import { pmsHomeRead, pmsHomeWrite } from "@erpx/pms-server/public/pms/home-api";
 import {nativeCreateComment,nativePostAction,nativePublishDraft,nativeSaveDraft,nativeSocialAvailable} from '@erpx/collaboration-server/public/native-social-page';
-import { nativePosCustomerSearch } from "../../../../../../../../../../../modules/pos/server/src/public/native-customer-search";
+import { nativePosCustomerSearch } from "@erpx/pos-server/adapters/native_customer_search/client";
 import { posProductImage } from "@erpx/pos-server/public/pos-images";
 import {frontTaxDocumentCommand,frontTaxDocumentView} from "@erpx/finance-server/public/hospitality-tax-documents";
 import {taxDocumentRequest} from "@erpx/finance-server/public/hospitality-tax-document-request";
