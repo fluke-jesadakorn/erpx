@@ -404,4 +404,485 @@ mod tests {
             "private, no-store"
         );
     }
+
+    use erpx_platform_runtime_server::public::http_support::body::to_bytes;
+    use std::sync::Mutex;
+
+    #[derive(Clone, Copy)]
+    enum FakeMode {
+        Ok,
+        ProjectNotFound,
+        Unavailable,
+    }
+
+    struct Fake {
+        mode: FakeMode,
+        seen: Arc<Mutex<Vec<(String, String, String, String, String)>>>,
+    }
+
+    impl Fake {
+        fn record(&self, request: &ProjectReadHttpRequest<'_>) {
+            self.seen.lock().unwrap().push((
+                request.host.to_owned(),
+                request.holding_slug.to_owned(),
+                request.company.to_owned(),
+                request.user.to_owned(),
+                request.project_id.unwrap_or_default().to_owned(),
+            ));
+        }
+    }
+
+    fn fake_not_found() -> BusinessError {
+        BusinessError::new(
+            FailureKind::NotFound,
+            "PROJECT_NOT_FOUND",
+            "Project not found.",
+        )
+    }
+
+    fn fake_unavailable() -> BusinessError {
+        BusinessError::new(
+            FailureKind::Unavailable,
+            "PROJECT_READ_UNAVAILABLE",
+            "The current projects could not be read.",
+        )
+    }
+
+    impl ProjectReadHttpBackend for Fake {
+        fn list_projects<'a>(
+            &'a self,
+            request: ProjectReadHttpRequest<'a>,
+        ) -> ProjectReadHttpFuture<'a, Vec<ProjectRow>> {
+            self.record(&request);
+            Box::pin(async move {
+                match self.mode {
+                    FakeMode::Ok => Ok(vec![project_row()]),
+                    FakeMode::ProjectNotFound => Err(fake_not_found()),
+                    FakeMode::Unavailable => Err(fake_unavailable()),
+                }
+            })
+        }
+
+        fn read_project<'a>(
+            &'a self,
+            request: ProjectReadHttpRequest<'a>,
+        ) -> ProjectReadHttpFuture<'a, ProjectRow> {
+            self.record(&request);
+            Box::pin(async move {
+                match self.mode {
+                    FakeMode::Ok => Ok(project_row()),
+                    FakeMode::ProjectNotFound => Err(fake_not_found()),
+                    FakeMode::Unavailable => Err(fake_unavailable()),
+                }
+            })
+        }
+
+        fn list_milestones<'a>(
+            &'a self,
+            request: ProjectReadHttpRequest<'a>,
+        ) -> ProjectReadHttpFuture<'a, Vec<MilestoneRow>> {
+            self.record(&request);
+            Box::pin(async move {
+                match self.mode {
+                    FakeMode::Ok => Ok(vec![milestone_row()]),
+                    FakeMode::ProjectNotFound => Err(fake_not_found()),
+                    FakeMode::Unavailable => Err(fake_unavailable()),
+                }
+            })
+        }
+    }
+
+    fn project_row() -> ProjectRow {
+        ProjectRow {
+            id: "project-1".into(),
+            company_id: "company-1".into(),
+            branch_id: Some("branch-1".into()),
+            department_id: None,
+            title: "Alpha".into(),
+            description: "First project".into(),
+            owner_user_id: "user-1".into(),
+            lifecycle_status: "active".into(),
+            version: 3,
+            updated_at: 42,
+        }
+    }
+
+    fn milestone_row() -> MilestoneRow {
+        MilestoneRow {
+            id: "milestone-1".into(),
+            company_id: "company-1".into(),
+            project_id: "project-1".into(),
+            parent_milestone_id: None,
+            ordinal_position: 2,
+            title: "Foundation".into(),
+            description: "Lay the base".into(),
+            due_at: 100,
+            owner_user_id: "user-1".into(),
+            owner_name: None,
+            state: "planned".into(),
+            is_overdue: true,
+            version: 2,
+            created_by: "user-1".into(),
+            completed_at: None,
+            created_at: 10,
+            updated_at: 20,
+            depends_on_ids: vec!["milestone-0".into()],
+            depends_on_titles: vec!["Discovery".into()],
+            blocked_by_titles: vec!["Discovery".into()],
+            blocked_by_count: 1,
+        }
+    }
+
+    fn fake_state(
+        mode: FakeMode,
+    ) -> (
+        Arc<Mutex<Vec<(String, String, String, String, String)>>>,
+        Arc<ProjectReadHttpState>,
+    ) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let fake = Fake {
+            mode,
+            seen: seen.clone(),
+        };
+        let target = ProjectReadHttpTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.jesadakorn.com".into(),
+            backend: Arc::new(fake) as Arc<dyn ProjectReadHttpBackend>,
+        };
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            (target.host.clone(), target.holding_slug.clone()),
+            target,
+        );
+        (seen, Arc::new(ProjectReadHttpState { targets }))
+    }
+
+    const GOOD_HEADERS: [(&str, &str); 3] = [
+        ("host", "acme.jesadakorn.com"),
+        ("x-erpx-context-company", "company-1"),
+        ("x-erpx-context-user", "user-1"),
+    ];
+    const LIST_URI: &str = "/api/v1/holdings/acme/projects";
+    const PROJECT_URI: &str = "/api/v1/holdings/acme/projects/project-1";
+    const MILESTONES_URI: &str = "/api/v1/holdings/acme/projects/project-1/milestones";
+
+    fn get_request(uri: &str, headers: &[(&str, &str)]) -> Request {
+        let mut builder = Request::builder().method("GET").uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder
+            .body(
+                erpx_platform_runtime_server::public::http_support::body::Body::empty(),
+            )
+            .unwrap()
+    }
+
+    async fn payload(response: Response) -> (StatusCode, serde_json::Value) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn success_bodies_are_exact() {
+        let empty_state = Arc::new(ProjectReadHttpState {
+            targets: BTreeMap::from([(
+                ("acme.jesadakorn.com".to_owned(), "acme".to_owned()),
+                target(),
+            )]),
+        });
+        let response = list_projects(
+            State(empty_state),
+            Path("acme".to_owned()),
+            get_request(LIST_URI, &GOOD_HEADERS),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), b"{\"data\":[]}");
+
+        let project_json = serde_json::json!({
+            "id": "project-1",
+            "company_id": "company-1",
+            "branch_id": "branch-1",
+            "department_id": null,
+            "title": "Alpha",
+            "description": "First project",
+            "owner_user_id": "user-1",
+            "lifecycle_status": "active",
+            "version": 3,
+            "updated_at": 42,
+        });
+        let (seen, state) = fake_state(FakeMode::Ok);
+        let response = list_projects(
+            State(state.clone()),
+            Path("acme".to_owned()),
+            get_request(LIST_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value, serde_json::json!({"data": [project_json.clone()]}));
+
+        let response = read_project(
+            State(state.clone()),
+            Path(("acme".to_owned(), "project-1".to_owned())),
+            get_request(PROJECT_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value, serde_json::json!({"data": project_json}));
+
+        let response = list_milestones(
+            State(state),
+            Path(("acme".to_owned(), "project-1".to_owned())),
+            get_request(MILESTONES_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            value,
+            serde_json::json!({"data": [{
+                "id": "milestone-1",
+                "company_id": "company-1",
+                "project_id": "project-1",
+                "parent_milestone_id": null,
+                "ordinal_position": 2,
+                "title": "Foundation",
+                "description": "Lay the base",
+                "due_at": 100,
+                "owner_user_id": "user-1",
+                "owner_name": null,
+                "state": "planned",
+                "is_overdue": true,
+                "version": 2,
+                "created_by": "user-1",
+                "completed_at": null,
+                "created_at": 10,
+                "updated_at": 20,
+                "depends_on_ids": ["milestone-0"],
+                "depends_on_titles": ["Discovery"],
+                "blocked_by_titles": ["Discovery"],
+                "blocked_by_count": 1,
+            }]})
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                (
+                    "acme.jesadakorn.com".to_owned(),
+                    "acme".to_owned(),
+                    "company-1".to_owned(),
+                    "user-1".to_owned(),
+                    "".to_owned(),
+                ),
+                (
+                    "acme.jesadakorn.com".to_owned(),
+                    "acme".to_owned(),
+                    "company-1".to_owned(),
+                    "user-1".to_owned(),
+                    "project-1".to_owned(),
+                ),
+                (
+                    "acme.jesadakorn.com".to_owned(),
+                    "acme".to_owned(),
+                    "company-1".to_owned(),
+                    "user-1".to_owned(),
+                    "project-1".to_owned(),
+                ),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_errors_pin_exact_bodies() {
+        const NOT_FOUND_BODY: (&str, &str) = ("PROJECT_NOT_FOUND", "Project not found.");
+        let (_seen, state) = fake_state(FakeMode::ProjectNotFound);
+        let response = read_project(
+            State(state.clone()),
+            Path(("acme".to_owned(), "project-1".to_owned())),
+            get_request(PROJECT_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value,
+            serde_json::json!({"error": {"code": NOT_FOUND_BODY.0, "message": NOT_FOUND_BODY.1}})
+        );
+        let response = list_milestones(
+            State(state),
+            Path(("acme".to_owned(), "project-1".to_owned())),
+            get_request(MILESTONES_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value,
+            serde_json::json!({"error": {"code": NOT_FOUND_BODY.0, "message": NOT_FOUND_BODY.1}})
+        );
+
+        let (_seen, state) = fake_state(FakeMode::Unavailable);
+        let response = list_milestones(
+            State(state),
+            Path(("acme".to_owned(), "project-1".to_owned())),
+            get_request(MILESTONES_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            value,
+            serde_json::json!({"error": {"code": "PROJECT_READ_UNAVAILABLE", "message": "The current projects could not be read."}})
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_rejections_pin_exact_bodies() {
+        const REQUEST_INVALID: (&str, &str) = (
+            "PROJECTS_REQUEST_INVALID",
+            "Use one unambiguous Projects read request.",
+        );
+        const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+        let no_company: [(&str, &str); 2] = [
+            ("host", "acme.jesadakorn.com"),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let no_user: [(&str, &str); 2] = [
+            ("host", "acme.jesadakorn.com"),
+            ("x-erpx-context-company", "company-1"),
+        ];
+        let no_host: [(&str, &str); 2] = [
+            ("x-erpx-context-company", "company-1"),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let empty_company: [(&str, &str); 3] = [
+            ("host", "acme.jesadakorn.com"),
+            ("x-erpx-context-company", ""),
+            ("x-erpx-context-user", "user-1"),
+        ];
+        let cases: Vec<(
+            &str,
+            &str,
+            &[(&str, &str)],
+            StatusCode,
+            (&str, &str),
+        )> = vec![
+            (
+                "other",
+                "/api/v1/holdings/other/projects",
+                &GOOD_HEADERS,
+                StatusCode::NOT_FOUND,
+                NOT_FOUND,
+            ),
+            (
+                "acme",
+                LIST_URI,
+                &no_host,
+                StatusCode::NOT_FOUND,
+                NOT_FOUND,
+            ),
+            (
+                "acme",
+                "/api/v1/holdings/acme/projects?view=all",
+                &GOOD_HEADERS,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            ),
+            (
+                "acme",
+                LIST_URI,
+                &no_company,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            ),
+            (
+                "acme",
+                LIST_URI,
+                &no_user,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            ),
+            (
+                "acme",
+                LIST_URI,
+                &empty_company,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            ),
+        ];
+        for (slug, uri, headers, status, (code, message)) in cases {
+            let (_seen, state) = fake_state(FakeMode::Ok);
+            let response = list_projects(
+                State(state),
+                Path(slug.to_owned()),
+                get_request(uri, headers),
+            )
+            .await;
+            let (actual, value) = payload(response).await;
+            assert_eq!(actual, status, "{code}");
+            assert_eq!(
+                value,
+                serde_json::json!({"error": {"code": code, "message": message}}),
+                "{code}"
+            );
+        }
+
+        let (_seen, state) = fake_state(FakeMode::Ok);
+        let mut request = get_request(LIST_URI, &GOOD_HEADERS);
+        request
+            .headers_mut()
+            .append(CONTEXT_COMPANY, HeaderValue::from_static("company-2"));
+        let response =
+            list_projects(State(state), Path("acme".to_owned()), request).await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            serde_json::json!({"error": {"code": REQUEST_INVALID.0, "message": REQUEST_INVALID.1}})
+        );
+    }
+
+    #[tokio::test]
+    async fn invalid_project_id_pins_exact_body() {
+        const REQUEST_INVALID: (&str, &str) = (
+            "PROJECTS_REQUEST_INVALID",
+            "Use one unambiguous Projects read request.",
+        );
+        let expected = serde_json::json!({"error": {"code": REQUEST_INVALID.0, "message": REQUEST_INVALID.1}});
+        let (_seen, state) = fake_state(FakeMode::Ok);
+        let response = read_project(
+            State(state.clone()),
+            Path(("acme".to_owned(), String::new())),
+            get_request(PROJECT_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value, expected);
+        let response = list_milestones(
+            State(state),
+            Path(("acme".to_owned(), "x".repeat(201))),
+            get_request(MILESTONES_URI, &GOOD_HEADERS),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value, expected);
+    }
 }
