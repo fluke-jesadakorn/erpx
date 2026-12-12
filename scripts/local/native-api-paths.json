@@ -876,18 +876,6 @@
     },
     {
       "method": "GET",
-      "path": "media-publications"
-    },
-    {
-      "method": "POST",
-      "path": "media-publications"
-    },
-    {
-      "method": "GET",
-      "path": "profiles/{userId}/media/{kind}"
-    },
-    {
-      "method": "GET",
       "path": "calendar"
     },
     {
