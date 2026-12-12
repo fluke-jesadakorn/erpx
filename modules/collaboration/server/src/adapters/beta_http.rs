@@ -7,10 +7,12 @@
 //! the POST runs the `betaBody` order first (origin-if-present, 24000-byte
 //! cap with `413 INPUT_TOO_LARGE`, `422 INVALID_JSON`), then the
 //! Idempotency-Key rule, then the backend. The envelope is `{data}` with
-//! `private, no-store` like the TS wrapper. Session and actor facts stay
+//! `private, no-store` like the TS wrapper, and success payloads pass
+//! through the same `canonicalDestinationLinks` rewriting. Session and actor facts stay
 //! behind [`BetaBackend`]; [`crate::adapters::beta_pg::PgBetaBackend`] is
 //! the Postgres owner implementation. `ai-drafts` has no route here: it
 //! stays in TypeScript (provider-adjacent AI draft creation).
+use crate::adapters::collaboration_work_http::canonical_destination_links;
 use crate::adapters::http_ingress::{bounded, error_response, unique_header, valid_origin};
 use crate::domain::beta_reads::{
     BetaHomeQuery, MAX_BODY, command_key_required, parse_home_query, parse_task_source_query,
@@ -251,7 +253,7 @@ async fn read_home(
     }
     .await;
     match result {
-        Ok(data) => bounded(data),
+        Ok(data) => bounded(canonical_destination_links(&data)),
         Err(error) => beta_error(error),
     }
 }
@@ -279,7 +281,7 @@ async fn read_task_source(
     }
     .await;
     match result {
-        Ok(data) => bounded(data),
+        Ok(data) => bounded(canonical_destination_links(&data)),
         Err(error) => beta_error(error),
     }
 }
@@ -324,7 +326,7 @@ async fn create_task(
     }
     .await;
     match result {
-        Ok(data) => bounded(data),
+        Ok(data) => bounded(canonical_destination_links(&data)),
         Err(error) => beta_error(error),
     }
 }
@@ -668,6 +670,96 @@ mod tests {
                 "feed:one:false:1".to_owned(),
                 "feed:café:false:1".to_owned(),
             ]
+        );
+    }
+
+    struct LinkBackend;
+
+    impl BetaBackend for LinkBackend {
+        fn home<'a>(&'a self, _request: BetaHomeRequest<'a>) -> BetaFuture<'a, Value> {
+            Box::pin(async move {
+                Ok(serde_json::json!([{
+                    "id": "p9",
+                    "title": "/staff-tasks/t1",
+                    "linkedSources": [
+                        {"kind": "staff_task", "href": "/staff-tasks/t1"},
+                        {"kind": "staff_project", "href": "/projects/p9"},
+                        {"kind": "staff_project", "href": "/projects/p%209"},
+                    ],
+                    "source_href": "/staff-tasks/t2?x=1#frag",
+                    "apiHref": "/api/v1/holdings/acme/beta/home",
+                }]))
+            })
+        }
+
+        fn task_source<'a>(
+            &'a self,
+            request: BetaTaskSourceRequest<'a>,
+        ) -> BetaFuture<'a, Value> {
+            Box::pin(async move {
+                Ok(serde_json::json!({
+                    "post": {"id": request.post_id, "href": "/projects/p9"},
+                    "sources": [],
+                    "hash": "h",
+                    "commentIds": [],
+                }))
+            })
+        }
+
+        fn task<'a>(&'a self, _request: BetaTaskRequest<'a>) -> BetaFuture<'a, Value> {
+            Box::pin(async move {
+                Ok(serde_json::json!({"id": "t1", "state": "open", "existing": true}))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn success_hrefs_are_canonicalized_like_beta_handler() {
+        // TS `betaHandler` wraps every payload in
+        // `canonicalDestinationLinks({ data })`: only string values under
+        // href-like keys change, and the owner record paths the Postgres
+        // backend emits gain their routed prefix and default section.
+        let addr = start_backend(Arc::new(LinkBackend)).await;
+        let (status, body, _) = http(
+            addr,
+            &get("/api/v1/holdings/acme/beta/home?post=p9"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data": [{
+                "id": "p9",
+                "title": "/staff-tasks/t1",
+                "linkedSources": [
+                    {"kind": "staff_task", "href": "/projects-routines/tasks/t1/overview"},
+                    {"kind": "staff_project", "href": "/projects-routines/projects/p9/overview"},
+                    {"kind": "staff_project", "href": "/projects-routines/projects/p%209/overview"},
+                ],
+                "source_href": "/projects-routines/tasks/t2/overview?x=1#frag",
+                "apiHref": "/api/v1/holdings/acme/beta/home",
+            }]})
+        );
+        let (status, body, _) = http(
+            addr,
+            &get("/api/v1/holdings/acme/posts/p1/task-source"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data": {
+                "post": {"id": "p1", "href": "/projects-routines/projects/p9/overview"},
+                "sources": [],
+                "hash": "h",
+                "commentIds": [],
+            }})
+        );
+        let (status, body, _) = http(addr, &post_task("{}", Some("task-key-0001"))).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data": {"id": "t1", "state": "open", "existing": true}})
         );
     }
 
