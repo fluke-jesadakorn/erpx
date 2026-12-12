@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36801,
+    "revision": 36803,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T12:38:35.362Z",
-      "expiresAt": "2026-12-12T13:08:35.362Z",
+      "heartbeatAt": "2026-12-12T12:39:12.231Z",
+      "expiresAt": "2026-12-12T13:09:12.231Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -362294,8 +362294,8 @@
           "runId": "run-20261212-muse-lead-r3",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T12:38:19.336Z",
-          "heartbeatAt": "2026-12-12T12:38:35.362Z",
-          "expiresAt": "2026-12-12T13:08:35.362Z",
+          "heartbeatAt": "2026-12-12T12:39:12.231Z",
+          "expiresAt": "2026-12-12T13:09:12.231Z",
           "generation": 351
         },
         "baseSha": null,
@@ -362313,7 +362313,7 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Follow-up: regenerate architecture snapshots/turbo after benefits-native-read generator breakage fixed; then mark migrated",
+        "nextAction": "BLOCKED on retire gate mechanics (lead 2026-12-12): latestSourceChecks binds check.sourceSha===implementedCommit (script:49), so ts-statements row at c9737681a1 excluded under impl c377015a; plus residual-sum==after, global target, strict-audit and uncovered-migrate gates (script:401-417). Precedent recipe being packeted (OC552). Do not force migrated until recipe applied truthfully.",
         "handoff": {
           "runId": "run-20261212-muse-lead-r1",
           "agentId": "muse-lead",
@@ -363076,7 +363076,7 @@
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T12:38:35.378Z",
+    "updatedAt": "2026-12-12T12:39:13.660Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
