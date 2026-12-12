@@ -19,12 +19,18 @@ async fn liveness_never_promotes_the_foundation_to_business_readiness() {
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()["cache-control"], "private, no-store");
+    // Public /api/health mirrors the retained TypeScript readiness route:
+    // with no database-backed probe source wired, the foundation router
+    // degrades closed (503) instead of answering a static ok.
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(response.headers()["cache-control"], "no-store");
     let body: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
-    assert_eq!(body["data"]["phase"], "foundation");
-    assert_eq!(body["data"]["acceptance"], false);
+    assert_eq!(body["status"], "degraded");
+    assert_eq!(
+        body["attachments"]["migration"],
+        serde_json::json!({"ready": false, "pendingHoldings": -1})
+    );
 
     let response = foundation_router()
         .oneshot(

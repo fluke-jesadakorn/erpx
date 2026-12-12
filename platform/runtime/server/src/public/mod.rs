@@ -3,7 +3,10 @@ pub mod control_plane_read_port;
 pub mod native_command;
 pub mod native_command_http;
 pub use crate::adapters::http::{
-    foundation_router, foundation_router_with_inventory, foundation_router_without_ready,
+    BillingEvidence, EnvHealthSource, HEALTH_FRESH_MILLIS, HealthSource, JobsHeartbeat,
+    PreviewRaw, ScannerRaw, foundation_router, foundation_router_with_health,
+    foundation_router_with_inventory, foundation_router_without_ready,
+    foundation_router_without_ready_with_health,
 };
 pub use crate::adapters::migration_inventory::{
     EmbeddedMigrationInventory, inspect_registered_migration as inspect_migration,

@@ -434,6 +434,8 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(health.status(), StatusCode::OK);
+        // Foundation health mirrors the retained TypeScript readiness route
+        // and degrades closed (503) until composition wires probe sources.
+        assert_eq!(health.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 }
