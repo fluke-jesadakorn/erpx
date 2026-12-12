@@ -656,4 +656,229 @@ mod tests {
         assert_eq!(status, 422);
         assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), malformed);
     }
+
+    const EXACT_SUCCESS: &str = r#"{"context":{"userId":"actor"},"data":{"ok":true}}"#;
+    const EXACT_MALFORMED: &str = r#"{"error":{"code":"IAM_CONSOLE_INPUT_INVALID","message":"Invalid IAM console request."}}"#;
+    const EXACT_KEY_REQUIRED: &str =
+        r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#;
+    const EXACT_EXPORT_REQUIRED: &str = r#"{"error":{"code":"EXPORT_SELECTION_REQUIRED","message":"Select one to twelve assignments."}}"#;
+    const EXACT_NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+
+    #[tokio::test]
+    async fn exact_bytes_and_headers_for_remaining_reads_and_commands() {
+        let addr = serve_probe().await;
+
+        let (status, text, body) = raw(
+            addr,
+            get("acme.example.test", "/api/v1/holdings/acme/iam/my-access"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, EXACT_SUCCESS);
+        let lowered = text.to_ascii_lowercase();
+        for header in [
+            "cache-control: private, no-store",
+            "referrer-policy: no-referrer",
+            "x-content-type-options: nosniff",
+        ] {
+            assert!(lowered.contains(header), "{header} in {text}");
+        }
+
+        for path in [
+            "/api/v1/holdings/acme/iam/audit?search=needle&cursor=c1",
+            "/api/v1/holdings/acme/iam/inspector?userId=&permission=finance.read",
+        ] {
+            let (status, _, body) = raw(addr, get("acme.example.test", path)).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, EXACT_SUCCESS, "{path}");
+        }
+
+        let twelve = (0..12)
+            .map(|index| format!("assignment=a{index}"))
+            .collect::<Vec<_>>()
+            .join("&");
+        let (status, text, body) = raw(
+            addr,
+            get(
+                "acme.example.test",
+                &format!("/api/v1/holdings/acme/iam/matrix/export?{twelve}"),
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, "\"User\"\r\n\"u1\"");
+        let lowered = text.to_ascii_lowercase();
+        assert!(
+            lowered.contains("content-type: text/csv; charset=utf-8"),
+            "{text}"
+        );
+        assert!(
+            lowered.contains("content-disposition: attachment; filename=\"erpx-access.csv\""),
+            "{text}"
+        );
+
+        for path in [
+            "/api/v1/holdings/acme/iam/mappings",
+            "/api/v1/holdings/acme/iam/migrations",
+            "/api/v1/holdings/acme/iam/emergency",
+            "/api/v1/holdings/acme/iam/migrations/mig-1/evidence",
+        ] {
+            let (status, _, body) = raw(
+                addr,
+                post("acme.example.test", path, Some("console-key-1"), "{}"),
+            )
+            .await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, EXACT_SUCCESS, "{path}");
+        }
+
+        let max_key = "k".repeat(180);
+        let (status, _, body) = raw(
+            addr,
+            post(
+                "acme.example.test",
+                "/api/v1/holdings/acme/iam/assignments",
+                Some(&max_key),
+                "{}",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, EXACT_SUCCESS);
+    }
+
+    #[tokio::test]
+    async fn exact_error_bytes_for_query_and_body_edges() {
+        let addr = serve_probe().await;
+
+        for path in [
+            "/api/v1/holdings/acme/iam/overview?foo=bar",
+            "/api/v1/holdings/acme/iam/my-access?foo=bar",
+            "/api/v1/holdings/acme/iam/inspector?permission=a&permission=b",
+            "/api/v1/holdings/acme/iam/audit?cursor=a&cursor=b",
+            "/api/v1/holdings/acme/iam/audit?search=%zz",
+        ] {
+            let (status, _, body) = raw(addr, get("acme.example.test", path)).await;
+            assert_eq!(status, 422, "{path}");
+            assert_eq!(body, EXACT_MALFORMED, "{path}");
+        }
+
+        let thirteen = (0..13)
+            .map(|index| format!("assignment=a{index}"))
+            .collect::<Vec<_>>()
+            .join("&");
+        let (status, _, body) = raw(
+            addr,
+            get(
+                "acme.example.test",
+                &format!("/api/v1/holdings/acme/iam/matrix/export?{thirteen}"),
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, EXACT_EXPORT_REQUIRED);
+
+        let path = "/api/v1/holdings/acme/iam/assignments";
+        let (status, _, body) = raw(
+            addr,
+            post("acme.example.test", path, Some("console-key-1"), "{"),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, EXACT_MALFORMED);
+
+        let no_type = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: console-key-1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        );
+        let (status, _, body) = raw(addr, no_type).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, EXACT_MALFORMED);
+
+        let oversized = format!("{{\"k\":\"{}\"}}", "x".repeat(BODY_LIMIT));
+        let (status, _, body) = raw(
+            addr,
+            post("acme.example.test", path, Some("console-key-1"), &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, EXACT_MALFORMED);
+
+        for key in ["bad key!", "k".repeat(181).as_str()] {
+            let (status, _, body) =
+                raw(addr, post("acme.example.test", path, Some(key), "{}")).await;
+            assert_eq!(status, 422, "{key:?}");
+            assert_eq!(body, EXACT_KEY_REQUIRED, "{key:?}");
+        }
+
+        let duplicate_origin = "GET /api/v1/holdings/acme/iam/overview HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nOrigin: https://acme.example.test\r\nConnection: close\r\n\r\n".to_owned();
+        let (status, _, body) = raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, EXACT_MALFORMED);
+
+        let (status, _, body) = raw(
+            addr,
+            "GET /api/v1/holdings/acme/iam/overview HTTP/1.0\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(body, EXACT_NOT_FOUND);
+    }
+
+    #[test]
+    fn status_mapping_and_key_boundaries_cover_every_kind() {
+        for (kind, expected) in [
+            (FailureKind::InvalidInput, StatusCode::UNPROCESSABLE_ENTITY),
+            (FailureKind::Unauthenticated, StatusCode::UNAUTHORIZED),
+            (FailureKind::Forbidden, StatusCode::FORBIDDEN),
+            (FailureKind::NotFound, StatusCode::NOT_FOUND),
+            (FailureKind::Conflict, StatusCode::CONFLICT),
+            (FailureKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            assert_eq!(status(kind), expected, "{kind:?}");
+        }
+        assert!(valid_key(&"k".repeat(180)));
+        assert!(!valid_key(&"k".repeat(181)));
+        assert!(valid_key("a:b_c.d-e1"));
+        assert!(!valid_key("bad key!"));
+        assert!(!valid_key("1234567"));
+    }
+
+    #[test]
+    fn router_configuration_errors_are_exact() {
+        fn target(host: &str, slug: &str, origin: &str) -> IamConsoleHttpTarget {
+            IamConsoleHttpTarget {
+                host: host.into(),
+                holding_slug: slug.into(),
+                origin: origin.into(),
+                backend: Arc::new(OkProbe),
+            }
+        }
+        let cases: Vec<Vec<IamConsoleHttpTarget>> = vec![
+            vec![],
+            vec![
+                target("acme.example.test", "acme", "https://acme.example.test"),
+                target("acme.example.test", "acme", "https://acme.example.test"),
+            ],
+            vec![target(
+                "acme.example.test",
+                "Acme",
+                "https://acme.example.test",
+            )],
+            vec![target(
+                "acme.example.test",
+                "acme",
+                "http://acme.example.test",
+            )],
+            vec![target("", "acme", "https://acme.example.test")],
+        ];
+        for targets in cases {
+            let error = iam_console_http_router(targets).err().unwrap();
+            assert_eq!(error.code, "IAM_CONSOLE_CONFIGURATION_INVALID");
+            assert_eq!(
+                error.message,
+                "Use exact distinct registered Holding targets."
+            );
+        }
+    }
 }
