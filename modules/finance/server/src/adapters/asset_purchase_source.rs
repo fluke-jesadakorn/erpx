@@ -165,3 +165,76 @@ pub async fn inspect_asset_purchase_finance_join(
         session_user,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unit_tuple() -> Unit {
+        (
+            "holding".to_owned(),
+            42,
+            "9/1".to_owned(),
+            "2026-01-01 00:00:00+00".to_owned(),
+            "owner".to_owned(),
+            "pg_catalog, public".to_owned(),
+            7,
+        )
+    }
+
+    /// Composition's purchase image LEFT JOINs `finance_asset_purchase_rows`
+    /// by id and company (mirroring the retained TS `finance_assets f` join),
+    /// so the CTE name and the unfiltered public row projection are contract.
+    #[test]
+    fn join_cte_matches_composed_left_join_alias_and_public_source() {
+        let join = CurrentAssetPurchaseFinanceJoin {
+            unit: unit_tuple(),
+            session_user: "owner".to_owned(),
+        };
+        assert_eq!(
+            join.cte_sql(),
+            "finance_asset_purchase_rows AS (SELECT * FROM public.finance_assets)"
+        );
+    }
+
+    #[test]
+    fn source_retains_present_image_and_scope_verbatim() {
+        let company = CompanyId::new("company").unwrap();
+        let source = CurrentAssetPurchaseFinanceSource {
+            company: company.clone(),
+            id: Some("linked".to_owned()),
+            unit: unit_tuple(),
+            image: Some(r#"{"id":"linked","name":"Original"}"#.to_owned()),
+        };
+        assert_eq!(source.company(), &company);
+        assert_eq!(source.id(), Some("linked"));
+        assert_eq!(
+            source.image(),
+            Some(r#"{"id":"linked","name":"Original"}"#)
+        );
+    }
+
+    /// Legacy scoped LEFT JOIN absence: missing id, foreign Company and no
+    /// linked id all retain exact absence, never another Company's row.
+    #[test]
+    fn source_retains_exact_absence_without_id_or_image() {
+        let company = CompanyId::new("company").unwrap();
+        for id in [None, Some("missing-linked".to_owned())] {
+            let source = CurrentAssetPurchaseFinanceSource {
+                company: company.clone(),
+                id,
+                unit: unit_tuple(),
+                image: None,
+            };
+            assert_eq!(source.company(), &company);
+            assert_eq!(source.image(), None);
+        }
+        let no_id = CurrentAssetPurchaseFinanceSource {
+            company,
+            id: None,
+            unit: unit_tuple(),
+            image: None,
+        };
+        assert_eq!(no_id.id(), None);
+    }
+}
