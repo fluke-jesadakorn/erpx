@@ -16,9 +16,9 @@
 //! Real bindings here: current assignment (identity
 //! `pc_current_assignment_policy` read, via the adapter below),
 //! portal binding (`PgPortalBindingFacts`, `Enforced` per
-//! `cust360_bind.rs`), and the six publish-blocking family facts
-//! ports (brand, product, marketing campaign, marketing asset,
-//! ecommerce listing, PMS), each executing its owner's registered
+//! `cust360_bind.rs`), and the seven publish-blocking family facts
+//! ports (brand, product, POS product-image, marketing campaign,
+//! marketing asset, ecommerce listing, PMS), each executing its owner's registered
 //! read on the caller's connection (see the port impls below).
 //! Every other family is fail-closed (`UnavailableFacts`): reached,
 //! it refuses instead of fabricating facts — the remaining named
@@ -75,6 +75,10 @@ use erpx_files_server::public::portal_attachment_commands::{
     UnavailableFacts,
 };
 #[cfg(feature = "existing-business")]
+use erpx_files_server::public::pos_product_image_policy::{
+    PosProductImageFacts, PosProductImageFactsPort, PosProductImageQuery,
+};
+#[cfg(feature = "existing-business")]
 use erpx_files_server::public::product_policy::{ProductFacts, ProductFactsPort};
 #[cfg(feature = "existing-business")]
 use erpx_files_server::public::remaining_operational_policy::{
@@ -98,6 +102,10 @@ use erpx_organization_server::public::{
 };
 #[cfg(feature = "existing-business")]
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+#[cfg(feature = "existing-business")]
+use erpx_pos_server::public::attachment_policy_reads::{
+    ATTACHMENT_POLICY_PRODUCT, sql as pos_read_sql,
+};
 #[cfg(feature = "existing-business")]
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, CompanyId, FailureKind, HoldingId, RecordId, UserId,
@@ -237,6 +245,58 @@ impl ProductFactsPort for StaffProductFacts {
                 .map_err(|_| PgTransactionError::Business(facts_unavailable()))?;
             row.map(|row| {
                 Ok::<ProductFacts, BusinessError>(ProductFacts {
+                    company_id: row
+                        .try_get("company_id")
+                        .map_err(|_| facts_unavailable())?,
+                    version: row.try_get("version").map_err(|_| facts_unavailable())?,
+                })
+            })
+            .transpose()
+            .map_err(PgTransactionError::from)
+        })
+    }
+}
+
+/// Staff POS product facts: the registered POS statement
+/// (`ATTACHMENT_POLICY_PRODUCT`, binds the 12 retired-order values
+/// `[target_id, company_id, department_id, assignment_id, user_id,
+/// role, now, now, permission, branch_id, branch_id, branch_id]`).
+/// Row presence is data, not a grant: the statement's
+/// assignment/register witness must hold or no row returns.
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StaffPosProductFacts;
+
+#[cfg(feature = "existing-business")]
+impl PosProductImageFactsPort for StaffPosProductFacts {
+    fn read_pos_product<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        query: &'a PosProductImageQuery,
+    ) -> PgWorkFuture<'a, Option<PosProductImageFacts>, BusinessError> {
+        Box::pin(async move {
+            let statement = pos_read_sql(ATTACHMENT_POLICY_PRODUCT).ok_or_else(|| {
+                PgTransactionError::Business(facts_unavailable())
+            })?;
+            let sql = renumber(statement);
+            let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(&query.target_id)
+                .bind(&query.company_id)
+                .bind(query.department_id.clone())
+                .bind(&query.assignment_id)
+                .bind(&query.user_id)
+                .bind(&query.role)
+                .bind(query.now)
+                .bind(query.now)
+                .bind(query.permission)
+                .bind(query.branch_id.clone())
+                .bind(query.branch_id.clone())
+                .bind(query.branch_id.clone())
+                .fetch_optional(&mut *c)
+                .await
+                .map_err(|_| PgTransactionError::Business(facts_unavailable()))?;
+            row.map(|row| {
+                Ok::<PosProductImageFacts, BusinessError>(PosProductImageFacts {
                     company_id: row
                         .try_get("company_id")
                         .map_err(|_| facts_unavailable())?,
@@ -461,6 +521,7 @@ pub struct StaffAttachmentDispatcherPorts {
     inner: PortalDispatcherPorts,
     brand: StaffBrandFacts,
     product: StaffProductFacts,
+    pos_product: StaffPosProductFacts,
     marketing: StaffMarketingCampaignFacts,
     remaining_ecommerce: StaffRemainingEcommerceFacts,
     remaining_marketing: StaffRemainingMarketingFacts,
@@ -475,6 +536,7 @@ impl StaffAttachmentDispatcherPorts {
             inner: PortalDispatcherPorts::new(PortalPurchaseMode::Enforced),
             brand: StaffBrandFacts,
             product: StaffProductFacts,
+            pos_product: StaffPosProductFacts,
             marketing: StaffMarketingCampaignFacts,
             remaining_ecommerce: StaffRemainingEcommerceFacts,
             remaining_marketing: StaffRemainingMarketingFacts,
@@ -547,7 +609,10 @@ impl AttachmentDispatcherPorts for StaffAttachmentDispatcherPorts {
     unavailable_port!(Messaging, messaging);
     unavailable_port!(Legal, legal);
     unavailable_port!(Leave, leave);
-    unavailable_port!(PosProduct, pos_product);
+    type PosProduct = StaffPosProductFacts;
+    fn pos_product(&self) -> &Self::PosProduct {
+        &self.pos_product
+    }
     unavailable_port!(Delivery, delivery);
     unavailable_port!(PurchaseReceipt, purchase_receipt);
     unavailable_port!(Fulfillment, fulfillment);
@@ -931,12 +996,14 @@ mod tests {
         assert_current_port::<StaffCurrentAssignmentFacts>();
         fn assert_brand<T: BrandFactsPort>() {}
         fn assert_product<T: ProductFactsPort>() {}
+        fn assert_pos<T: PosProductImageFactsPort>() {}
         fn assert_marketing<T: MarketingCampaignFactsPort>() {}
         fn assert_ecommerce<T: EcommerceListingFactsPort>() {}
         fn assert_asset<T: MarketingAssetFactsPort>() {}
         fn assert_pms<T: PmsOwnerFactsPort>() {}
         assert_brand::<StaffBrandFacts>();
         assert_product::<StaffProductFacts>();
+        assert_pos::<StaffPosProductFacts>();
         assert_marketing::<StaffMarketingCampaignFacts>();
         assert_ecommerce::<StaffRemainingEcommerceFacts>();
         assert_asset::<StaffRemainingMarketingFacts>();
@@ -947,6 +1014,7 @@ mod tests {
         let _binding: &PgPortalBindingFacts = ports.portal_binding();
         let _brand: &StaffBrandFacts = ports.brand();
         let _product: &StaffProductFacts = ports.product();
+        let _pos_product: &StaffPosProductFacts = ports.pos_product();
         let _marketing: &StaffMarketingCampaignFacts = ports.marketing();
         let _ecommerce: &StaffRemainingEcommerceFacts = ports.remaining_ecommerce();
         let _asset: &StaffRemainingMarketingFacts = ports.remaining_marketing();
