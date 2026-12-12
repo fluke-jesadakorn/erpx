@@ -513,3 +513,109 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> Option<i64> {
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     Some(era.checked_mul(146_097)?.checked_add(day_of_era)? - 719_468)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn success_body_is_byte_exact() {
+        let response = bounded(
+            ProjectCommandHttpResponse {
+                data: serde_json::json!({"id": "milestone-1", "version": 1}),
+                context: serde_json::json!({"userId": "user-1"}),
+            }
+            .value(),
+        );
+        assert_eq!(response.status(), StatusCode::OK);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            body_text(response).await,
+            r#"{"context":{"userId":"user-1"},"data":{"id":"milestone-1","version":1}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_byte_exact() {
+        let response = error_response(missing());
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let response = error_response(request_invalid());
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Projects command request."}}"#
+        );
+
+        let response = error_response(origin_forbidden());
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+
+        let response = error_response(command_key_required());
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#
+        );
+    }
+
+    #[test]
+    fn every_failure_kind_has_its_retained_status() {
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(status(FailureKind::Unauthenticated), StatusCode::UNAUTHORIZED);
+        assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
+        assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
+        assert_eq!(status(FailureKind::Conflict), StatusCode::CONFLICT);
+        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn only_exact_https_origins_are_registered() {
+        assert!(valid_origin("https://acme.jesadakorn.com"));
+        assert!(valid_origin("https://acme.jesadakorn.com:8443"));
+        assert!(!valid_origin("http://acme.jesadakorn.com"));
+        assert!(!valid_origin("https://acme.jesadakorn.com/path"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:0"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:"));
+        assert!(!valid_origin("https://user@acme.jesadakorn.com"));
+        assert!(!valid_origin("HTTPS://acme.jesadakorn.com"));
+    }
+
+    #[test]
+    fn timestamp_parsing_pins_exact_millis() {
+        assert_eq!(
+            parse_timestamp("2026-11-04T12:30:00.123+07:00"),
+            Some(1793770200123)
+        );
+        assert_eq!(
+            parse_timestamp("2026-11-04T00:00:00Z"),
+            Some(1793750400000)
+        );
+        assert_eq!(parse_timestamp("2026-11-04T00:00:00"), None);
+        assert_eq!(parse_timestamp("2026-02-30T00:00:00Z"), None);
+    }
+}
