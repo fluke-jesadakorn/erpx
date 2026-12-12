@@ -632,6 +632,18 @@
     },
     {
       "method": "POST",
+      "path": "sales/pricing"
+    },
+    {
+      "method": "POST",
+      "path": "sales/pricing/{id}/edit"
+    },
+    {
+      "method": "POST",
+      "path": "sales/pricing/{id}"
+    },
+    {
+      "method": "POST",
       "path": "billing/plans/revise"
     },
     {
