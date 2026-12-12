@@ -150,3 +150,74 @@ impl CurrentFieldHistoryFinanceCandidates<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::FIELD_HISTORY_FINANCE_CTES;
+
+    /// Pins the retained TS roots shape: selected journal plus its
+    /// book-posting primary, with no posting-Company predicate.
+    #[test]
+    fn field_history_roots_mirror_ts_union_without_posting_company() {
+        let cte = FIELD_HISTORY_FINANCE_CTES;
+        assert!(cte.starts_with("WITH finance_history_roots AS ("));
+        assert!(cte.contains(
+            "SELECT d.id,d.company_id FROM public.finance_journals d WHERE $3::text='journal' AND d.id=$1 AND d.company_id=$2"
+        ));
+        assert!(cte.contains(
+            "UNION SELECT p.id,p.company_id FROM public.finance_journals d JOIN public.finance_book_postings b ON b.secondary_journal_id=d.id JOIN public.finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE $3::text='journal' AND d.id=$1 AND d.company_id=$2"
+        ));
+        assert!(!cte.contains("b.company_id"));
+        assert!(cte.contains(
+            "SELECT j.* FROM public.finance_journals j JOIN finance_history_roots r ON r.id=j.id AND r.company_id=j.company_id"
+        ));
+    }
+
+    /// Pins candidate enumeration: Company-scoped invoices, direct root
+    /// invoices, and payments by direct/FX journal or reversal journal,
+    /// joined by payment_id with no reversal-Company predicate.
+    #[test]
+    fn field_history_candidates_pin_invoice_and_payment_branches() {
+        let cte = FIELD_HISTORY_FINANCE_CTES;
+        assert!(cte.contains(
+            "SELECT i.* FROM public.finance_invoices i WHERE i.company_id=$2"
+        ));
+        assert!(cte.contains(
+            "EXISTS(SELECT 1 FROM finance_history_roots r WHERE r.company_id=i.company_id AND r.id=i.journal_id)"
+        ));
+        assert!(cte.contains(
+            "SELECT p.* FROM public.finance_payments p WHERE p.company_id=$2 AND (\n  ($3::text='payment' AND p.id=$1) OR ($3::text='journal' AND ("
+        ));
+        assert!(cte.contains(
+            "EXISTS(SELECT 1 FROM finance_history_roots r WHERE r.company_id=p.company_id AND (r.id=p.journal_id OR r.id=p.fx_journal_id))"
+        ));
+        assert!(cte.contains(
+            "EXISTS(SELECT 1 FROM public.finance_payment_reversals v JOIN finance_history_roots r ON r.company_id=p.company_id AND (r.id=v.reversal_journal_id OR r.id=v.fx_reversal_journal_id) WHERE v.payment_id=p.id)"
+        ));
+        assert!(!cte.contains("v.company_id"));
+    }
+
+    /// Allocations stay unfiltered (the consumer's NOT EXISTS/EXISTS
+    /// predicates carry Company checks, as in the TS payment source), every
+    /// base table is the public owner table, and only binds $1-$3 exist.
+    #[test]
+    fn field_history_candidates_pin_allocations_public_tables_and_binds() {
+        let cte = FIELD_HISTORY_FINANCE_CTES;
+        assert!(cte.trim_end().ends_with(
+            "finance_history_allocations AS (SELECT a.* FROM public.finance_allocations a)"
+        ));
+        for table in [
+            "public.finance_journals",
+            "public.finance_book_postings",
+            "public.finance_invoices",
+            "public.finance_payments",
+            "public.finance_payment_reversals",
+            "public.finance_allocations",
+        ] {
+            assert!(cte.contains(table), "{table}");
+        }
+        assert!(!cte.contains("pg_temp"));
+        assert!(!cte.contains("$0"));
+        assert!(!cte.contains("$4"));
+    }
+}
