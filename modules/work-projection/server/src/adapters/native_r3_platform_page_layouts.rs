@@ -10,17 +10,24 @@
 //! Composition resolves the platform session/work authority facts through
 //! [`PlatformLayoutAuthority`] and injects the Control pool through
 //! [`PgPlatformLayoutRead`]; the owner never reads a session from the request.
-//! POST is intentionally not served here: the advisory-lock/receipt writer
-//! stays TypeScript-owned until its own migration, so the lead routes POST to
-//! the retained handler.
+//! POST mirrors the retained holdings command (`PgPageLayoutCommand`):
+//! advisory lock on `company:base:pageKey`, idempotency receipt, version
+//! fence, layout upsert, re-read and receipt insert in one transaction, with
+//! the platform assignment bound into the retained request hash. Mount
+//! [`router_with_command`] to serve GET and POST; the read-only [`router`]
+//! keeps POST fail-closed, exactly as the holdings read router does.
 
 use crate::adapters::page_layouts_read::{PageLayoutRow, read_page_layout_rows, select_layouts};
 use crate::domain::navigation_wire::canonical_envelope;
-use crate::domain::page_layouts::{decode_layout, is_configurable_page, layout_snapshot_json};
-use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Response, Router, State,
-    StatusCode, get, header,
+use crate::domain::page_layouts::{
+    PageLayoutAction, PageLayoutInput, decode_layout, is_configurable_page, layout_snapshot_json,
+    parse_page_layout_input,
 };
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, body::to_bytes, get, header,
+};
+use sqlx::Row;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
@@ -112,6 +119,204 @@ pub fn project(
     ))
 }
 
+/// All facts the owner needs to execute the retained platform-scoped command.
+/// `company`, `user`, `base` and `assignment` are the exact hash and bind
+/// facts of the retained service (`assignment` is the platform assignment);
+/// `allowed_widget_ids` and `can_publish` are composition-resolved authority
+/// facts, never caller input. `key` is the transport Idempotency-Key already
+/// fenced by the HTTP adapter.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlatformLayoutCommandQuery {
+    pub company: String,
+    pub page_key: String,
+    pub user: String,
+    pub base: String,
+    pub assignment: Option<String>,
+    pub allowed_widget_ids: BTreeSet<String>,
+    pub can_publish: bool,
+    pub key: String,
+    pub input: PageLayoutInput,
+}
+
+fn forbidden(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Forbidden, code, message)
+}
+
+fn conflict(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Conflict, code, message)
+}
+
+/// Pre-transaction command fence with the retained service's exact codes and
+/// order: role widget fence, publish authority, required layout, widget
+/// availability. Scope identifiers use the same bounds as the read fence.
+pub fn validate_command(query: &PlatformLayoutCommandQuery) -> Result<(), BusinessError> {
+    if !valid_id(&query.company)
+        || !valid_id(&query.user)
+        || !is_configurable_page(&query.page_key)
+        || query.page_key.len() > 128
+        || query.base.is_empty()
+        || query.base.len() > 200
+        || query
+            .assignment
+            .as_deref()
+            .is_some_and(|assignment| !valid_id(assignment))
+        || query.allowed_widget_ids.iter().any(|id| !valid_id(id))
+    {
+        return Err(invalid());
+    }
+    if query.allowed_widget_ids.is_empty() {
+        return Err(forbidden(
+            "PAGE_LAYOUT_FORBIDDEN",
+            "This page is unavailable for your current role.",
+        ));
+    }
+    if query.input.action == PageLayoutAction::Publish && !query.can_publish {
+        return Err(forbidden(
+            "LAYOUT_PUBLISH_FORBIDDEN",
+            "Company organization management is required to publish a layout.",
+        ));
+    }
+    if query.input.action != PageLayoutAction::Reset && query.input.layout.is_none() {
+        return Err(BusinessError::invalid(
+            "LAYOUT_REQUIRED",
+            "Provide a layout.",
+        ));
+    }
+    if query.input.layout.as_ref().is_some_and(|layout| {
+        layout
+            .widgets
+            .iter()
+            .any(|widget| !query.allowed_widget_ids.contains(&widget.id))
+    }) {
+        return Err(forbidden(
+            "WIDGET_UNAVAILABLE",
+            "A widget is unavailable for your current role.",
+        ));
+    }
+    Ok(())
+}
+
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+}
+
+/// The retained layout serialization: struct field order is the Zod schema
+/// order (`schemaVersion`, `widgets`; then `id`, `columns`, `height`,
+/// `hidden`), matching `JSON.stringify(parsed.layout)` byte for byte.
+pub fn layout_json(layout: &crate::domain::page_layouts::PageLayout) -> String {
+    serde_json::to_string(layout).unwrap_or_default()
+}
+
+/// Exact `JSON.stringify({user,company,base,pageKey,assignment,input})`
+/// preimage of the retained service. Object key order is insertion order in
+/// JavaScript, so it is assembled by hand here; an absent assignment is the
+/// JavaScript `undefined` case and the key is omitted entirely.
+pub fn hash_preimage(query: &PlatformLayoutCommandQuery) -> String {
+    let action = match query.input.action {
+        PageLayoutAction::Save => "save",
+        PageLayoutAction::Reset => "reset",
+        PageLayoutAction::Publish => "publish",
+    };
+    let layout = query
+        .input
+        .layout
+        .as_ref()
+        .map(layout_json)
+        .unwrap_or_else(|| "null".to_owned());
+    let mut preimage = String::from("{");
+    preimage.push_str(&format!("\"user\":{},", json_string(&query.user)));
+    preimage.push_str(&format!("\"company\":{},", json_string(&query.company)));
+    preimage.push_str(&format!("\"base\":{},", json_string(&query.base)));
+    preimage.push_str(&format!("\"pageKey\":{}", json_string(&query.page_key)));
+    if let Some(assignment) = &query.assignment {
+        preimage.push_str(&format!(",\"assignment\":{}", json_string(assignment)));
+    }
+    preimage.push_str(&format!(
+        ",\"input\":{{\"action\":{},\"expectedVersion\":{},\"layout\":{}}}",
+        json_string(action),
+        query.input.expected_version,
+        layout,
+    ));
+    preimage.push('}');
+    preimage
+}
+
+/// Lowercase hex SHA-256 of [`hash_preimage`], identical to the retained
+/// `createHash("sha256").update(JSON.stringify(...)).digest("hex")`.
+pub fn command_hash(query: &PlatformLayoutCommandQuery) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(hash_preimage(query).as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Receipt replay with the retained projection applied again: the stored
+/// snapshot is re-fenced to the caller's current widget allow-list and its
+/// `canPublish` is replaced by the current fact. A stored value that is not
+/// a snapshot object fails closed as unavailable.
+pub fn replay_snapshot(
+    result_json: &str,
+    allowed_widget_ids: &BTreeSet<String>,
+    can_publish: bool,
+) -> Result<Value, BusinessError> {
+    let mut replay: Value = serde_json::from_str(result_json).map_err(|_| unavailable())?;
+    let object = replay.as_object_mut().ok_or_else(unavailable)?;
+    if object.len() != 5
+        || ["personal", "organization", "version", "organizationVersion", "canPublish"]
+            .iter()
+            .any(|key| !object.contains_key(*key))
+    {
+        return Err(unavailable());
+    }
+    for side in ["personal", "organization"] {
+        let filtered = match object.get(side) {
+            Some(Value::Object(layout)) => {
+                let widgets = layout
+                    .get("widgets")
+                    .and_then(Value::as_array)
+                    .ok_or_else(unavailable)?;
+                Value::Object({
+                    let mut kept = layout.clone();
+                    kept.insert(
+                        "widgets".to_owned(),
+                        Value::Array(
+                            widgets
+                                .iter()
+                                .filter(|widget| {
+                                    widget
+                                        .get("id")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|id| allowed_widget_ids.contains(id))
+                                })
+                                .cloned()
+                                .collect(),
+                        ),
+                    );
+                    kept
+                })
+            }
+            Some(Value::Null) | None => Value::Null,
+            _ => return Err(unavailable()),
+        };
+        object.insert(side.to_owned(), filtered);
+    }
+    object.insert("canPublish".to_owned(), Value::Bool(can_publish));
+    Ok(replay)
+}
+
+pub fn idempotency_conflict() -> BusinessError {
+    conflict(
+        "IDEMPOTENCY_CONFLICT",
+        "Use the original command or a new key.",
+    )
+}
+
+pub fn version_conflict() -> BusinessError {
+    conflict(
+        "VERSION_CONFLICT",
+        "The saved layout changed. Reload the latest layout before saving.",
+    )
+}
+
 // ---------------------------------------------------------------------------
 // application: ports, no SQL
 // ---------------------------------------------------------------------------
@@ -142,6 +347,71 @@ pub trait PlatformLayoutAuthority: Send + Sync {
         page_key: &'a str,
         headers: &'a HeaderMap,
     ) -> ContextFuture<'a, PlatformLayoutContext>;
+}
+
+/// Composition-resolved facts for one platform layout command. Mirrors
+/// [`PlatformLayoutContext`] and adds the platform assignment identity the
+/// retained request hash binds. None of these are caller input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlatformLayoutCommandContext {
+    pub company: String,
+    pub user: String,
+    pub base: String,
+    pub assignment: Option<String>,
+    pub allowed_widget_ids: BTreeSet<String>,
+    pub can_publish: bool,
+}
+
+/// Composition resolves the current platform session, platform assignment,
+/// navigation widget allow-list and publish authority from the request
+/// headers. The command cannot be reached without a fact set from this trait.
+pub trait PlatformLayoutCommandAuthority: Send + Sync {
+    fn context<'a>(
+        &'a self,
+        host: &'a str,
+        page_key: &'a str,
+        headers: &'a HeaderMap,
+    ) -> ContextFuture<'a, PlatformLayoutCommandContext>;
+}
+
+/// The owner executes the retained command in one transaction: advisory
+/// lock, idempotency receipt, version fence, layout upsert, re-read and
+/// receipt insert. Composition injects the Pg implementation; the HTTP
+/// adapter never sees a connection.
+pub trait PlatformLayoutCommand: Send + Sync {
+    fn command(
+        &self,
+        query: PlatformLayoutCommandQuery,
+        request_hash: String,
+        now: i64,
+    ) -> LayoutFuture<'_, Value>;
+}
+
+/// Validate once at the application boundary, hash with the retained
+/// preimage, then dispatch to the injected owner writer.
+pub async fn handle_command(
+    port: &dyn PlatformLayoutCommand,
+    query: PlatformLayoutCommandQuery,
+    now: i64,
+) -> Result<Value, BusinessError> {
+    validate_command(&query)?;
+    let request_hash = command_hash(&query);
+    port.command(query, request_hash, now).await
+}
+
+fn command_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "WORK_LAYOUT_COMMAND_UNAVAILABLE",
+        "The native Work layout command is not wired.",
+    )
+}
+
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn unavailable() -> BusinessError {
@@ -197,14 +467,220 @@ impl PlatformLayoutRead for PgPlatformLayoutRead {
     }
 }
 
+/// Retained `wp_lock_page_layout` plan (`LOCK_PAGE_LAYOUT` in
+/// `domain/native_read_registry.rs`) with `?` rewritten to `$1`.
+pub const PAGE_LAYOUT_LOCK_SQL: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))";
+
+/// Retained `wp_rd_page_layout_receipt` plan with `?` rewritten to `$1`.
+pub const PAGE_LAYOUT_RECEIPT_SQL: &str =
+    "SELECT request_hash,result_json FROM page_layout_receipts WHERE id=$1";
+
+/// Retained `wp_page_layout_save` statement (`adapters/owner_write_postgres.rs`
+/// `WP_PAGE_LAYOUT_SAVE`), including its conflict target.
+pub const PAGE_LAYOUT_SAVE_SQL: &str = "INSERT INTO page_layouts(company_id,owner_id,workspace_base,page_key,layout_json,version,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(company_id,owner_id,workspace_base,page_key) DO UPDATE SET layout_json=excluded.layout_json,version=excluded.version,updated_at=excluded.updated_at";
+
+/// Retained `wp_page_layout_receipt_save` statement
+/// (`WP_PAGE_LAYOUT_RECEIPT_SAVE` in the owner-write adapter).
+pub const PAGE_LAYOUT_RECEIPT_SAVE_SQL: &str = "INSERT INTO page_layout_receipts(id,request_hash,result_json,actor_id,company_id,workspace_base,page_key,action,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)";
+
+fn action_str(action: PageLayoutAction) -> &'static str {
+    match action {
+        PageLayoutAction::Save => "save",
+        PageLayoutAction::Reset => "reset",
+        PageLayoutAction::Publish => "publish",
+    }
+}
+
+fn read_query(query: &PlatformLayoutCommandQuery) -> PlatformLayoutQuery {
+    PlatformLayoutQuery {
+        company: query.company.clone(),
+        page_key: query.page_key.clone(),
+        user: query.user.clone(),
+        base: query.base.clone(),
+        allowed_widget_ids: query.allowed_widget_ids.clone(),
+        can_publish: query.can_publish,
+    }
+}
+
+/// Pg-backed owner writer bound to the Control pool. One transaction proves
+/// the retained platform command sequence: advisory lock on
+/// `company:base:pageKey`, receipt replay/conflict, expected-version fence,
+/// layout upsert, re-read and receipt insert. `run_once` keeps the admitted
+/// transaction single-shot, matching the retained `db.transaction` call. No
+/// authority is granted here: composition resolved the verified context
+/// before dispatch.
+pub struct PgPlatformLayoutCommand {
+    pool: DatabasePool,
+}
+
+impl PgPlatformLayoutCommand {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl PlatformLayoutCommand for PgPlatformLayoutCommand {
+    fn command(
+        &self,
+        query: PlatformLayoutCommandQuery,
+        request_hash: String,
+        now: i64,
+    ) -> LayoutFuture<'_, Value> {
+        let unit = PgUnitOfWork::new(self.pool.clone());
+        Box::pin(async move {
+            unit.run_once::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                let query = query.clone();
+                let request_hash = request_hash.clone();
+                Box::pin(async move {
+                    let scope = format!(
+                        "{}:{}:{}",
+                        query.company, query.base, query.page_key
+                    );
+                    sqlx::query(PAGE_LAYOUT_LOCK_SQL)
+                        .bind(scope)
+                        .execute(&mut *connection)
+                        .await?;
+                    let prior = sqlx::query(PAGE_LAYOUT_RECEIPT_SQL)
+                        .bind(&query.key)
+                        .fetch_optional(&mut *connection)
+                        .await?;
+                    if let Some(prior) = prior {
+                        let prior_hash: String = prior.try_get("request_hash")?;
+                        if prior_hash != request_hash {
+                            return Err(idempotency_conflict().into());
+                        }
+                        let result_json: String = prior.try_get("result_json")?;
+                        return replay_snapshot(
+                            &result_json,
+                            &query.allowed_widget_ids,
+                            query.can_publish,
+                        )
+                        .map_err(PgTransactionError::from);
+                    }
+                    let before_rows = read_page_layout_rows(
+                        &mut *connection,
+                        &query.company,
+                        &query.page_key,
+                        &query.user,
+                        &query.base,
+                    )
+                    .await?;
+                    let (personal_row, organization_row) =
+                        select_layouts(&before_rows, &query.user);
+                    let publish = query.input.action == PageLayoutAction::Publish;
+                    let current = if publish {
+                        organization_row.map_or(0, |row| row.version)
+                    } else {
+                        personal_row.map_or(0, |row| row.version)
+                    };
+                    if current != query.input.expected_version {
+                        return Err(version_conflict().into());
+                    }
+                    let value = if query.input.action == PageLayoutAction::Reset {
+                        None
+                    } else {
+                        query.input.layout.as_ref().map(layout_json)
+                    };
+                    let owner = if publish {
+                        "organization"
+                    } else {
+                        query.user.as_str()
+                    };
+                    let owner_base = if publish { "*" } else { query.base.as_str() };
+                    sqlx::query(PAGE_LAYOUT_SAVE_SQL)
+                        .bind(&query.company)
+                        .bind(owner)
+                        .bind(owner_base)
+                        .bind(&query.page_key)
+                        .bind(value)
+                        .bind(current + 1)
+                        .bind(now)
+                        .execute(&mut *connection)
+                        .await?;
+                    let after_rows = read_page_layout_rows(
+                        &mut *connection,
+                        &query.company,
+                        &query.page_key,
+                        &query.user,
+                        &query.base,
+                    )
+                    .await?;
+                    let after = project(&after_rows, &read_query(&query))?;
+                    sqlx::query(PAGE_LAYOUT_RECEIPT_SAVE_SQL)
+                        .bind(&query.key)
+                        .bind(&request_hash)
+                        .bind(serde_json::to_string(&after).unwrap_or_default())
+                        .bind(&query.user)
+                        .bind(&query.company)
+                        .bind(&query.base)
+                        .bind(&query.page_key)
+                        .bind(action_str(query.input.action))
+                        .bind(now)
+                        .execute(&mut *connection)
+                        .await?;
+                    Ok(after)
+                })
+            })
+            .await
+            .map_err(transaction)
+        })
+    }
+}
+
 // ---------------------------------------------------------------------------
 // http: exact envelope, headers and transport guards
 // ---------------------------------------------------------------------------
+
+const BODY_LIMIT: usize = 192_000;
+
+fn command_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "LAYOUT_REQUEST_INVALID",
+        "Use the current page-layout route.",
+    )
+}
+
+fn command_key_required() -> BusinessError {
+    BusinessError::invalid(
+        "COMMAND_KEY_REQUIRED",
+        "A valid Idempotency-Key is required.",
+    )
+}
+
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin.",
+    )
+}
+
+fn invalid_json() -> BusinessError {
+    BusinessError::invalid("INVALID_JSON", "Provide valid JSON.")
+}
+
+fn input_too_large() -> BusinessError {
+    BusinessError::new(
+        FailureKind::InvalidInput,
+        "INPUT_TOO_LARGE",
+        "Shorten the content before saving.",
+    )
+}
+
+/// `serviceCommandBody` accepts exactly `[A-Za-z0-9:_.-]`, 8..=180 characters.
+fn valid_command_key(key: &str) -> bool {
+    (8..=180).contains(&key.len())
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'.' | b'-'))
+}
 
 struct PlatformLayoutState {
     hosts: BTreeSet<String>,
     read: Arc<dyn PlatformLayoutRead>,
     authority: Arc<dyn PlatformLayoutAuthority>,
+    command: Option<Arc<dyn PlatformLayoutCommand>>,
+    command_authority: Option<Arc<dyn PlatformLayoutCommandAuthority>>,
 }
 
 fn unique_header<'a>(
@@ -315,6 +791,66 @@ impl PlatformLayoutState {
         validate_snapshot(&data)?;
         Ok(json_response(StatusCode::OK, canonical_envelope(data)))
     }
+
+    async fn command(
+        &self,
+        headers: &HeaderMap,
+        page_key: &str,
+        query: Option<&str>,
+        body: &[u8],
+    ) -> Result<Response, BusinessError> {
+        if query.is_some() {
+            return Err(command_invalid());
+        }
+        if !is_configurable_page(page_key) || page_key.len() > 128 {
+            return Err(unknown_page());
+        }
+        let host = unique_header(headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
+        if !self.hosts.contains(host) {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "Not found.",
+            ));
+        }
+        // `serviceCommandBody`: a present Origin must be the application
+        // origin for this Host; an absent Origin is admitted.
+        if let Some(origin) = unique_header(headers, header::ORIGIN)? {
+            let authority = origin.split_once("://").map(|(_, rest)| rest);
+            if authority != Some(host) {
+                return Err(origin_forbidden());
+            }
+        }
+        let key = unique_header(headers, HeaderName::from_static("idempotency-key"))?
+            .filter(|value| valid_command_key(value))
+            .ok_or_else(command_key_required)?;
+        if body.len() > BODY_LIMIT {
+            return Err(input_too_large());
+        }
+        let value: Value = serde_json::from_slice(body).map_err(|_| invalid_json())?;
+        let input = parse_page_layout_input(&value)?;
+        let (port, authority) = match (&self.command, &self.command_authority) {
+            (Some(port), Some(authority)) => (port.clone(), authority.clone()),
+            _ => return Err(command_unavailable()),
+        };
+        let context = authority.context(host, page_key, headers).await?;
+        let query = PlatformLayoutCommandQuery {
+            company: context.company,
+            page_key: page_key.to_owned(),
+            user: context.user,
+            base: context.base,
+            assignment: context.assignment,
+            allowed_widget_ids: context.allowed_widget_ids,
+            can_publish: context.can_publish,
+            key: key.to_owned(),
+            input,
+        };
+        let data = handle_command(port.as_ref(), query, now_millis()).await?;
+        validate_snapshot(&data)?;
+        Ok(json_response(StatusCode::OK, canonical_envelope(data)))
+    }
 }
 
 async fn read_handler(
@@ -332,10 +868,32 @@ async fn read_handler(
     }
 }
 
+async fn command_handler(
+    State(state): State<Arc<PlatformLayoutState>>,
+    Path(page_key): Path<String>,
+    request: Request,
+) -> Response {
+    let query = request.uri().query().map(str::to_owned);
+    let headers = request.headers().clone();
+    let body = match to_bytes(request.into_body(), BODY_LIMIT + 1).await {
+        Ok(body) => body,
+        Err(_) => return error_response(input_too_large()),
+    };
+    match state
+        .command(&headers, &page_key, query.as_deref(), &body)
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 fn route(
     hosts: Vec<String>,
     read: Arc<dyn PlatformLayoutRead>,
     authority: Arc<dyn PlatformLayoutAuthority>,
+    command: Option<Arc<dyn PlatformLayoutCommand>>,
+    command_authority: Option<Arc<dyn PlatformLayoutCommandAuthority>>,
 ) -> Result<Router, BusinessError> {
     let configured: BTreeSet<String> = hosts.into_iter().collect();
     if configured.is_empty() || configured.iter().any(|host| host.is_empty()) {
@@ -347,18 +905,20 @@ fn route(
     Ok(Router::new()
         .route(
             "/api/v1/platform/page-layouts/{page_key}",
-            get(read_handler),
+            get(read_handler).post(command_handler),
         )
         .with_state(Arc::new(PlatformLayoutState {
             hosts: configured,
             read,
             authority,
+            command,
+            command_authority,
         })))
 }
 
 /// Composition-facing constructor: exact registered Platform hosts share one
-/// Control pool owned by this crate. POST stays on the retained TypeScript
-/// handler and is deliberately not mounted on this router.
+/// Control pool owned by this crate. POST stays fail-closed on this
+/// constructor; use [`router_with_command`] to serve mutations.
 pub fn router(
     hosts: Vec<String>,
     pool: DatabasePool,
@@ -368,16 +928,48 @@ pub fn router(
         hosts,
         Arc::new(PgPlatformLayoutRead::new(pool)) as Arc<dyn PlatformLayoutRead>,
         authority,
+        None,
+        None,
     )
 }
 
-/// Test-facing constructor with a deterministic owner reader.
+/// Build the native GET+POST router with one Control pool, serving both the
+/// owner read and the owner command on that pool. The lead mounts the
+/// returned Router.
+pub fn router_with_command(
+    hosts: Vec<String>,
+    pool: DatabasePool,
+    authority: Arc<dyn PlatformLayoutAuthority>,
+    command_authority: Arc<dyn PlatformLayoutCommandAuthority>,
+) -> Result<Router, BusinessError> {
+    route(
+        hosts,
+        Arc::new(PgPlatformLayoutRead::new(pool.clone())) as Arc<dyn PlatformLayoutRead>,
+        authority,
+        Some(Arc::new(PgPlatformLayoutCommand::new(pool)) as Arc<dyn PlatformLayoutCommand>),
+        Some(command_authority),
+    )
+}
+
+/// Test-facing constructor with a deterministic owner reader. POST stays
+/// fail-closed with `WORK_LAYOUT_COMMAND_UNAVAILABLE`.
 pub fn router_with_reader(
     hosts: Vec<String>,
     read: Arc<dyn PlatformLayoutRead>,
     authority: Arc<dyn PlatformLayoutAuthority>,
 ) -> Result<Router, BusinessError> {
-    route(hosts, read, authority)
+    route(hosts, read, authority, None, None)
+}
+
+/// Test-facing constructor with deterministic owner reader and writer.
+pub fn router_with_ports(
+    hosts: Vec<String>,
+    read: Arc<dyn PlatformLayoutRead>,
+    authority: Arc<dyn PlatformLayoutAuthority>,
+    command: Arc<dyn PlatformLayoutCommand>,
+    command_authority: Arc<dyn PlatformLayoutCommandAuthority>,
+) -> Result<Router, BusinessError> {
+    route(hosts, read, authority, Some(command), Some(command_authority))
 }
 
 #[cfg(test)]
@@ -565,13 +1157,178 @@ mod tests {
     #[tokio::test]
     async fn post_is_not_served_by_the_read_module() {
         let (addr, server) = spawn(router_with(Arc::new(Mutex::new(Vec::new())))).await;
-        let body = r#"{"action":"save","expectedVersion":2,"layout":null}"#;
+        let body = r#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false}]}}"#;
         let raw = format!(
-            "POST /api/v1/platform/page-layouts/people-directory HTTP/1.1\r\nHost: admin.jesadakorn.com\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "POST /api/v1/platform/page-layouts/people-directory HTTP/1.1\r\nHost: admin.jesadakorn.com\r\nContent-Type: application/json\r\nIdempotency-Key: wp-layout:save:1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             body.len(),
             body
         );
-        assert_eq!(http(addr, raw).await.0, 405);
+        let (status, _, value) = http(addr, raw).await;
+        assert_eq!(status, 503);
+        assert_eq!(value["error"]["code"], "WORK_LAYOUT_COMMAND_UNAVAILABLE");
+        let _ = server.abort();
+    }
+
+    struct FixedCommand {
+        seen: Arc<Mutex<Vec<(String, String, bool)>>>,
+    }
+
+    impl PlatformLayoutCommand for FixedCommand {
+        fn command(
+            &self,
+            query: PlatformLayoutCommandQuery,
+            request_hash: String,
+            _now: i64,
+        ) -> LayoutFuture<'_, Value> {
+            self.seen.lock().unwrap().push((
+                query.key.clone(),
+                request_hash,
+                query.assignment.is_some(),
+            ));
+            Box::pin(async move {
+                Ok(json!({
+                    "personal": {"schemaVersion": 1, "widgets": [{"id": "w1", "columns": 6, "height": null, "hidden": false}]},
+                    "organization": null,
+                    "version": 3,
+                    "organizationVersion": 0,
+                    "canPublish": true,
+                }))
+            })
+        }
+    }
+
+    struct CommandAuthority;
+
+    impl PlatformLayoutCommandAuthority for CommandAuthority {
+        fn context<'a>(
+            &'a self,
+            _host: &'a str,
+            _page_key: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> ContextFuture<'a, PlatformLayoutCommandContext> {
+            Box::pin(async {
+                Ok(PlatformLayoutCommandContext {
+                    company: "erpx-platform".into(),
+                    user: "user-1".into(),
+                    base: "/manage-erpx/platform".into(),
+                    assignment: Some("assignment-1".into()),
+                    allowed_widget_ids: BTreeSet::from(["w1".to_owned(), "w2".to_owned()]),
+                    can_publish: true,
+                })
+            })
+        }
+    }
+
+    fn router_with_command_ports(
+        seen: Arc<Mutex<Vec<(String, String, bool)>>>,
+    ) -> Router {
+        let read: Arc<dyn PlatformLayoutRead> = Arc::new(Fixed {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        });
+        router_with_ports(
+            vec!["admin.jesadakorn.com".into()],
+            read,
+            Arc::new(Authority),
+            Arc::new(FixedCommand { seen }),
+            Arc::new(CommandAuthority),
+        )
+        .unwrap()
+    }
+
+    fn post(host: &str, path: &str, key: Option<&str>, origin: Option<&str>, body: &str) -> String {
+        let mut raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n"
+        );
+        if let Some(origin) = origin {
+            raw.push_str(&format!("Origin: {origin}\r\n"));
+        }
+        if let Some(key) = key {
+            raw.push_str(&format!("Idempotency-Key: {key}\r\n"));
+        }
+        raw.push_str(&format!(
+            "Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        ));
+        raw
+    }
+
+    #[tokio::test]
+    async fn wired_post_executes_the_owner_command_and_returns_its_snapshot() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = spawn(router_with_command_ports(seen.clone())).await;
+        let body = r#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false}]}}"#;
+        let (status, head, value) = http(
+            addr,
+            post(
+                "admin.jesadakorn.com",
+                "/api/v1/platform/page-layouts/people-directory",
+                Some("wp-layout:save:1"),
+                Some("https://admin.jesadakorn.com"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
+        assert_eq!(value.as_object().unwrap().len(), 1);
+        assert_eq!(value["data"]["version"], 3);
+        assert_eq!(value["data"]["personal"]["widgets"][0]["id"], "w1");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, "wp-layout:save:1");
+        assert_eq!(seen[0].1.len(), 64);
+        assert!(seen[0].2);
+        let _ = server.abort();
+    }
+
+    #[tokio::test]
+    async fn post_transport_guards_fail_closed_before_dispatch() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = spawn(router_with_command_ports(seen.clone())).await;
+        let body = r#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false}]}}"#;
+        let (status, _, value) = http(
+            addr,
+            post(
+                "admin.jesadakorn.com",
+                "/api/v1/platform/page-layouts/people-directory",
+                None,
+                Some("https://admin.jesadakorn.com"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(value["error"]["code"], "COMMAND_KEY_REQUIRED");
+        let (status, _, value) = http(
+            addr,
+            post(
+                "admin.jesadakorn.com",
+                "/api/v1/platform/page-layouts/people-directory",
+                Some("wp-layout:save:1"),
+                Some("https://other.example.test"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        let (status, _, _) = http(
+            addr,
+            post(
+                "admin.jesadakorn.com",
+                "/api/v1/platform/page-layouts/people-directory?x=1",
+                Some("wp-layout:save:1"),
+                Some("https://admin.jesadakorn.com"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert!(seen.lock().unwrap().is_empty());
         let _ = server.abort();
     }
 
@@ -646,7 +1403,133 @@ mod tests {
         let read: Arc<dyn PlatformLayoutRead> = Arc::new(Fixed {
             seen: Arc::new(Mutex::new(Vec::new())),
         });
-        assert!(route(vec![], read.clone(), Arc::new(Authority)).is_err());
-        assert!(route(vec!["".into()], read, Arc::new(Authority)).is_err());
+        assert!(route(vec![], read.clone(), Arc::new(Authority), None, None).is_err());
+        assert!(route(vec!["".into()], read, Arc::new(Authority), None, None).is_err());
+    }
+
+    fn command_query() -> PlatformLayoutCommandQuery {
+        use crate::domain::page_layouts::{LayoutItem, PageLayout, PageLayoutAction, PageLayoutInput};
+        PlatformLayoutCommandQuery {
+            company: "erpx-platform".into(),
+            page_key: "people-directory".into(),
+            user: "user-1".into(),
+            base: "/manage-erpx/platform".into(),
+            assignment: Some("assignment-1".into()),
+            allowed_widget_ids: BTreeSet::from(["w1".to_owned(), "w2".to_owned()]),
+            can_publish: true,
+            key: "wp-layout:save:1".into(),
+            input: PageLayoutInput {
+                action: PageLayoutAction::Save,
+                expected_version: 2,
+                layout: Some(PageLayout {
+                    schema_version: 1,
+                    widgets: vec![
+                        LayoutItem { id: "w1".into(), columns: 6, height: None, hidden: false },
+                        LayoutItem { id: "w2".into(), columns: 12, height: Some(400), hidden: true },
+                    ],
+                }),
+            },
+        }
+    }
+
+    #[test]
+    fn hash_preimage_matches_javascript_stringify_order() {
+        assert_eq!(
+            hash_preimage(&command_query()),
+            r#"{"user":"user-1","company":"erpx-platform","base":"/manage-erpx/platform","pageKey":"people-directory","assignment":"assignment-1","input":{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false},{"id":"w2","columns":12,"height":400,"hidden":true}]}}}"#
+        );
+        let mut unassigned = command_query();
+        unassigned.assignment = None;
+        assert_eq!(
+            hash_preimage(&unassigned),
+            r#"{"user":"user-1","company":"erpx-platform","base":"/manage-erpx/platform","pageKey":"people-directory","input":{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false},{"id":"w2","columns":12,"height":400,"hidden":true}]}}}"#
+        );
+        assert_eq!(command_hash(&command_query()).len(), 64);
+        assert_ne!(command_hash(&command_query()), command_hash(&unassigned));
+    }
+
+    #[test]
+    fn command_validation_uses_the_retained_codes_in_order() {
+        use crate::domain::page_layouts::PageLayoutAction;
+        assert!(validate_command(&command_query()).is_ok());
+        let mut bad = command_query();
+        bad.allowed_widget_ids.clear();
+        assert_eq!(validate_command(&bad).unwrap_err().code, "PAGE_LAYOUT_FORBIDDEN");
+        let mut bad = command_query();
+        bad.input.action = PageLayoutAction::Publish;
+        bad.can_publish = false;
+        assert_eq!(validate_command(&bad).unwrap_err().code, "LAYOUT_PUBLISH_FORBIDDEN");
+        let mut bad = command_query();
+        bad.input.layout = None;
+        assert_eq!(validate_command(&bad).unwrap_err().code, "LAYOUT_REQUIRED");
+        let mut bad = command_query();
+        bad.input.action = PageLayoutAction::Reset;
+        assert!(validate_command(&bad).is_ok());
+        let mut bad = command_query();
+        bad.input.layout.as_mut().unwrap().widgets[0].id = "gone".into();
+        assert_eq!(validate_command(&bad).unwrap_err().code, "WIDGET_UNAVAILABLE");
+    }
+
+    #[test]
+    fn replay_refilters_widgets_and_replaces_can_publish() {
+        let stored = r#"{"personal":{"schemaVersion":1,"widgets":[{"id":"w2","columns":12,"height":null,"hidden":false},{"id":"gone","columns":6,"height":null,"hidden":false}]},"organization":null,"version":3,"organizationVersion":0,"canPublish":true}"#;
+        let allowed = BTreeSet::from(["w2".to_owned()]);
+        let replay = replay_snapshot(stored, &allowed, false).unwrap();
+        assert_eq!(replay["personal"]["widgets"].as_array().unwrap().len(), 1);
+        assert_eq!(replay["personal"]["widgets"][0]["id"], "w2");
+        assert_eq!(replay["canPublish"], false);
+        assert_eq!(replay["organization"], serde_json::Value::Null);
+        assert!(replay_snapshot("not-json", &allowed, false).is_err());
+        assert!(replay_snapshot(r#"{"personal":null}"#, &allowed, false).is_err());
+    }
+
+    #[test]
+    fn command_statements_are_the_retained_owner_sql() {
+        assert_eq!(
+            PAGE_LAYOUT_LOCK_SQL,
+            "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
+        );
+        assert_eq!(
+            PAGE_LAYOUT_RECEIPT_SQL,
+            "SELECT request_hash,result_json FROM page_layout_receipts WHERE id=$1"
+        );
+        assert_eq!(
+            PAGE_LAYOUT_SAVE_SQL,
+            "INSERT INTO page_layouts(company_id,owner_id,workspace_base,page_key,layout_json,version,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(company_id,owner_id,workspace_base,page_key) DO UPDATE SET layout_json=excluded.layout_json,version=excluded.version,updated_at=excluded.updated_at"
+        );
+        assert_eq!(
+            PAGE_LAYOUT_RECEIPT_SAVE_SQL,
+            "INSERT INTO page_layout_receipts(id,request_hash,result_json,actor_id,company_id,workspace_base,page_key,action,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)"
+        );
+        assert_eq!(idempotency_conflict().code, "IDEMPOTENCY_CONFLICT");
+        assert_eq!(version_conflict().code, "VERSION_CONFLICT");
+    }
+
+    #[tokio::test]
+    async fn command_validates_hashes_and_dispatches() {
+        use crate::domain::page_layouts::{PageLayoutAction, PageLayoutInput};
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let port = FixedCommand { seen: seen.clone() };
+        let mut query = command_query();
+        query.input = PageLayoutInput {
+            action: PageLayoutAction::Reset,
+            expected_version: 2,
+            layout: None,
+        };
+        let expected_hash = command_hash(&query);
+        let value = handle_command(&port, query, 42).await.unwrap();
+        assert_eq!(value["version"], 3);
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [("wp-layout:save:1".to_owned(), expected_hash, true)]
+        );
+        let mut bad = command_query();
+        bad.input.action = PageLayoutAction::Publish;
+        bad.can_publish = false;
+        assert_eq!(
+            handle_command(&port, bad, 42).await.unwrap_err().code,
+            "LAYOUT_PUBLISH_FORBIDDEN"
+        );
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 }
