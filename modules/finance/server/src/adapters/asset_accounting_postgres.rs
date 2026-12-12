@@ -1712,8 +1712,23 @@ mod tests {
             )
             .await
             .is_err());
-        // Clock / id minting remain usable.
-        assert_eq!(ports.now(), ports.now());
+        // Clock / id minting remain usable. `fail_closed()` has no fixed
+        // clock, so `now()` samples the wall clock on every call and two
+        // samples may straddle a millisecond boundary. Sample once and
+        // bracket it by this test's own reads instead of equating samples.
+        let wall_ms = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0)
+        };
+        let before = wall_ms();
+        let now = ports.now();
+        let after = wall_ms();
+        assert!(
+            before <= now && now <= after,
+            "{before} <= {now} <= {after}"
+        );
         assert_ne!(ports.new_id(), ports.new_id());
     }
 
