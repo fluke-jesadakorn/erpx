@@ -31,6 +31,8 @@ const deletedBranches = [
   'runs/${p[2]}/calculate',
   'runs/${p[2]}/cancel',
   'runs/${p[2]}/post',
+  // N264 M0: payroll approval native (gateway pin); TS arm+import deleted.
+  'approvePayrollRun',
   // N135: organization default-pay + spending-template saves, proven by
   // exact Rust routes + composition mounts + gateway catalogue entries.
   'savePositionPayDefault(',
@@ -49,12 +51,13 @@ const nativePaths = [
   ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/calculate'],
   ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/cancel'],
   ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/post'],
+  ['POST', '/api/v1/holdings/{slug}/people/payroll/runs/{runId}/approve'],
   ['POST', '/api/v1/holdings/{slug}/people/organization/spending-template'],
   ['POST', '/api/v1/holdings/{slug}/people/organization/positions/{positionId}/default-pay'],
 ] as const;
 
 describe('people catch-all retired payroll branches are native transport', () => {
-  it('removes the seven proven-native payroll branches and their dead imports', () => {
+  it('removes the eight proven-native payroll branches and their dead imports', () => {
     const source = read(route);
     for (const marker of deletedBranches) expect(source, marker).not.toContain(marker);
   });
@@ -72,6 +75,8 @@ describe('people catch-all retired payroll branches are native transport', () =>
     expect(run).toContain('post(calculate_run)');
     expect(run).toContain('post(cancel_run)');
     expect(run).toContain('post(post_run)');
+    expect(run).toContain('"/api/v1/holdings/{holding_slug}/people/payroll/runs/{run_id}/approve"');
+    expect(run).toContain('post(approve_run)');
     const spending = read('modules/organization/server/src/adapters/native_spending_template/http.rs');
     expect(spending).toContain('"/api/v1/holdings/{holding_slug}/people/organization/spending-template"');
     expect(spending).toContain('post(save)');
