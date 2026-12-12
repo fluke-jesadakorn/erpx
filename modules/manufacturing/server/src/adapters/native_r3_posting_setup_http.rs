@@ -110,11 +110,12 @@ fn valid_origin(origin: &str) -> bool {
     })
 }
 
-/// Exact TS POST origin guard: an absent origin is allowed, a present one must
-/// equal the registered public origin.
+/// Exact TS POST origin guard: an absent (or empty) origin is allowed, a
+/// present one must equal the registered public origin. The retained route
+/// tests the header with TS truthiness, so an empty value counts as absent.
 fn check_origin(headers: &HeaderMap, expected: &str) -> Result<(), BusinessError> {
     match unique_header(headers, "origin")? {
-        Some(origin) if origin != expected => Err(origin_forbidden()),
+        Some(origin) if !origin.is_empty() && origin != expected => Err(origin_forbidden()),
         _ => Ok(()),
     }
 }
@@ -433,5 +434,329 @@ mod tests {
         assert_eq!(status, 409);
         assert_eq!(body, r#"{"error":{"code":"TEST_CONFLICT","message":"Test conflict."}}"#);
         assert!(head.to_lowercase().contains("cache-control: private, no-store"));
+    }
+
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const INVALID_BODY: &str = r#"{"error":{"code":"MANUFACTURING_POSTING_REQUEST_INVALID","message":"Use one unambiguous Manufacturing posting-setup request."}}"#;
+    const KEY_REQUIRED_BODY: &str = r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#;
+    const ORIGIN_BODY: &str = r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin for this action."}}"#;
+    const GET_OK_BODY: &str = r#"{"data":{"accounts":[],"charts":[],"configuration":null}}"#;
+
+    #[test]
+    fn origin_guard_allows_empty_and_rejects_duplicates() {
+        let mut headers = HeaderMap::new();
+        headers.insert("origin", HeaderValue::from_static(""));
+        assert!(check_origin(&headers, "https://acme.example.test").is_ok());
+        let mut headers = HeaderMap::new();
+        headers.append("origin", HeaderValue::from_static("https://acme.example.test"));
+        headers.append("origin", HeaderValue::from_static("https://acme.example.test"));
+        assert_eq!(
+            check_origin(&headers, "https://acme.example.test").unwrap_err().code,
+            "MANUFACTURING_POSTING_REQUEST_INVALID"
+        );
+    }
+
+    #[test]
+    fn valid_origin_port_boundaries() {
+        for valid in [
+            "https://acme.example.test:1",
+            "https://acme.example.test:443",
+            "https://acme.example.test:8443",
+            "https://acme.example.test:65535",
+        ] {
+            assert!(valid_origin(valid), "{valid}");
+        }
+        for invalid in [
+            "https://acme.example.test:0",
+            "https://acme.example.test:65536",
+            "https://acme.example.test:123456",
+            "https://acme.example.test:abc",
+            "https://acme.example.test:",
+            "https://acme.example.test:443x",
+            "https://user@acme.example.test",
+            "https://acme.example.test?x=1",
+            "https://acme.example.test#frag",
+            "https://",
+            "https://:443",
+            "HTTPS://acme.example.test",
+            "",
+        ] {
+            assert!(!valid_origin(invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn configuration_rejects_invalid_targets_exactly() {
+        fn target(host: &str, slug: &str, origin: &str) -> PostingSetupHttpTarget {
+            PostingSetupHttpTarget {
+                host: host.into(),
+                holding_slug: slug.into(),
+                origin: origin.into(),
+                backend: Arc::new(Probe),
+            }
+        }
+        let valid_origin = "https://acme.example.test";
+        for bad in [
+            target("", "acme", valid_origin),
+            target("acme.example.test", "", valid_origin),
+            target("acme.example.test", "acme", ""),
+            target("acme.example.test", "acme", "http://acme.example.test"),
+            target("acme.example.test", "acme", "https://acme.example.test/evil"),
+            target("acme.example.test", "acme", "https://acme.example.test?x=1"),
+            target("acme.example.test", "acme", "https://acme.example.test#x"),
+            target("acme.example.test", "acme", "https://user@acme.example.test"),
+            target("acme.example.test", "acme", "https://acme.example.test:0"),
+            target("acme.example.test", "acme", "https://acme.example.test:99999"),
+            target("acme.example.test", "acme", "https://acme.example.test:abc"),
+        ] {
+            let error = posting_setup_router(vec![bad]).unwrap_err();
+            assert_eq!(error.code, "MANUFACTURING_CONFIGURATION_INVALID");
+            assert_eq!(error.message, "Use exact distinct registered Holding targets.");
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+        }
+        let duplicate = posting_setup_router(vec![
+            target("acme.example.test", "acme", valid_origin),
+            target("acme.example.test", "acme", valid_origin),
+        ])
+        .unwrap_err();
+        assert_eq!(duplicate.code, "MANUFACTURING_CONFIGURATION_INVALID");
+        assert!(posting_setup_router(vec![target(
+            "acme.example.test",
+            "acme",
+            "https://acme.example.test:8443"
+        )])
+        .is_ok());
+        assert!(posting_setup_router(vec![
+            target("acme.example.test", "acme", valid_origin),
+            target("acme.example.test", "other", valid_origin),
+            target("other.example.test", "acme", "https://other.example.test"),
+        ])
+        .is_ok());
+    }
+
+    struct KindFailing(FailureKind);
+
+    impl PostingSetupHttpBackend for KindFailing {
+        fn read<'a>(&'a self, _: PostingSetupHttpRequest<'a>) -> PostingSetupHttpFuture<'a, Value> {
+            let kind = self.0;
+            Box::pin(async move { Err(BusinessError::new(kind, "TEST_KIND", "Test kind.")) })
+        }
+        fn initialize<'a>(
+            &'a self,
+            _: PostingSetupHttpRequest<'a>,
+            _: Value,
+            _: &'a str,
+        ) -> PostingSetupHttpFuture<'a, Value> {
+            let kind = self.0;
+            Box::pin(async move { Err(BusinessError::new(kind, "TEST_KIND", "Test kind.")) })
+        }
+    }
+
+    #[tokio::test]
+    async fn backend_error_kinds_map_to_retained_statuses() {
+        for (kind, expected_status) in [
+            (FailureKind::InvalidInput, 422),
+            (FailureKind::Unauthenticated, 401),
+            (FailureKind::Forbidden, 403),
+            (FailureKind::NotFound, 404),
+            (FailureKind::Conflict, 409),
+            (FailureKind::Unavailable, 503),
+        ] {
+            let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+            let (status, body, _) = call(probe_router(Arc::new(KindFailing(kind))), raw).await;
+            assert_eq!(status, expected_status, "{kind:?}");
+            assert_eq!(body, r#"{"error":{"code":"TEST_KIND","message":"Test kind."}}"#, "{kind:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn get_guards_have_exact_bodies() {
+        // Unregistered host: fail closed with the retained NOT_FOUND body.
+        let raw = "GET /api/v1/holdings/acme/production/posting-setup HTTP/1.1\r\nHost: attacker.example.test\r\nConnection: close\r\n\r\n".to_owned();
+        let (status, body, head) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, NOT_FOUND_BODY);
+        assert!(head.to_lowercase().contains("cache-control: private, no-store"));
+        // Registered host, unregistered slug.
+        let raw = format!("GET /api/v1/holdings/other/production/posting-setup HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, NOT_FOUND_BODY);
+        // Missing Host (HTTP/1.0 carries no authority).
+        let raw = "GET /api/v1/holdings/acme/production/posting-setup HTTP/1.0\r\nConnection: close\r\n\r\n".to_owned();
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, NOT_FOUND_BODY);
+        // Any query string is an ambiguous request.
+        let raw = format!("GET {PATH}?x=1 HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, INVALID_BODY);
+        // Duplicate Host headers are ambiguous.
+        let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}{HOST}Connection: close\r\n\r\n");
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, INVALID_BODY);
+        // The retained GET has no origin guard: a foreign Origin is ignored.
+        let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}Origin: https://evil.example.test\r\nConnection: close\r\n\r\n");
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, GET_OK_BODY);
+    }
+
+    #[tokio::test]
+    async fn post_guards_have_exact_bodies_and_order() {
+        let payload = "{\"chartId\":\"c1\"}";
+        let post = |extra_headers: &str, body: &str| {
+            format!(
+                "POST {PATH} HTTP/1.1\r\n{HOST}{extra_headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        // Foreign origin: exact retained body, cache-only error headers.
+        let (status, body, head) = call(
+            probe_router(Arc::new(Probe)),
+            post("Origin: https://evil.example.test\r\nIdempotency-Key: k1\r\n", payload),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(body, ORIGIN_BODY);
+        let head = head.to_lowercase();
+        assert!(head.contains("cache-control: private, no-store"));
+        assert!(!head.contains("referrer-policy"), "{head}");
+        // Origin is checked before the key (retained order).
+        let (status, body, _) = call(
+            probe_router(Arc::new(Probe)),
+            post("Origin: https://evil.example.test\r\n", payload),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(body, ORIGIN_BODY);
+        // The key is checked before the body is parsed (retained order).
+        let (status, body, _) = call(probe_router(Arc::new(Probe)), post("", "not-json")).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, KEY_REQUIRED_BODY);
+        // Absent origin is allowed (retained TS truthiness).
+        let (status, body, _) = call(
+            probe_router(Arc::new(Probe)),
+            post("Idempotency-Key: setup-key-1\r\n", payload),
+        )
+        .await;
+        assert_eq!(status, 201);
+        assert_eq!(body, r#"{"data":{"echo":{"chartId":"c1"},"key":"setup-key-1"}}"#);
+        // Empty origin counts as absent (retained TS truthiness).
+        let (status, _, _) = call(
+            probe_router(Arc::new(Probe)),
+            post("Origin: \r\nIdempotency-Key: setup-key-1\r\n", payload),
+        )
+        .await;
+        assert_eq!(status, 201);
+        // Empty key value is a missing key.
+        let (status, body, _) = call(
+            probe_router(Arc::new(Probe)),
+            post("Origin: https://acme.example.test\r\nIdempotency-Key: \r\n", payload),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, KEY_REQUIRED_BODY);
+        // Duplicate key headers are ambiguous.
+        let (status, body, _) = call(
+            probe_router(Arc::new(Probe)),
+            post("Idempotency-Key: k1\r\nIdempotency-Key: k2\r\n", payload),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, INVALID_BODY);
+        // Duplicate origin headers are ambiguous, even when both are exact.
+        let (status, body, _) = call(
+            probe_router(Arc::new(Probe)),
+            post(
+                "Origin: https://acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: k1\r\n",
+                payload,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, INVALID_BODY);
+        // Key length boundary: 200 accepted, 201 rejected.
+        let key_200 = "k".repeat(200);
+        let (status, _, _) = call(
+            probe_router(Arc::new(Probe)),
+            post(&format!("Idempotency-Key: {key_200}\r\n"), payload),
+        )
+        .await;
+        assert_eq!(status, 201);
+        let key_201 = "k".repeat(201);
+        let (status, body, _) = call(
+            probe_router(Arc::new(Probe)),
+            post(&format!("Idempotency-Key: {key_201}\r\n"), payload),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, INVALID_BODY);
+    }
+
+    #[tokio::test]
+    async fn post_body_boundaries_have_exact_bodies() {
+        let post = |body: &str| {
+            format!(
+                "POST {PATH} HTTP/1.1\r\n{HOST}Idempotency-Key: setup-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        for body in ["", "null", "42", "\"text\""] {
+            let (status, text, _) = call(probe_router(Arc::new(Probe)), post(body)).await;
+            assert_eq!(status, 422, "{body:?}");
+            assert_eq!(text, INVALID_BODY, "{body:?}");
+        }
+        let oversized = format!("{{\"pad\":\"{}\"}}", "x".repeat(70_000));
+        let (status, text, _) = call(probe_router(Arc::new(Probe)), post(&oversized)).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, INVALID_BODY);
+    }
+
+    #[tokio::test]
+    async fn success_headers_cover_both_verbs() {
+        let raw = format!("GET {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, _, head) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 200);
+        let head = head.to_lowercase();
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+        assert!(head.contains("content-type: application/json"), "{head}");
+        let payload = "{\"chartId\":\"c1\"}";
+        let raw = format!(
+            "POST {PATH} HTTP/1.1\r\n{HOST}Idempotency-Key: setup-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+            payload.len()
+        );
+        let (status, _, head) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 201);
+        let head = head.to_lowercase();
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+        assert!(head.contains("content-type: application/json"), "{head}");
+    }
+
+    #[tokio::test]
+    async fn method_path_and_head_fallbacks() {
+        // HEAD is served by the GET route: headers only, no body bytes.
+        let raw = format!("HEAD {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n");
+        let (status, body, head) = call(probe_router(Arc::new(Probe)), raw).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, "");
+        assert!(head.to_lowercase().contains("cache-control: private, no-store"));
+        // Unsupported methods and unknown paths fall through empty.
+        for (raw, expected) in [
+            (format!("PUT {PATH} HTTP/1.1\r\n{HOST}Content-Length: 0\r\nConnection: close\r\n\r\n"), 405),
+            (format!("DELETE {PATH} HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n"), 405),
+            (format!("GET /api/v1/holdings/acme/production/unknown HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n"), 404),
+            (format!("GET {PATH}/ HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n"), 404),
+        ] {
+            let (status, body, _) = call(probe_router(Arc::new(Probe)), raw.clone()).await;
+            assert_eq!(status, expected, "{raw:?}");
+            assert_eq!(body, "", "{raw:?}");
+        }
     }
 }
