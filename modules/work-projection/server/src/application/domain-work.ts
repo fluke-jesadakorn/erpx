@@ -6,10 +6,10 @@ import type {taskWorkState} from '@erpx/operations-server/public/staff-task-read
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {listExpenses,canEditExpense,canReviewExpense,canPostExpenses} from '@erpx/people-payroll-server/public/expense-read';
 import type {
-  listCounts,
   canReadCounts,
   canEditCount,
   canReviewCount,
+  CountRow,
 } from "@erpx/inventory-server/public/inventory-counts";
 import type {
   listTransfers,
@@ -20,7 +20,7 @@ import {hasPermission} from "@erpx/platform-contracts/permissions";
 import {samePerson} from "@erpx/platform-contracts/iam";
 import {minorToDecimal} from "@erpx/platform-contracts/money";
 type Tail<Value extends unknown[]>=Value extends[unknown,...infer Rest]?Rest:never;
-export type DomainWorkPorts={listTasks(...args:Tail<Parameters<typeof listTasks>>):ReturnType<typeof listTasks>;taskWorkState(...args:Tail<Parameters<typeof taskWorkState>>):ReturnType<typeof taskWorkState>;listExpenses:typeof listExpenses;canEditExpense:typeof canEditExpense;canReviewExpense:typeof canReviewExpense;canPostExpenses:typeof canPostExpenses;listCounts:typeof listCounts;canReadCounts:typeof canReadCounts;canEditCount:typeof canEditCount;canReviewCount:typeof canReviewCount;listTransfers:typeof listTransfers;canEditTransfer:typeof canEditTransfer;canReviewTransfer:typeof canReviewTransfer;};
+export type DomainWorkPorts={listTasks(...args:Tail<Parameters<typeof listTasks>>):ReturnType<typeof listTasks>;taskWorkState(...args:Tail<Parameters<typeof taskWorkState>>):ReturnType<typeof taskWorkState>;listExpenses:typeof listExpenses;canEditExpense:typeof canEditExpense;canReviewExpense:typeof canReviewExpense;canPostExpenses:typeof canPostExpenses;listCounts(actor:WorkContext):Promise<CountRow[]>;canReadCounts:typeof canReadCounts;canEditCount:typeof canEditCount;canReviewCount:typeof canReviewCount;listTransfers:typeof listTransfers;canEditTransfer:typeof canEditTransfer;canReviewTransfer:typeof canReviewTransfer;};
 export function createDomainWork(ports:DomainWorkPorts){
 
 async function getDomainWork(

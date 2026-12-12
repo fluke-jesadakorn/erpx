@@ -452,9 +452,13 @@ function createNativePublicBookingCommandClient(
       token: string,
       raw: unknown,
     ): Promise<NativePublicDocumentResult> {
-      if (!slug(holdingSlug) || !presentedToken(token) || !record(raw))
-        invalid('Use one bounded public booking document request.');
-      if (!text(raw.id, 128) || Object.keys(raw).length !== 1)
+      if (
+        !slug(holdingSlug) ||
+        !presentedToken(token) ||
+        !record(raw) ||
+        !text(raw.id, 128) ||
+        Object.keys(raw).length !== 1
+      )
         invalid('Use one bounded public booking document request.');
       const data = await call(incoming, holdingSlug, 'document', {
         method: 'POST',

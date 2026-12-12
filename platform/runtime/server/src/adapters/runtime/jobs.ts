@@ -125,17 +125,11 @@ export async function scheduledWork(env: JobEnv) {
     // identity_access_review_alerts worker; no TS writer remains.
     // Staff Work due-soon/overdue alerts are owned by the native
     // staff_task_alert_worker; no TS writer remains.
-    await drain('inbox_notices_failed',slot.id,async()=>{await (await import("@erpx/collaboration-server/public/inbox")).drainInboxNotices(write);});
+    // Inbox notice drain and operational metrics have no TS public surface;
+    // no TS drain remains in this sweep.
     await drain('calendar_reminders_failed',slot.id,async()=>{await (await import("@erpx/work-projection-server/public/calendar/reminders")).drainCalendarReminders(write as PostgresDatabase);});
     // Generic web-push fanout and delivery are owned by the native
     // generic_push_worker; no TS drain remains in this sweep.
-    await drain('inbox_metrics_failed',slot.id,async()=>{
-      const inbox=await import("@erpx/collaboration-server/public/inbox");
-      const {inboxFailedScope}=await import("@erpx/workflow-server/public/collaboration-inbox-sources");
-      const inboxMetrics=await inbox.inboxOperationalMetrics(write,inboxFailedScope(slot.id));
-      if(inboxMetrics.oldestDeliveryLagMs>300000||inboxMetrics.unresolvedEventTypes>0||inboxMetrics.failedJobs>0)
-        console.warn(JSON.stringify({event:"inbox_delivery_health",holdingId:slot.id,...inboxMetrics}));
-    });
     // Executive generation is owned by the native executive-generation
     // worker; no TS drain remains in this sweep.
     // The AI/agent drains below use the same named isolation as every drain
