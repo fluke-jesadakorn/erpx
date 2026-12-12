@@ -309,6 +309,21 @@ mod tests {
             backend: backend.clone(),
         };
         assert!(account_time_preference_http_router(vec![target()]).is_ok());
+        assert!(account_time_preference_http_router(vec![]).is_err());
+        assert!(
+            account_time_preference_http_router(vec![AccountTimePreferenceHttpTarget {
+                host: String::new(),
+                ..target()
+            }])
+            .is_err()
+        );
+        assert!(
+            account_time_preference_http_router(vec![AccountTimePreferenceHttpTarget {
+                holding_slug: "BAD".into(),
+                ..target()
+            }])
+            .is_err()
+        );
         assert!(account_time_preference_http_router(vec![target(), target()]).is_err());
         assert!(
             account_time_preference_http_router(vec![AccountTimePreferenceHttpTarget {
@@ -321,6 +336,7 @@ mod tests {
 
     struct Probe {
         seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
     }
     impl AccountTimePreferenceHttpBackend for Probe {
         fn command<'a>(
@@ -333,14 +349,19 @@ mod tests {
                     request.key.map(CommandKey::as_str).unwrap_or("-"),
                     request.kind
                 ));
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                // The exact envelope the composition backend returns.
                 Ok(AccountTimePreferenceHttpResponse {
-                    data: serde_json::json!({"version": 1}),
+                    data: serde_json::json!({"preference": {"mode": "system", "timeZone": null, "hourCycle": "h23", "version": 1}}),
                 })
             })
         }
     }
 
-    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Value) {
+    // Returns (status, head, exact body text) so tests pin bytes and headers.
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
         stream.write_all(raw.as_bytes()).await.unwrap();
@@ -353,53 +374,301 @@ mod tests {
             .and_then(|line| line.split_whitespace().nth(1))
             .and_then(|value| value.parse().ok())
             .unwrap();
-        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (
-            status,
-            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
-        )
+        let (head, body) = text.split_once("\r\n\r\n").unwrap_or((text.as_ref(), ""));
+        (status, head.to_owned(), body.to_owned())
     }
 
-    #[tokio::test]
-    async fn actual_router_retains_target_origin_key_and_error_mapping() {
-        let seen = Arc::new(Mutex::new(Vec::new()));
+    async fn serve_probe(probe: Probe) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
         let router = account_time_preference_http_router(vec![AccountTimePreferenceHttpTarget {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),
             origin: "https://acme.example.test".into(),
-            backend: Arc::new(Probe { seen: seen.clone() }),
+            backend: Arc::new(probe),
         }])
         .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
+        (addr, server)
+    }
+
+    fn post(path: &str, host: &str, headers: &str, body: &str) -> String {
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn valid_headers(key: &str) -> String {
+        format!("Origin: https://acme.example.test\r\nIdempotency-Key: {key}\r\n")
+    }
+
+    const PATH: &str = "/api/v1/holdings/acme/account/time-preference";
+    const MALFORMED_BODY: &str = r#"{"error":{"code":"ACCOUNT_TIME_PREFERENCE_REQUEST_INVALID","message":"Use one bounded account time-preference command."}}"#;
+    const FORBIDDEN_BODY: &str = r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}"#;
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const KEY_REQUIRED_BODY: &str = r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#;
+
+    #[tokio::test]
+    async fn actual_router_retains_target_origin_key_and_error_mapping() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = serve_probe(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })
+        .await;
         let body =
             r#"{"userId":"user-1","mode":"system","timeZone":null,"hourCycle":"h23","version":0}"#;
         let response = http(
             addr,
-            format!(
-                "POST /api/v1/holdings/acme/account/time-preference HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: time-pref-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
+            post(
+                PATH,
+                "acme.example.test",
+                &valid_headers("time-pref-key-1"),
+                body,
             ),
         )
         .await;
         assert_eq!(response.0, 200);
-        assert_eq!(response.1["version"], 1);
+        let expected = serde_json::json!({"preference": {"mode": "system", "timeZone": null, "hourCycle": "h23", "version": 1}});
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&response.2).unwrap(),
+            expected
+        );
+        assert_eq!(response.2, serde_json::to_string(&expected).unwrap());
+        let head = response.1.to_ascii_lowercase();
+        for expected in [
+            "content-type: application/json",
+            "cache-control: private, no-store",
+            "referrer-policy: no-referrer",
+            "x-content-type-options: nosniff",
+        ] {
+            assert!(head.contains(expected), "missing header {expected}: {head}");
+        }
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             &["time-pref-key-1:Change { user_id: \"user-1\" }".to_owned()]
         );
-        let forbidden = http(
-            addr,
-            format!(
-                "POST /api/v1/holdings/acme/account/time-preference HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://other.example.test\r\nIdempotency-Key: time-pref-key-2\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
+
+        let cases: Vec<(String, u16, &str)> = vec![
+            // Wrong and missing Origin: exact 403, backend never reached.
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    "Origin: https://other.example.test\r\nIdempotency-Key: time-pref-key-2\r\n",
+                    body,
+                ),
+                403,
+                FORBIDDEN_BODY,
             ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    "Idempotency-Key: time-pref-key-2\r\n",
+                    body,
+                ),
+                403,
+                FORBIDDEN_BODY,
+            ),
+            // Unknown Host and unknown Holding slug: exact 404.
+            (
+                post(
+                    PATH,
+                    "other.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    body,
+                ),
+                404,
+                NOT_FOUND_BODY,
+            ),
+            (
+                post(
+                    "/api/v1/holdings/other/account/time-preference",
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    body,
+                ),
+                404,
+                NOT_FOUND_BODY,
+            ),
+            // Missing and invalid Idempotency-Key: exact 422.
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    "Origin: https://acme.example.test\r\n",
+                    body,
+                ),
+                422,
+                KEY_REQUIRED_BODY,
+            ),
+            (
+                post(PATH, "acme.example.test", &valid_headers("bad!"), body),
+                422,
+                KEY_REQUIRED_BODY,
+            ),
+            // Duplicate Origin / Idempotency-Key headers: exact 422 malformed.
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    "Origin: https://acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: time-pref-key-2\r\n",
+                    body,
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    "Origin: https://acme.example.test\r\nIdempotency-Key: time-pref-key-2\r\nIdempotency-Key: time-pref-key-3\r\n",
+                    body,
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            // Query string, malformed / non-object JSON, missing or invalid
+            // userId, and an over-limit body: exact 422 malformed.
+            (
+                post(
+                    &format!("{PATH}?x=1"),
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    body,
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    "{not json",
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    "[1,2]",
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    "{}",
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    r#"{"userId":"bad user!"}"#,
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    r#"{"userId":7}"#,
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+            (
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-2"),
+                    &format!(r#"{{"userId":"user-1","pad":"{}"}}"#, "a".repeat(17_000)),
+                ),
+                422,
+                MALFORMED_BODY,
+            ),
+        ];
+        for (raw, status, expected_body) in cases {
+            let rejected = http(addr, raw).await;
+            assert_eq!(rejected.0, status);
+            assert_eq!(rejected.2, expected_body);
+        }
+        let wrong_method = http(
+            addr,
+            format!("GET {PATH} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"),
         )
         .await;
-        assert_eq!(forbidden.0, 403);
+        assert_eq!(wrong_method.0, 405);
+        // Every rejection above failed closed before the backend.
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            &["time-pref-key-1:Change { user_id: \"user-1\" }".to_owned()]
+        );
         let _ = server.abort();
+    }
+
+    #[tokio::test]
+    async fn backend_errors_map_to_exact_status_and_bytes() {
+        let body =
+            r#"{"userId":"user-1","mode":"system","timeZone":null,"hourCycle":"h23","version":0}"#;
+        for (fail, status, expected_body) in [
+            (
+                BusinessError::new(
+                    FailureKind::Conflict,
+                    "TIME_PREFERENCE_CHANGED",
+                    "Reload your time settings and try again.",
+                ),
+                409,
+                r#"{"error":{"code":"TIME_PREFERENCE_CHANGED","message":"Reload your time settings and try again."}}"#,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "TIME_PREFERENCE_UNAVAILABLE",
+                    "The native time preference service is unavailable.",
+                ),
+                503,
+                r#"{"error":{"code":"TIME_PREFERENCE_UNAVAILABLE","message":"The native time preference service is unavailable."}}"#,
+            ),
+        ] {
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let (addr, server) = serve_probe(Probe {
+                seen: seen.clone(),
+                fail: Some(fail),
+            })
+            .await;
+            let response = http(
+                addr,
+                post(
+                    PATH,
+                    "acme.example.test",
+                    &valid_headers("time-pref-key-9"),
+                    body,
+                ),
+            )
+            .await;
+            assert_eq!(response.0, status);
+            assert_eq!(response.2, expected_body);
+            assert_eq!(seen.lock().unwrap().len(), 1);
+            let _ = server.abort();
+        }
     }
 }
