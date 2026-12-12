@@ -50,6 +50,10 @@
 //! - Presentation joins and facts (customer names, histories, eligibility,
 //!   purchase controls, threads, reads) are not visibility: rows passing
 //!   the identity proof resolve without them.
+//! - The duplicate party joins bind by id only, exactly like
+//!   `customer_authority_rd_duplicate_review_rows`; only the review row is
+//!   company-scoped. The identity join keeps its company equality, also
+//!   exactly like its oracle SQL.
 use crate::adapters::inbox_pg::{InboxTarget, InboxTargetFuture, InboxTargetPort};
 use crate::adapters::inbox_targets::{encode_uri_component, retained_inbox_destination};
 use erpx_commercial_server::public::capability_decision::PgCapabilityDecisionReader;
@@ -218,30 +222,42 @@ impl Default for CustomerInboxTargets {
 }
 
 /// Retained environment-driven enforcement mode, mirrored from the
-/// TypeScript commerce oracles: disabled opens the read, a non-local
-/// environment fails with the configuration code, and an unknown value
-/// fails closed with the configuration code.
+/// TypeScript `commercePackageEnforcementMode` oracle: disabled opens the
+/// read in any environment, shadow and enforced fail outside a local
+/// environment with the environment code, and an unknown value fails
+/// closed with the configuration code.
 fn enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
-    let misconfigured = || {
-        BusinessError::new(
+    let mode = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+        .unwrap_or_else(|_| "disabled".to_owned());
+    let environment = std::env::var("ERPX_ENVIRONMENT").ok();
+    enforcement_mode_for(&mode, environment.as_deref())
+}
+
+fn enforcement_mode_for(
+    mode: &str,
+    environment: Option<&str>,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    match mode {
+        "disabled" => Ok(PackageEnforcementMode::Disabled),
+        "shadow" | "enforced" => {
+            if environment != Some("local") {
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+                    "Package enforcement is unavailable in this environment.",
+                ));
+            }
+            Ok(if mode == "shadow" {
+                PackageEnforcementMode::Shadow
+            } else {
+                PackageEnforcementMode::Enforced
+            })
+        }
+        _ => Err(BusinessError::new(
             FailureKind::Unavailable,
             "PACKAGE_ENFORCEMENT_CONFIGURATION",
             "Package enforcement is unavailable.",
-        )
-    };
-    match std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
-        .unwrap_or_else(|_| "disabled".to_owned())
-        .as_str()
-    {
-        "disabled" => Ok(PackageEnforcementMode::Disabled),
-        "shadow" => Ok(PackageEnforcementMode::Shadow),
-        "enforced" => {
-            if std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local") {
-                return Err(misconfigured());
-            }
-            Ok(PackageEnforcementMode::Enforced)
-        }
-        _ => Err(misconfigured()),
+        )),
     }
 }
 
@@ -413,6 +429,15 @@ async fn identity_target(
     }))
 }
 
+/// Retained duplicate review read, mirroring
+/// `customer_authority_rd_duplicate_review_rows`: the party joins bind by
+/// id only (no company equality, exactly like the oracle SQL); the review
+/// row itself is company-scoped.
+const DUPLICATE_TARGET_SQL: &str = "SELECT 1 FROM customer_duplicate_reviews r \
+     JOIN finance_parties l ON l.id=r.left_customer_id \
+     JOIN finance_parties q ON q.id=r.right_customer_id \
+     WHERE r.id=$1 AND r.company_id=$2";
+
 /// Retained duplicate proof: the commerce roles, then the company review
 /// read with both customer joins.
 async fn duplicate_target(
@@ -421,17 +446,12 @@ async fn duplicate_target(
     source_id: &str,
 ) -> Result<Option<InboxTarget>, BusinessError> {
     permissions_require(c, gate, "customer_duplicate").await?;
-    let hit: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM customer_duplicate_reviews r \
-          JOIN finance_parties l ON l.id=r.left_customer_id AND l.company_id=r.company_id \
-          JOIN finance_parties q ON q.id=r.right_customer_id AND q.company_id=r.company_id \
-          WHERE r.id=$1 AND r.company_id=$2",
-    )
-    .bind(source_id)
-    .bind(gate.company.as_str())
-    .fetch_optional(&mut *c)
-    .await
-    .map_err(|_| storage())?;
+    let hit: Option<i32> = sqlx::query_scalar(DUPLICATE_TARGET_SQL)
+        .bind(source_id)
+        .bind(gate.company.as_str())
+        .fetch_optional(&mut *c)
+        .await
+        .map_err(|_| storage())?;
     if hit.is_none() {
         return Err(duplicate_not_found());
     }
@@ -671,5 +691,77 @@ mod tests {
             missing.message,
             "Customer access request not found in this scope."
         );
+    }
+
+    #[test]
+    fn enforcement_mode_matches_the_retained_oracle_table() {
+        for environment in [Some("local"), Some("production"), None] {
+            assert_eq!(
+                enforcement_mode_for("disabled", environment),
+                Ok(PackageEnforcementMode::Disabled),
+                "{environment:?}"
+            );
+        }
+        assert_eq!(
+            enforcement_mode_for("shadow", Some("local")),
+            Ok(PackageEnforcementMode::Shadow)
+        );
+        assert_eq!(
+            enforcement_mode_for("enforced", Some("local")),
+            Ok(PackageEnforcementMode::Enforced)
+        );
+        for mode in ["shadow", "enforced"] {
+            for environment in [Some("production"), Some("staging"), None] {
+                let denied = enforcement_mode_for(mode, environment)
+                    .expect_err("non-local enforcement must fail closed");
+                assert_eq!(denied.kind, FailureKind::Unavailable, "{mode}");
+                assert_eq!(denied.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "{mode}");
+                assert_eq!(
+                    denied.message, "Package enforcement is unavailable in this environment.",
+                    "{mode}"
+                );
+            }
+        }
+        for mode in ["", "on", "DEVELOPMENT"] {
+            let denied = enforcement_mode_for(mode, Some("local"))
+                .expect_err("unknown enforcement mode must fail closed");
+            assert_eq!(denied.kind, FailureKind::Unavailable, "{mode}");
+            assert_eq!(denied.code, "PACKAGE_ENFORCEMENT_CONFIGURATION", "{mode}");
+            assert_eq!(
+                denied.message, "Package enforcement is unavailable.",
+                "{mode}"
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_read_joins_parties_by_id_only_like_the_oracle_sql() {
+        assert!(DUPLICATE_TARGET_SQL.contains("l.id=r.left_customer_id"));
+        assert!(DUPLICATE_TARGET_SQL.contains("q.id=r.right_customer_id"));
+        assert!(!DUPLICATE_TARGET_SQL.contains("l.company_id=r.company_id"));
+        assert!(!DUPLICATE_TARGET_SQL.contains("q.company_id=r.company_id"));
+        assert!(DUPLICATE_TARGET_SQL.contains("WHERE r.id=$1 AND r.company_id=$2"));
+    }
+
+    #[test]
+    fn fail_closed_port_errors_keep_their_exact_shapes() {
+        let denied = unsupported();
+        assert_eq!(denied.kind, FailureKind::Unavailable);
+        assert_eq!(denied.code, "INBOX_TARGET_SOURCE_UNSUPPORTED");
+        assert_eq!(
+            denied.message,
+            "This Inbox source is not part of the retained projection."
+        );
+        let denied = owner_unavailable();
+        assert_eq!(denied.kind, FailureKind::Unavailable);
+        assert_eq!(denied.code, "INBOX_TARGET_PORT_UNAVAILABLE");
+        assert_eq!(
+            denied.message,
+            "This Inbox destination requires its owning workspace."
+        );
+        let denied = storage();
+        assert_eq!(denied.kind, FailureKind::Unavailable);
+        assert_eq!(denied.code, "INBOX_TARGET_QUERY_FAILED");
+        assert_eq!(denied.message, "The Inbox destination is unavailable.");
     }
 }
