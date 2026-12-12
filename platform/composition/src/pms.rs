@@ -19,7 +19,7 @@ use erpx_pms_server::public::booking::{
     PgPmsBookingMailRepository, PmsBookingCatalog, PmsBookingEmailClaim, PmsBookingEmailRow,
     PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailFacts, PmsBookingMailKind,
     PmsBookingMailRepository, PmsBookingPaymentDrainReport, PmsBookingPurchaseGuard,
-    PmsGuestDocumentResponse,
+    PmsGuestDocumentResponse, PmsManageBookingResponse,
     PmsBookingSettlementOutcome, PmsBookingTokenRef, PmsBookingTokenRow,
     PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert,
     PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
@@ -31,7 +31,8 @@ use erpx_pms_server::public::booking::{
     PublicBookingResponse, PublicChangeQuoteResponse, PublicQuoteResponse,
     UnavailablePmsBookingRefundProcessor, booking_payment_status, cancel_public_reservation,
     confirm_booking_change, create_public_reservation, drain_pending_booking_payments,
-    guest_booking_document, public_catalog, public_change_quote, public_offers, public_quote,
+    guest_booking_document, manage_booking, public_catalog, public_change_quote, public_offers,
+    public_quote,
     queue_booking_mail_on_postgres, recover_booking_access,
     reconcile_booking_payment, staff_booking_search_on_postgres, StaffBookingScope,
 };
@@ -51,7 +52,7 @@ use erpx_pms_server::public::pms_http::{
     PmsHttpCreateReservationRequest,
     PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
     PmsHttpPublicCatalogRequest, PmsHttpPublicChangeConfirmRequest, PmsHttpPublicDocumentRequest,
-    PmsHttpPublicRecoverRequest,
+    PmsHttpPublicManageRequest, PmsHttpPublicRecoverRequest,
     PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
     PmsHttpPublicQuoteRequest, PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest,
     PmsHttpStaffBookingSearchRequest,
@@ -2937,6 +2938,33 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
         Ok(document)
     }
 
+    /// Pool-bound guest booking manage read (link-token authorized,
+    /// anonymous surface): same pool/transaction shape as
+    /// `public_document`, with the booking-mail config bound exactly
+    /// as at `public_recover` (the owner needs the config secret for
+    /// the pending-change payment token). Fails closed without a
+    /// pool or mail config.
+    pub async fn public_manage(
+        &self,
+        token: String,
+    ) -> Result<PmsManageBookingResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let guard = PmsBookingPurchaseGuardImpl;
+        let now = self.clock.now().get();
+        let managed = manage_booking(&mut repository, &guard, &config, &token, now)
+            .await
+            .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(managed)
+    }
+
     /// Pool-bound public-booking access recovery (anonymous): the
     /// owner queues the recovery mail inside the same transaction,
     /// with the booking-mail config and cipher bound exactly as at
@@ -4799,6 +4827,19 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
                 .await?;
             Ok(PmsHttpResponse {
                 data: serde_json::to_value(&document).unwrap_or_default(),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_manage<'a>(
+        &'a self,
+        request: PmsHttpPublicManageRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let managed = self.service.public_manage(request.token).await?;
+            Ok(PmsHttpResponse {
+                data: serde_json::to_value(&managed).unwrap_or_default(),
                 context: serde_json::json!({}),
             })
         })
