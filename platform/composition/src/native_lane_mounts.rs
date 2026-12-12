@@ -1145,6 +1145,60 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_WORK_CALENDAR_READ_INVALID")?,
     );
 
+    // Collaboration: calendar GET reads. Owner-local backend over the
+    // Holding pool with session-backed actor resolution; POST commands
+    // stay with the retained TypeScript handler (no gateway template).
+    {
+        let mut calendar_targets = Vec::new();
+        for (i, holding) in config.holdings.iter().enumerate() {
+            let authorizer = Arc::new(
+                HoldingWorkAuthorizer::new(
+                    pools[0].clone(),
+                    pools[i + 1].clone(),
+                    holding.registration.holding_id.clone(),
+                    (*config.account_policy()).clone(),
+                    Arc::new(SystemAccountClock),
+                    config.configured_holdings(),
+                )
+                .map_err(|_| "PRIVATE_API_CALENDAR_CONFIGURATION_INVALID")?,
+            );
+            let actors = Arc::new(
+                erpx_collaboration_server::public::calendar_http::SessionCalendarActorPort::new(
+                    Arc::new(
+                        erpx_collaboration_server::public::calendar_http::HoldingCalendarIdentityPort::new(
+                            authorizer,
+                            (*config.account_policy()).clone(),
+                        ),
+                    ),
+                    &holding.host,
+                    &holding.registration.slug,
+                    None,
+                )
+                .map_err(|_| "PRIVATE_API_CALENDAR_CONFIGURATION_INVALID")?,
+            );
+            calendar_targets.push(
+                erpx_collaboration_server::public::calendar_http::CalendarHttpTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: Arc::new(
+                        erpx_collaboration_server::public::calendar_http::CalendarBackend::new(
+                            pools[i + 1].clone(),
+                            actors,
+                            Arc::new(SystemAccountClock),
+                        ),
+                    ),
+                },
+            );
+        }
+        if !calendar_targets.is_empty() {
+            router = router.merge(
+                erpx_collaboration_server::public::calendar_http::calendar_router(calendar_targets)
+                    .map_err(|_| "PRIVATE_API_CALENDAR_CONFIGURATION_INVALID")?,
+            );
+        }
+    }
+
     // Workflow lane 32: inbox failed-metrics read.
     router = router.merge(
         erpx_workflow_server::public::native_lane_32::router_for_holdings(

@@ -652,6 +652,26 @@
     },
     {
       "method": "GET",
+      "path": "calendar"
+    },
+    {
+      "method": "GET",
+      "path": "calendar/availability"
+    },
+    {
+      "method": "GET",
+      "path": "calendar/announcements"
+    },
+    {
+      "method": "GET",
+      "path": "calendar/appointments"
+    },
+    {
+      "method": "GET",
+      "path": "calendar/hierarchy"
+    },
+    {
+      "method": "GET",
       "path": "support"
     },
     {
