@@ -3,20 +3,35 @@
 //! balance/overlap reads are the registered `people_payroll_rd_leave_*`
 //! plans with `?` renumbered to `$n`; `calculateLeaveDays` is ported
 //! verbatim from the UI lib. Staff facts reuse the owner `staff_people`
-//! predicate; route steps reuse the landed department-route port.
-//! Purchase gating stays composition-owned, exactly as for the other
-//! leave commands in `application/leave.rs`.
+//! predicate; the approver route is the full retained
+//! `peopleRequestRoute` ([`PgLeaveRoutePort`]: department steps plus
+//! the independent-HR tail and its reviewer blocker), the same port
+//! the submit path binds. The purchased-read gate wraps the preview
+//! exactly as retained `withWorkforcePurchasedRead`
+//! (`people.workforce`, `history` purpose, then current People
+//! authority; inert at the default `disabled` mode): capability
+//! `people.workforce` for the Company, resolved from
+//! `ERPX_PEOPLE_PACKAGE_ENFORCEMENT` as composition resolves it for
+//! the summary router. Purchase gating for the other leave commands
+//! stays composition-owned (see `backend.rs`).
 
-use crate::adapters::expense_ports::PgExpenseDepartmentPort;
-use crate::adapters::expense_route::ExpenseDepartmentPort;
+use super::backend::PgLeaveRoutePort;
+use crate::adapters::native_r3_leave_summary::{SQL_CURRENT_AUTHORITY, people_access_changed};
 use crate::adapters::native_read_sql::{RD_LEAVE_REQUEST_ROW, read_statement};
 use crate::adapters::staff_facts::staff_people;
+use crate::application::leave::{LeaveRoutePort, LeaveRouteStep};
 use crate::domain::leave::{evidence_policy_for, has_permission, valid_date};
 use crate::domain::workforce::WorkforceCommandActor;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_commercial_server::public::capability_decision::PgCapabilityDecisionReader;
+use erpx_commercial_server::public::purchases::{
+    CapabilityPurpose, PackageEnforcementMode, current_package_catalogue,
+};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
 use std::collections::BTreeSet;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unavailable() -> BusinessError {
     BusinessError::new(
@@ -36,6 +51,100 @@ fn invalid(message: &'static str) -> BusinessError {
 
 fn not_found() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Leave request not found.")
+}
+
+fn now_ms() -> Result<i64, BusinessError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .map_err(|_| unavailable())
+}
+
+/// Retained `peoplePackageEnforcementMode` resolution
+/// (`development-package-enforcement.ts`): an unset value defaults to
+/// disabled, an unknown value fails closed with the configuration
+/// code, and any non-disabled mode requires the local environment.
+/// Environment-free core, kept separate so the table can be pinned
+/// without mutating the process environment (the sibling `inbox_*`
+/// and calendar pattern, matching composition's `leave_r3`
+/// `package_mode` for the summary router).
+fn people_mode_for(
+    raw_mode: Option<&str>,
+    environment: Option<&str>,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    let mode = match raw_mode.unwrap_or("disabled") {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
+        }
+    };
+    if mode != PackageEnforcementMode::Disabled && environment != Some("local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
+fn people_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    people_mode_for(
+        std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT").ok().as_deref(),
+        std::env::var("ERPX_ENVIRONMENT").ok().as_deref(),
+    )
+}
+
+/// Retained `withWorkforcePurchasedRead` for the preview read:
+/// disabled mode opens the read untouched; otherwise the
+/// `people.workforce` capability (`history` purpose) is required and
+/// the selected assignment must still be the actor's current People
+/// authority (`PEOPLE_ACCESS_CHANGED`). Capability first, authority
+/// second, as retained; shadow mode observes without denying.
+async fn require_purchased_read(
+    connection: &mut PgConnection,
+    actor: &WorkforceCommandActor,
+) -> Result<(), BusinessError> {
+    let mode = people_enforcement_mode()?;
+    if mode == PackageEnforcementMode::Disabled {
+        return Ok(());
+    }
+    let now = now_ms()?;
+    let company = CompanyId::new(actor.company_id.as_str()).map_err(|_| unavailable())?;
+    let catalogue = current_package_catalogue()?;
+    let mut decisions = PgCapabilityDecisionReader::new(company, &mut *connection, &catalogue);
+    decisions
+        .require(
+            "people.workforce",
+            CapabilityPurpose::History,
+            mode,
+            TimestampMillis::new(now),
+        )
+        .await
+        .map_err(|error| match error {
+            PgTransactionError::Business(error) => error,
+            PgTransactionError::Persistence(_) => unavailable(),
+        })?;
+    let allowed: bool = sqlx::query_scalar(SQL_CURRENT_AUTHORITY)
+        .bind(actor.assignment_id.as_str())
+        .bind(actor.user_id.as_str())
+        .bind(actor.company_id.as_str())
+        .bind(now)
+        .bind(actor.branch_id.as_ref().map(|id| id.as_str()))
+        .bind(actor.department_id.as_ref().map(|id| id.as_str()))
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    if !allowed {
+        return Err(people_access_changed());
+    }
+    Ok(())
 }
 
 fn numbered(sql: &str) -> String {
@@ -382,7 +491,11 @@ async fn resolve_exclude_id(
     text(&row, "id")
 }
 
-/// Retained `previewLeave` on a caller-owned connection. A string
+/// Retained `previewLeave` on a caller-owned connection. The
+/// purchased-read gate wraps the preview as retained
+/// `withWorkforcePurchasedRead` (route parse first, as the TS route
+/// parses before calling; the TS `getLeave` exclude read carries the
+/// same gate, so no ordering is observable in disabled mode). A string
 /// `body.id` is resolved through the TS `getLeave` visibility read
 /// (before any staff/policy work, as the TS route evaluates it as
 /// the `previewLeave` argument) and threaded as the overlap
@@ -393,6 +506,7 @@ pub async fn preview_leave(
     body: &Value,
 ) -> Result<Value, BusinessError> {
     let mut input = parse_preview_input(body)?;
+    require_purchased_read(connection, actor).await?;
     if let Some(exclude_id) = input.exclude_id.clone() {
         input.exclude_id = Some(resolve_exclude_id(connection, actor, &exclude_id).await?);
     }
@@ -610,14 +724,20 @@ async fn preview_tail(
         let year_units: f64 = days.iter().filter(|d| d.date.starts_with(&year.to_string())).map(|d| d.units).sum();
         accounts.push(json!({"year": year, "units": year_units, "available": bal.available, "reserved": bal.reserved, "used": bal.used, "accrued": bal.accrued}));
     }
-    let mut department = PgExpenseDepartmentPort;
-    let route = department
-        .department_route(connection, company, &actor.user_id, &[])
-        .await
-        .map_err(|e| match e {
-            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(b) => b,
-            erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => unavailable(),
-        })?;
+    // Retained `peopleRequestRoute`: department steps plus the
+    // independent-HR tail, through the same owner port the submit
+    // path binds ([`PgLeaveRoutePort`]). Its blocked reason (missing
+    // department route or no independent HR reviewer) surfaces in
+    // `blockers` below with empty steps, exactly as retained.
+    let mut route_port = PgLeaveRoutePort;
+    let route = route_port
+        .route(
+            Some(connection),
+            company,
+            &actor.user_id,
+            TimestampMillis::new(now_ms()?),
+        )
+        .await?;
     let approver_ids: Vec<String> = route.steps.iter().map(|s| s.user_id.clone()).collect();
     let mut approver_names: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     if !approver_ids.is_empty() {
@@ -690,17 +810,7 @@ async fn preview_tail(
         "employee_eligible": employee_of(type_row)?,
         "contractor_eligible": contractor_of(type_row)?,
     });
-    let approver_route: Vec<Value> = route
-        .steps
-        .iter()
-        .map(|step| {
-            json!({
-                "stage": if step.authority == "hr_admin" { "HR review" } else { "Manager review" },
-                "userId": step.user_id,
-                "name": approver_names.get(&step.user_id).cloned().unwrap_or_else(|| "Assigned reviewer".to_owned()),
-            })
-        })
-        .collect();
+    let approver_route = approver_route_json(&route.steps, &approver_names);
     let can_submit = blockers.is_empty();
     Ok(json!({
         "accounts": accounts,
@@ -726,6 +836,26 @@ async fn preview_tail(
         "blockers": blockers,
         "canSubmit": can_submit,
     }))
+}
+
+/// Retained `approverRoute` projection: the independent-HR step
+/// (`authority == "hr_admin"`) is `HR review`, every department step
+/// is `Manager review`; a step user with no person row keeps the
+/// retained `Assigned reviewer` fallback name.
+fn approver_route_json(
+    steps: &[LeaveRouteStep],
+    names: &std::collections::BTreeMap<String, String>,
+) -> Vec<Value> {
+    steps
+        .iter()
+        .map(|step| {
+            json!({
+                "stage": if step.authority == "hr_admin" { "HR review" } else { "Manager review" },
+                "userId": step.user_id,
+                "name": names.get(&step.user_id).cloned().unwrap_or_else(|| "Assigned reviewer".to_owned()),
+            })
+        })
+        .collect()
 }
 
 fn employee_of(row: &sqlx::postgres::PgRow) -> Result<bool, BusinessError> {
@@ -846,5 +976,79 @@ mod tests {
         let sql = numbered(statement.sql);
         assert!(sql.contains("$9::boolean"));
         assert!(!sql.contains('?'));
+    }
+
+    #[test]
+    fn people_mode_resolution_matches_retained_table() {
+        // Unset defaults to disabled in every environment.
+        assert_eq!(people_mode_for(None, None), Ok(PackageEnforcementMode::Disabled));
+        assert_eq!(people_mode_for(None, Some("local")), Ok(PackageEnforcementMode::Disabled));
+        assert_eq!(
+            people_mode_for(Some("disabled"), Some("production")),
+            Ok(PackageEnforcementMode::Disabled)
+        );
+        // Non-disabled modes require the local environment.
+        assert_eq!(
+            people_mode_for(Some("shadow"), Some("local")),
+            Ok(PackageEnforcementMode::Shadow)
+        );
+        assert_eq!(
+            people_mode_for(Some("enforced"), Some("local")),
+            Ok(PackageEnforcementMode::Enforced)
+        );
+        for environment in [None, Some("production"), Some("staging")] {
+            let err = people_mode_for(Some("shadow"), environment).unwrap_err();
+            assert_eq!(err.kind, FailureKind::Unavailable);
+            assert_eq!(err.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT");
+            assert_eq!(err.message, "Package enforcement is unavailable in this environment.");
+        }
+        // Unknown values fail closed with the configuration code.
+        let err = people_mode_for(Some("loud"), Some("local")).unwrap_err();
+        assert_eq!(err.kind, FailureKind::Unavailable);
+        assert_eq!(err.code, "PACKAGE_ENFORCEMENT_CONFIGURATION");
+        assert_eq!(err.message, "Package enforcement is unavailable.");
+    }
+
+    fn route_step(user_id: &str, authority: &str) -> LeaveRouteStep {
+        LeaveRouteStep {
+            user_id: user_id.to_owned(),
+            authority: authority.to_owned(),
+            candidate_user_ids: vec![user_id.to_owned()],
+            required_role: None,
+            stage: None,
+            snapshot: None,
+        }
+    }
+
+    #[test]
+    fn approver_route_projects_hr_tail_as_hr_review() {
+        // Retained `peopleRequestRoute` shape: department step(s)
+        // then the independent-HR step (`hr_admin` / `hr_approval`).
+        let steps = vec![
+            route_step("mgr-1", "department"),
+            LeaveRouteStep {
+                stage: Some("hr_approval".to_owned()),
+                ..route_step("hr-1", "hr_admin")
+            },
+        ];
+        let names = std::collections::BTreeMap::from([
+            ("mgr-1".to_owned(), "Mali Manager".to_owned()),
+        ]);
+        let route = approver_route_json(&steps, &names);
+        assert_eq!(route.len(), 2);
+        assert_eq!(route[0]["stage"], "Manager review");
+        assert_eq!(route[0]["userId"], "mgr-1");
+        assert_eq!(route[0]["name"], "Mali Manager");
+        assert_eq!(route[1]["stage"], "HR review");
+        assert_eq!(route[1]["userId"], "hr-1");
+        assert_eq!(route[1]["name"], "Assigned reviewer");
+    }
+
+    #[test]
+    fn blocked_route_projects_no_approver_steps() {
+        // Retained blocked `peopleRequestRoute` (e.g. no independent
+        // HR reviewer) carries empty steps; the blocker sentence
+        // surfaces via `route.blocked_reason`, never as a step.
+        assert!(approver_route_json(&[], &std::collections::BTreeMap::new()).is_empty());
     }
 }
