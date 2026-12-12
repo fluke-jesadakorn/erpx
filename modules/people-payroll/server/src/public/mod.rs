@@ -110,5 +110,8 @@ pub mod native_leave_calendar { pub use crate::adapters::native_leave_calendar::
 pub mod native_r3_staff;
 pub mod native_r3_people_access;
 pub mod native_r3_evaluation;
+pub mod native_r3_roster;
+pub mod native_r3_explorer_detail;
+pub mod native_r3_leave_admin;
 
 pub mod assistant_quota_sql;

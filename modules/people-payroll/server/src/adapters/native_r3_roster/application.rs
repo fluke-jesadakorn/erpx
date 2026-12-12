@@ -12,13 +12,14 @@ pub type RosterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessErr
 
 /// People-owned roster data read (`people_payroll_rd_roster_data_*` plans):
 /// weeks in the ±35-day window, their shifts/assignments, templates,
-/// requests and history for one department.
+/// requests and history for one department. A missing `week_start` defaults
+/// to the current Bangkok Monday, as the retained route did.
 pub trait RosterRead: Send + Sync {
     fn data<'a>(
         &'a self,
         actor: &'a RosterActor,
         department_id: Option<&'a str>,
-        week_start: &'a str,
+        week_start: Option<&'a str>,
         self_person_id: Option<&'a str>,
     ) -> RosterFuture<'a, Value>;
 }

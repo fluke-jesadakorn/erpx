@@ -34,10 +34,7 @@ pub struct RosterPorts {
 }
 
 impl RosterPorts {
-    pub fn with_pg(
-        pool: DatabasePool,
-        command: Arc<dyn RosterCommandPort>,
-    ) -> Arc<Self> {
+    pub fn with_pg(pool: DatabasePool, command: Arc<dyn RosterCommandPort>) -> Arc<Self> {
         Arc::new(Self {
             read: Arc::new(PgRosterRead::new(pool)),
             command,
@@ -75,7 +72,11 @@ fn unique(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, Busines
         return Err(invalid("VALIDATION_FAILED", "Duplicate header."));
     }
     first
-        .map(|value| value.to_str().map_err(|_| invalid("VALIDATION_FAILED", "Invalid header.")))
+        .map(|value| {
+            value
+                .to_str()
+                .map_err(|_| invalid("VALIDATION_FAILED", "Invalid header."))
+        })
         .transpose()
 }
 
@@ -88,7 +89,12 @@ fn required(headers: &HeaderMap, name: HeaderName) -> Result<String, BusinessErr
 
 fn actor(headers: &HeaderMap) -> Result<RosterActor, BusinessError> {
     let permissions = unique(headers, CONTEXT_PERMISSIONS)?
-        .map(|raw| raw.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect())
+        .map(|raw| {
+            raw.split(',')
+                .map(|p| p.trim().to_owned())
+                .filter(|p| !p.is_empty())
+                .collect()
+        })
         .unwrap_or_default();
     Ok(RosterActor {
         company_id: required(headers, CONTEXT_COMPANY)?,
@@ -108,7 +114,10 @@ fn configure(
             || !valid_slug(&target.holding_slug)
             || !valid_origin(&target.origin)
             || configured
-                .insert((target.host.clone(), target.holding_slug.clone()), (target, ports))
+                .insert(
+                    (target.host.clone(), target.holding_slug.clone()),
+                    (target, ports),
+                )
                 .is_some()
         {
             return Err(configuration_invalid());
@@ -131,9 +140,7 @@ fn finish(targets: BTreeMap<(String, String), (RosterTarget, Arc<RosterPorts>)>)
 
 /// Router for the lead to mount on the private native People Payroll axum
 /// service. Each target carries its reader and command ports.
-pub fn router(
-    targets: Vec<(RosterTarget, Arc<RosterPorts>)>,
-) -> Result<Router, BusinessError> {
+pub fn router(targets: Vec<(RosterTarget, Arc<RosterPorts>)>) -> Result<Router, BusinessError> {
     Ok(finish(configure(targets)?))
 }
 
@@ -165,7 +172,9 @@ fn ok(data: Value) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
@@ -175,12 +184,7 @@ fn query_param(query: Option<&str>, name: &str) -> Option<String> {
     for pair in query.split('&') {
         if let Some((key, value)) = pair.split_once('=') {
             if key == name {
-                return Some(
-                    value
-                        .replace('+', " ")
-                        .replace("%20", " ")
-                        .to_owned(),
-                );
+                return Some(value.replace('+', " ").replace("%20", " ").to_owned());
             }
         }
     }
@@ -206,14 +210,15 @@ async fn data(
         }
         let department = query_param(query.as_deref(), "department");
         if department.as_deref().is_some_and(|d| !valid_id(d)) {
-            return Err(invalid("ROSTER_SCOPE", "This department is outside your roster access."));
+            return Err(invalid(
+                "ROSTER_SCOPE",
+                "This department is outside your roster access.",
+            ));
         }
-        let week = query_param(query.as_deref(), "week").unwrap_or_default();
-        // The retained route defaults a missing week to the current Bangkok
-        // Monday, which needs a clock; composition supplies that default by
-        // passing `week`, so a missing/invalid week fails as the route did
-        // for a non-Monday.
-        if !valid_monday(&week) {
+        let week = query_param(query.as_deref(), "week");
+        // A missing week defaults to the current Bangkok Monday in the
+        // reader; a present non-Monday fails as the retained route did.
+        if week.as_deref().is_some_and(|value| !valid_monday(value)) {
             return Err(invalid("ROSTER_WEEK", "Choose a valid Monday."));
         }
         let person = unique(&headers, CONTEXT_PERSON)?
@@ -221,7 +226,12 @@ async fn data(
             .map(str::to_owned);
         ports
             .read
-            .data(&who, department.as_deref(), &week, person.as_deref())
+            .data(
+                &who,
+                department.as_deref(),
+                week.as_deref(),
+                person.as_deref(),
+            )
             .await
     }
     .await;
@@ -265,8 +275,8 @@ async fn command(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::domain::unavailable;
+    use super::*;
 
     struct FakeRead;
     impl RosterRead for FakeRead {
@@ -274,11 +284,11 @@ mod tests {
             &'a self,
             _: &'a RosterActor,
             department: Option<&'a str>,
-            week: &'a str,
+            week: Option<&'a str>,
             _: Option<&'a str>,
         ) -> RosterFuture<'a, Value> {
             let department = department.map(str::to_owned);
-            let week = week.to_owned();
+            let week = week.map(str::to_owned);
             Box::pin(async move {
                 Ok(json!({"departmentId": department, "weekStart": week, "weeks": []}))
             })
@@ -347,7 +357,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         let result = http(addr, raw).await;
         server.abort();
@@ -361,11 +372,13 @@ mod tests {
     #[test]
     fn targets_must_be_exact_and_distinct() {
         assert!(router_with_ports(vec![(target(), ports(Arc::new(FakeCommand)))]).is_ok());
-        assert!(router_with_ports(vec![
-            (target(), ports(Arc::new(FakeCommand))),
-            (target(), ports(Arc::new(FakeCommand))),
-        ])
-        .is_err());
+        assert!(
+            router_with_ports(vec![
+                (target(), ports(Arc::new(FakeCommand))),
+                (target(), ports(Arc::new(FakeCommand))),
+            ])
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -386,6 +399,15 @@ mod tests {
         let (code, body) = serve(ports(Arc::new(FakeCommand)), bad).await;
         assert_eq!(code, 422);
         assert_eq!(body["error"]["code"], json!("ROSTER_WEEK"));
+
+        // Missing week is passed through for the reader-side Monday default.
+        let defaulted = format!(
+            "GET /api/v1/holdings/acme/people/roster HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+            headers()
+        );
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), defaulted).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["weekStart"], Value::Null);
     }
 
     #[tokio::test]

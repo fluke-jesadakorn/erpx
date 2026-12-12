@@ -10,7 +10,8 @@ use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
 use std::{future::Future, pin::Pin};
 
-pub type ExplorerFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type ExplorerFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Facts selection resolution must establish before tabs are gated: the
 /// item's company and, for a person selection, its person/engagement ids.
@@ -27,6 +28,7 @@ pub trait ExplorerSelectionRead: Send + Sync {
         actor: &'a ExplorerActor,
         kind: SelectionKind,
         id: &'a str,
+        archived: bool,
     ) -> ExplorerFuture<'a, Option<SelectionFacts>>;
 }
 

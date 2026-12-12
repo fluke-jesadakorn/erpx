@@ -23,6 +23,8 @@ const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-comp
 const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 const CONTEXT_ASSIGNMENT: HeaderName = HeaderName::from_static("x-erpx-context-assignment");
 const CONTEXT_PERMISSIONS: HeaderName = HeaderName::from_static("x-erpx-context-permissions");
+const WORKSPACE_BRANCH: HeaderName = HeaderName::from_static("x-erpx-workspace-branch");
+const WORKSPACE_DEPARTMENT: HeaderName = HeaderName::from_static("x-erpx-workspace-department");
 
 /// Everything the owner needs to serve explorer-detail. Composition injects
 /// the selection reader (Pg) and the detail aggregate port.
@@ -32,10 +34,7 @@ pub struct ExplorerPorts {
 }
 
 impl ExplorerPorts {
-    pub fn with_pg(
-        pool: DatabasePool,
-        detail: Arc<dyn ExplorerDetailPort>,
-    ) -> Arc<Self> {
+    pub fn with_pg(pool: DatabasePool, detail: Arc<dyn ExplorerDetailPort>) -> Arc<Self> {
         Arc::new(Self {
             selection: Arc::new(PgExplorerSelectionRead::new(pool)),
             detail,
@@ -98,6 +97,12 @@ fn actor(headers: &HeaderMap) -> Result<ExplorerActor, BusinessError> {
         user_id: required(headers, CONTEXT_USER)?,
         assignment_id: required(headers, CONTEXT_ASSIGNMENT)?,
         permissions,
+        branch_id: unique(headers, WORKSPACE_BRANCH)?
+            .filter(|value| valid_id(value))
+            .map(str::to_owned),
+        department_id: unique(headers, WORKSPACE_DEPARTMENT)?
+            .filter(|value| valid_id(value))
+            .map(str::to_owned),
     })
 }
 
@@ -133,9 +138,7 @@ fn finish(targets: BTreeMap<(String, String), Arc<ExplorerPorts>>) -> Router {
 
 /// Router for the lead to mount on the private native People Payroll axum
 /// service. Each target carries its selection reader and detail port.
-pub fn router(
-    targets: Vec<(ExplorerTarget, Arc<ExplorerPorts>)>,
-) -> Result<Router, BusinessError> {
+pub fn router(targets: Vec<(ExplorerTarget, Arc<ExplorerPorts>)>) -> Result<Router, BusinessError> {
     Ok(finish(configure(targets)?))
 }
 
@@ -167,7 +170,9 @@ fn ok(data: Value) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
@@ -200,8 +205,12 @@ async fn detail(
         let kind = get("kind")
             .and_then(SelectionKind::parse)
             .ok_or_else(invalid_selection)?;
-        let id = get("id").filter(|v| !v.is_empty() && v.len() <= 180).ok_or_else(invalid_selection)?;
-        let tab_raw = get("tab").filter(|v| !v.is_empty() && v.len() <= 40).ok_or_else(invalid_selection)?;
+        let id = get("id")
+            .filter(|v| !v.is_empty() && v.len() <= 180)
+            .ok_or_else(invalid_selection)?;
+        let tab_raw = get("tab")
+            .filter(|v| !v.is_empty() && v.len() <= 40)
+            .ok_or_else(invalid_selection)?;
         let archived = match get("archived") {
             None | Some("false") => false,
             Some("true") => true,
@@ -216,19 +225,21 @@ async fn detail(
         }
         let facts = ports
             .selection
-            .resolve(&who, kind, id)
+            .resolve(&who, kind, id, archived)
             .await?
             .ok_or_else(item_not_found)?;
         let local = facts.company_id == who.company_id;
-        let tabs = people_explorer_tabs(kind, local && who.can_manage(), local && who.can_read_pay());
+        let tabs =
+            people_explorer_tabs(kind, local && who.can_manage(), local && who.can_read_pay());
         let tab = tabs
             .iter()
             .find(|candidate| candidate.eq_ignore_ascii_case(tab_raw))
             .ok_or_else(tab_forbidden)?;
-        let changes: Vec<(String, String)> = ["changeId", "changeState", "changeQuery", "changePage"]
-            .iter()
-            .filter_map(|name| get(name).map(|value| ((*name).to_owned(), value.to_owned())))
-            .collect();
+        let changes: Vec<(String, String)> =
+            ["changeId", "changeState", "changeQuery", "changePage"]
+                .iter()
+                .filter_map(|name| get(name).map(|value| ((*name).to_owned(), value.to_owned())))
+                .collect();
         let rest = ports
             .detail
             .detail(&who, kind, id, &facts, tab, archived, &changes)
@@ -242,9 +253,36 @@ async fn detail(
             }
         };
         let object = value.as_object_mut().ok_or_else(invalid_selection)?;
-        object.insert("selection".to_owned(), json!({"kind": kind.as_str(), "id": id}));
+        object.insert(
+            "selection".to_owned(),
+            json!({"kind": kind.as_str(), "id": id}),
+        );
         object.insert("tab".to_owned(), json!(tab));
         object.insert("tabs".to_owned(), json!(tabs));
+        // Retained: pay and private contact fields are sent only for the
+        // authorized Compensation section.
+        if !tab.eq_ignore_ascii_case("compensation") {
+            if let Some(private_person) = object
+                .get_mut("privatePerson")
+                .and_then(Value::as_object_mut)
+            {
+                if let Some(person) = private_person
+                    .get_mut("person")
+                    .and_then(Value::as_object_mut)
+                {
+                    for key in [
+                        "base_amount_minor",
+                        "hourly_rate_minor",
+                        "compensation_effective_from",
+                        "pay_frequency",
+                    ] {
+                        person.remove(key);
+                    }
+                }
+                private_person.insert("revisions".to_owned(), json!([]));
+                private_person.insert("recommendedPay".to_owned(), Value::Null);
+            }
+        }
         Ok::<Value, BusinessError>(value)
     }
     .await;
@@ -256,8 +294,8 @@ async fn detail(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::application::{ExplorerFuture, SelectionFacts};
+    use super::*;
 
     struct FakeSelection {
         facts: Option<SelectionFacts>,
@@ -268,9 +306,35 @@ mod tests {
             _: &'a ExplorerActor,
             _: SelectionKind,
             _: &'a str,
+            _: bool,
         ) -> ExplorerFuture<'a, Option<SelectionFacts>> {
             let facts = self.facts.clone();
             Box::pin(async move { Ok(facts) })
+        }
+    }
+
+    struct PayDetail;
+    impl ExplorerDetailPort for PayDetail {
+        fn detail<'a>(
+            &'a self,
+            _: &'a ExplorerActor,
+            _: SelectionKind,
+            _: &'a str,
+            _: &'a SelectionFacts,
+            _: &'a str,
+            _: bool,
+            _: &'a [(String, String)],
+        ) -> ExplorerFuture<'a, Value> {
+            Box::pin(async move {
+                Ok(json!({
+                    "organization": null,
+                    "privatePerson": {
+                        "person": {"id": "p-1", "base_amount_minor": 100, "hourly_rate_minor": 5, "compensation_effective_from": "2026-01-01", "pay_frequency": "monthly"},
+                        "revisions": [{"id": "r-1"}],
+                        "recommendedPay": {"amount": 100}
+                    }
+                }))
+            })
         }
     }
 
@@ -354,7 +418,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         let result = http(addr, raw).await;
         server.abort();
@@ -370,11 +435,13 @@ mod tests {
     #[test]
     fn targets_must_be_exact_and_distinct() {
         assert!(router_with_ports(vec![(target(), ports(Some(facts()), false))]).is_ok());
-        assert!(router_with_ports(vec![
-            (target(), ports(Some(facts()), false)),
-            (target(), ports(Some(facts()), false)),
-        ])
-        .is_err());
+        assert!(
+            router_with_ports(vec![
+                (target(), ports(Some(facts()), false)),
+                (target(), ports(Some(facts()), false)),
+            ])
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -387,7 +454,10 @@ mod tests {
         assert_eq!(code, 200);
         assert_eq!(body["data"]["tab"], json!("History"));
         assert_eq!(body["data"]["selection"]["kind"], json!("person"));
-        assert_eq!(body["data"]["tabs"], json!(["Profile", "Employment", "History"]));
+        assert_eq!(
+            body["data"]["tabs"],
+            json!(["Profile", "Employment", "History"])
+        );
 
         // Tab outside the role's tabs is forbidden, case-insensitively gated.
         let (code, body) = serve(
@@ -415,5 +485,40 @@ mod tests {
         .await;
         assert_eq!(code, 422);
         assert_eq!(body["error"]["code"], json!("INVALID_EXPLORER_SELECTION"));
+    }
+
+    #[tokio::test]
+    async fn pay_fields_are_sent_only_for_compensation() {
+        let pay_ports = Arc::new(ExplorerPorts {
+            selection: Arc::new(FakeSelection {
+                facts: Some(facts()),
+            }),
+            detail: Arc::new(PayDetail),
+        });
+        let (code, body) = serve(
+            pay_ports.clone(),
+            request("kind=person&id=e-1&tab=profile", "people.manage"),
+        )
+        .await;
+        assert_eq!(code, 200);
+        let person = &body["data"]["privatePerson"]["person"];
+        assert!(person.get("base_amount_minor").is_none());
+        assert!(person.get("pay_frequency").is_none());
+        assert_eq!(body["data"]["privatePerson"]["revisions"], json!([]));
+        assert_eq!(body["data"]["privatePerson"]["recommendedPay"], Value::Null);
+
+        let (code, body) = serve(
+            pay_ports,
+            request(
+                "kind=person&id=e-1&tab=compensation",
+                "people.compensation.read",
+            ),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(
+            body["data"]["privatePerson"]["person"]["base_amount_minor"],
+            json!(100)
+        );
     }
 }

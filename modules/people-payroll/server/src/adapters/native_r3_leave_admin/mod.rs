@@ -18,9 +18,9 @@ mod postgres;
 
 pub use application::{LeaveAdminCommandPort, LeaveAdminFuture, LeaveAdminRead};
 pub use domain::{
-    LeaveAdminActor, LeaveAdminTarget, admin_resource, configuration_invalid, forbidden, invalid,
-    not_found, origin_forbidden, unavailable, valid_id, valid_origin, valid_slug, ADMIN_RESOURCES,
-    MAX_BODY, MAX_KEY,
+    ADMIN_RESOURCES, LeaveAdminActor, LeaveAdminTarget, MAX_BODY, MAX_KEY, admin_resource,
+    company_authority_required, configuration_invalid, forbidden, invalid, not_found,
+    origin_forbidden, unavailable, valid_id, valid_origin, valid_slug,
 };
 pub use http::{LeaveAdminPorts, router, router_with_ports};
 pub use postgres::{

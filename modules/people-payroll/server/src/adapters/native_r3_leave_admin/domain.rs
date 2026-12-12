@@ -45,7 +45,9 @@ impl LeaveAdminActor {
 /// Deeper field validation is the command port's retained zod schema.
 pub fn admin_resource(body: &Value) -> Option<String> {
     let resource = body.get("resource").and_then(Value::as_str)?;
-    ADMIN_RESOURCES.contains(&resource).then(|| resource.to_owned())
+    ADMIN_RESOURCES
+        .contains(&resource)
+        .then(|| resource.to_owned())
 }
 
 pub fn invalid(code: &'static str, message: &'static str) -> BusinessError {
@@ -69,6 +71,16 @@ pub fn forbidden() -> BusinessError {
         FailureKind::Forbidden,
         "FORBIDDEN",
         "Your role cannot administer leave.",
+    )
+}
+
+/// Retained `requireCompanyAuthority(actor, 'leave.policy.manage')` surface
+/// behind `GET .../leave/admin`.
+pub fn company_authority_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "COMPANY_AUTHORITY_REQUIRED",
+        "A company-authorized HR administrator or owner is required.",
     )
 }
 
@@ -118,8 +130,14 @@ mod tests {
 
     #[test]
     fn resource_gate_matches_the_retained_union() {
-        assert_eq!(admin_resource(&json!({"resource": "assignment_end"})).as_deref(), Some("assignment_end"));
-        assert_eq!(admin_resource(&json!({"resource": "policy"})).as_deref(), Some("policy"));
+        assert_eq!(
+            admin_resource(&json!({"resource": "assignment_end"})).as_deref(),
+            Some("assignment_end")
+        );
+        assert_eq!(
+            admin_resource(&json!({"resource": "policy"})).as_deref(),
+            Some("policy")
+        );
         assert_eq!(admin_resource(&json!({"resource": "bogus"})), None);
         assert_eq!(admin_resource(&json!({})), None);
         assert_eq!(admin_resource(&json!({"resource": 7})), None);

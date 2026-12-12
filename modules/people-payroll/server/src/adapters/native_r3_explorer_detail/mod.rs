@@ -13,16 +13,17 @@ mod domain;
 mod http;
 mod postgres;
 
-pub use application::{
-    ExplorerDetailPort, ExplorerFuture, ExplorerSelectionRead, SelectionFacts,
-};
+pub use application::{ExplorerDetailPort, ExplorerFuture, ExplorerSelectionRead, SelectionFacts};
 pub use domain::{
     ExplorerActor, ExplorerTarget, SelectionKind, configuration_invalid, invalid_selection,
     item_not_found, not_found, people_explorer_tabs, tab_forbidden, unavailable, valid_change,
     valid_id, valid_slug,
 };
 pub use http::{ExplorerPorts, router, router_with_ports};
-pub use postgres::{PgExplorerSelectionRead, SQL_EXPLORER_NODE, SQL_EXPLORER_PERSON};
+pub use postgres::{
+    PgExplorerSelectionRead, SQL_EXPLORER_NODE, SQL_EXPLORER_NODE_ANY, SQL_EXPLORER_PERSON,
+    SQL_EXPLORER_PERSON_ARCHIVED,
+};
 
 #[cfg(test)]
 mod tests {

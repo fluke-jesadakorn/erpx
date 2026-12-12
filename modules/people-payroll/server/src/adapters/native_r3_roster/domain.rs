@@ -25,10 +25,27 @@ pub struct RosterActor {
 
 impl RosterActor {
     pub fn manager(&self) -> bool {
-        self.permissions
-            .iter()
-            .any(|p| matches!(p.as_str(), "roster.manage" | "roster.approve" | "roster.read"))
+        self.permissions.iter().any(|p| {
+            matches!(
+                p.as_str(),
+                "roster.manage" | "roster.approve" | "roster.read"
+            )
+        })
     }
+    pub fn can_manage(&self) -> bool {
+        self.has("roster.manage")
+    }
+    pub fn can_approve(&self) -> bool {
+        self.has("roster.approve")
+    }
+    pub fn has(&self, permission: &str) -> bool {
+        self.permissions.iter().any(|p| p == permission)
+    }
+}
+
+/// Retained `rosterPending(state)` gate for `permittedActions`.
+pub fn roster_pending(state: &str) -> bool {
+    matches!(state, "pending_coworker" | "pending_manager")
 }
 
 pub fn invalid(code: &'static str, message: &'static str) -> BusinessError {
@@ -37,6 +54,11 @@ pub fn invalid(code: &'static str, message: &'static str) -> BusinessError {
 
 pub fn not_found() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+
+/// Retained `shift()` miss inside the roster data assembly.
+pub fn shift_not_found() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Shift not found.")
 }
 
 pub fn origin_forbidden() -> BusinessError {
@@ -115,7 +137,20 @@ fn parse_date(value: &str) -> Option<(i64, i64, i64)> {
         return None;
     }
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let month_days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let month_days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
     if day < 1 || day > month_days[(month - 1) as usize] {
         return None;
     }
@@ -124,7 +159,11 @@ fn parse_date(value: &str) -> Option<(i64, i64, i64)> {
 
 fn format_date(days: i64) -> String {
     let shifted = days + 719468;
-    let era = if shifted >= 0 { shifted } else { shifted - 146096 } / 146097;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146096
+    } / 146097;
     let doe = shifted - era * 146097;
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     let year = yoe + era * 400;
@@ -143,6 +182,15 @@ pub fn valid_monday(value: &str) -> bool {
     };
     // 1970-01-01 (day 0) was a Thursday; Monday is offset 4 in a Sunday week.
     (days_from_civil(year, month, day) + 4).rem_euclid(7) == 1
+}
+
+/// Retained `rosterMonday(date)` for a real `YYYY-MM-DD` date.
+pub fn monday_of(value: &str) -> Option<String> {
+    let (year, month, day) = parse_date(value)?;
+    let days = days_from_civil(year, month, day);
+    // Sunday-based weekday with Monday == 1 (see `valid_monday`).
+    let weekday = (days + 4).rem_euclid(7);
+    Some(format_date(days - (weekday + 6) % 7))
 }
 
 pub fn add_days(value: &str, days: i64) -> Option<String> {
@@ -169,6 +217,18 @@ mod tests {
         assert_eq!(add_days("2026-11-23", 35).as_deref(), Some("2026-12-28"));
         assert_eq!(add_days("2024-02-28", 1).as_deref(), Some("2024-02-29"));
         assert_eq!(add_days("not-a-date", 1), None);
+    }
+
+    #[test]
+    fn monday_of_matches_retained() {
+        assert_eq!(monday_of("2026-11-23").as_deref(), Some("2026-11-23")); // Monday
+        assert_eq!(monday_of("2026-11-24").as_deref(), Some("2026-11-23")); // Tuesday
+        assert_eq!(monday_of("2026-11-29").as_deref(), Some("2026-11-23")); // Sunday
+        assert_eq!(monday_of("2026-11-30").as_deref(), Some("2026-11-30")); // next Monday
+        assert_eq!(monday_of("2026-02-30"), None);
+        assert!(roster_pending("pending_manager"));
+        assert!(roster_pending("pending_coworker"));
+        assert!(!roster_pending("approved"));
     }
 
     #[test]

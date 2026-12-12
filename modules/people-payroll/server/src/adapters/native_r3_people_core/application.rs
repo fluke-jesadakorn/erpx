@@ -15,8 +15,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub type CoreFuture<'a, T> =
-    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type CoreFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Owner store for the SQL-backed People core reads. Composition supplies the
 /// Pg implementation; owner-local tests inject a probe.
@@ -136,6 +135,13 @@ pub trait StaffSettingsPort: Send + Sync {
     fn staff_settings(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
 }
 
+/// Retained `peoplePurchaseControls(actor)` object merged into the editor
+/// branch. Optional: when composition supplies no port the key is omitted,
+/// matching the prior owner shape.
+pub trait PurchaseControlsPort: Send + Sync {
+    fn purchase_controls(&self, company: &str, user: &str) -> CoreFuture<'_, Value>;
+}
+
 /// Cross-owner ports for the HR settings branches this crate does not own
 /// SQL for. A missing port fails closed with `unavailable`, never a fallback.
 #[derive(Clone, Default)]
@@ -150,6 +156,7 @@ pub struct PeopleCorePorts {
     pub iam: Option<Arc<dyn IamOverviewPort>>,
     pub directory_options: Option<Arc<dyn DirectoryOptionsPort>>,
     pub staff_settings: Option<Arc<dyn StaffSettingsPort>>,
+    pub purchase_controls: Option<Arc<dyn PurchaseControlsPort>>,
 }
 
 fn need_port<T: ?Sized>(port: &Option<Arc<T>>) -> Result<&Arc<T>, BusinessError> {
@@ -213,14 +220,18 @@ fn lifecycle_owners(iam: &Value) -> Vec<Value> {
                     .get("permissions")
                     .and_then(Value::as_array)
                     .is_some_and(|permissions| {
-                        permissions.iter().any(|item| item == "iam.directory.manage")
+                        permissions
+                            .iter()
+                            .any(|item| item == "iam.directory.manage")
                     })
         })
     };
     users
         .iter()
         .filter(|user| {
-            let Some(id) = user.get("id") else { return false };
+            let Some(id) = user.get("id") else {
+                return false;
+            };
             assignments.iter().any(|assignment| {
                 assignment.get("user_id") == Some(id)
                     && assignment.get("active") == Some(&json!(true))
@@ -278,10 +289,11 @@ pub async fn hr_settings_data_with_ports(
         return Err(invalid());
     }
     // Retained `fullCompany` gate: topics and the topic list are Company-wide.
-    let company_wide = input.topic.is_some() || (!input.editor
-        && input.engagement.is_none()
-        && input.position.is_none()
-        && input.impact.is_empty());
+    let company_wide = input.topic.is_some()
+        || (!input.editor
+            && input.engagement.is_none()
+            && input.position.is_none()
+            && input.impact.is_empty());
     if company_wide && (input.branch.is_some() || input.department.is_some()) {
         return Err(company_scope_required());
     }
@@ -375,12 +387,18 @@ pub async fn hr_settings_data_with_ports(
         let lifecycle = need_port(&ports.lifecycle)?
             .lifecycle(company, user)
             .await?;
-        return Ok(json!({
-            "editorNodes": editor_nodes,
-            "staffOptions": staff_options,
-            "organization": organization,
-            "lifecycle": lifecycle,
-        }));
+        let mut data = Map::new();
+        data.insert("editorNodes".into(), editor_nodes);
+        data.insert("staffOptions".into(), staff_options);
+        data.insert("organization".into(), organization);
+        data.insert("lifecycle".into(), lifecycle);
+        if let Some(purchase_controls) = &ports.purchase_controls {
+            data.insert(
+                "purchases".into(),
+                purchase_controls.purchase_controls(company, user).await?,
+            );
+        }
+        return Ok(Value::Object(data));
     }
     if let Some(position) = input.position.as_deref() {
         if !valid_id(position) {
@@ -426,7 +444,12 @@ pub async fn hr_settings_data_with_ports(
                 input.department.as_deref(),
             )
             .await?
-            .ok_or_else(|| not_found("ENGAGEMENT_NOT_FOUND", "This staff engagement is outside your workspace."))?;
+            .ok_or_else(|| {
+                not_found(
+                    "ENGAGEMENT_NOT_FOUND",
+                    "This staff engagement is outside your workspace.",
+                )
+            })?;
         let _ = found;
         let assignments = store.assignments(company, engagement).await?;
         let policies = store.policies(company).await?;
@@ -456,7 +479,14 @@ pub async fn hr_settings_data_with_ports(
                 )
             });
         }
-        let ids = input.impact.join(",");
+        // Retained: duplicate engagement ids collapse before the count check.
+        let mut deduped: Vec<String> = Vec::new();
+        for id in &input.impact {
+            if !deduped.contains(id) {
+                deduped.push(id.clone());
+            }
+        }
+        let ids = deduped.join(",");
         let today = store.today().await?;
         let people = store
             .affected_people(
@@ -466,7 +496,7 @@ pub async fn hr_settings_data_with_ports(
                 input.department.as_deref(),
             )
             .await?;
-        if people.len() != input.impact.len() {
+        if people.len() != deduped.len() {
             return Err(not_found(
                 "ENGAGEMENT_NOT_FOUND",
                 "Affected staff are no longer available in this workspace. Refresh the move before confirming.",
@@ -475,12 +505,9 @@ pub async fn hr_settings_data_with_ports(
         let can_read_roster = ["roster.read", "roster.manage", "roster.approve"]
             .iter()
             .any(|permission| has(&input.permissions, permission));
-        let can_read_pay = [
-            "people.compensation.read",
-            "people.compensation.payroll",
-        ]
-        .iter()
-        .any(|permission| has(&input.permissions, permission));
+        let can_read_pay = ["people.compensation.read", "people.compensation.payroll"]
+            .iter()
+            .any(|permission| has(&input.permissions, permission));
         let shifts = store.future_shifts(company, &ids, now_ms()).await?;
         let leaves = store.future_leaves(company, &today, &ids).await?;
         let policies = store.current_policies(company, &ids, &today).await?;
@@ -520,9 +547,7 @@ pub async fn hr_settings_data_with_ports(
                 );
                 row.insert(
                     "policy".into(),
-                    policy
-                        .map(|item| json!(item.policy))
-                        .unwrap_or(Value::Null),
+                    policy.map(|item| json!(item.policy)).unwrap_or(Value::Null),
                 );
                 row.insert(
                     "calendar".into(),
@@ -565,9 +590,7 @@ pub async fn hr_settings_data_with_ports(
 }
 
 fn valid_impact_ids(ids: &[String]) -> bool {
-    !ids.is_empty()
-        && ids.len() <= super::domain::MAX_IDS
-        && ids.iter().all(|id| valid_id(id))
+    !ids.is_empty() && ids.len() <= super::domain::MAX_IDS && ids.iter().all(|id| valid_id(id))
 }
 
 /// Exact `{data: ...}` payload of `GET .../hire-handoffs/{id}/pay-groups`.
@@ -611,7 +634,9 @@ pub async fn hire_pay_group_workspace(
     let groups = if consumed {
         Vec::new()
     } else {
-        store.same_currency_groups(company, &source.currency).await?
+        store
+            .same_currency_groups(company, &source.currency)
+            .await?
     };
     let people = if consumed {
         Vec::new()
@@ -663,7 +688,7 @@ pub async fn hire_pay_group_workspace(
 mod tests {
     use super::*;
     use crate::adapters::native_r3_people_core::domain::{
-        HrAffectedPerson, HrCalendar, HrEligibility, HrPolicy, HrShiftTotal, HrPersonTotal,
+        HrAffectedPerson, HrCalendar, HrEligibility, HrPersonTotal, HrPolicy, HrShiftTotal,
         PayGroupOption, unavailable,
     };
 
@@ -724,10 +749,20 @@ mod tests {
             })
         }
         fn future_shifts(&self, _: &str, _: &str, _: i64) -> CoreFuture<'_, Vec<HrShiftTotal>> {
-            Box::pin(async { Ok(vec![HrShiftTotal { engagement_id: "e-1".into(), total: 2 }]) })
+            Box::pin(async {
+                Ok(vec![HrShiftTotal {
+                    engagement_id: "e-1".into(),
+                    total: 2,
+                }])
+            })
         }
         fn future_leaves(&self, _: &str, _: &str, _: &str) -> CoreFuture<'_, Vec<HrPersonTotal>> {
-            Box::pin(async { Ok(vec![HrPersonTotal { person_id: "p-1".into(), total: 1 }]) })
+            Box::pin(async {
+                Ok(vec![HrPersonTotal {
+                    person_id: "p-1".into(),
+                    total: 1,
+                }])
+            })
         }
         fn current_policies(
             &self,
@@ -744,16 +779,28 @@ mod tests {
         ) -> CoreFuture<'_, Vec<super::super::domain::HrEngagementGroup>> {
             Box::pin(async { Ok(vec![]) })
         }
-        fn hire_source(&self, _: &str, _: &str) -> CoreFuture<'_, Option<super::super::domain::HireSource>> {
+        fn hire_source(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> CoreFuture<'_, Option<super::super::domain::HireSource>> {
             Box::pin(async { Err(unavailable()) })
         }
-        fn hire_receipt(&self, _: &str, _: &str) -> CoreFuture<'_, Option<super::super::domain::HireReceipt>> {
+        fn hire_receipt(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> CoreFuture<'_, Option<super::super::domain::HireReceipt>> {
             Box::pin(async { Err(unavailable()) })
         }
         fn same_currency_groups(&self, _: &str, _: &str) -> CoreFuture<'_, Vec<PayGroupOption>> {
             Box::pin(async { Ok(vec![]) })
         }
-        fn matching_people(&self, _: &str, _: &str) -> CoreFuture<'_, Vec<super::super::domain::HirePerson>> {
+        fn matching_people(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> CoreFuture<'_, Vec<super::super::domain::HirePerson>> {
             Box::pin(async { Ok(vec![]) })
         }
         fn offer_application(&self, _: &str, _: &str) -> CoreFuture<'_, Option<String>> {
@@ -828,13 +875,24 @@ mod tests {
             Box::pin(async { Ok(json!({"levels": []})) })
         }
     }
+    impl PurchaseControlsPort for FakePorts {
+        fn purchase_controls(&self, _: &str, _: &str) -> CoreFuture<'_, Value> {
+            Box::pin(async { Ok(json!({"directory": true})) })
+        }
+    }
     impl StaffLevelsRead for FakePorts {
-        fn levels<'a>(&'a self, _: &'a str) -> crate::adapters::native_r3_staff::StaffFuture<'a, Vec<Value>> {
+        fn levels<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> crate::adapters::native_r3_staff::StaffFuture<'a, Vec<Value>> {
             Box::pin(async { Ok(vec![json!({"id": "lv-1"})]) })
         }
     }
     impl StaffDefaultsPort for FakePorts {
-        fn leave_defaults<'a>(&'a self, _: &'a str) -> crate::adapters::native_r3_staff::StaffFuture<'a, Value> {
+        fn leave_defaults<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> crate::adapters::native_r3_staff::StaffFuture<'a, Value> {
             Box::pin(async { Ok(json!({"x": 1})) })
         }
     }
@@ -851,7 +909,8 @@ mod tests {
             lifecycle: Some(fake.clone()),
             iam: Some(fake.clone()),
             directory_options: Some(fake.clone()),
-            staff_settings: Some(fake),
+            staff_settings: Some(fake.clone()),
+            purchase_controls: Some(fake),
         }
     }
 
@@ -879,7 +938,11 @@ mod tests {
     async fn topic_list_is_permission_filtered() {
         let data = hr_settings_data(&Probe, &input()).await.unwrap();
         assert_eq!(data["topics"][0], json!("levels"));
-        assert!(data["topics"].as_array().is_some_and(|rows| rows.len() == 4));
+        assert!(
+            data["topics"]
+                .as_array()
+                .is_some_and(|rows| rows.len() == 4)
+        );
     }
 
     #[tokio::test]
@@ -898,12 +961,18 @@ mod tests {
         let mut value = input();
         value.topic = Some("levels".into());
         let ports = fake_ports();
-        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value)
+            .await
+            .unwrap();
         assert_eq!(data["topic"], json!("levels"));
         assert_eq!(data["levels"][0]["id"], json!("lv-1"));
         assert_eq!(data["defaults"]["x"], json!(1));
-        value.permissions.retain(|item| item != "organization.manage");
-        let error = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap_err();
+        value
+            .permissions
+            .retain(|item| item != "organization.manage");
+        let error = hr_settings_data_with_ports(&Probe, &ports, &value)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "HR_SETTINGS_FORBIDDEN");
     }
 
@@ -912,10 +981,14 @@ mod tests {
         let mut value = input();
         value.branch = Some("br-1".into());
         value.topic = Some("leave".into());
-        let error = hr_settings_data_with_ports(&Probe, &fake_ports(), &value).await.unwrap_err();
+        let error = hr_settings_data_with_ports(&Probe, &fake_ports(), &value)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "COMPANY_SCOPE_REQUIRED");
         value.branch = None;
-        let data = hr_settings_data_with_ports(&Probe, &fake_ports(), &value).await.unwrap();
+        let data = hr_settings_data_with_ports(&Probe, &fake_ports(), &value)
+            .await
+            .unwrap();
         assert_eq!(data["topic"], json!("leave"));
         assert_eq!(data["source"], json!("leave"));
         assert_eq!(data["holidays"][0]["holiday_date"], json!("2026-01-01"));
@@ -927,33 +1000,48 @@ mod tests {
         let ports = fake_ports();
         let mut value = input();
         value.topic = Some("templates".into());
-        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value)
+            .await
+            .unwrap();
         assert_eq!(data["templates"][0]["id"], json!("t-1"));
         assert_eq!(data["nodes"][0]["id"], json!("n-1"));
         assert_eq!(data["holding"]["holdingTemplates"], json!([]));
 
         value.topic = Some("lifecycle".into());
-        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value)
+            .await
+            .unwrap();
         assert_eq!(data["settings"]["review"], json!(true));
         assert_eq!(data["owners"], json!([]));
         value.permissions.push("iam.read".into());
-        let data = hr_settings_data_with_ports(&Probe, &ports, &value).await.unwrap();
+        let data = hr_settings_data_with_ports(&Probe, &ports, &value)
+            .await
+            .unwrap();
         assert_eq!(data["owners"], json!([{"id": "u-1", "name": "Ada"}]));
 
         let mut editor = input();
         editor.editor = true;
-        editor.permissions.retain(|item| item != "organization.manage");
-        let data = hr_settings_data_with_ports(&Probe, &ports, &editor).await.unwrap();
+        editor
+            .permissions
+            .retain(|item| item != "organization.manage");
+        let data = hr_settings_data_with_ports(&Probe, &ports, &editor)
+            .await
+            .unwrap();
         assert_eq!(data["editorNodes"]["nodes"], json!([]));
         assert_eq!(data["organization"], Value::Null);
         assert_eq!(data["lifecycle"]["settings"]["review"], json!(true));
+        assert_eq!(data["purchases"]["directory"], json!(true));
 
         let mut position = input();
         position.position = Some("pos-1".into());
-        let data = hr_settings_data_with_ports(&Probe, &ports, &position).await.unwrap();
+        let data = hr_settings_data_with_ports(&Probe, &ports, &position)
+            .await
+            .unwrap();
         assert_eq!(data["position"]["name"], json!("Lead"));
         position.position = Some("pos-9".into());
-        let error = hr_settings_data_with_ports(&Probe, &ports, &position).await.unwrap_err();
+        let error = hr_settings_data_with_ports(&Probe, &ports, &position)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "POSITION_NOT_FOUND");
     }
 
@@ -971,5 +1059,15 @@ mod tests {
         value.impact = vec!["e-1".into(), "e-2".into()];
         let error = hr_settings_data(&Probe, &value).await.unwrap_err();
         assert_eq!(error.code, "ENGAGEMENT_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn impact_duplicate_ids_collapse_before_count_check() {
+        let mut value = input();
+        value.impact = vec!["e-1".into(), "e-1".into()];
+        let data = hr_settings_data(&Probe, &value).await.unwrap();
+        assert_eq!(data["people"][0]["engagementId"], json!("e-1"));
+        assert_eq!(data["people"][0]["upcomingShifts"], Value::Null);
+        assert_eq!(data["people"][0]["upcomingLeave"], json!(1));
     }
 }

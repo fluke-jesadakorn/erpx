@@ -17,6 +17,8 @@ pub struct ExplorerActor {
     pub user_id: String,
     pub assignment_id: String,
     pub permissions: Vec<String>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
 }
 
 impl ExplorerActor {
@@ -73,7 +75,12 @@ impl SelectionKind {
     pub fn is_node(self) -> bool {
         matches!(
             self,
-            Self::Company | Self::Branch | Self::Department | Self::Team | Self::Position | Self::Level
+            Self::Company
+                | Self::Branch
+                | Self::Department
+                | Self::Team
+                | Self::Position
+                | Self::Level
         )
     }
 }
@@ -192,7 +199,10 @@ mod tests {
             people_explorer_tabs(SelectionKind::Person, true, true),
             ["Profile", "Employment", "History", "Compensation"]
         );
-        assert_eq!(people_explorer_tabs(SelectionKind::Person, false, false), ["Profile"]);
+        assert_eq!(
+            people_explorer_tabs(SelectionKind::Person, false, false),
+            ["Profile"]
+        );
         assert_eq!(
             people_explorer_tabs(SelectionKind::Position, true, true),
             ["Overview", "People", "Compensation", "History"]

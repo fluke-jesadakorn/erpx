@@ -8,9 +8,9 @@
 
 use super::application::{LeaveAdminCommandPort, LeaveAdminFuture, LeaveAdminRead};
 use super::domain::{
-    LeaveAdminActor, LeaveAdminTarget, MAX_BODY, MAX_KEY, admin_resource, configuration_invalid,
-    forbidden, invalid, not_found, origin_forbidden, unavailable, valid_id, valid_origin,
-    valid_slug,
+    LeaveAdminActor, LeaveAdminTarget, MAX_BODY, MAX_KEY, admin_resource,
+    company_authority_required, configuration_invalid, forbidden, invalid, not_found,
+    origin_forbidden, unavailable, valid_id, valid_origin, valid_slug,
 };
 use super::postgres::PgLeaveAdminRead;
 use erpx_platform_runtime_server::public::http_support::{
@@ -37,10 +37,7 @@ pub struct LeaveAdminPorts {
 }
 
 impl LeaveAdminPorts {
-    pub fn with_pg(
-        pool: DatabasePool,
-        command: Arc<dyn LeaveAdminCommandPort>,
-    ) -> Arc<Self> {
+    pub fn with_pg(pool: DatabasePool, command: Arc<dyn LeaveAdminCommandPort>) -> Arc<Self> {
         Arc::new(Self {
             read: Arc::new(PgLeaveAdminRead::new(pool)),
             command,
@@ -78,7 +75,11 @@ fn unique(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, Busines
         return Err(invalid("VALIDATION_FAILED", "Duplicate header."));
     }
     first
-        .map(|value| value.to_str().map_err(|_| invalid("VALIDATION_FAILED", "Invalid header.")))
+        .map(|value| {
+            value
+                .to_str()
+                .map_err(|_| invalid("VALIDATION_FAILED", "Invalid header."))
+        })
         .transpose()
 }
 
@@ -116,7 +117,10 @@ fn configure(
             || !valid_slug(&target.holding_slug)
             || !valid_origin(&target.origin)
             || configured
-                .insert((target.host.clone(), target.holding_slug.clone()), (target, ports))
+                .insert(
+                    (target.host.clone(), target.holding_slug.clone()),
+                    (target, ports),
+                )
                 .is_some()
         {
             return Err(configuration_invalid());
@@ -128,11 +132,12 @@ fn configure(
     Ok(configured)
 }
 
-fn finish(
-    targets: BTreeMap<(String, String), (LeaveAdminTarget, Arc<LeaveAdminPorts>)>,
-) -> Router {
+fn finish(targets: BTreeMap<(String, String), (LeaveAdminTarget, Arc<LeaveAdminPorts>)>) -> Router {
     Router::new()
-        .route("/api/v1/holdings/{holding_slug}/leave/admin", get(data).post(command))
+        .route(
+            "/api/v1/holdings/{holding_slug}/leave/admin",
+            get(data).post(command),
+        )
         .with_state(Arc::new(AppState { targets }))
 }
 
@@ -171,7 +176,9 @@ fn ok(code: StatusCode, data: Value) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
@@ -186,7 +193,7 @@ async fn data(
         let (_, ports) = ports_for(&state, &headers, &slug)?;
         let who = actor(&headers)?;
         if !who.has("leave.policy.manage") {
-            return Err(forbidden());
+            return Err(company_authority_required());
         }
         ports.read.administration(&who.company_id).await
     }
@@ -253,7 +260,9 @@ mod tests {
     impl LeaveAdminRead for FakeRead {
         fn administration<'a>(&'a self, _: &'a str) -> LeaveAdminFuture<'a, Value> {
             Box::pin(async move {
-                Ok(json!({"types": [], "policies": [], "calendars": [], "engagements": [], "assignments": [], "eligibilities": []}))
+                Ok(
+                    json!({"types": [], "policies": [], "calendars": [], "engagements": [], "assignments": [], "eligibilities": []}),
+                )
             })
         }
     }
@@ -320,7 +329,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         let result = http(addr, raw).await;
         server.abort();
@@ -336,11 +346,13 @@ mod tests {
     #[test]
     fn targets_must_be_exact_and_distinct() {
         assert!(router_with_ports(vec![(target(), ports(Arc::new(FakeCommand)))]).is_ok());
-        assert!(router_with_ports(vec![
-            (target(), ports(Arc::new(FakeCommand))),
-            (target(), ports(Arc::new(FakeCommand))),
-        ])
-        .is_err());
+        assert!(
+            router_with_ports(vec![
+                (target(), ports(Arc::new(FakeCommand))),
+                (target(), ports(Arc::new(FakeCommand))),
+            ])
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -349,8 +361,9 @@ mod tests {
             "GET /api/v1/holdings/acme/leave/admin HTTP/1.1\r\n{}Connection: close\r\n\r\n",
             headers("people.read")
         );
-        let (code, _) = serve(ports(Arc::new(FakeCommand)), denied).await;
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), denied).await;
         assert_eq!(code, 403);
+        assert_eq!(body["error"]["code"], json!("COMPANY_AUTHORITY_REQUIRED"));
 
         let allowed = format!(
             "GET /api/v1/holdings/acme/leave/admin HTTP/1.1\r\n{}Connection: close\r\n\r\n",
