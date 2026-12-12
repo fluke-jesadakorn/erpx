@@ -1159,6 +1159,14 @@
       "path": "requests/{id}/ai"
     },
     {
+      "method": "POST",
+      "path": "requests/{id}/detail"
+    },
+    {
+      "method": "POST",
+      "path": "requests/{id}/override"
+    },
+    {
       "method": "GET",
       "path": "collaboration"
     },
