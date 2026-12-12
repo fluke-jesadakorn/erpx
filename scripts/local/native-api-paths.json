@@ -1,7 +1,6 @@
 {
   "holdingPrefixes": [
     "field-service",
-    "support",
     "service-teams",
     "pms/reports",
     "records/search",
@@ -638,6 +637,154 @@
     {
       "method": "POST",
       "path": "attachment-sets/{setId}/sanitization-attestation"
+    },
+    {
+      "method": "GET",
+      "path": "support"
+    },
+    {
+      "method": "POST",
+      "path": "support"
+    },
+    {
+      "method": "POST",
+      "path": "support/evidence"
+    },
+    {
+      "method": "GET",
+      "path": "support/sessions"
+    },
+    {
+      "method": "POST",
+      "path": "support/sessions"
+    },
+    {
+      "method": "GET",
+      "path": "support/incidents"
+    },
+    {
+      "method": "POST",
+      "path": "support/incidents"
+    },
+    {
+      "method": "GET",
+      "path": "support/sla"
+    },
+    {
+      "method": "POST",
+      "path": "support/sla"
+    },
+    {
+      "method": "GET",
+      "path": "support/ticket-portal"
+    },
+    {
+      "method": "POST",
+      "path": "support/ticket-portal"
+    },
+    {
+      "method": "GET",
+      "path": "support/ticket-portal/{bindingId}"
+    },
+    {
+      "method": "POST",
+      "path": "support/ticket-portal/{bindingId}/decisions"
+    },
+    {
+      "method": "POST",
+      "path": "support/ticket-portal/{bindingId}/responses"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/fulfillments/{id}/invoice"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/invoices/{id}/settle"
+    },
+    {
+      "method": "GET",
+      "path": "expenses"
+    },
+    {
+      "method": "GET",
+      "path": "expenses/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "expenses/{id}/ai"
+    },
+    {
+      "method": "POST",
+      "path": "expenses"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/preview"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/ai"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/submit"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/accounting"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments/{id}/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments/{id}/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments/{id}/attachments/{id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/attachments/{id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/approve"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/reject"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/reverse"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/post"
+    },
+    {
+      "method": "POST",
+      "path": "calendar/announcements"
     }
   ],
   "platform": [
