@@ -136,6 +136,8 @@ export async function scheduledWork(env: JobEnv) {
       if(inboxMetrics.oldestDeliveryLagMs>300000||inboxMetrics.unresolvedEventTypes>0||inboxMetrics.failedJobs>0)
         console.warn(JSON.stringify({event:"inbox_delivery_health",holdingId:slot.id,...inboxMetrics}));
     });
+    // Executive generation is owned by the native executive-generation
+    // worker; no TS drain remains in this sweep.
     // The AI/agent drains below use the same named isolation as every drain
     // above: a missing native transport warns by name, never aborts the sweep.
     for (const [event, task] of [
@@ -147,7 +149,6 @@ export async function scheduledWork(env: JobEnv) {
         "finance_ai_failed",
         async () => withHolding(slot.id, async () => { const ai = await import("@erpx/finance-server/public/finance-ai"); await ai.scanFinanceAi(write, env); await ai.drainFinanceAi(write, env); }),
       ]] : []),
-      ["executive_generation_failed", async () => withHolding(slot.id, async () => (await import("@erpx/platform-runtime-server/public/executive/generation")).drainExecutiveGeneration(write, env))],
       ["social_agent_failed", () => withHolding(slot.id, () => drainSocialAgent(write, env, undefined, undefined, files, slot.id))],
     ] as [string, () => Promise<unknown>][]) {
       try { await task(); } catch (error) {
