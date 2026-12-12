@@ -2,6 +2,11 @@
 //! ports and the PostgreSQL owner adapter. Composition supplies the current
 //! Account authority, the serializable unit and the POS/Finance/Inventory
 //! guard facts; this module mints no authority and posts no journal.
+pub use crate::adapters::night_audit_http::{
+    PmsNightAuditHttpBackend, PmsNightAuditHttpCommandRequest, PmsNightAuditHttpContext,
+    PmsNightAuditHttpFuture, PmsNightAuditHttpResponse, PmsNightAuditHttpTarget,
+    pms_night_audit_router,
+};
 pub use crate::adapters::night_audit_postgres::{
     PgPmsNightAuditRepository, lock_night_audit_sources,
 };

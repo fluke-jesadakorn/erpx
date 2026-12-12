@@ -22,6 +22,7 @@ pub mod native_r3_hospitality_setup_properties;
 pub mod native_read_dynamic;
 pub mod native_read_dynamic_sql;
 pub mod native_read_sql;
+pub mod night_audit_http;
 pub mod night_audit_postgres;
 pub mod night_audit_worker;
 pub mod payment_status_http;
