@@ -169,7 +169,7 @@ export function prepareAssetPolicyRun(actor: WorkContext, id: string, raw: z.inp
 export function decideAssetPolicyRun(actor: WorkContext, id: string, raw: z.input<typeof assetPolicyDecisionSchema>, action: "post" | "reject", key: string) { return withFinancePurchasedCommand(actor,{key,operation:`finance.asset-policy-run.${action}`,purpose:"settle-existing"},tx=>exposed(() => application(tx).decideAssetPolicyRun(actor, id, raw, action, key))); }
 export function reverseAssetPolicyRun(actor: WorkContext, id: string, raw: z.input<typeof assetPolicyReversalSchema>, key: string) { return withFinancePurchasedCommand(actor,{key,operation:"finance.asset-policy-run.reverse",purpose:"settle-existing"},tx=>exposed(() => application(tx).reverseAssetPolicyRun(actor, id, raw, key))); }
 export function assetPolicyWorkspace(actor: WorkContext) { return withFinancePurchasedRead(actor,db=>exposed(() => application(db).assetPolicyWorkspace(actor))); }
-function prepareAssetPolicyDisposal(db: SqlDatabase, actor: WorkContext, assetId: string, input: {
+export function prepareAssetPolicyDisposal(db: SqlDatabase, actor: WorkContext, assetId: string, input: {
     id: string;
     periodId: string;
     entryDate: string;
