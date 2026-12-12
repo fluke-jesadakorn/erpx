@@ -5,8 +5,8 @@
  "generatedAt": "2026-12-02T21:00:00.000Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
-  "handlers": 249,
-  "retired": 65,
+  "handlers": 248,
+  "retired": 64,
   "remaining": 184,
   "deleteReady": 0,
   "catchAlls": 46,
@@ -2739,53 +2739,6 @@
    ],
    "estimatedEffort": "large",
    "status": "present"
-  },
-  {
-   "lane": "L04",
-   "path": "/api/v1/holdings/{holdingSlug}/attachments/{id}/derivatives",
-   "handler": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-   "methods": [
-    "POST"
-   ],
-   "class": "R5-provider",
-   "catchAll": false,
-   "deleteReady": false,
-   "rust": [
-    {
-     "path": "/api/v1/holdings/{holding_slug}/attachments/{attachment_id}/derivatives",
-     "methods": [
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    }
-   ],
-   "consumers": [
-    "apps/recruit/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/learn/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/compat/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/sales/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/projects/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/admin/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/pms/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/manufacturing/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/supply/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/pos/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/support/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/people/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/finance/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/service/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts",
-    "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts"
-   ],
-   "blockers": [],
-   "gatewayEntries": [
-    "acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/attachments/{id}/derivatives"
-   ],
-   "deletionPlan": [],
-   "estimatedEffort": "large",
-   "status": "retired"
   },
   {
    "lane": "L04",
