@@ -66,9 +66,13 @@ describe('finance catch-all payments reverse/allocate/export cutover (2e/2f)', (
     expect(route()).not.toContain('allocatePayment(actor');
     expect(route()).not.toContain('exportPaymentFile(actor');
     expect(route()).not.toContain('reversePaymentSchema');
-    // Neighbours stay TS: generic create and payments withholding.
+    // Neighbour stays TS: generic create. The shadowed payments
+    // withholding arm and the reverse/allocate stub arms are deleted;
+    // the bridge claims every payments/{id}/{action} decision first.
     expect(route()).toContain('createPayment(actor');
-    expect(route()).toContain('prepareWithholdingAssessment(actor');
+    expect(route()).not.toContain('prepareWithholdingAssessment(actor');
+    expect(route()).not.toContain('parts[0] === "payments" && parts[2] === "reverse"');
+    expect(route()).not.toContain('parts[0] === "payments" && parts[2] === "allocate"');
   });
 
   it('pins the mounted Rust receipt route (no reverse/allocate dispatch), gated router and the absent gateway template', () => {
