@@ -128,37 +128,33 @@ pub fn retirement_case_href(case_id: &str) -> String {
     format!("/people/clearance/{case_id}")
 }
 
-/// Coverage record shape: `department:week_start:person_id` with a real
-/// calendar date and a colon-free person segment, byte-identical to the
-/// retained `/^(.*):(\d{4}-\d{2}-\d{2}):([^:]+)$/` match.
+/// Coverage record shape: `department:week_start:person_id` with a
+/// digit-shaped date and a colon-free person segment, byte-identical to
+/// the retained `/^(.*):(\d{4}-\d{2}-\d{2}):([^:]+)$/` match. Calendar
+/// validity is the Monday gate's job, exactly like the retained
+/// `z.iso.date` check inside `rosterData` (a shape-matching impossible
+/// date reaches department access, then fails with the 422 week error
+/// instead of disappearing here).
 pub fn parse_roster_coverage_id(source_id: &str) -> Option<(&str, &str, &str)> {
     let mut parts = source_id.rsplitn(3, ':');
     let person_id = parts.next()?;
     let week_start = parts.next()?;
     let department_id = parts.next()?;
-    if parts.next().is_some() || person_id.is_empty() || !is_iso_date(week_start) {
+    if parts.next().is_some() || person_id.is_empty() || !is_iso_date_shape(week_start) {
         return None;
     }
     Some((department_id, week_start, person_id))
 }
 
-fn is_iso_date(value: &str) -> bool {
+fn is_iso_date_shape(value: &str) -> bool {
     let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return false;
-    }
-    let digits = |range: std::ops::Range<usize>| {
-        value[range].parse::<i64>().ok().filter(|_| {
-            value.as_bytes()[0..10]
-                .iter()
-                .enumerate()
-                .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
-        })
-    };
-    let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
-        return false;
-    };
-    civil_day_number(year, month, day).is_some()
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
 }
 
 /// Proleptic Gregorian day number; `None` for impossible calendar dates.
@@ -1019,20 +1015,24 @@ async fn roster_coverage_target(
         gate.now,
     )
     .await?;
+    // Retained `rosterData` order: department access (403, swallowed by
+    // the per-row catch) before the Monday validation (422, propagates),
+    // and only then the `canManage` gate on the gaps themselves.
+    let manager = match &assignment {
+        Some((id, _)) => roster_manager(c, gate.company.as_str(), Some(id)).await?,
+        None => false,
+    };
     let can_manage = match &assignment {
         Some((id, _)) => role_allows(c, gate.company.as_str(), id, "roster.manage").await?,
         None => false,
     };
-    if !can_manage {
-        return Ok(None);
-    }
     let staff = active_staff(c, gate.company.as_str(), &gate.user_id, gate.now).await?;
     if !department_visible(
         c,
         gate.company.as_str(),
         gate.branch_id.as_deref(),
         gate.department_id.as_deref(),
-        can_manage,
+        manager,
         staff.as_ref().and_then(|(_, department)| department.as_deref()),
         department_id,
     )
@@ -1045,6 +1045,9 @@ async fn roster_coverage_target(
             "ROSTER_WEEK",
             "Choose a valid Monday.",
         ));
+    }
+    if !can_manage {
+        return Ok(None);
     }
     let Some((current, next)) = bangkok_coverage_weeks(gate.now) else {
         return Err(storage());
@@ -1183,7 +1186,7 @@ async fn expense_target(
         None => false,
     };
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT x.id,x.branch_id,x.department_id FROM finance_expenses x LEFT JOIN hr_people p ON p.id=x.employee_id \
+        "SELECT x.id,x.branch_id,x.department_id,x.workflow_version,x.claimant_user_id,x.created_by,x.approved_by FROM finance_expenses x LEFT JOIN hr_people p ON p.id=x.employee_id \
           WHERE x.id=$1 AND x.company_id=$2 \
           AND (iam_same_person(COALESCE(x.claimant_user_id,p.user_id),$3,x.company_id) \
             OR iam_same_person(x.created_by,$4,x.company_id) \
@@ -1218,6 +1221,23 @@ async fn expense_target(
     };
     let branch_id: Option<String> = row.try_get("branch_id").map_err(|_| storage())?;
     let department_id: Option<String> = row.try_get("department_id").map_err(|_| storage())?;
+    // Retained `createCurrentExpenseReader` shortcut: legacy rows and
+    // claimant/creator/approver rows read without any audit proof.
+    let workflow_version: i64 = row.try_get("workflow_version").map_err(|_| storage())?;
+    let claimant_user_id: Option<String> =
+        row.try_get("claimant_user_id").map_err(|_| storage())?;
+    let created_by: Option<String> = row.try_get("created_by").map_err(|_| storage())?;
+    let approved_by: Option<String> = row.try_get("approved_by").map_err(|_| storage())?;
+    let self_or_legacy = workflow_version != 2
+        || claimant_user_id.as_deref() == Some(gate.user_id.as_str())
+        || created_by.as_deref() == Some(gate.user_id.as_str())
+        || approved_by.as_deref() == Some(gate.user_id.as_str());
+    if self_or_legacy {
+        return Ok(Some(InboxTarget {
+            href: Some(expense_href(source_id)),
+            source: None,
+        }));
+    }
     // The audit arm rechecks the row scope, exactly like the oracle.
     let can_read = selected_assignment(
         c,
@@ -1530,14 +1550,17 @@ mod tests {
             "dep-1:2026-11-16:",
             "dep-1:2026-11-16",
             "dep-1:not-a-date:p1",
-            "dep-1:2026-13-01:p1",
-            "dep-1:2026-02-29:p1",
+            "dep-1:2026-1-16:p1",
             "dep-1:2026-11-16:two:parts:extra",
             "",
         ] {
             assert_eq!(parse_roster_coverage_id(invalid), None, "{invalid}");
         }
-        // Leap years validate as real dates.
+        // The retained regex matches digit-shaped impossible dates too;
+        // the Monday gate rejects them later with the 422 week error.
+        for impossible in ["dep-1:2026-13-01:p1", "dep-1:2026-02-29:p1"] {
+            assert!(parse_roster_coverage_id(impossible).is_some(), "{impossible}");
+        }
         assert_eq!(
             parse_roster_coverage_id("dep-1:2024-02-29:p1"),
             Some(("dep-1", "2024-02-29", "p1"))
