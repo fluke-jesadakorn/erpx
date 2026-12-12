@@ -156,7 +156,7 @@ fn origin_forbidden() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
         "ORIGIN_FORBIDDEN",
-        "Use the application origin for this action.",
+        "Use the application origin.",
     )
 }
 
@@ -1160,6 +1160,12 @@ mod tests {
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
+    async fn payload_text(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
     fn chart_body() -> String {
         format!(
             r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"name":" Main ","baseCurrency":"thb"}}}}"#
@@ -1650,5 +1656,192 @@ mod tests {
         let (status, value) = payload(response).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(value["error"]["code"], "COMMERCE_POSTING_CONTEXT_CHANGED");
+    }
+
+    #[test]
+    fn origin_policy_variant_pins_localhost_3443_rules() {
+        let backend: Arc<dyn PostingPrereqHttpBackend> = Arc::new(FakeBackend {
+            mode: FakeMode::Ok,
+            calls: std::sync::Mutex::new(Vec::new()),
+        });
+        let target = |host: &str, origin: &str| PostingPrereqHttpTarget {
+            host: host.into(),
+            holding_slug: "acme".into(),
+            origin: origin.into(),
+            backend: backend.clone(),
+        };
+        // The variant is the policy-carrying builder behind the mounted
+        // plain router (Production); NonProduction additionally accepts
+        // the dev origin https://{host}:3443 on *.erpx.localhost hosts.
+        assert!(posting_prerequisites_router_with_origin_policy(
+            vec![target("acme.erpx.localhost", "https://acme.erpx.localhost:3443")],
+            PostingPrereqOriginPolicy::NonProduction,
+        )
+        .is_ok());
+        assert!(posting_prerequisites_router_with_origin_policy(
+            vec![target("acme.erpx.localhost", "https://acme.erpx.localhost:3443")],
+            PostingPrereqOriginPolicy::Production,
+        )
+        .is_err());
+        assert!(posting_prerequisites_router_with_origin_policy(
+            vec![target("acme.jesadakorn.com", "https://acme.jesadakorn.com:3443")],
+            PostingPrereqOriginPolicy::NonProduction,
+        )
+        .is_err());
+        assert!(posting_prerequisites_router_with_origin_policy(
+            vec![target("acme.erpx.localhost", "https://acme.erpx.localhost")],
+            PostingPrereqOriginPolicy::NonProduction,
+        )
+        .is_ok());
+        assert!(posting_prerequisites_router(vec![target(
+            "acme.erpx.localhost",
+            "https://acme.erpx.localhost:3443"
+        )])
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn exact_error_bodies_pin_ts_messages() {
+        // Foreign Origin on a view: 403 ORIGIN_FORBIDDEN, TS bridge message.
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let mut request = get_request("/api/v1/holdings/acme/commerce/posting-setup/prerequisites");
+        request.headers_mut().insert(
+            "origin",
+            HeaderValue::from_static("https://evil.example.com"),
+        );
+        let response = supply_prerequisites_handler(
+            State(state),
+            Path("acme".to_owned()),
+            request,
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+
+        // Unknown Holding target: 404 NOT_FOUND.
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let response = supply_prerequisites_handler(
+            State(state),
+            Path("unknown".to_owned()),
+            get_request("/api/v1/holdings/unknown/commerce/posting-setup/prerequisites"),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(text, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+
+        // Query selector on a view: 422 FINANCE_POSTING_PREREQUISITES_QUERY_INVALID.
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let response = sales_posting_setup_handler(
+            State(state),
+            Path("acme".to_owned()),
+            get_request("/api/v1/holdings/acme/commerce/sales-posting-setup?x=1"),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"FINANCE_POSTING_PREREQUISITES_QUERY_INVALID","message":"The posting prerequisites routes take no query selector."}}"#
+        );
+
+        // Missing Idempotency-Key: 422 COMMAND_KEY_REQUIRED before the body.
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let response = supply_chart_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(None, "/charts", &chart_body()),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#
+        );
+
+        // Malformed JSON: 422 INVALID_JSON.
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let response = supply_chart_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(Some("chart-key-0001"), "/charts", "{"),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"INVALID_JSON","message":"Use valid JSON."}}"#
+        );
+
+        // Envelope expectedVersion: 422 VALIDATION_FAILED.
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let body = format!(
+            r#"{{"expectedVersion":1,"contextKey":"{KEY}","input":{{"name":"Main","baseCurrency":"THB"}}}}"#
+        );
+        let response = supply_chart_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(Some("chart-key-0001"), "/charts", &body),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"VALIDATION_FAILED","message":"expectedVersion must be 0."}}"#
+        );
+
+        // Supply context changed: 409 COMMERCE_POSTING_CONTEXT_CHANGED.
+        let (_backend, state) = fake_state(FakeMode::SupplyContextChanged);
+        let response = supply_chart_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(Some("chart-key-0001"), "/charts", &chart_body()),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"COMMERCE_POSTING_CONTEXT_CHANGED","message":"The selected work context or posting references changed. Keep the draft and review the current prerequisites."}}"#
+        );
+
+        // Sales context changed: 409 SALES_POSTING_CONTEXT_CHANGED.
+        let (_backend, state) = fake_state(FakeMode::SalesContextChanged);
+        let response = sales_period_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(Some("period-key-0001"), "/periods", &period_body()),
+        )
+        .await;
+        let (status, text) = payload_text(response).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            text,
+            r#"{"error":{"code":"SALES_POSTING_CONTEXT_CHANGED","message":"The selected Finance context or posting references changed. Keep the draft and review the current setup."}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn exact_success_body_pin_for_chart_create() {
+        let (_backend, state) = fake_state(FakeMode::Ok);
+        let response = supply_chart_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(Some("chart-key-0001"), "/charts", &chart_body()),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            value,
+            serde_json::json!({"data":{"id":"chart-key-0001","name":"Main","baseCurrency":"THB","accountingBasis":"IFRS","companyId":"company-1","version":1}})
+        );
     }
 }
