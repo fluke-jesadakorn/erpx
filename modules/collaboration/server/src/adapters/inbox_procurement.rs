@@ -213,20 +213,39 @@ impl Default for ProcurementInboxTargets {
 /// environment code, and an unknown value fails closed with the
 /// configuration code.
 fn enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
-    match std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
-        .unwrap_or_else(|_| "disabled".to_owned())
-        .as_str()
-    {
+    let mode = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+        .unwrap_or_else(|_| "disabled".to_owned());
+    let environment = std::env::var("ERPX_ENVIRONMENT").ok();
+    enforcement_mode_for(&mode, environment.as_deref())
+}
+
+/// Environment-free core of [`enforcement_mode`], kept separate so the
+/// retained table can be pinned without mutating the process environment.
+/// Mirrors the TypeScript oracle exactly: an unknown value fails closed
+/// with the configuration code first, then any non-disabled mode
+/// (shadow or enforced) requires the local environment.
+fn enforcement_mode_for(
+    mode: &str,
+    environment: Option<&str>,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    let require_local = || -> Result<(), BusinessError> {
+        if environment != Some("local") {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+                "Package enforcement is unavailable in this environment.",
+            ));
+        }
+        Ok(())
+    };
+    match mode {
         "disabled" => Ok(PackageEnforcementMode::Disabled),
-        "shadow" => Ok(PackageEnforcementMode::Shadow),
+        "shadow" => {
+            require_local()?;
+            Ok(PackageEnforcementMode::Shadow)
+        }
         "enforced" => {
-            if std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local") {
-                return Err(BusinessError::new(
-                    FailureKind::Unavailable,
-                    "PACKAGE_ENFORCEMENT_ENVIRONMENT",
-                    "Package enforcement is unavailable in this environment.",
-                ));
-            }
+            require_local()?;
             Ok(PackageEnforcementMode::Enforced)
         }
         _ => Err(BusinessError::new(
@@ -630,6 +649,51 @@ mod tests {
         assert_eq!(source_record_label("supplier_bill"), "Supplier bill");
         assert_eq!(source_record_label("procurement_rfq"), "Procurement rfq");
         assert_eq!(source_record_label("supplier_promise"), "Supplier promise");
+    }
+
+    #[test]
+    fn enforcement_mode_table_matches_the_retained_oracle() {
+        // Disabled opens the read in every environment.
+        for environment in [None, Some("local"), Some("production")] {
+            assert_eq!(
+                enforcement_mode_for("disabled", environment).unwrap(),
+                PackageEnforcementMode::Disabled
+            );
+        }
+        // Shadow and enforced both require the local environment; the
+        // retained oracle rejects either mode anywhere else.
+        assert_eq!(
+            enforcement_mode_for("shadow", Some("local")).unwrap(),
+            PackageEnforcementMode::Shadow
+        );
+        assert_eq!(
+            enforcement_mode_for("enforced", Some("local")).unwrap(),
+            PackageEnforcementMode::Enforced
+        );
+        for mode in ["shadow", "enforced"] {
+            for environment in [None, Some("production"), Some("staging")] {
+                let error = enforcement_mode_for(mode, environment).unwrap_err();
+                assert_eq!(error.kind, FailureKind::Unavailable, "{mode}");
+                assert_eq!(error.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "{mode}");
+                assert_eq!(
+                    error.message, "Package enforcement is unavailable in this environment.",
+                    "{mode}"
+                );
+            }
+        }
+        // Unknown values fail closed with the configuration code, checked
+        // before the environment, exactly like the retained oracle.
+        for mode in ["", "bogus", "ENFORCED", "Shadow", " shadow"] {
+            for environment in [None, Some("local"), Some("production")] {
+                let error = enforcement_mode_for(mode, environment).unwrap_err();
+                assert_eq!(error.kind, FailureKind::Unavailable, "{mode}");
+                assert_eq!(error.code, "PACKAGE_ENFORCEMENT_CONFIGURATION", "{mode}");
+                assert_eq!(
+                    error.message, "Package enforcement is unavailable.",
+                    "{mode}"
+                );
+            }
+        }
     }
 
     #[test]
