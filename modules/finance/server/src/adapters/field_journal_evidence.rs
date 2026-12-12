@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 use std::future::Future;
 type Error = PgTransactionError<BusinessError>;
+const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+const FIELD_JOURNAL_SOURCE_TYPE: &str = "field_service_parts";
 fn changed() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -39,6 +41,27 @@ pub trait PgFieldJournalEvidenceAuthority: Send {
         c: &mut PgConnection,
     ) -> impl Future<Output = Result<FinanceActor, Error>> + Send;
 }
+/// Retained TS parity: the bind step advances `expected + 1` only for the
+/// exact field-parts journal at that version, with both timestamps inside
+/// the safe-integer range (`Number.MAX_SAFE_INTEGER` in the TS transport).
+fn next_version(before: &Value, expected: i64, now: i64) -> Option<i64> {
+    if before["source_type"] != FIELD_JOURNAL_SOURCE_TYPE
+        || before["version"].as_i64() != Some(expected)
+        || expected < 1
+        || !(0..=MAX_SAFE_INTEGER).contains(&now)
+    {
+        return None;
+    }
+    expected
+        .checked_add(1)
+        .filter(|n| *n <= MAX_SAFE_INTEGER)
+}
+fn after_image(before: &Value, version: i64, now: i64) -> Value {
+    let mut after = before.clone();
+    after["version"] = json!(version);
+    after["updated_at"] = json!(now);
+    after
+}
 fn same_actor(a: &FinanceActor, b: &FinanceActor) -> bool {
     a.holding_id == b.holding_id
         && a.company_id == b.company_id
@@ -66,20 +89,8 @@ pub async fn prepare_field_journal_evidence_version<A: PgFieldJournalEvidenceAut
     let company = actor.company_id.clone();
     let unit = unit(c).await?;
     let before = row(c, &company, id).await?;
-    if before["source_type"] != "field_service_parts"
-        || before["version"].as_i64() != Some(expected)
-        || expected < 1
-        || !(0..=9_007_199_254_740_991).contains(&now)
-    {
-        return Err(changed().into());
-    }
-    let version = expected
-        .checked_add(1)
-        .filter(|n| *n <= 9_007_199_254_740_991)
-        .ok_or_else(changed)?;
-    let mut after = before.clone();
-    after["version"] = json!(version);
-    after["updated_at"] = json!(now);
+    let version = next_version(&before, expected, now).ok_or_else(changed)?;
+    let after = after_image(&before, version, now);
     Ok(PreparedFieldJournalEvidenceVersion {
         actor,
         unit,
@@ -118,5 +129,89 @@ impl PreparedFieldJournalEvidenceVersion {
             return Err(changed().into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_shared_server::public::{AssignmentId, HoldingId, UserId};
+
+    fn journal(source_type: Value, version: Value) -> Value {
+        json!({
+            "id": "journal-1",
+            "company_id": "company",
+            "source_type": source_type,
+            "version": version,
+            "updated_at": 111,
+            "total_minor": 500,
+        })
+    }
+    fn actor(user: &str, holding: &str, company: &str, assignment: &str) -> FinanceActor {
+        FinanceActor {
+            user_id: UserId::new(user).unwrap(),
+            holding_id: HoldingId::new(holding).unwrap(),
+            company_id: CompanyId::new(company).unwrap(),
+            assignment_id: AssignmentId::new(assignment).unwrap(),
+        }
+    }
+
+    #[test]
+    fn field_journal_evidence_changed_pins_conflict_code() {
+        // Retained TS bind refusal: 409 ATTACHMENT_TARGET_CHANGED.
+        let error = changed();
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "ATTACHMENT_TARGET_CHANGED");
+        assert_eq!(error.message, "The journal changed before evidence was bound.");
+    }
+
+    #[test]
+    fn field_journal_evidence_next_version_pins_cas_bounds() {
+        let before = journal(json!("field_service_parts"), json!(3));
+        assert_eq!(next_version(&before, 3, 222), Some(4));
+        assert_eq!(next_version(&before, 3, 0), Some(4));
+        assert_eq!(next_version(&before, 3, MAX_SAFE_INTEGER), Some(4));
+        // Stale or foreign source rows never advance.
+        assert_eq!(next_version(&before, 2, 222), None);
+        assert_eq!(next_version(&before, 4, 222), None);
+        let other = journal(json!("manual"), json!(3));
+        assert_eq!(next_version(&other, 3, 222), None);
+        let missing = journal(Value::Null, Value::Null);
+        assert_eq!(next_version(&missing, 3, 222), None);
+        // Non-integer stored versions cannot match an i64 expectation.
+        let fractional = journal(json!("field_service_parts"), json!(3.5));
+        assert_eq!(next_version(&fractional, 3, 222), None);
+        // Expected versions start at 1; timestamps stay in the safe range.
+        assert_eq!(next_version(&journal(json!("field_service_parts"), json!(0)), 0, 222), None);
+        assert_eq!(next_version(&before, 3, -1), None);
+        assert_eq!(next_version(&before, 3, MAX_SAFE_INTEGER + 1), None);
+        // The successor itself must stay inside the safe range.
+        let last = journal(json!("field_service_parts"), json!(MAX_SAFE_INTEGER - 1));
+        assert_eq!(next_version(&last, MAX_SAFE_INTEGER - 1, 222), Some(MAX_SAFE_INTEGER));
+        let at_limit = journal(json!("field_service_parts"), json!(MAX_SAFE_INTEGER));
+        assert_eq!(next_version(&at_limit, MAX_SAFE_INTEGER, 222), None);
+    }
+
+    #[test]
+    fn field_journal_evidence_after_image_changes_only_version_and_timestamp() {
+        let before = journal(json!("field_service_parts"), json!(3));
+        let after = after_image(&before, 4, 222);
+        assert_eq!(after["version"], json!(4));
+        assert_eq!(after["updated_at"], json!(222));
+        // The retained ledger row is otherwise exact.
+        assert_eq!(after["source_type"], before["source_type"]);
+        assert_eq!(after["total_minor"], before["total_minor"]);
+        assert_eq!(after["id"], before["id"]);
+        assert_eq!(before["version"], json!(3));
+    }
+
+    #[test]
+    fn field_journal_evidence_same_actor_requires_every_field() {
+        let base = actor("user-1", "holding-1", "company", "assignment-1");
+        assert!(same_actor(&base, &actor("user-1", "holding-1", "company", "assignment-1")));
+        assert!(!same_actor(&base, &actor("user-2", "holding-1", "company", "assignment-1")));
+        assert!(!same_actor(&base, &actor("user-1", "holding-2", "company", "assignment-1")));
+        assert!(!same_actor(&base, &actor("user-1", "holding-1", "other", "assignment-1")));
+        assert!(!same_actor(&base, &actor("user-1", "holding-1", "company", "assignment-2")));
     }
 }
