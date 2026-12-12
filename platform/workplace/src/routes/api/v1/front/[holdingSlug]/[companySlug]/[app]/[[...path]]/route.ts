@@ -9,22 +9,19 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../../../../../../runtime/server/src/public/runtime";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
-import { nativePosFrontWorkspace } from "@erpx/pos-ui/public/native-pos-workspace";
 import {posCommand} from '@erpx/pos-server/public/pos-core';
 import {staffBookingChange} from "@erpx/pms-server/public/pms/staff-booking-changes";
 import { pmsWorkspace, pmsCommand } from "../../../../../../../../../../../modules/pms/server/src/public/pms";
 import { pmsReadSelectionFromSearch } from "@erpx/pms-server/public/rules/pms-read-selection";
-import { staffBookingSearch, bookingError } from "@erpx/pms-server/public/pms-booking";
+import { bookingError } from "@erpx/pms-server/public/pms-booking";
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { selectWorkRole } from "@erpx/work-projection-server/public/work-role-store";
 import {frontCompanyQuickAccessRequest,frontLegacyQuickAccessRequest} from '@erpx/work-projection-server/public/front-quick-access-request';
 import {boundedBody} from '@erpx/legal-server/public/legal/body';
 import { pmsHomeRead, pmsHomeWrite } from "@erpx/pms-server/public/pms/home-api";
 import {nativeCreateComment,nativePostAction,nativePublishDraft,nativeSaveDraft,nativeSocialAvailable} from '@erpx/collaboration-server/public/native-social-page';
-import { nativePosCustomerSearch } from "@erpx/pos-server/adapters/native_customer_search/client";
 import { posProductImage } from "@erpx/pos-server/public/pos-images";
-import {frontTaxDocumentCommand,frontTaxDocumentView} from "@erpx/finance-server/public/hospitality-tax-documents";
-import {taxDocumentRequest} from "@erpx/finance-server/public/hospitality-tax-document-request";
+import {frontTaxDocumentView} from "@erpx/finance-server/public/hospitality-tax-documents";
 import {frontPmsAttachmentPaths,frontPmsAttachmentRequest} from "@erpx/pms-server/public/pms/front-attachments";
 import {moneyContext,preferenceSchema,saveCurrencyPreference} from '@erpx/finance-server/public/company-money';
 
@@ -232,11 +229,6 @@ export async function POST(request: Request, { params }: Context) {
       const parsed = preferenceSchema.safeParse(input);
       if (!parsed.success) throw new ApiError(422, "INVALID_CURRENCY", parsed.error.issues[0]?.message ?? "Invalid currency.");
       return Response.json(canonicalDestinationLinks({ data: await saveCurrencyPreference(actor, parsed.data, commandKey(request)) }), { headers: { "Cache-Control": "private, no-store" } });
-    }
-
-    if(path.length===1&&path[0]==='tax-documents'){
-      const {command,key}=await taxDocumentRequest(request);
-      return Response.json(canonicalDestinationLinks({data:await frontTaxDocumentCommand(actor,command,key,app)}),{headers:{'Cache-Control':'private, no-store'}});
     }
 
     if (path.length === 1 && path[0] === "quick-access") {
