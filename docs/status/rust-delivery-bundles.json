@@ -27226,11 +27226,11 @@
         "resources": [
           "owner:collaboration"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "008aa44987a026aea197b201929a8d3e3a85ad1b",
+        "lastPushedSha": "008aa44987a026aea197b201929a8d3e3a85ad1b",
         "checks": [
           {
             "command": "cargo check -p erpx-server-collaboration --all-targets",
@@ -27244,16 +27244,9 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Verified genuine no-op: generator scripts/testing/fixtures/generate-collaboration-notifications-oracle.ts deleted in 008aa4498 and dropped from Cargo verification-roots; cargo check + maintenance_notifications 5 passed. Lead: reclassify/mark migrated and release claim; no worker edit or integration needed.",
-        "handoff": {
-          "runId": "run-20261211-g5-lead-r14",
-          "agentId": "g5-lead",
-          "at": "2026-12-10T18:37:39.802Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Verified genuine no-op: generator scripts/testing/fixtures/generate-collaboration-notifications-oracle.ts deleted in 008aa4498 and dropped from Cargo verification-roots; cargo check + maintenance_notifications 5 passed. Lead: reclassify/mark migrated and release claim; no worker edit or integration needed."
-        },
+        "blocker": null,
+        "nextAction": "Closed by lead (N323 prep): generator deleted in 008aa44987 (ancestor of eb206808aa); zero refs outside ledger/inventory at HEAD; Cargo verification-roots holds only the frozen corpus. No code change.",
+        "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell."
@@ -58643,7 +58636,7 @@
           "owner:files",
           "resource:composition"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "89bc7d952fa849d4a3955cf1c626ea2d640a3e59",
         "implementedCommit": "8d71a830a618fe647e40dffaf92ee55c423b6821",
@@ -58782,25 +58775,10 @@
             "note": "lead; 3198/3199/3100 health 200; dev fully restarted, 0 boot errors"
           }
         ],
-        "retainedLegacy": [
-          {
-            "path": "packages/server-files/src/adapters/attachments/service.ts",
-            "writes": 0,
-            "reads": 0,
-            "removalTaskId": "retire.brand.attachment-facts",
-            "removalCondition": "Steps now emit nativeWrite descriptors; retained orchestration stays. Nothing further to remove here."
-          }
-        ],
-        "blocker": "handoff",
-        "nextAction": "Brand TS facts/barrels already deleted (Files steps 71-74 emit BRAND_PUB_* nativeWrite). Stale r1 test updated to pin native org cut + orphaned fragment (46/46 vitest, tsc clean, cargo 19/19). Lead: extend scope to delete orphan front-brand-projection adapter+barrel+2 exports, then close task.",
-        "handoff": {
-          "runId": "run-20261211-g5-lead-r14",
-          "agentId": "g5-lead",
-          "at": "2026-12-10T18:44:12.888Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Brand TS facts/barrels already deleted (Files steps 71-74 emit BRAND_PUB_* nativeWrite). Stale r1 test updated to pin native org cut + orphaned fragment (46/46 vitest, tsc clean, cargo 19/19). Lead: extend scope to delete orphan front-brand-projection adapter+barrel+2 exports, then close task."
-        },
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead (N323 prep): TS facts/barrels absent at HEAD; zero live front-brand-projection importers; brand TS SQL files=0; Files steps 71-74 emit BRAND_PUB_* nativeWrite; impl 8d71a830a618 ancestor of eb206808aa; read-tail-r1-dedupe 6/6 at prep. No code change.",
+        "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -286095,13 +286073,13 @@
           "3198"
         ],
         "allowedPaths": [
-          "packages/feature-collaboration/src/components/social-page.tsx",
-          "packages/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/screen.tsx"
+          "modules/collaboration/ui/src/components/social-page.tsx",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/screen.tsx"
         ],
         "resources": [
           "feed-native-page-presentation"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "e49679fc70ac8dd7f602578df05af8c59b5bd29f",
         "implementedCommit": "1cf070d1c99e83715a046df81aa7469b1710aded",
@@ -286133,24 +286111,17 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "handoff": {
-          "runId": "run-20261211-g5-lead-r14",
-          "agentId": "g5-lead",
-          "at": "2026-12-10T18:01:47.098Z",
-          "previousStatus": "integrating",
-          "reason": "handoff",
-          "nextAction": "Verified no code change needed: native route authority exact (module=collaboration, non-thread only, ApiError MODULE_UNAVAILABLE preserved); vitest 167 + cargo page_read 2 passed. Lead: flip cutover.routeAuthority=true, re-point stale allowedPaths to successor paths in ledger, mark verified."
-        },
+        "blocker": null,
+        "handoff": null,
         "scope": "Keep the shared Feed-first route usable for a valid Apps role after a native Social module denial. Preserve the exact direct-thread authorization failures, current nav and Apps switcher. Remove the duplicate Work snapshot request from the Feed presenter.",
         "deliverables": [
           "Verified Acme normal SSO can still reach Apps and switch workspace after Axum denies Feed contents",
           "Public Admin Feed still displays its authorized conversations and Apps"
         ],
-        "nextAction": "Verified no code change needed: native route authority exact (module=collaboration, non-thread only, ApiError MODULE_UNAVAILABLE preserved); vitest 167 + cargo page_read 2 passed. Lead: flip cutover.routeAuthority=true, re-point stale allowedPaths to successor paths in ledger, mark verified.",
+        "nextAction": "Closed by lead (N323 prep): routeAuthority flipped true; denial preserved at modules/collaboration/ui/src/components/social-page.tsx:58 (!postId MODULE_UNAVAILABLE returns null, direct-thread failures intact); impl 1cf070d1c99e ancestor of eb206808aa; collaboration-services 133/133 at prep. No code change.",
         "cutover": {
           "clientParity": true,
-          "routeAuthority": false,
+          "routeAuthority": true,
           "presenterParity": true
         }
       },
@@ -354931,7 +354902,7 @@
         "owner": "commerce",
         "title": "Commerce writes and remaining metric branches",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354955,20 +354926,13 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
+        "lastPushedSha": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Slice already landed at e1135bb (successor retire.commerce.writes-metric-remainder migrated); only stale comment fixed in native_commerce_read_sql.rs (no SQL/behavior change). Checks: ts audit 0, 55 vitest passed, cargo check commerce passed. Pre-existing cargo test compile fail at order_flow.rs:906 outside scope. Lead: close as duplicate/already-migrated; remainders under retire.commerce.recent-customer-and-prod-shapes.",
-        "handoff": {
-          "runId": "run-20261211-g5-lead-r14",
-          "agentId": "g5-lead",
-          "at": "2026-12-10T17:59:54.434Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Slice already landed at e1135bb (successor retire.commerce.writes-metric-remainder migrated); only stale comment fixed in native_commerce_read_sql.rs (no SQL/behavior change). Checks: ts audit 0, 55 vitest passed, cargo check commerce passed. Pre-existing cargo test compile fail at order_flow.rs:906 outside scope. Lead: close as duplicate/already-migrated; remainders under retire.commerce.recent-customer-and-prod-shapes."
-        },
+        "blocker": null,
+        "nextAction": "Closed by lead (N323 prep) as duplicate: slice landed at e1135bb6ae under successor retire.commerce.writes-metric-remainder (migrated); TS DML=0 in named adapters at HEAD; remainders tracked under retire.commerce.recent-customer-and-prod-shapes. Pre-existing pin failures (r11/r13 ENOENT manufacturing-posting-setup.ts; r15 SOURCE_FRAGMENTS 6->28) stay with read-tail follow-ups.",
+        "handoff": null,
         "scopeRefinementRequired": false
       },
       {
