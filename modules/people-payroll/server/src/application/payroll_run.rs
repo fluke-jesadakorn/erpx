@@ -7,8 +7,9 @@
 //! the Finance journal handoff. It never opens another transaction and never
 //! writes Finance rows.
 use crate::domain::payroll_run::{
-    CALCULATE_OPERATION, CANCEL_OPERATION, CREATE_OPERATION, CalculatePayrollRunInput,
-    CancelPayrollRunInput, CountryPackFact, CreatePayrollRunInput, POST_OPERATION, PayrollAccrual,
+    APPROVE_OPERATION, ApprovePayrollRunInput, CALCULATE_OPERATION, CANCEL_OPERATION,
+    CREATE_OPERATION, CalculatePayrollRunInput, CancelPayrollRunInput, CountryPackFact,
+    CreatePayrollRunInput, POST_OPERATION, PayrollAccrual,
     PayrollCalculationContext, PayrollCommandActor, PayrollJournalRequest, PayrollPostingBasis,
     PayrollRun, PayrollRunMode, PayrollTotals, PostPayrollInput, ResolvedPayrollPost,
     calculate_payroll_item, calculation_digest_payload, cancellable, command_incomplete,
@@ -77,6 +78,16 @@ pub struct CancelRunCommand<'a> {
 }
 
 #[derive(Clone, Debug)]
+pub struct ApproveRunCommand<'a> {
+    pub run: &'a PayrollRun,
+    pub key: &'a str,
+    pub request_hash: &'a str,
+    pub input: &'a ApprovePayrollRunInput,
+    pub evidence_id: &'a str,
+    pub now: i64,
+}
+
+#[derive(Clone, Debug)]
 pub struct CommitPostCommand<'a> {
     pub run: &'a PayrollRun,
     pub command_key: &'a str,
@@ -138,6 +149,11 @@ pub trait PayrollCommandRepository: Send {
         &'a mut self,
         company: &'a CompanyId,
         command: &'a CancelRunCommand<'a>,
+    ) -> PayrollCommandFuture<'a, Value, Self::Error>;
+    fn approve_run<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        command: &'a ApproveRunCommand<'a>,
     ) -> PayrollCommandFuture<'a, Value, Self::Error>;
     fn posting_basis<'a>(
         &'a mut self,
@@ -545,6 +561,61 @@ pub async fn cancel_payroll_run<R: PayrollCommandRepository>(
         .await
 }
 
+/// Native payroll-run approval, mirroring cancel's replay/version shape.
+/// Self-review is enforced only by the adapter's `iam_same_person` predicate
+/// (never plain user equality here). Source freshness is the weaker
+/// stored-digest fence (as in native post): no production
+/// `PayrollApprovalFreshnessPort` binding exists in this crate yet, so the
+/// TS `assertPayrollSourceFresh` parity port (Tier B) is not claimed.
+pub async fn approve_payroll_run<R: PayrollCommandRepository>(
+    actor: &PayrollCommandActor,
+    run_id: &str,
+    raw: &Value,
+    key: &CommandKey,
+    repository: &mut R,
+    now: TimestampMillis,
+) -> Result<Value, R::Error> {
+    actor.require_approve(now)?;
+    let input = ApprovePayrollRunInput::parse(raw)?;
+    let (request_hash, prior) =
+        prepared(actor, repository, key, APPROVE_OPERATION, run_id, raw).await?;
+    if let Some(result) = prior {
+        return Ok(result);
+    }
+    let run = repository
+        .run(&actor.company_id, run_id)
+        .await?
+        .ok_or_else(not_found)?;
+    run.validate(&actor.company_id)?;
+    if run.version != input.expected_version
+        || run.status != "in_review"
+        || run.submitted_by.is_none()
+        || run.input_digest.is_none()
+        || run.submitted_digest.as_deref() != run.input_digest.as_deref()
+    {
+        return Err(BusinessError::new(
+            erpx_platform_shared_server::public::FailureKind::Conflict,
+            "PAYROLL_RUN_CHANGED",
+            "Reload the payroll run before approving it.",
+        )
+        .into());
+    }
+    let evidence_id = format!("payroll-approval-{}", key.as_str());
+    repository
+        .approve_run(
+            &actor.company_id,
+            &ApproveRunCommand {
+                run: &run,
+                key: key.as_str(),
+                request_hash: &request_hash,
+                input: &input,
+                evidence_id: &evidence_id,
+                now: now.get(),
+            },
+        )
+        .await
+}
+
 pub async fn post_payroll<R: PayrollCommandRepository, J: PayrollJournalPort>(
     actor: &PayrollCommandActor,
     run_id: &str,
@@ -700,6 +771,7 @@ mod tests {
         receipts: BTreeMap<String, StoredPayrollReceipt>,
         runs: BTreeMap<String, PayrollRun>,
         create_calls: usize,
+        approve_calls: usize,
         saved: Option<String>,
     }
 
@@ -711,6 +783,7 @@ mod tests {
                 receipts: BTreeMap::new(),
                 runs,
                 create_calls: 0,
+                approve_calls: 0,
                 saved: None,
             }
         }
@@ -917,6 +990,28 @@ mod tests {
                 Ok(result)
             })
         }
+        fn approve_run<'a>(
+            &'a mut self,
+            _: &'a CompanyId,
+            command: &'a ApproveRunCommand<'a>,
+        ) -> PayrollCommandFuture<'a, Value, Self::Error> {
+            Box::pin(async move {
+                self.approve_calls += 1;
+                let result = serde_json::json!({
+                    "id": command.run.id,
+                    "status": "approved",
+                    "version": command.input.expected_version + 1,
+                });
+                self.receipts.insert(
+                    command.key.into(),
+                    StoredPayrollReceipt {
+                        request_hash: command.request_hash.into(),
+                        result: Some(result.clone()),
+                    },
+                );
+                Ok(result)
+            })
+        }
         fn posting_basis<'a>(
             &'a mut self,
             _: &'a CompanyId,
@@ -978,6 +1073,7 @@ mod tests {
             permissions: vec![
                 "payroll.prepare".into(),
                 "payroll.read".into(),
+                "payroll.approve".into(),
                 "finance.approve".into(),
             ],
             work_context: "a".repeat(64),
@@ -1011,6 +1107,7 @@ mod tests {
             version: 1,
             created_by: "owner".into(),
             submitted_by: None,
+            submitted_digest: None,
             approved_by: None,
             posted_by: None,
             adjustment_of_run_id: None,
@@ -1100,6 +1197,127 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(result["status"], "cancelled");
+    }
+
+    fn in_review_run() -> PayrollRun {
+        let mut run = run();
+        run.status = "in_review".into();
+        run.version = 2;
+        run.input_digest = Some("a".repeat(64));
+        run.submitted_by = Some("submitter".into());
+        run.submitted_digest = Some("a".repeat(64));
+        run
+    }
+
+    #[tokio::test]
+    async fn approve_returns_approved_version_and_replays_once() {
+        let mut repository = Repo::with_run(in_review_run());
+        let raw = serde_json::json!({"expectedVersion": 2});
+        let first = approve_payroll_run(
+            &actor(),
+            "run",
+            &raw,
+            &key("approve-key-1"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            first,
+            serde_json::json!({"id": "run", "status": "approved", "version": 3})
+        );
+        let second = approve_payroll_run(
+            &actor(),
+            "run",
+            &raw,
+            &key("approve-key-1"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap();
+        assert_eq!(first, second);
+        assert_eq!(repository.approve_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn approve_requires_permission_company_scope_and_current_run() {
+        let raw = serde_json::json!({"expectedVersion": 2});
+        let mut repository = Repo::with_run(in_review_run());
+        let mut preparer = actor();
+        preparer.permissions.retain(|value| value != "payroll.approve");
+        let error = approve_payroll_run(
+            &preparer,
+            "run",
+            &raw,
+            &key("approve-key-2"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PERMISSION_REQUIRED");
+        let mut scoped = actor();
+        scoped.branch_id = Some(RecordId::new("branch").unwrap());
+        let error = approve_payroll_run(
+            &scoped,
+            "run",
+            &raw,
+            &key("approve-key-3"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "COMPANY_PAYROLL_SCOPE_REQUIRED");
+        let stale = serde_json::json!({"expectedVersion": 1});
+        let error = approve_payroll_run(
+            &actor(),
+            "run",
+            &stale,
+            &key("approve-key-4"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PAYROLL_RUN_CHANGED");
+        assert_eq!(repository.approve_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn approve_rejects_unsubmitted_or_digest_changed_runs() {
+        let raw = serde_json::json!({"expectedVersion": 2});
+        let mut draft = in_review_run();
+        draft.status = "preview".into();
+        let mut repository = Repo::with_run(draft);
+        let error = approve_payroll_run(
+            &actor(),
+            "run",
+            &raw,
+            &key("approve-key-5"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PAYROLL_RUN_CHANGED");
+        let mut changed = in_review_run();
+        changed.submitted_digest = Some("b".repeat(64));
+        let mut repository = Repo::with_run(changed);
+        let error = approve_payroll_run(
+            &actor(),
+            "run",
+            &raw,
+            &key("approve-key-6"),
+            &mut repository,
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PAYROLL_RUN_CHANGED");
+        assert_eq!(repository.approve_calls, 0);
     }
 
     #[tokio::test]

@@ -1,6 +1,6 @@
 //! Native payroll run command policy.
 //!
-//! Create, calculate, cancel, post and detail retain the current People-owned
+//! Create, calculate, cancel, approve, post and detail retain the current People-owned
 //! run facts, optimistic versions, readiness prerequisites, deterministic
 //! payroll calculation (including the reviewed Thai statutory kernel),
 //! independent approval, independent draft cancellation and accrual lines.
@@ -20,6 +20,7 @@ use serde_json::Value;
 pub const CREATE_OPERATION: &str = "people.payroll.create";
 pub const CALCULATE_OPERATION: &str = "people.payroll.calculate";
 pub const CANCEL_OPERATION: &str = "people.payroll.cancel";
+pub const APPROVE_OPERATION: &str = "people.payroll.approve";
 pub const POST_OPERATION: &str = "people.payroll.post";
 
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
@@ -111,6 +112,17 @@ impl PayrollCommandActor {
             return Err(forbidden(
                 "PERMISSION_REQUIRED",
                 "Your selected role does not grant payroll preparation access.",
+            ));
+        }
+        self.require_company_scope()?;
+        self.require_current(now)
+    }
+
+    pub fn require_approve(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        if !self.has("payroll.approve") {
+            return Err(forbidden(
+                "PERMISSION_REQUIRED",
+                "Your selected role does not grant payroll approval access.",
             ));
         }
         self.require_company_scope()?;
@@ -443,6 +455,30 @@ impl CancelPayrollRunInput {
     }
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApprovePayrollRunInput {
+    pub expected_version: i64,
+}
+
+impl ApprovePayrollRunInput {
+    pub fn parse(raw: &Value) -> Result<Self, BusinessError> {
+        let input: Self = serde_json::from_value(raw.clone()).map_err(|_| {
+            invalid(
+                "PAYROLL_REQUEST_INVALID",
+                "Review the payroll approval version before continuing.",
+            )
+        })?;
+        if input.expected_version < 1 {
+            return Err(invalid(
+                "PAYROLL_REQUEST_INVALID",
+                "Review the payroll approval version before continuing.",
+            ));
+        }
+        Ok(input)
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PostPayrollInput {
@@ -527,6 +563,7 @@ pub struct PayrollRun {
     pub version: i64,
     pub created_by: String,
     pub submitted_by: Option<String>,
+    pub submitted_digest: Option<String>,
     pub approved_by: Option<String>,
     pub posted_by: Option<String>,
     pub adjustment_of_run_id: Option<String>,
@@ -3589,6 +3626,7 @@ mod tests {
             version: 1,
             created_by: "owner".into(),
             submitted_by: None,
+            submitted_digest: None,
             approved_by: None,
             posted_by: None,
             adjustment_of_run_id: None,

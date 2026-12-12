@@ -5,8 +5,9 @@
 //! standard command receipt/audit/outbox ledger. Finance accounting rows are
 //! written exclusively by the composed Finance journal port.
 use crate::application::payroll_run::{
-    CancelRunCommand, CommitPostCommand, CreateRunCommand, PayrollCommandFuture,
-    PayrollCommandRepository, PayrollJournalPort, SaveCalculationCommand, StoredPayrollReceipt,
+    ApproveRunCommand, CancelRunCommand, CommitPostCommand, CreateRunCommand,
+    PayrollCommandFuture, PayrollCommandRepository, PayrollJournalPort, SaveCalculationCommand,
+    StoredPayrollReceipt,
 };
 use crate::domain::payroll_run::{
     CountryPackFact, CreatePayrollRunInput, PayGroupFact, PayrollAdvanceRepayment,
@@ -197,7 +198,7 @@ impl<'a> PgPayrollCommand<'a> {
              g.status AS pay_group_status,g.overtime_multiplier_bps,g.proration_method,\
              r.country_pack_id,r.period_start,r.period_end,r.pay_date,r.currency,r.mode,\
              r.status,r.revision,r.totals_json,r.input_digest,r.version,r.created_by,\
-             r.submitted_by,r.approved_by,r.posted_by,r.adjustment_of_run_id,\
+             r.submitted_by,r.submitted_digest,r.approved_by,r.posted_by,r.adjustment_of_run_id,\
              r.scope_engagement_id \
              FROM hr_payroll_runs r JOIN hr_pay_groups g ON g.id=r.pay_group_id \
              WHERE r.id=$1 AND r.company_id=$2",
@@ -230,6 +231,7 @@ impl<'a> PgPayrollCommand<'a> {
             version: row.try_get("version")?,
             created_by: row.try_get("created_by")?,
             submitted_by: row.try_get("submitted_by")?,
+            submitted_digest: row.try_get("submitted_digest")?,
             approved_by: row.try_get("approved_by")?,
             posted_by: row.try_get("posted_by")?,
             adjustment_of_run_id: row.try_get("adjustment_of_run_id")?,
@@ -1054,6 +1056,127 @@ impl<'a> PayrollCommandRepository for PgPayrollCommand<'a> {
             .ok_or_else(readback_invalid)?;
             if readback.try_get::<String, _>("status")? != "cancelled"
                 || readback.try_get::<i64, _>("version")? != command.input.expected_version + 1
+            {
+                return Err(readback_invalid().into());
+            }
+            Ok(result)
+        })
+    }
+
+    fn approve_run<'b>(
+        &'b mut self,
+        company: &'b CompanyId,
+        command: &'b ApproveRunCommand<'b>,
+    ) -> PayrollCommandFuture<'b, Value, Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            let result = json!({
+                "id": command.run.id,
+                "status": "approved",
+                "version": command.input.expected_version + 1,
+            });
+            self.insert_receipt(
+                command.key,
+                crate::domain::payroll_run::APPROVE_OPERATION,
+                command.request_hash,
+                &command.run.id,
+                &result,
+                command.now,
+            )
+            .await?;
+            // pc_payroll_run_review fence (TS guard155) in the UPDATE itself:
+            // company, version, in_review, submitted digest equality and the
+            // merged-person self-review predicate. Stmt 30's unguarded shape
+            // is never executed without these predicates.
+            let changed = sqlx::query(
+                "UPDATE hr_payroll_runs SET status='approved',approved_by=$1,version=version+1,updated_at=$2 \
+                 WHERE id=$3 AND company_id=$4 AND status='in_review' AND version=$5 \
+                 AND submitted_by IS NOT NULL AND submitted_digest=input_digest \
+                 AND input_digest IS NOT NULL AND NOT iam_same_person(submitted_by,$1,$4)",
+            )
+            .bind(&self.user_id)
+            .bind(command.now)
+            .bind(&command.run.id)
+            .bind(company.as_str())
+            .bind(command.input.expected_version)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+            if changed != 1 {
+                let self_review: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=$1 AND company_id=$2 \
+                     AND submitted_by IS NOT NULL AND iam_same_person(submitted_by,$3,$2))",
+                )
+                .bind(&command.run.id)
+                .bind(company.as_str())
+                .bind(&self.user_id)
+                .fetch_one(&mut *self.connection)
+                .await?;
+                return Err(if self_review {
+                    conflict(
+                        "SELF_REVIEW_FORBIDDEN",
+                        "A different person must approve the submitted payroll revision.",
+                    )
+                } else {
+                    conflict(
+                        "PAYROLL_RUN_CHANGED",
+                        "Reload the payroll run before approving it.",
+                    )
+                }
+                .into());
+            }
+            // wf_native_payroll_owner_facts_15: decision evidence carrying the
+            // run's stored input_digest, in this same transaction (TS parity).
+            let evidence = sqlx::query(
+                "INSERT INTO decision_evidence(id,command_id,record_id,action,actor_id,\
+                 assignment_id,reviewed_version,input_digest,created_at) \
+                 SELECT $1,$2,$3,$4,$5,$6,$7,input_digest,$8 FROM hr_payroll_runs WHERE id=$9",
+            )
+            .bind(command.evidence_id)
+            .bind(command.key)
+            .bind(&command.run.id)
+            .bind(crate::domain::payroll_run::APPROVE_OPERATION)
+            .bind(&self.user_id)
+            .bind(&self.assignment_id)
+            .bind(command.input.expected_version)
+            .bind(command.now)
+            .bind(&command.run.id)
+            .execute(&mut *self.connection)
+            .await
+            .map_err(write_error)?
+            .rows_affected();
+            if evidence != 1 {
+                return Err(readback_invalid().into());
+            }
+            self.insert_audit(
+                command.key,
+                crate::domain::payroll_run::APPROVE_OPERATION,
+                &command.run.id,
+                command.input.expected_version + 1,
+                command.now,
+            )
+            .await?;
+            self.insert_outbox(
+                command.key,
+                crate::domain::payroll_run::APPROVE_OPERATION,
+                &command.run.id,
+                command.input.expected_version + 1,
+                "approved",
+                command.now,
+            )
+            .await?;
+            let readback = sqlx::query(
+                "SELECT id,status,version,approved_by FROM hr_payroll_runs WHERE id=$1 AND company_id=$2",
+            )
+            .bind(&command.run.id)
+            .bind(company.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?
+            .ok_or_else(readback_invalid)?;
+            if readback.try_get::<String, _>("status")? != "approved"
+                || readback.try_get::<i64, _>("version")? != command.input.expected_version + 1
+                || readback.try_get::<Option<String>, _>("approved_by")?.as_deref()
+                    != Some(self.user_id.as_str())
             {
                 return Err(readback_invalid().into());
             }

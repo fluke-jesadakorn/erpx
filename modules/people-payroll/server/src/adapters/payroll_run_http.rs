@@ -25,6 +25,7 @@ pub enum PayrollCommandHttpKind {
     Create,
     Calculate { run_id: String },
     Cancel { run_id: String },
+    Approve { run_id: String },
     Post { run_id: String },
     Detail { run_id: String },
     SaveSchedule { group_id: String },
@@ -36,6 +37,7 @@ impl PayrollCommandHttpKind {
             Self::Create => None,
             Self::Calculate { run_id }
             | Self::Cancel { run_id }
+            | Self::Approve { run_id }
             | Self::Post { run_id }
             | Self::Detail { run_id } => Some(run_id),
             Self::SaveSchedule { .. } => None,
@@ -240,6 +242,10 @@ pub fn people_payroll_command_router(
             post(cancel_run),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/people/payroll/runs/{run_id}/approve",
+            post(approve_run),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/people/payroll/runs/{run_id}/post",
             post(post_run),
         )
@@ -316,6 +322,24 @@ async fn cancel_run(
         slug,
         request,
         PayrollCommandHttpKind::Cancel { run_id },
+        true,
+    )
+    .await
+}
+
+async fn approve_run(
+    State(state): State<Arc<PayrollCommandHttpState>>,
+    Path((slug, run_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    if !valid_run_id(&run_id) {
+        return error_response(missing());
+    }
+    dispatch(
+        state,
+        slug,
+        request,
+        PayrollCommandHttpKind::Approve { run_id },
         true,
     )
     .await
@@ -555,6 +579,30 @@ mod tests {
             seen.lock().unwrap().last().unwrap(),
             "-:Detail { run_id: \"run\" }"
         );
+        let approve_body = r#"{"expectedVersion":2}"#;
+        let approve = http(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/people/payroll/runs/run/approve HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: approve-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{approve_body}",
+                approve_body.len()
+            ),
+        )
+        .await;
+        assert_eq!(approve.0, 200);
+        assert_eq!(
+            seen.lock().unwrap().last().unwrap(),
+            "approve-key-1:Approve { run_id: \"run\" }"
+        );
+        let keyless = http(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/people/payroll/runs/run/approve HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{approve_body}",
+                approve_body.len()
+            ),
+        )
+        .await;
+        assert_eq!(keyless.0, 422);
+        assert_eq!(keyless.1["error"]["code"], "COMMAND_KEY_REQUIRED");
         let _ = server.abort();
     }
 }
