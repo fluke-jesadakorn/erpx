@@ -22,12 +22,13 @@
 //! Nothing here opens a pool, commits, or retries. It runs serializable-safe
 //! SELECTs on the caller's connection.
 //!
-//! Faithful-mirror gaps (documented, not silent): the finance-customer row
-//! match and the quote/sale/reservation validity inside the retained
-//! opportunity-availability proof belong to the Finance/Commerce/Hotel
-//! owners, so this delegate enforces the CRM-owned necessary conditions
-//! (opportunity row implies reviewed Finance linkage on the lead's account)
-//! and leaves the cross-owner row matches to CRM-owner composition. The
+//! Faithful-mirror gaps (documented, not silent): the quote/sale/reservation
+//! validity inside the retained opportunity-availability proof belongs to
+//! the Commerce/Hotel owners, so this delegate enforces the CRM-owned
+//! necessary conditions (the finance-customer source match, plus an
+//! opportunity row implying reviewed Finance linkage on the lead's account
+//! through the opportunity's own customer) and leaves the quote/sale/
+//! reservation row matches to CRM-owner composition. The
 //! command-side guards (`workContextGuards`, `iamMutationGuards`,
 //! `nativeClearCommandAssertions`) authorize commands, not reads, and are not
 //! part of this read-only port.
@@ -81,6 +82,14 @@ fn source_not_found() -> BusinessError {
         FailureKind::NotFound,
         "CRM_SOURCE_NOT_FOUND",
         "The original CRM source is unavailable in this workspace.",
+    )
+}
+
+fn opportunity_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "CRM_SOURCE_NOT_FOUND",
+        "The actual original opportunity source is unavailable.",
     )
 }
 
@@ -181,30 +190,43 @@ impl Default for CrmInboxTargets {
 }
 
 /// Retained `commercePackageEnforcementMode`, mirrored from composition:
-/// disabled opens the read, enforced requires the local environment, and an
-/// unknown value fails closed instead of bypassing the paywall.
+/// an unset value defaults to disabled, an unknown value fails closed with
+/// `PACKAGE_ENFORCEMENT_CONFIGURATION`, and any non-disabled mode requires
+/// the local environment (otherwise `PACKAGE_ENFORCEMENT_ENVIRONMENT`)
+/// instead of bypassing the paywall.
 fn enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
-    let misconfigured = || {
-        BusinessError::new(
-            FailureKind::Unavailable,
-            "PACKAGE_ENFORCEMENT_CONFIGURATION",
-            "Package enforcement is unavailable.",
-        )
-    };
-    match std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
-        .unwrap_or_else(|_| "disabled".to_owned())
-        .as_str()
-    {
-        "disabled" => Ok(PackageEnforcementMode::Disabled),
-        "shadow" => Ok(PackageEnforcementMode::Shadow),
-        "enforced" => {
-            if std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local") {
-                return Err(misconfigured());
-            }
-            Ok(PackageEnforcementMode::Enforced)
+    resolve_enforcement_mode(
+        std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+            .ok()
+            .as_deref(),
+        std::env::var("ERPX_ENVIRONMENT").ok().as_deref(),
+    )
+}
+
+fn resolve_enforcement_mode(
+    raw_mode: Option<&str>,
+    environment: Option<&str>,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    let mode = match raw_mode.unwrap_or("disabled") {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
         }
-        _ => Err(misconfigured()),
+    };
+    if mode != PackageEnforcementMode::Disabled && environment != Some("local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
     }
+    Ok(mode)
 }
 
 /// Retained `activityLead` read: the lead behind one activity, if any.
@@ -236,9 +258,12 @@ async fn scoped_lead(
           JOIN crm_accounts a ON a.id=l.account_id AND a.company_id=l.company_id \
           JOIN crm_contacts ct ON ct.id=l.contact_id AND ct.account_id=a.id \
           AND ct.company_id=l.company_id \
+          LEFT JOIN finance_parties customer ON customer.id=a.finance_party_id \
+          AND customer.company_id=l.company_id AND customer.kind='customer' \
           WHERE l.id=$1 AND l.company_id=$2 \
           AND ($3::text IS NULL OR l.branch_id=$3) \
-          AND ($4::text IS NULL OR l.department_id=$4)",
+          AND ($4::text IS NULL OR l.department_id=$4) \
+          AND (a.finance_party_id IS NULL OR customer.id IS NOT NULL)",
     )
     .bind(lead_id)
     .bind(company_id)
@@ -260,8 +285,8 @@ async fn scoped_lead(
 
 /// Retained opportunity-availability rule, CRM-owned necessary conditions: a
 /// lead carrying an opportunity must keep reviewed Finance linkage on its
-/// account. The Finance-customer row match and the quote/sale/reservation
-/// validity belong to their owners and stay unproven here (see module docs).
+/// account through the opportunity's own customer. The quote/sale/reservation
+/// validity belongs to its owners and stays unproven here (see module docs).
 async fn opportunity_available(
     c: &mut PgConnection,
     company_id: &str,
@@ -280,8 +305,12 @@ async fn opportunity_available(
     let linked: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM crm_leads l \
           JOIN crm_accounts a ON a.id=l.account_id AND a.company_id=l.company_id \
+          JOIN crm_opportunities o ON o.lead_id=l.id \
+          JOIN finance_parties customer ON customer.id=o.customer_id \
+          AND customer.company_id=l.company_id AND customer.kind='customer' \
+          AND a.finance_party_id=customer.id \
           WHERE l.id=$1 AND l.company_id=$2 \
-          AND a.finance_party_id IS NOT NULL AND a.reviewed_by IS NOT NULL)",
+          AND a.reviewed_by IS NOT NULL)",
     )
     .bind(lead_id)
     .bind(company_id)
@@ -289,7 +318,7 @@ async fn opportunity_available(
     .await
     .map_err(|_| storage())?;
     if !linked {
-        return Err(source_not_found());
+        return Err(opportunity_not_found());
     }
     Ok(())
 }
@@ -550,19 +579,103 @@ mod tests {
         let denied = require_purchase_history(&history_access(false)).unwrap_err();
         assert_eq!(denied.kind, FailureKind::Forbidden);
         assert_eq!(denied.code, "PACKAGE_REQUIRED");
+        assert_eq!(
+            denied.message,
+            "Sales CRM or retained history is required."
+        );
         assert!(require_purchase_history(&history_access(true)).is_ok());
     }
 
     #[test]
-    fn oracle_denials_keep_their_exact_codes_and_kinds() {
+    fn oracle_denials_keep_their_exact_codes_kinds_and_messages() {
         let not_found = source_not_found();
         assert_eq!(not_found.kind, FailureKind::NotFound);
         assert_eq!(not_found.code, "CRM_SOURCE_NOT_FOUND");
+        assert_eq!(
+            not_found.message,
+            "The original CRM source is unavailable in this workspace."
+        );
+        let opportunity_gone = opportunity_not_found();
+        assert_eq!(opportunity_gone.kind, FailureKind::NotFound);
+        assert_eq!(opportunity_gone.code, "CRM_SOURCE_NOT_FOUND");
+        assert_eq!(
+            opportunity_gone.message,
+            "The actual original opportunity source is unavailable."
+        );
         let gone = lead_not_found();
         assert_eq!(gone.kind, FailureKind::NotFound);
         assert_eq!(gone.code, "CRM_LEAD_NOT_FOUND");
+        assert_eq!(gone.message, "Lead not found in this scope.");
         let changed = access_changed();
         assert_eq!(changed.kind, FailureKind::Forbidden);
         assert_eq!(changed.code, "CRM_ACCESS_CHANGED");
+        assert_eq!(
+            changed.message,
+            "The original sales assignment is no longer current."
+        );
+    }
+
+    #[test]
+    fn delegate_failures_keep_their_exact_bodies() {
+        let deferred = owner_unavailable();
+        assert_eq!(deferred.kind, FailureKind::Unavailable);
+        assert_eq!(deferred.code, "INBOX_TARGET_PORT_UNAVAILABLE");
+        assert_eq!(
+            deferred.message,
+            "This Inbox destination requires its owning workspace."
+        );
+        let unsupported_source = unsupported();
+        assert_eq!(unsupported_source.kind, FailureKind::Unavailable);
+        assert_eq!(unsupported_source.code, "INBOX_TARGET_SOURCE_UNSUPPORTED");
+        assert_eq!(
+            unsupported_source.message,
+            "This Inbox source is not part of the retained projection."
+        );
+        let unavailable = storage();
+        assert_eq!(unavailable.kind, FailureKind::Unavailable);
+        assert_eq!(unavailable.code, "INBOX_TARGET_QUERY_FAILED");
+        assert_eq!(unavailable.message, "The Inbox destination is unavailable.");
+    }
+
+    #[test]
+    fn enforcement_mode_requires_local_for_every_non_disabled_mode() {
+        // Unset defaults to disabled in any environment.
+        assert_eq!(
+            resolve_enforcement_mode(None, None).unwrap(),
+            PackageEnforcementMode::Disabled
+        );
+        assert_eq!(
+            resolve_enforcement_mode(Some("disabled"), Some("production")).unwrap(),
+            PackageEnforcementMode::Disabled
+        );
+        assert_eq!(
+            resolve_enforcement_mode(Some("shadow"), Some("local")).unwrap(),
+            PackageEnforcementMode::Shadow
+        );
+        assert_eq!(
+            resolve_enforcement_mode(Some("enforced"), Some("local")).unwrap(),
+            PackageEnforcementMode::Enforced
+        );
+        // Shadow and enforced alike fail closed outside local, with the
+        // retained environment code (never the configuration code).
+        for raw in ["shadow", "enforced"] {
+            for environment in [None, Some("production"), Some("development")] {
+                let denied = resolve_enforcement_mode(Some(raw), environment).unwrap_err();
+                assert_eq!(denied.kind, FailureKind::Unavailable, "{raw}");
+                assert_eq!(denied.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "{raw}");
+                assert_eq!(
+                    denied.message,
+                    "Package enforcement is unavailable in this environment.",
+                    "{raw}"
+                );
+            }
+        }
+        let misconfigured = resolve_enforcement_mode(Some("bogus"), Some("local")).unwrap_err();
+        assert_eq!(misconfigured.kind, FailureKind::Unavailable);
+        assert_eq!(misconfigured.code, "PACKAGE_ENFORCEMENT_CONFIGURATION");
+        assert_eq!(
+            misconfigured.message,
+            "Package enforcement is unavailable."
+        );
     }
 }
