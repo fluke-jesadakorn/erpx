@@ -1021,6 +1021,71 @@ impl<C: Clock + Send + Sync + 'static> CommerceService<C> {
             .await
     }
 
+    /// Native stock reservation (`commerce.stock.reserve`): TS
+    /// `allowed(actor, 'stock')` is `inventory.prepare`, required here in
+    /// the same unit as the owner reservation service.
+    pub async fn change_reservation<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        order_id: String,
+        idempotency_key: String,
+        reservation: ReservationInput,
+    ) -> Result<CommerceOrderHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let companies = self.configuration.companies.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input, true),
+                Self::access(),
+                CommerceSources { money: false },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let companies = companies.clone();
+                    let order_id = order_id.clone();
+                    let idempotency_key = idempotency_key.clone();
+                    let reservation = reservation.clone();
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || !companies.contains(&current.selection().workspace().company_id)
+                        {
+                            return Err(scope().into());
+                        }
+                        current.require_permission("inventory.prepare")?;
+                        let actor = commerce_actor(current)?;
+                        let command_key =
+                            CommandKey::new(&idempotency_key).map_err(|_| request_invalid())?;
+                        let now = clock.now().get();
+                        let data = erpx_commerce_server::public::order_reservation::change_order_reservation(
+                            &mut *connection,
+                            actor.company_id.as_str(),
+                            actor.branch_id.as_ref().map(|value| value.as_str()),
+                            actor.department_id.as_ref().map(|value| value.as_str()),
+                            actor.user_id.as_str(),
+                            &order_id,
+                            &reservation,
+                            command_key.as_str(),
+                            now,
+                        )
+                        .await?;
+                        Ok(CommerceOrderHttpResponse {
+                            data,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
     pub async fn fulfill<Input>(
         &self,
         host: &str,
@@ -1871,6 +1936,26 @@ impl<C: Clock + Send + Sync + 'static> CommerceOrderHttpBackend for CommerceBack
                     .await
                     .map_err(business),
             }
+        })
+    }
+
+    fn change_reservation<'a>(
+        &'a self,
+        request: CommerceOrderReservationHttpRequest<'a>,
+    ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .change_reservation(
+                    request.host,
+                    proof,
+                    move || selection?.resolve(),
+                    request.order_id,
+                    request.idempotency_key,
+                    request.input,
+                )
+                .await
+                .map_err(business)
         })
     }
 }
