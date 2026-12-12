@@ -226,6 +226,7 @@ pub mod people_access_http;
 pub mod people_snapshot {
     pub use crate::adapters::people_snapshot_postgres::{
         load_access_snapshot, load_control_accounts, load_relationships_snapshot,
+        load_relationships_snapshot_holding,
     };
     pub use crate::domain::people_snapshot::PeopleSnapshotScope;
 }

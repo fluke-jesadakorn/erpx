@@ -6,6 +6,9 @@
 //! `hr_people`/`hr_engagements` and `iam_members` are read-only source facts;
 //! no Organization or People owner row is mutated. The caller's serializable
 //! Holding transaction is required and no commit is performed here.
+use crate::adapters::people_snapshot_postgres::{
+    load_relationships_snapshot, load_relationships_snapshot_holding,
+};
 use crate::application::people_access::{PeopleAccessFuture, PeopleRelationshipRepository};
 use crate::domain::people_access::{
     OrganizationRow, PeopleAccessActor, RELATIONSHIP_APPLY_OPERATION, RelationshipApplyPlan,
@@ -13,6 +16,7 @@ use crate::domain::people_access::{
     RelationshipSnapshot, SubjectRow, TeamRow, UnitRow, idempotency_conflict, readback_invalid,
     relationship_apply_result,
 };
+use crate::domain::people_snapshot::PeopleSnapshotScope;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::{Value, json};
@@ -22,11 +26,27 @@ type Error = PgTransactionError<BusinessError>;
 
 pub struct PgPeopleRelationships<'c> {
     connection: &'c mut PgConnection,
+    control: Option<&'c mut PgConnection>,
 }
 
 impl<'c> PgPeopleRelationships<'c> {
     pub fn new(connection: &'c mut PgConnection) -> Self {
-        Self { connection }
+        Self {
+            connection,
+            control: None,
+        }
+    }
+
+    /// With a Control connection, the render snapshot enriches subject ids
+    /// absent from the Holding with Control account names (TS parity).
+    pub fn new_with_control(
+        connection: &'c mut PgConnection,
+        control: &'c mut PgConnection,
+    ) -> Self {
+        Self {
+            connection,
+            control: Some(control),
+        }
     }
 
     async fn ready(&mut self) -> Result<(), Error> {
@@ -371,6 +391,32 @@ impl PeopleRelationshipRepository for PgPeopleRelationships<'_> {
         Box::pin(async move {
             self.ready().await?;
             self.write_snapshot(actor).await
+        })
+    }
+
+    fn relationships_snapshot<'a>(
+        &'a mut self,
+        actor: &'a PeopleAccessActor,
+        now: i64,
+    ) -> PeopleAccessFuture<'a, Value, Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            let scope = PeopleSnapshotScope {
+                company_id: actor.company_id.as_str().to_owned(),
+                assignment_id: actor.assignment_id.as_str().to_owned(),
+                scope_kind: actor.scope_kind.clone(),
+                permissions: actor.permissions.clone(),
+                // The relationships projection drops roles/permissions; the
+                // ceiling only filters the discarded access roles.
+                grantable_permissions: actor.permissions.clone(),
+                now,
+            };
+            match self.control.as_deref_mut() {
+                Some(control) => {
+                    load_relationships_snapshot(&mut *self.connection, control, &scope).await
+                }
+                None => load_relationships_snapshot_holding(&mut *self.connection, &scope).await,
+            }
         })
     }
 

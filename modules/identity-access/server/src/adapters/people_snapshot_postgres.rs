@@ -16,7 +16,11 @@ use sqlx::{Column, PgConnection, Row};
 
 type Error = PgTransactionError<BusinessError>;
 
-async fn rows(connection: &mut PgConnection, sql: &'static str, company: &str) -> Result<Vec<Value>, Error> {
+async fn rows(
+    connection: &mut PgConnection,
+    sql: &'static str,
+    company: &str,
+) -> Result<Vec<Value>, Error> {
     Ok(sqlx::query(sql)
         .bind(company)
         .fetch_all(&mut *connection)
@@ -73,7 +77,10 @@ struct HoldingRows {
     internal_subjects: Vec<Value>,
 }
 
-async fn load_holding(connection: &mut PgConnection, scope: &PeopleSnapshotScope) -> Result<HoldingRows, Error> {
+async fn load_holding(
+    connection: &mut PgConnection,
+    scope: &PeopleSnapshotScope,
+) -> Result<HoldingRows, Error> {
     let company = scope.company_id.as_str();
     let internal = sqlx::query(INTERNAL_SQL)
         .bind(company)
@@ -200,6 +207,29 @@ pub async fn load_control_accounts(
     .collect())
 }
 
+fn assemble_access_snapshot(
+    scope: &PeopleSnapshotScope,
+    catalog: &crate::domain::permission_catalog::PermissionCatalog,
+    rows: HoldingRows,
+    subjects: Vec<Value>,
+    accounts: &[Value],
+) -> Value {
+    render_access_snapshot(
+        scope,
+        catalog,
+        subjects,
+        &rows.internal,
+        &rows.members,
+        accounts,
+        rows.organizations,
+        rows.teams,
+        rows.units,
+        &rows.roles,
+        rows.assignments,
+        rows.authorizing_until,
+    )
+}
+
 /// Full access render snapshot (Holding unit + Control accounts).
 pub async fn load_access_snapshot(
     connection: &mut PgConnection,
@@ -217,20 +247,32 @@ pub async fn load_access_snapshot(
         &rows.assignments,
     );
     let accounts = load_control_accounts(control, &missing).await?;
-    Ok(render_access_snapshot(
-        scope,
-        catalog,
-        subjects,
-        &rows.internal,
-        &rows.members,
-        &accounts,
-        rows.organizations,
-        rows.teams,
-        rows.units,
-        &rows.roles,
-        rows.assignments,
-        rows.authorizing_until,
+    Ok(assemble_access_snapshot(
+        scope, catalog, rows, subjects, &accounts,
     ))
+}
+
+/// Relationships-only render snapshot from Holding rows alone. Subject ids
+/// absent from the Holding subjects are not enriched with Control account
+/// names; callers holding a Control connection should prefer
+/// `load_relationships_snapshot`.
+pub async fn load_relationships_snapshot_holding(
+    connection: &mut PgConnection,
+    scope: &PeopleSnapshotScope,
+) -> Result<Value, Error> {
+    let catalog = permission_catalog()?;
+    let manage = can_manage_relationships(scope, catalog);
+    let rows = load_holding(connection, scope).await?;
+    let (subjects, _missing) = classify_subjects(
+        scope,
+        &rows.internal,
+        &rows.external,
+        &rows.members,
+        &rows.internal_subjects,
+        &rows.assignments,
+    );
+    let access = assemble_access_snapshot(scope, catalog, rows, subjects, &[]);
+    Ok(render_relationships_snapshot(&access, manage))
 }
 
 /// Relationships-only render snapshot; drops grants, roles and permissions.

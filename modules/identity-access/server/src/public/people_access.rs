@@ -6,6 +6,7 @@
 pub use crate::adapters::people_access_postgres::PgPeopleRelationships;
 pub use crate::application::people_access::{
     PeopleAccessFuture, PeopleRelationshipRepository, apply_relationship, preview_relationship,
+    relationships_snapshot,
 };
 pub use crate::domain::people_access::{
     MAX_NAME, MAX_REASON, PREVIEW_LIFETIME_MS, PeopleAccessActor, RELATIONSHIP_APPLY_OPERATION,
