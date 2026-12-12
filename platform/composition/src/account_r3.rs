@@ -5,7 +5,10 @@
 //! host/origin allow-list; this module only binds the composition-verified
 //! Account context user, the owner Control reader and the Control command
 //! backend. The same `x-erpx-context-user` mapping is used by the private
-//! Account profile read that this route sits beside.
+//! Account profile read that this route sits beside. Holding targets keep
+//! those gateway-injected headers; the Account-host target instead adapts
+//! the cookie-verifying profile backend ports (`AccountCookiePorts` below),
+//! because the gateway injects no context headers on the Account host.
 //!
 //! `POST /api/v1/account/quick-access/{area}` and
 //! `GET,POST /api/customer-portal/{holdingSlug}/quick-access` are deliberately
@@ -21,11 +24,14 @@
 use crate::private_development_api::DevelopmentApiConfiguration;
 use axum::Router;
 use erpx_identity_access_server::public::{
-    SystemAccountClock,
+    AccountPolicy, AccountSession, DeviceProof, RequestAudience, SystemAccountClock,
+    account_holding_bindings::ConfiguredHoldingRegistry,
+    account_inbound_http::parse_inbound_account_request,
     account_profile_read::{
         AccountProfileCommandInput, CommandActor, PgAccountProfileReader, PreferenceCommand,
         save_account_profile, valid_user_id,
     },
+    account_sessions::verify_session_in_transaction,
     native_r3_l15_preferences::{
         PreferencesCommandFuture, PreferencesCommandPort, PreferencesSession,
         PreferencesSessionFuture, PreferencesTarget, native_l15_preferences_router,
@@ -179,21 +185,164 @@ impl PreferencesCommandPort for PreferencesBackend {
     }
 }
 
+fn not_found() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+
+fn failed(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => BusinessError::new(
+            FailureKind::Unavailable,
+            "ACCOUNT_PREFERENCES_FAILED",
+            "Your account settings could not be saved.",
+        ),
+    }
+}
+
+/// Cookie-verifying ports for the Account-host target, mirroring
+/// `AccountProfilePublicBackend` (`account_profile_public_http.rs`): the
+/// browser cookie is verified inside Rust against the Account audience, so
+/// no gateway-injected header is involved. The only adaptation is the
+/// no-session error, which reuses this route's `sign_in()` bytes instead of
+/// the profile route's message.
+struct AccountCookiePorts {
+    control: DatabasePool,
+    policy: Arc<AccountPolicy>,
+    holdings: Arc<ConfiguredHoldingRegistry>,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl AccountCookiePorts {
+    fn new(
+        control: DatabasePool,
+        policy: Arc<AccountPolicy>,
+        holdings: Arc<ConfiguredHoldingRegistry>,
+    ) -> Self {
+        Self {
+            control,
+            policy,
+            holdings,
+            clock: Arc::new(SystemAccountClock),
+        }
+    }
+
+    async fn session(&self, headers: &HeaderMap) -> Result<AccountSession, BusinessError> {
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Account) {
+            return Err(not_found());
+        }
+        let proof: DeviceProof = inbound.into_proof();
+        let now = self.clock.now().get();
+        let environment = self.policy.environment.clone();
+        let holdings = self.holdings.clone();
+        let audience = RequestAudience::Account;
+        let session = PgUnitOfWork::new(self.control.clone())
+            .run_once::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                Box::pin(async move {
+                    verify_session_in_transaction(
+                        &mut *connection,
+                        &proof,
+                        &audience,
+                        &environment,
+                        now,
+                        &holdings,
+                    )
+                    .await
+                })
+            })
+            .await
+            .map_err(failed)?
+            .ok_or_else(sign_in)?;
+        Ok(session)
+    }
+
+    fn actor(session: &AccountSession) -> CommandActor {
+        CommandActor {
+            user_id: session.user.id.clone(),
+            session_id: session.id.clone(),
+            audience: Some("account".into()),
+        }
+    }
+}
+
+impl PreferencesSession for AccountCookiePorts {
+    fn current_user<'a>(&'a self, headers: &'a HeaderMap) -> PreferencesSessionFuture<'a> {
+        Box::pin(async move { Ok(Some(self.session(headers).await?.user.id)) })
+    }
+}
+
+impl PreferencesCommandPort for AccountCookiePorts {
+    fn save_preference<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        _user_id: &'a str,
+        command: PreferenceCommand,
+    ) -> PreferencesCommandFuture<'a> {
+        Box::pin(async move {
+            let session = self.session(headers).await?;
+            let actor = Self::actor(&session);
+            let input = AccountProfileCommandInput::Preference(command);
+            let now = self.clock.now().get();
+            let clock = self.clock.clone();
+            PgUnitOfWork::new(self.control.clone())
+                .run_once::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    Box::pin(async move {
+                        save_account_profile(
+                            &mut *connection,
+                            actor.clone(),
+                            input.clone(),
+                            now,
+                            move || clock.now().get(),
+                        )
+                        .await
+                        .map_err(PgTransactionError::Business)
+                    })
+                })
+                .await
+                .map_err(failed)
+        })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct PreferenceSpec {
     host: String,
     origin: String,
 }
 
+/// Account-host spec beside the Holding specs, mirroring the profile public
+/// router's single `(account_host, account_origin)` target. Appended only for
+/// the https origins the owner router accepts; http loopback profiles keep
+/// the retained TS route (no pin is added for those hosts).
+fn with_account_spec(
+    mut specs: Vec<PreferenceSpec>,
+    account_host: &str,
+    account_origin: &str,
+) -> Vec<PreferenceSpec> {
+    if account_origin == format!("https://{account_host}") {
+        specs.push(PreferenceSpec {
+            host: account_host.to_owned(),
+            origin: account_origin.to_owned(),
+        });
+    }
+    specs
+}
+
 fn specs(config: &DevelopmentApiConfiguration) -> Vec<PreferenceSpec> {
-    config
+    let holdings: Vec<PreferenceSpec> = config
         .holdings
         .iter()
         .map(|holding| PreferenceSpec {
             host: holding.host.clone(),
             origin: format!("https://{}", holding.host),
         })
-        .collect()
+        .collect();
+    with_account_spec(
+        holdings,
+        config.account_host(),
+        &config.account_policy().account_origin,
+    )
 }
 
 /// Transport-only validation; the owner router repeats it on every request.
@@ -221,14 +370,29 @@ fn targets(config: &DevelopmentApiConfiguration, control: DatabasePool) -> Vec<P
     let session: Arc<dyn PreferencesSession> = Arc::new(ContextUserSession);
     let command: Arc<dyn PreferencesCommandPort> =
         Arc::new(PreferencesBackend::new(control.clone()));
+    let cookie = Arc::new(AccountCookiePorts::new(
+        control.clone(),
+        config.account_policy(),
+        config.configured_holdings(),
+    ));
+    let cookie_session: Arc<dyn PreferencesSession> = cookie.clone();
+    let cookie_command: Arc<dyn PreferencesCommandPort> = cookie;
+    let account_host = config.account_host();
     specs(config)
         .into_iter()
-        .map(|spec| PreferencesTarget {
-            host: spec.host,
-            origin: spec.origin,
-            session: session.clone(),
-            reader: Arc::new(PgAccountProfileReader::new(control.clone())),
-            command: command.clone(),
+        .map(|spec| {
+            let (session, command) = if spec.host.as_str() == account_host {
+                (cookie_session.clone(), cookie_command.clone())
+            } else {
+                (session.clone(), command.clone())
+            };
+            PreferencesTarget {
+                host: spec.host,
+                origin: spec.origin,
+                session,
+                reader: Arc::new(PgAccountProfileReader::new(control.clone())),
+                command,
+            }
         })
         .collect()
 }
@@ -312,6 +476,37 @@ mod tests {
         ] {
             assert_eq!(validate_specs(&invalid), Err(PREFERENCES_ERROR));
         }
+    }
+
+    #[test]
+    fn account_spec_appends_only_for_https_account_origin() {
+        let holdings = vec![spec("acme.jesadakorn.com")];
+        let appended = with_account_spec(
+            holdings.clone(),
+            "account-dev-erpx.jesadakorn.com",
+            "https://account-dev-erpx.jesadakorn.com",
+        );
+        assert_eq!(appended.len(), 2);
+        assert_eq!(appended[1].host, "account-dev-erpx.jesadakorn.com");
+        assert_eq!(
+            appended[1].origin,
+            "https://account-dev-erpx.jesadakorn.com"
+        );
+        assert!(validate_specs(&appended).is_ok());
+
+        let skipped = with_account_spec(
+            holdings.clone(),
+            "loopback.erpxbrowser.test",
+            "http://loopback.erpxbrowser.test:3102",
+        );
+        assert_eq!(skipped, holdings);
+
+        let duplicate = with_account_spec(
+            vec![spec("account-dev-erpx.jesadakorn.com")],
+            "account-dev-erpx.jesadakorn.com",
+            "https://account-dev-erpx.jesadakorn.com",
+        );
+        assert_eq!(validate_specs(&duplicate), Err(PREFERENCES_ERROR));
     }
 
     #[test]
@@ -440,6 +635,59 @@ mod tests {
             &body[..],
             br#"{"data":{"key":"113fd15ac4a7a2ea23d256f170ad6445c75f6f62304f11db519faddb20f54cb9","preference":{"language":"th","appearance":"dark","version":7}}}"#
         );
+    }
+
+    struct CookieUser;
+
+    impl PreferencesSession for CookieUser {
+        fn current_user<'a>(&'a self, headers: &'a HeaderMap) -> PreferencesSessionFuture<'a> {
+            let user = headers.get_all(header::COOKIE).iter().any(|value| {
+                value
+                    .to_str()
+                    .is_ok_and(|cookie| cookie.contains("session=user-1"))
+            });
+            Box::pin(std::future::ready(Ok(user.then(|| "user-1".to_owned()))))
+        }
+    }
+
+    fn account_router() -> Router {
+        native_l15_preferences_router(vec![PreferencesTarget {
+            host: "account-dev-erpx.jesadakorn.com".into(),
+            origin: "https://account-dev-erpx.jesadakorn.com".into(),
+            session: Arc::new(CookieUser),
+            reader: Arc::new(Reader),
+            command: Arc::new(Command),
+        }])
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn account_host_cookie_target_preserves_the_exact_public_read() {
+        let with_cookie = Request::builder()
+            .uri("/api/v1/account/preferences")
+            .header("host", "account-dev-erpx.jesadakorn.com")
+            .header("origin", "https://account-dev-erpx.jesadakorn.com")
+            .header("cookie", "session=user-1")
+            .body(Body::empty())
+            .unwrap();
+        let response = account_router().oneshot(with_cookie).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 8192).await.unwrap();
+        assert_eq!(
+            &body[..],
+            br#"{"data":{"key":"113fd15ac4a7a2ea23d256f170ad6445c75f6f62304f11db519faddb20f54cb9","preference":{"language":"th","appearance":"dark","version":7}}}"#
+        );
+
+        // Header identity alone must not authenticate the Account-host target.
+        let header_only = Request::builder()
+            .uri("/api/v1/account/preferences")
+            .header("host", "account-dev-erpx.jesadakorn.com")
+            .header("origin", "https://account-dev-erpx.jesadakorn.com")
+            .header("x-erpx-context-user", "user-1")
+            .body(Body::empty())
+            .unwrap();
+        let response = account_router().oneshot(header_only).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
