@@ -3,6 +3,7 @@ pub mod approve_target;
 pub mod admin_command;
 pub mod admin_command_http;
 pub mod access_event_http;
+pub mod beta_webhook_http;
 pub mod billing_http;
 pub mod billing_owner_write;
 pub mod cost;

@@ -764,6 +764,7 @@ version = "0.1.0"
 dependencies = [
  "erpx-platform-runtime-server",
  "erpx-platform-shared-server",
+ "ring",
  "serde",
  "serde_json",
  "sqlx",
