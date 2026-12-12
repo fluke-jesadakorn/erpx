@@ -5037,6 +5037,10 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut commerce_receipt_targets = Vec::new();
         #[cfg(feature = "existing-business")]
+        let mut commerce_returns_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut commerce_invoicing_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
         let mut customer_360_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut customer_portal_targets = Vec::new();
@@ -9760,7 +9764,34 @@ async fn assemble_checked(
                         backend: commerce_backend,
                     },
                 );
+                // Returns mount is fail-closed until the Finance journal
+                // and invoice-carrying ports have real implementations;
+                // the workplace gateway still serves the TS path.
+                commerce_returns_targets.push(
+                    erpx_commerce_server::public::commerce_returns_http::CommerceReturnsHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(
+                            erpx_commerce_server::public::commerce_returns_backend::CommerceReturnsBackend::fail_closed(),
+                        ),
+                    },
+                );
             }
+            commerce_invoicing_targets.push(
+                erpx_commerce_server::public::commerce_invoicing_http::CommerceInvoicingHttpTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: crate::commerce_invoicing::commerce_invoicing_backend(
+                        pools[i + 1].clone(),
+                        clock.clone(),
+                        authorizer.clone(),
+                        config.policy.clone(),
+                        holding.registration.holding_id.clone(),
+                    ),
+                },
+            );
         }
         #[cfg(feature = "existing-business")]
         if !commerce_targets.is_empty() {
@@ -9778,6 +9809,24 @@ async fn assemble_checked(
                     commerce_delivery_targets,
                 )
                 .map_err(|_| "PRIVATE_API_COMMERCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !commerce_returns_targets.is_empty() {
+            router = router.merge(
+                erpx_commerce_server::public::commerce_returns_http::commerce_returns_http_router(
+                    commerce_returns_targets,
+                )
+                .map_err(|_| "PRIVATE_API_COMMERCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !commerce_invoicing_targets.is_empty() {
+            router = router.merge(
+                erpx_commerce_server::public::commerce_invoicing_http::commerce_invoicing_http_router(
+                    commerce_invoicing_targets,
+                )
+                .map_err(|_| "PRIVATE_API_COMMERCE_INVOICING_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
