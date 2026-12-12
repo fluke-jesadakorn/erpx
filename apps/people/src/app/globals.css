@@ -3920,7 +3920,6 @@
 @source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/payslips/[id]/screen.tsx";
 @source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/payslips/screen.tsx";
 @source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/people-organization-page.tsx";
-@source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/relationships-page.tsx";
 @source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/screen.tsx";
 @source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/settings/screen.tsx";
 @source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/account-switcher.tsx";
@@ -3951,7 +3950,6 @@
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/evaluation/[[...path]]/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/explorer-detail/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/hr-settings/route.ts";
-@source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/relationships/[[...path]]/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/roster/route.ts";
 @source "../../../../products/people/ui/src/routes/holdings/[holdingSlug]/@record/people-organization/benefits/[id]/[recordSection]/page.tsx";
 @source "../../../../products/people/ui/src/routes/holdings/[holdingSlug]/@record/people-organization/benefits/[id]/page.tsx";
