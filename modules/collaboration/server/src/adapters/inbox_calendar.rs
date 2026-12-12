@@ -211,10 +211,67 @@ mod tests {
             calendar_appointment_href("😀"),
             "/calendar?event=appointment:%F0%9F%98%80"
         );
+        // The full JavaScript `encodeURIComponent` unreserved set survives
+        // untouched; every reserved delimiter is percent-encoded.
+        assert_eq!(
+            calendar_appointment_href("A-z_0.9!~*'()"),
+            "/calendar?event=appointment:A-z_0.9!~*'()"
+        );
+        assert_eq!(
+            calendar_appointment_href("a b/c?d=e&f"),
+            "/calendar?event=appointment:a%20b%2Fc%3Fd%3De%26f"
+        );
+        assert_eq!(
+            calendar_appointment_href(""),
+            "/calendar?event=appointment:"
+        );
     }
 
     #[test]
     fn calendar_kinds_keep_their_retained_labels() {
         assert_eq!(source_record_label("calendar_appointment"), "Appointment");
+        // `calendar_removed` has no retained label row; the TypeScript
+        // fallback capitalizes the spaced kind. The delegate never emits a
+        // source for removed items, so this pins the shared table only.
+        assert_eq!(source_record_label("calendar_removed"), "Calendar removed");
+    }
+
+    #[test]
+    fn routing_is_case_sensitive_and_owns_no_sibling_slice() {
+        for other in [
+            "Calendar_Appointment",
+            "calendar_appointment ",
+            "calendar_removed\n",
+            "invoice",
+            "crm_activity",
+            "support_ticket",
+        ] {
+            assert!(!is_calendar_inbox_target(other), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn fail_closed_codes_match_the_retained_port_contract() {
+        // Both deferral codes must stay exactly the codes the composition
+        // chain continues past; storage failure must never masquerade as
+        // either, or a chain would silently skip a broken calendar read.
+        let unsupported = unsupported();
+        assert_eq!(unsupported.kind, FailureKind::Unavailable);
+        assert_eq!(unsupported.code, "INBOX_TARGET_SOURCE_UNSUPPORTED");
+        assert_eq!(
+            unsupported.message,
+            "This Inbox source is not part of the retained projection."
+        );
+        let owner = owner_unavailable();
+        assert_eq!(owner.kind, FailureKind::Unavailable);
+        assert_eq!(owner.code, "INBOX_TARGET_PORT_UNAVAILABLE");
+        assert_eq!(
+            owner.message,
+            "This Inbox destination requires its owning workspace."
+        );
+        let storage = storage();
+        assert_eq!(storage.kind, FailureKind::Unavailable);
+        assert_eq!(storage.code, "INBOX_TARGET_QUERY_FAILED");
+        assert_eq!(storage.message, "The Inbox destination is unavailable.");
     }
 }
