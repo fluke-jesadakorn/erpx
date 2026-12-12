@@ -90,6 +90,14 @@ fn unique_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a st
         .transpose()
 }
 
+fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 128
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
+}
+
 fn valid_origin(origin: &str) -> bool {
     origin.strip_prefix("https://").is_some_and(|rest| {
         let (host, port) = match rest.rsplit_once(':') {
@@ -114,7 +122,7 @@ pub fn supplier_bill_workspace_router(
     let mut configured = BTreeMap::new();
     for target in targets {
         if target.host.is_empty()
-            || target.holding_slug.is_empty()
+            || !valid_slug(&target.holding_slug)
             || !valid_origin(&target.origin)
             || configured
                 .insert((target.host.clone(), target.holding_slug.clone()), target)
@@ -193,14 +201,25 @@ async fn read_workspace(
             return Err(request_invalid());
         }
         let target = target(&state, request.headers(), &slug)?;
-        target
+        if unique_header(request.headers(), "origin")?.is_some_and(|value| value != target.origin) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        let reply = target
             .backend
             .read(SupplierBillWorkspaceHttpRequest {
                 host: &target.host,
                 holding_slug: &target.holding_slug,
                 headers: request.headers(),
             })
-            .await
+            .await?;
+        if !reply.data.is_array() {
+            return Err(unavailable());
+        }
+        Ok(reply)
     }
     .await;
     match result {
