@@ -104,8 +104,16 @@ fn error_response(error: BusinessError) -> Response {
         .into_response()
 }
 
-fn bounded(body: serde_json::Value) -> Response {
-    let mut response = (StatusCode::OK, Json(body)).into_response();
+/// Serialize the envelope as a struct, not a `serde_json::Value`, so each
+/// row keeps the retained field order (`id,cutover_date,...report`); a
+/// `Value` map would alphabetize the row keys.
+#[derive(serde::Serialize)]
+struct BatchesEnvelope {
+    data: Vec<PmsImportBatchView>,
+}
+
+fn bounded(batches: Vec<PmsImportBatchView>) -> Response {
+    let mut response = (StatusCode::OK, Json(BatchesEnvelope { data: batches })).into_response();
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
         (header::REFERRER_POLICY, "no-referrer"),
@@ -283,11 +291,11 @@ async fn import_batches(
             property_id: property,
         };
         let batches = reader.batches(&facts).await?;
-        Ok::<_, BusinessError>(json!({"data": batches}))
+        Ok::<_, BusinessError>(batches)
     }
     .await;
     match result {
-        Ok(body) => bounded(body),
+        Ok(batches) => bounded(batches),
         Err(error) => error_response(error),
     }
 }
@@ -334,7 +342,7 @@ impl ImportBatchRead for PgImportBatchRead {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use erpx_platform_runtime_server::public::http_support::body::{self, Body};
 
     struct Fake(Vec<PmsImportBatchView>);
 
@@ -345,6 +353,41 @@ mod tests {
         ) -> PmsImportBatchFuture<'a, Vec<PmsImportBatchView>, BusinessError> {
             let rows = self.0.clone();
             Box::pin(async move { Ok(rows) })
+        }
+    }
+
+    struct Failing;
+
+    impl ImportBatchRead for Failing {
+        fn batches<'a>(
+            &'a self,
+            _facts: &'a PmsImportBatchFacts,
+        ) -> PmsImportBatchFuture<'a, Vec<PmsImportBatchView>, BusinessError> {
+            Box::pin(async move { Err(unavailable()) })
+        }
+    }
+
+    fn view(
+        id: &str,
+        cutover_date: &str,
+        state: &str,
+        version: i32,
+        created_by: &str,
+        approved_by: Option<&str>,
+        opening_journal_id: Option<&str>,
+        created_at: i64,
+        report: serde_json::Value,
+    ) -> PmsImportBatchView {
+        PmsImportBatchView {
+            id: id.into(),
+            cutover_date: cutover_date.into(),
+            state: state.into(),
+            version,
+            created_by: created_by.into(),
+            approved_by: approved_by.map(ToOwned::to_owned),
+            opening_journal_id: opening_journal_id.map(ToOwned::to_owned),
+            created_at,
+            report,
         }
     }
 
@@ -376,11 +419,55 @@ mod tests {
         .await
     }
 
+    async fn call_with(
+        reader: Arc<dyn ImportBatchRead>,
+        uri: &str,
+        company: Option<&str>,
+    ) -> Response {
+        let mut builder = Request::builder()
+            .header(header::HOST, "acme.jesadakorn.com")
+            .uri(uri);
+        if let Some(company) = company {
+            builder = builder.header(CONTEXT_COMPANY, company);
+        }
+        import_batches(
+            State(state(reader)),
+            Path("acme".to_owned()),
+            builder.body(Body::empty()).unwrap(),
+        )
+        .await
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .expect("body");
+        String::from_utf8(bytes.to_vec()).expect("utf8")
+    }
+
     #[test]
     fn rejects_invalid_target_configuration() {
         let reader: Arc<dyn ImportBatchRead> = Arc::new(Fake(vec![]));
         assert_eq!(
             router_with_reader(reader.clone(), vec![]).unwrap_err().code,
+            "PMS_IMPORT_BATCHES_CONFIG_INVALID"
+        );
+        assert_eq!(
+            router_with_reader(reader.clone(), vec![target(), target()])
+                .unwrap_err()
+                .code,
+            "PMS_IMPORT_BATCHES_CONFIG_INVALID"
+        );
+        assert_eq!(
+            router_with_reader(
+                reader.clone(),
+                vec![ImportBatchTarget {
+                    host: "acme.jesadakorn.com".into(),
+                    holding_slug: "Acme".into(),
+                }]
+            )
+            .unwrap_err()
+            .code,
             "PMS_IMPORT_BATCHES_CONFIG_INVALID"
         );
         assert!(router_with_reader(reader, vec![target()]).is_ok());
@@ -400,23 +487,28 @@ mod tests {
         .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert_eq!(
-            call(
-                "/api/v1/holdings/acme/pms/imports?property=property-1",
-                None
-            )
-            .await
-            .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+            body_text(response).await,
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+        let missing_scope = call(
+            "/api/v1/holdings/acme/pms/imports?property=property-1",
+            None,
+        )
+        .await;
+        assert_eq!(missing_scope.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(missing_scope).await,
+            r#"{"error":{"code":"PMS_IMPORT_BATCHES_REQUEST_INVALID","message":"Use one bounded import batch read."}}"#
         );
     }
 
     #[tokio::test]
     async fn invalid_query_is_rejected() {
+        let missing_property = call("/api/v1/holdings/acme/pms/imports", Some("company")).await;
+        assert_eq!(missing_property.status(), StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(
-            call("/api/v1/holdings/acme/pms/imports", Some("company"))
-                .await
-                .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+            body_text(missing_property).await,
+            r#"{"error":{"code":"PMS_IMPORT_BATCHES_REQUEST_INVALID","message":"Use one bounded import batch read."}}"#
         );
         assert_eq!(
             call(
@@ -426,6 +518,78 @@ mod tests {
             .await
             .status(),
             StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+
+    #[tokio::test]
+    async fn success_payload_is_byte_exact() {
+        let reader: Arc<dyn ImportBatchRead> = Arc::new(Fake(vec![
+            view(
+                "batch-2",
+                "2026-11-01",
+                "preview",
+                1,
+                "manager",
+                None,
+                None,
+                2,
+                json!({"counts": {"rooms": 2}}),
+            ),
+            view(
+                "batch-1",
+                "2026-10-01",
+                "applied",
+                3,
+                "preparer",
+                Some("finance-1"),
+                Some("journal-1"),
+                1,
+                json!({"errors": [], "canApprove": true}),
+            ),
+        ]));
+        let response = call_with(
+            reader,
+            "/api/v1/holdings/acme/pms/imports?property=property-1",
+            Some("company-1"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("private, no-store")
+        );
+        assert_eq!(
+            body_text(response).await,
+            r#"{"data":[{"id":"batch-2","cutover_date":"2026-11-01","state":"preview","version":1,"created_by":"manager","approved_by":null,"opening_journal_id":null,"created_at":2,"report":{"counts":{"rooms":2}}},{"id":"batch-1","cutover_date":"2026-10-01","state":"applied","version":3,"created_by":"preparer","approved_by":"finance-1","opening_journal_id":"journal-1","created_at":1,"report":{"canApprove":true,"errors":[]}}]}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_success_is_byte_exact() {
+        let response = call(
+            "/api/v1/holdings/acme/pms/imports?property=property-1",
+            Some("company-1"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_text(response).await, r#"{"data":[]}"#);
+    }
+
+    #[tokio::test]
+    async fn unavailable_reader_is_byte_exact() {
+        let response = call_with(
+            Arc::new(Failing),
+            "/api/v1/holdings/acme/pms/imports?property=property-1",
+            Some("company-1"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PMS_IMPORT_BATCHES_UNAVAILABLE","message":"The native import batch read is unavailable."}}"#
         );
     }
 }
