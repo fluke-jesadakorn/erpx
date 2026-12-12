@@ -2,7 +2,6 @@ import {oasisDemoStagingEnabled} from "@erpx/platform-contracts/holding-hosts";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {commerceEntrypointFacts} from "@erpx/commerce-server/public/entrypoint-facts";
 import {commerceEntrypointFinanceFacts} from "@erpx/finance-server/public/commerce-entrypoint-facts";
-import {changeOrderReservation} from '@erpx/commerce-server/public/commerce';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
@@ -73,7 +72,6 @@ export async function POST(request:Request,context:Context) {
         if(!data)throw new ApiError(503,"NATIVE_COMMERCE_ORDER_UNAVAILABLE",order.kind==="quote"?"The native quotation service is unavailable.":"The native Commerce order service is unavailable.");
       }
     }
-    else if(p[0]==="orders"&&p[2]==="reservations")data=await changeOrderReservation(actor,p[1],input,key);
     else if(p[0]==="orders"&&p[2]==="fulfill"){const f=fulfillmentSchema.parse(input);const lines=(line:any)=>line.allocations?.length?{allocations:line.allocations.map((a:any)=>({...(a.lotId?{lotId:a.lotId}:{}),...(a.lotCode?{lotCode:a.lotCode}:{}),...(a.serialNumber?{serialNumber:a.serialNumber}:{}),quantity:a.quantity,...(a.disposition?{disposition:a.disposition}:{}),...(a.quarantineReason?{quarantineReason:a.quarantineReason}:{}),...(a.quarantineDueDate?{quarantineDueDate:a.quarantineDueDate}:{})}))}:{};if(f.completionMode==="service"){const native={expectedVersion:f.expectedVersion,date:f.date,evidenceNote:f.evidenceNote,lines:f.lines.map(l=>({lineId:l.lineId,quantity:l.quantity}))};data=await nativeCommerceOrderFulfill(actor,p[1],native,key);if(!data)throw new ApiError(503,'NATIVE_COMMERCE_ORDER_UNAVAILABLE','The native Commerce service completion is unavailable.');}else{const deliveryLines=f.lines.map((l:any)=>({lineId:l.lineId,quantity:l.quantity,...lines(l)}));const purchaseLines=f.lines.map((l:any)=>({lineId:l.lineId,quantity:l.quantity,...(l.allocations.length?{allocations:l.allocations.map((a:any)=>({...(a.lotCode?{lotCode:a.lotCode}:{}),...(a.serialNumber?{serialNumber:a.serialNumber}:{}),quantity:a.quantity,...(a.manufacturedDate?{manufacturedDate:a.manufacturedDate}:{}),...(a.expiryDate?{expiryDate:a.expiryDate}:{}),...(a.disposition?{disposition:a.disposition}:{}),...(a.quarantineReason?{quarantineReason:a.quarantineReason}:{}),...(a.quarantineDueDate?{quarantineDueDate:a.quarantineDueDate}:{})}))}:{})}));const receipt=f.completionMode==="goods"?await nativeCommerceGoodsReceipt(actor,p[1],{expectedVersion:f.expectedVersion,date:f.date,lines:purchaseLines},key):undefined;data=receipt??await nativeCommerceSalesDelivery(actor,p[1],{completionMode:f.completionMode==="mixed"?"mixed":"goods",expectedVersion:f.expectedVersion,date:f.date,lines:deliveryLines},key);}}
     else if(p[0]==="fulfillments"&&p[2]==="invoice")data=await invoiceFulfillment(actor,p[1],invoiceFromDeliverySchema.parse(input),key);
     else if(p[0]==='fulfillments'&&p[2]==='notify')data=await nativeQueueDeliveryNotification(actor,p[1],input,key,request.headers);
@@ -85,7 +83,7 @@ export async function POST(request:Request,context:Context) {
     else if(p[0]==="returns"&&p[2]==="approve")data=await decideCommerceReturn(actor,p[1],"approve",returnDecisionSchema.parse(input),key);
     else if(p[0]==="returns"&&p[2]==="reject")data=await decideCommerceReturn(actor,p[1],"reject",returnDecisionSchema.parse(input),key);
     else if(p[0]==="returns"&&p[2]==="complete")data=await completeCommerceReturn(actor,p[1],returnCompleteSchema.parse(input),key);
-    else if(["products","parties","warehouses"].includes(p[0])&&p.length<=2)data=await saveMaster(actor,p[0] as "products"|"parties"|"warehouses",p[1]??null,input,key);
+    else if(p[0]==="warehouses"&&p.length<=2)data=await saveMaster(actor,p[0] as "warehouses",p[1]??null,input,key);
     else throw new ApiError(404,"NOT_FOUND","Workflow action not found.");
     return Response.json(canonicalDestinationLinks({data}));
   }catch(e){if(e instanceof z.ZodError)return errorResponse(new ApiError(422,"VALIDATION_FAILED",e.issues[0]?.message??"Invalid input."));if(e instanceof SyntaxError)return errorResponse(new ApiError(422,"INVALID_JSON","Use valid JSON."));return errorResponse(e);}
