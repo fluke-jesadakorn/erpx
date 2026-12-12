@@ -104,6 +104,14 @@ impl WorkScopeLease for SessionContextLease {
             if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
                 return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."));
             }
+            let proof = inbound.into_proof();
+            if proof.active.is_none() {
+                return Err(BusinessError::new(
+                    FailureKind::Unauthenticated,
+                    "UNAUTHENTICATED",
+                    "Sign in to continue.",
+                ));
+            }
             let company = self
                 .company(&headers, &entry.holding_id)
                 .ok_or_else(changed)?;
@@ -117,7 +125,7 @@ impl WorkScopeLease for SessionContextLease {
             };
             entry
                 .inspector
-                .with_account_work(&host, inbound.into_proof(), request, SessionSources, move |c, scope| {
+                .with_account_work(&host, proof, request, SessionSources, move |c, scope| {
                     let work = work.clone();
                     Box::pin(async move {
                         work(c, scope).await.map_err(PgTransactionError::Business)
