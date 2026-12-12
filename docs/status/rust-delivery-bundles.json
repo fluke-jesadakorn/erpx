@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36812,
+    "revision": 36820,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T12:50:56.892Z",
-      "expiresAt": "2026-12-12T13:20:56.892Z",
+      "heartbeatAt": "2026-12-12T13:31:09.947Z",
+      "expiresAt": "2026-12-12T14:01:09.947Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -119527,7 +119527,7 @@
         "owner": "finance",
         "title": "Native finance journal list read + invoice/payables/payments flip (1 SELECT -> 0)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119548,8 +119548,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "fe76859ed0c71d6c84991dd6f1510989f1d46b26",
+        "lastPushedSha": "fe76859ed0c71d6c84991dd6f1510989f1d46b26",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -119569,18 +119569,24 @@
             "command": "vitest finance targeted (108) + scoped tsc server-finance",
             "result": "passed",
             "sourceSha": "402e98d86"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --locked",
+            "result": "passed",
+            "sourceSha": "c3bd3714df750c1ca7cc73adb27921b10dbd067f",
+            "note": "Flip family through fe76859ed0 incl camelCase iam_json command_actor fix and 4b29eb9825 key-order; lead rerun at HEAD: full erpx-finance-server suite passed 919/0 (ERPX_TEST_ADMIN_URL absent)"
           }
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Native finance journal detail + invoice/payables/payments flip landed through fe76859ed0 (incl d6fc24ae7b writes, 4b29eb9825 key-order, fe76859ed0 camelCase iam_json). Next: delete TS catch-all finance branches remainder, then integrating claim with fresh retirement delta.",
+        "nextAction": "Invoice/payables/payments detail + flip native through fe76859ed0. Next: delete TS catch-all finance branches remainder, then integrating claim with fresh retirement delta.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF08fin",
-          "at": "2026-11-24T00:25:19.795Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261212-muse-lead-r3",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T13:31:12.014Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Invoice/payables/payments detail + flip native through fe76859ed0. Next: delete TS catch-all finance branches remainder, then integrating claim with fresh retirement delta."
         },
         "scopeRefinementRequired": false
       },
@@ -363145,16 +363151,16 @@
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
-        "ready_for_integration": 17,
+        "ready_for_integration": 18,
         "integrating": 0,
         "migrated": 2855,
-        "blocked": 472,
+        "blocked": 471,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T12:52:19.328Z",
+    "updatedAt": "2026-12-12T13:31:12.022Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
