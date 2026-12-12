@@ -1,8 +1,12 @@
 //! Native R3 owner slice for `GET/POST .../expenses/{...path}` and
-//! `POST .../expenses/preview`. The axum owner executes People-owned SQLx over
-//! `finance_expenses`, validates every catch-all subpath and reproduces the
-//! retired envelope, status and headers. Cross-owner command, options, staff,
-//! route, approval and AI ports are supplied by composition.
+//! `POST .../expenses/preview`. Reads execute People-owned registry SQLx
+//! over `finance_expenses` with the retired visibility, decoration and
+//! purchase presentation; preview and AI-status assembly mirror the
+//! retired application flows. Every write branch stays with the retired
+//! TypeScript handlers behind `ExpenseCommandPort` / AI request. Cross-owner
+//! facts (Workflow approval/flow, Operations staff, Records routes, IAM
+//! eligibility, provider config, Runtime heartbeat, commercial purchase)
+//! are supplied by composition as ports.
 
 mod application;
 mod domain;
@@ -10,16 +14,27 @@ mod http;
 mod postgres;
 
 pub use application::{
-    ExpenseAiPort, ExpenseCommandPort, ExpenseOptionsPort, ExpenseOwnerRead, ExpensePreviewPort,
-    OwnerFuture,
+    AiStatusFacts, ExpenseAiAllowedPort, ExpenseAiPort, ExpenseApprovalPort,
+    ExpenseAttachmentsPort, ExpenseCommandPort, ExpenseCrossPorts, ExpenseDepartmentPort,
+    ExpenseHeartbeatPort, ExpenseOptionsPort, ExpenseOwnerRead, ExpensePayersPort,
+    ExpensePeoplePort, ExpensePreviewPort, ExpensePreviewRoutePort, ExpenseProviderPort,
+    ExpensePurchasePort, ExpenseStaffPort, NativeExpensePreview, OwnerFuture, StaffFacts,
+    assemble_ai_status, employment_facts,
 };
 pub use domain::{
-    Decision, ExpenseActor, ExpensePath, ExpenseTarget, MAX_PATH_SEGMENTS, MAX_SEGMENT,
-    command_key_required, invalid, not_found, origin_forbidden, unavailable, valid_id, valid_segment,
-    valid_slug,
+    Decision, EmploymentFacts, ExpenseActor, ExpensePath, ExpenseTarget, MAX_PATH_SEGMENTS,
+    MAX_SEGMENT, PreviewInput, ai_documents, claimant_immutable, command_key_required,
+    current_ai_proposal, expense_locked, expense_not_found_claim, expense_not_found_workspace,
+    invalid, is_incomplete_document, may_edit_value, may_review_value, missing_requirements,
+    not_found, origin_forbidden, payment_changed, person_not_found, receipt_missing_message,
+    ts_permitted_actions, unavailable, valid_id, valid_segment, valid_slug,
+    validate_preview_input, vbool, vnum, vstr,
 };
 pub use http::{ExpensePorts, router, router_with_ports};
-pub use postgres::{MAX_ROWS, PgExpenseOwnerRead, SQL_EXPENSE_DETAIL, SQL_EXPENSE_LIST};
+pub use postgres::{
+    MAX_ROWS, PgExpenseAiStatus, PgExpenseOptions, PgExpenseOwnerRead, PgExpensePeople,
+    renumber,
+};
 
 #[cfg(test)]
 mod tests {

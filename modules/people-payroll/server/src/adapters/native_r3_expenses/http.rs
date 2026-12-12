@@ -4,8 +4,8 @@
 //! `postgres`; cross-owner facts are injected as ports, never stubbed.
 
 use super::application::{
-    ExpenseAiPort, ExpenseCommandPort, ExpenseOptionsPort, ExpenseOwnerRead, ExpensePreviewPort,
-    OwnerFuture,
+    ExpenseAiPort, ExpenseCommandPort, ExpenseCrossPorts, ExpenseOptionsPort, ExpenseOwnerRead,
+    ExpensePreviewPort, OwnerFuture,
 };
 use super::domain::{
     ExpenseActor, ExpensePath, ExpenseTarget, command_key_required, invalid, not_found,
@@ -26,6 +26,11 @@ const CONTEXT_ASSIGNMENT: HeaderName = HeaderName::from_static("x-erpx-context-a
 const CONTEXT_BRANCH: HeaderName = HeaderName::from_static("x-erpx-context-branch");
 const CONTEXT_DEPARTMENT: HeaderName = HeaderName::from_static("x-erpx-context-department");
 const CONTEXT_REVIEWER: HeaderName = HeaderName::from_static("x-erpx-context-expense-reviewer");
+const CONTEXT_ACCOUNT_READ: HeaderName =
+    HeaderName::from_static("x-erpx-context-expense-account-read");
+const CONTEXT_PEOPLE_MANAGER: HeaderName =
+    HeaderName::from_static("x-erpx-context-people-manager");
+const CONTEXT_PAY: HeaderName = HeaderName::from_static("x-erpx-context-expense-pay");
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 const BODY_LIMIT: usize = 64 * 1024;
 
@@ -37,6 +42,7 @@ pub struct ExpensePorts {
     pub preview: Arc<dyn ExpensePreviewPort>,
     pub commands: Arc<dyn ExpenseCommandPort>,
     pub ai: Arc<dyn ExpenseAiPort>,
+    pub cross: Arc<ExpenseCrossPorts>,
 }
 
 struct AppState {
@@ -106,6 +112,12 @@ fn actor(headers: &HeaderMap) -> Result<ExpenseActor, BusinessError> {
         branch_id: optional(headers, CONTEXT_BRANCH)?,
         department_id: optional(headers, CONTEXT_DEPARTMENT)?,
         reviewer_read: matches!(unique(headers, CONTEXT_REVIEWER)?, Some("1" | "true")),
+        account_read: matches!(unique(headers, CONTEXT_ACCOUNT_READ)?, Some("1" | "true")),
+        can_manage_people: matches!(
+            unique(headers, CONTEXT_PEOPLE_MANAGER)?,
+            Some("1" | "true")
+        ),
+        can_pay: matches!(unique(headers, CONTEXT_PAY)?, Some("1" | "true")),
     })
 }
 
@@ -237,7 +249,7 @@ async fn root_get(
     let result = async move {
         let ports = target(&state, &headers, &slug, false)?;
         let who = actor(&headers)?;
-        let expenses = ports.owner.list(&who).await?;
+        let expenses = ports.owner.list(&who, &ports.cross).await?;
         let options = ports.options.options(&who).await?;
         Ok::<_, BusinessError>(json!({"expenses": expenses, "options": options}))
     }
@@ -285,7 +297,7 @@ async fn path_get(
         let parsed = ExpensePath::parse(&segments(&sub)?)?;
         match parsed {
             ExpensePath::Root => Err(not_found()),
-            ExpensePath::Detail(id) => Ok(json!(ports.owner.detail(&who, &id).await?)),
+            ExpensePath::Detail(id) => Ok(ports.owner.detail_bundle(&who, &id, &ports.cross).await?),
             ExpensePath::AiStatus(id) => {
                 let payment = payment_query(request.uri().query())?;
                 Ok(ports.ai.status(&who, &id, payment.as_deref()).await?)
@@ -367,63 +379,104 @@ fn payment_query(query: Option<&str>) -> Result<Option<String>, BusinessError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::application::{
+        ExpenseAiAllowedPort, ExpenseApprovalPort, ExpenseAttachmentsPort,
+        ExpenseDepartmentPort, ExpenseHeartbeatPort, ExpensePayersPort,
+        ExpensePreviewRoutePort, ExpenseProviderPort, ExpensePurchasePort, StaffFacts,
+    };
     use super::super::domain::Decision;
-    use crate::domain::expense::ExpenseRow;
-    use std::sync::Mutex;
 
-    fn row() -> ExpenseRow {
-        ExpenseRow {
-            id: "e-1".into(),
-            company_id: "acme-co".into(),
-            request_kind: "expense".into(),
-            payee_party_id: None,
-            employee_id: None,
-            engagement_id: None,
-            branch_id: None,
-            department_id: None,
-            claimant_user_id: Some("u-1".into()),
-            claimant_name: Some("Ada".into()),
-            legal_name: Some("Ada".into()),
-            expense_date: None,
-            merchant: None,
-            currency: Some("USD".into()),
-            amount_minor: Some(1200),
-            tax_minor: 0,
-            category_account_id: None,
-            receipt_reference: None,
-            business_purpose: "trip".into(),
-            prepared_by: None,
-            approved_by: None,
-            status: "draft".into(),
-            workflow_version: 2,
-            workflow_stage: "draft".into(),
-            accounting_json: json!({}),
-            invoice_id: None,
-            journal_id: None,
-            rejection_reason: None,
-            reversal_journal_id: None,
-            cancelled_at: None,
-            submitted_at: None,
-            posted_at: None,
-            reimbursed_at: None,
-            version: 1,
-            created_by: "u-1".into(),
-            created_at: 1,
-            updated_at: 1,
-        }
+    fn row() -> Value {
+        json!({"id": "e-1", "status": "draft", "claimant_user_id": "u-1", "created_by": "u-1"})
     }
 
     struct OwnerProbe;
     impl ExpenseOwnerRead for OwnerProbe {
-        fn list<'a>(&'a self, _: &'a ExpenseActor) -> OwnerFuture<'a, Vec<ExpenseRow>> {
+        fn list<'a>(&'a self, _: &'a ExpenseActor, _: &'a ExpenseCrossPorts) -> OwnerFuture<'a, Vec<Value>> {
             Box::pin(async { Ok(vec![row()]) })
         }
-        fn detail<'a>(&'a self, _: &'a ExpenseActor, id: &'a str) -> OwnerFuture<'a, ExpenseRow> {
+        fn detail<'a>(&'a self, _: &'a ExpenseActor, id: &'a str, _: &'a ExpenseCrossPorts) -> OwnerFuture<'a, Value> {
             let mut value = row();
-            value.id = id.to_owned();
+            value["id"] = json!(id);
             Box::pin(async move { Ok(value) })
         }
+        fn detail_bundle<'a>(&'a self, _: &'a ExpenseActor, id: &'a str, _: &'a ExpenseCrossPorts) -> OwnerFuture<'a, Value> {
+            let mut expense = row();
+            expense["id"] = json!(id);
+            Box::pin(async move {
+                Ok(json!({
+                    "paymentDrafts": [], "paymentAttachments": [], "approval": {},
+                    "permittedActions": ["save"], "expense": expense,
+                    "attachments": [], "history": [], "payments": [], "decisions": [],
+                }))
+            })
+        }
     }
+
+    struct ApprovalProbe;
+    impl ExpenseApprovalPort for ApprovalProbe {
+        fn view<'a>(&'a self, _: &'a ExpenseActor, _: &'a str) -> OwnerFuture<'a, Value> {
+            Box::pin(async { Ok(json!({"canDecide": false})) })
+        }
+        fn flow<'a>(&'a self, _: &'a ExpenseActor, _: &'a str) -> OwnerFuture<'a, Value> {
+            Box::pin(async { Ok(json!({"canAct": false})) })
+        }
+    }
+    struct PayersProbe;
+    impl ExpensePayersPort for PayersProbe {
+        fn payers<'a>(&'a self, _: &'a ExpenseActor, _: &'a Value) -> OwnerFuture<'a, Vec<String>> {
+            Box::pin(async { Ok(vec![]) })
+        }
+    }
+    struct PurchaseProbe;
+    impl ExpensePurchasePort for PurchaseProbe {
+        fn access<'a>(&'a self, _: &'a ExpenseActor) -> OwnerFuture<'a, Option<(bool, bool)>> {
+            Box::pin(async { Ok(None) })
+        }
+    }
+    struct DepartmentProbe;
+    impl ExpenseDepartmentPort for DepartmentProbe {
+        fn blocked_reason<'a>(&'a self, _: &'a ExpenseActor, _: &'a Value) -> OwnerFuture<'a, Option<String>> {
+            Box::pin(async { Ok(None) })
+        }
+    }
+    struct StaffProbe;
+    impl super::super::application::ExpenseStaffPort for StaffProbe {
+        fn facts<'a>(&'a self, _: &'a ExpenseActor, _: &'a str) -> OwnerFuture<'a, StaffFacts> {
+            Box::pin(async { Ok(StaffFacts::default()) })
+        }
+    }
+    struct RouteProbe;
+    impl ExpensePreviewRoutePort for RouteProbe {
+        fn route<'a>(&'a self, _: &'a ExpenseActor, _: &'a str, _: &'a [String], _: &'a str) -> OwnerFuture<'a, Value> {
+            Box::pin(async { Ok(json!({"ok": true})) })
+        }
+    }
+    struct ProviderProbe;
+    impl ExpenseProviderPort for ProviderProbe {
+        fn configuration<'a>(&'a self, _: &'a ExpenseActor) -> OwnerFuture<'a, (Option<String>, Option<String>)> {
+            Box::pin(async { Ok((None, Some("AI is unavailable. Continue manually.".into()))) })
+        }
+    }
+    struct HeartbeatProbe;
+    impl ExpenseHeartbeatPort for HeartbeatProbe {
+        fn ready<'a>(&'a self, _: &'a ExpenseActor) -> OwnerFuture<'a, bool> {
+            Box::pin(async { Ok(false) })
+        }
+    }
+    struct AiAllowedProbe;
+    impl ExpenseAiAllowedPort for AiAllowedProbe {
+        fn allowed<'a>(&'a self, _: &'a ExpenseActor, _: &'a Value, _: Option<&'a str>) -> OwnerFuture<'a, bool> {
+            Box::pin(async { Ok(false) })
+        }
+    }
+    struct AttachmentsProbe;
+    impl ExpenseAttachmentsPort for AttachmentsProbe {
+        fn flags<'a>(&'a self, _: &'a ExpenseActor) -> OwnerFuture<'a, (bool, bool)> {
+            Box::pin(async { Ok((false, false)) })
+        }
+    }
+
 
     macro_rules! probe {
         ($name:ident: $port:ident :: fn $method:ident<'a>($($arg:tt)*)) => {
@@ -456,6 +509,18 @@ mod tests {
             preview: Arc::new(PreviewProbe),
             commands: Arc::new(CommandProbe),
             ai: Arc::new(AiProbe),
+            cross: Arc::new(ExpenseCrossPorts {
+                approval: Arc::new(ApprovalProbe),
+                payers: Arc::new(PayersProbe),
+                purchase: Arc::new(PurchaseProbe),
+                department: Arc::new(DepartmentProbe),
+                staff: Arc::new(StaffProbe),
+                route: Arc::new(RouteProbe),
+                provider: Arc::new(ProviderProbe),
+                heartbeat: Arc::new(HeartbeatProbe),
+                ai_allowed: Arc::new(AiAllowedProbe),
+                attachments: Arc::new(AttachmentsProbe),
+            }),
         })
     }
 
@@ -528,7 +593,8 @@ mod tests {
 
         let (code, _, body) = http(addr, req("GET", "/api/v1/holdings/acme/expenses/e-2", "", "")).await;
         assert_eq!(code, 200);
-        assert_eq!(body["data"]["id"], json!("e-2"));
+        assert_eq!(body["data"]["expense"]["id"], json!("e-2"));
+        assert_eq!(body["data"]["permittedActions"], json!(["save"]));
 
         let (code, _, body) = http(addr, req("GET", "/api/v1/holdings/acme/expenses/e-2/ai?payment=p-1", "", "")).await;
         assert_eq!(code, 200);
