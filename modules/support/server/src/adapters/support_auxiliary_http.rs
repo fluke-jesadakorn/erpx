@@ -279,7 +279,8 @@ async fn source(
 mod tests {
     use super::*;
     use crate::adapters::support_http::block_on;
-    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use erpx_platform_runtime_server::public::http_support::body::{Body, to_bytes};
+    use erpx_platform_shared_server::public::FailureKind;
     use std::sync::{
         Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -291,6 +292,7 @@ mod tests {
         sources: AtomicUsize,
         seen_kind: Mutex<Option<SupportAuxiliarySourceKind>>,
         has_ticket: AtomicUsize,
+        error: Mutex<Option<BusinessError>>,
     }
 
     impl SupportAuxiliaryHttpBackend for Backend {
@@ -299,14 +301,18 @@ mod tests {
             _request: SupportAuxiliaryWorkspaceHttpRequest<'a>,
         ) -> SupportHttpFuture<'a, SupportSalesWorkspace> {
             self.workspaces.fetch_add(1, Ordering::SeqCst);
+            let error = self.error.lock().unwrap().clone();
             Box::pin(async move {
-                Ok(SupportSalesWorkspace {
-                    items: vec![],
-                    sources: vec![],
-                    can_create: true,
-                    can_create_order: true,
-                    own_reports_only: false,
-                })
+                match error {
+                    Some(error) => Err(error),
+                    None => Ok(SupportSalesWorkspace {
+                        items: vec![],
+                        sources: vec![],
+                        can_create: true,
+                        can_create_order: true,
+                        own_reports_only: false,
+                    }),
+                }
             })
         }
 
@@ -318,7 +324,11 @@ mod tests {
             *self.seen_kind.lock().unwrap() = Some(request.kind);
             let ticket = self.has_ticket.load(Ordering::SeqCst) == 1;
             let id = request.id.to_owned();
+            let error = self.error.lock().unwrap().clone();
             Box::pin(async move {
+                if let Some(error) = error {
+                    return Err(error);
+                }
                 if !ticket {
                     return Ok(None);
                 }
@@ -362,6 +372,26 @@ mod tests {
             .unwrap()
     }
 
+    fn assert_exact_body(response: Response, expected: Value) {
+        let bytes = block_on(to_bytes(response.into_body(), 65_536)).unwrap();
+        assert_eq!(bytes, serde_json::to_vec(&expected).unwrap());
+    }
+
+    fn error_body(code: &str, message: &str) -> Value {
+        serde_json::json!({"error": {"code": code, "message": message}})
+    }
+
+    fn validation_body() -> Value {
+        error_body("VALIDATION_FAILED", "Provide a valid Support request.")
+    }
+
+    fn hidden_source_body() -> Value {
+        error_body(
+            "RECORD_NOT_FOUND",
+            "The notification source is not available.",
+        )
+    }
+
     #[test]
     fn workspace_is_a_no_selector_read() {
         let backend = Arc::new(Backend::default());
@@ -372,12 +402,30 @@ mod tests {
             get("/support/auxiliary/workspace?ticketId=ticket-1"),
         ));
         assert_eq!(response.status(), 422);
+        assert_exact_body(response, validation_body());
+        assert_eq!(backend.workspaces.load(Ordering::SeqCst), 0);
         let response = block_on(workspace(
             State(state),
             Path("acme".into()),
             get("/support/auxiliary/workspace"),
         ));
         assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.headers().get("cache-control").unwrap(),
+            "private, no-store"
+        );
+        assert_eq!(
+            response.headers().get("referrer-policy").unwrap(),
+            "no-referrer"
+        );
+        assert_eq!(
+            response.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
+        assert_exact_body(
+            response,
+            serde_json::json!({"data": {"items": [], "sources": [], "canCreate": true, "canCreateOrder": true, "ownReportsOnly": false}}),
+        );
         assert_eq!(backend.workspaces.load(Ordering::SeqCst), 1);
     }
 
@@ -391,6 +439,7 @@ mod tests {
             get("/support/auxiliary/tickets/ticket-1"),
         ));
         assert_eq!(response.status(), 404);
+        assert_exact_body(response, hidden_source_body());
         assert_eq!(
             *backend.seen_kind.lock().unwrap(),
             Some(SupportAuxiliarySourceKind::Ticket)
@@ -402,12 +451,22 @@ mod tests {
             get("/support/auxiliary/tickets/ticket-1"),
         ));
         assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.headers().get("cache-control").unwrap(),
+            "private, no-store"
+        );
+        assert_exact_body(
+            response,
+            serde_json::json!({"data": {"id": "ticket-1", "version": 2, "title": "Printer offline", "status": "open", "sourceKind": "general", "ownerId": "manager", "orderId": null, "dueDate": "2026-11-10"}}),
+        );
         let response = block_on(ticket(
             State(state),
             Path(("acme".into(), "ticket-1".into())),
             get("/support/auxiliary/tickets/ticket-1?expand=all"),
         ));
         assert_eq!(response.status(), 422);
+        assert_exact_body(response, validation_body());
+        assert_eq!(backend.sources.load(Ordering::SeqCst), 2);
     }
 
     #[test]
@@ -456,9 +515,103 @@ mod tests {
                 SupportAuxiliarySourceKind::Ticket => unreachable!(),
             };
             assert_eq!(response.status(), 404);
+            assert_exact_body(response, hidden_source_body());
             assert_eq!(*backend.seen_kind.lock().unwrap(), Some(kind));
         }
         assert_eq!(backend.sources.load(Ordering::SeqCst), 4);
+    }
+
+    #[test]
+    fn unknown_target_error_bodies_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        let response = block_on(workspace(
+            State(state.clone()),
+            Path("other".into()),
+            get("/support/auxiliary/workspace"),
+        ));
+        assert_eq!(response.status(), 404);
+        assert_exact_body(response, error_body("NOT_FOUND", "Not found."));
+        let response = block_on(ticket(
+            State(state),
+            Path(("other".into(), "ticket-1".into())),
+            get("/support/auxiliary/tickets/ticket-1"),
+        ));
+        assert_eq!(response.status(), 404);
+        assert_exact_body(response, error_body("NOT_FOUND", "Not found."));
+        assert_eq!(backend.workspaces.load(Ordering::SeqCst), 0);
+        assert_eq!(backend.sources.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn invalid_source_ids_are_rejected_before_the_backend() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        for id in ["a".repeat(201), "bad\u{1}id".to_owned()] {
+            let response = block_on(ticket(
+                State(state.clone()),
+                Path(("acme".into(), id)),
+                get("/support/auxiliary/tickets/ticket-1"),
+            ));
+            assert_eq!(response.status(), 422);
+            assert_exact_body(response, validation_body());
+        }
+        assert_eq!(backend.sources.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn backend_error_bodies_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        *backend.error.lock().unwrap() = Some(BusinessError::new(
+            FailureKind::Forbidden,
+            "SUPPORT_SCOPE_REQUIRED",
+            "Choose the current authorized Company workspace.",
+        ));
+        let response = block_on(workspace(
+            State(state.clone()),
+            Path("acme".into()),
+            get("/support/auxiliary/workspace"),
+        ));
+        assert_eq!(response.status(), 403);
+        assert_exact_body(
+            response,
+            error_body(
+                "SUPPORT_SCOPE_REQUIRED",
+                "Choose the current authorized Company workspace.",
+            ),
+        );
+        let response = block_on(ticket(
+            State(state.clone()),
+            Path(("acme".into(), "ticket-1".into())),
+            get("/support/auxiliary/tickets/ticket-1"),
+        ));
+        assert_eq!(response.status(), 403);
+        assert_exact_body(
+            response,
+            error_body(
+                "SUPPORT_SCOPE_REQUIRED",
+                "Choose the current authorized Company workspace.",
+            ),
+        );
+        *backend.error.lock().unwrap() = Some(BusinessError::new(
+            FailureKind::Unavailable,
+            "SUPPORT_UNAVAILABLE",
+            "The Support workspace is unavailable.",
+        ));
+        let response = block_on(workspace(
+            State(state),
+            Path("acme".into()),
+            get("/support/auxiliary/workspace"),
+        ));
+        assert_eq!(response.status(), 503);
+        assert_exact_body(
+            response,
+            error_body(
+                "SUPPORT_UNAVAILABLE",
+                "The Support workspace is unavailable.",
+            ),
+        );
     }
 
     #[test]
@@ -470,5 +623,9 @@ mod tests {
                 Err(error) => error,
             };
         assert_eq!(error.code, "SUPPORT_AUXILIARY_HTTP_CONFIGURATION_INVALID");
+        assert_eq!(
+            error.message,
+            "Use exact distinct registered Holding targets."
+        );
     }
 }
