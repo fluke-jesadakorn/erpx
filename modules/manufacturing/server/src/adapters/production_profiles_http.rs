@@ -256,23 +256,6 @@ mod tests {
         }
     }
 
-    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Value) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
-        stream.write_all(raw.as_bytes()).await.unwrap();
-        let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).await.unwrap();
-        let text = String::from_utf8_lossy(&bytes);
-        let status = text
-            .lines()
-            .next()
-            .and_then(|line| line.split_whitespace().nth(1))
-            .and_then(|value| value.parse().ok())
-            .unwrap();
-        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
-    }
-
     async fn serve_probe() -> (u16, tokio::task::JoinHandle<()>) {
         let router = router_with_reader(Arc::new(Probe), vec![target()]).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -292,58 +275,193 @@ mod tests {
     #[tokio::test]
     async fn accounting_profiles_payload_parity() {
         let (port, server) = serve_probe().await;
-        let (status, body) = http(
-            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            request("accounting-profiles", "acme.example.test", "company"),
+        let text = raw(
+            port,
+            &request("accounting-profiles", "acme.example.test", "company"),
         )
         .await;
         server.abort();
-        assert_eq!(status, 200);
-        assert_eq!(body["data"][0]["id"], "profile-1");
-        assert_eq!(body["data"][0]["status"], "approved");
-        assert_eq!(body["data"][0]["version"], 2);
-        assert_eq!(body["data"][0]["currency"], "THB");
-        assert_eq!(body["data"][0]["chart_id"], "chart-1");
-        assert_eq!(body["data"][0]["inventory_account_id"], "inv");
-        assert_eq!(body["data"][0]["wip_account_id"], "wip");
-        assert_eq!(body["data"][0]["labor_account_id"], "labor");
-        assert_eq!(body["data"][0]["overhead_account_id"], "overhead");
+        assert!(text.starts_with("HTTP/1.1 200 OK\r\n"), "{text:?}");
+        assert!(text.contains("cache-control: private, no-store\r\n"), "{text:?}");
+        assert!(text.contains("referrer-policy: no-referrer\r\n"), "{text:?}");
+        assert!(text.contains("x-content-type-options: nosniff\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(
+            body,
+            "{\"data\":[{\"chart_id\":\"chart-1\",\"currency\":\"THB\",\"id\":\"profile-1\",\"inventory_account_id\":\"inv\",\"labor_account_id\":\"labor\",\"overhead_account_id\":\"overhead\",\"status\":\"approved\",\"version\":2,\"wip_account_id\":\"wip\"}]}"
+        );
     }
 
     #[tokio::test]
     async fn wrong_host_fails_closed() {
         let (port, server) = serve_probe().await;
-        let (status, body) = http(
-            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            request("accounting-profiles", "attacker.example.test", "company"),
+        let text = raw(
+            port,
+            &request("accounting-profiles", "attacker.example.test", "company"),
         )
         .await;
         server.abort();
-        assert_eq!(status, 404);
-        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        assert!(text.starts_with("HTTP/1.1 404 Not Found\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(body, "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}");
     }
 
     #[tokio::test]
     async fn invalid_company_fails_closed() {
         let (port, server) = serve_probe().await;
-        let (status, body) = http(
-            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            request("accounting-profiles", "acme.example.test", "bad company!"),
+        let text = raw(
+            port,
+            &request("accounting-profiles", "acme.example.test", "bad company!"),
         )
         .await;
         server.abort();
-        assert_eq!(status, 422);
+        assert!(text.starts_with("HTTP/1.1 422 Unprocessable Entity\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
         assert_eq!(
-            body["error"]["code"],
-            "MANUFACTURING_PRODUCTION_PROFILES_REQUEST_INVALID"
+            body,
+            "{\"error\":{\"code\":\"MANUFACTURING_PRODUCTION_PROFILES_REQUEST_INVALID\",\"message\":\"Use one bounded Manufacturing accounting-profiles read.\"}}"
         );
+    }
+
+    #[tokio::test]
+    async fn missing_company_fails_closed() {
+        let (port, server) = serve_probe().await;
+        let text = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        server.abort();
+        assert!(text.starts_with("HTTP/1.1 422 Unprocessable Entity\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"MANUFACTURING_PRODUCTION_PROFILES_REQUEST_INVALID\",\"message\":\"Use one bounded Manufacturing accounting-profiles read.\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_unavailable_exact_body() {
+        let (port, server) = serve_with(Arc::new(Failing)).await;
+        let text = raw(
+            port,
+            &request("accounting-profiles", "acme.example.test", "company"),
+        )
+        .await;
+        server.abort();
+        assert!(text.starts_with("HTTP/1.1 503 Service Unavailable\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"MANUFACTURING_PRODUCTION_PROFILES_UNAVAILABLE\",\"message\":\"The native Manufacturing accounting-profiles read is unavailable.\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_rows_exact_body() {
+        let (port, server) = serve_with(Arc::new(Empty)).await;
+        let text = raw(
+            port,
+            &request("accounting-profiles", "acme.example.test", "company"),
+        )
+        .await;
+        server.abort();
+        assert!(text.starts_with("HTTP/1.1 200 OK\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(body, "{\"data\":[]}");
+    }
+
+    #[tokio::test]
+    async fn post_is_method_not_allowed() {
+        let (port, server) = serve_probe().await;
+        let text = raw(
+            port,
+            "POST /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        server.abort();
+        assert!(text.starts_with("HTTP/1.1 405 Method Not Allowed\r\n"), "{text:?}");
+        assert!(text.contains("allow: GET,HEAD\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(body, "");
     }
 
     #[test]
     fn configuration_requires_exact_distinct_holdings() {
         let probe = Arc::new(Probe);
         assert!(router_with_reader(probe.clone(), vec![target()]).is_ok());
-        assert!(router_with_reader(probe.clone(), vec![target(), target()]).is_err());
-        assert!(router_with_reader(probe, vec![]).is_err());
+        let dup = router_with_reader(probe.clone(), vec![target(), target()]).unwrap_err();
+        assert_eq!(dup.code, "MANUFACTURING_PRODUCTION_PROFILES_CONFIG_INVALID");
+        assert_eq!(dup.message, "Use exact distinct registered Holding targets.");
+        let empty = router_with_reader(probe.clone(), vec![]).unwrap_err();
+        assert_eq!(empty.code, "MANUFACTURING_PRODUCTION_PROFILES_CONFIG_INVALID");
+        let bad_slug = router_with_reader(
+            probe.clone(),
+            vec![ProductionProfilesTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "Bad Slug!".into(),
+            }],
+        )
+        .unwrap_err();
+        assert_eq!(bad_slug.code, "MANUFACTURING_PRODUCTION_PROFILES_CONFIG_INVALID");
+        let bad_host = router_with_reader(
+            probe,
+            vec![ProductionProfilesTarget {
+                host: "".into(),
+                holding_slug: "acme".into(),
+            }],
+        )
+        .unwrap_err();
+        assert_eq!(bad_host.code, "MANUFACTURING_PRODUCTION_PROFILES_CONFIG_INVALID");
     }
+
+    struct Failing;
+
+    impl AccountingProfilesRead for Failing {
+        fn profiles<'a>(
+            &'a self,
+            _company_id: &'a str,
+        ) -> crate::application::production_profiles::AccountingProfilesReadFuture<'a, Vec<AccountingProfileRow>>
+        {
+            Box::pin(async move {
+                Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "MANUFACTURING_PRODUCTION_PROFILES_UNAVAILABLE",
+                    "The native Manufacturing accounting-profiles read is unavailable.",
+                ))
+            })
+        }
+    }
+
+    struct Empty;
+
+    impl AccountingProfilesRead for Empty {
+        fn profiles<'a>(
+            &'a self,
+            _company_id: &'a str,
+        ) -> crate::application::production_profiles::AccountingProfilesReadFuture<'a, Vec<AccountingProfileRow>>
+        {
+            Box::pin(async move { Ok(vec![]) })
+        }
+    }
+
+    async fn serve_with(reader: Arc<dyn AccountingProfilesRead>) -> (u16, tokio::task::JoinHandle<()>) {
+        let router = router_with_reader(reader, vec![target()]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { let _ = serve(listener, router).await; });
+        (addr.port(), server)
+    }
+
+    async fn raw(port: u16, req: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        stream.write_all(req.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        let _ = stream.read_to_end(&mut bytes).await;
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
 }
