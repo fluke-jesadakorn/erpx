@@ -173,8 +173,10 @@ async fn run(
             .ok_or_else(missing)?
             .to_owned();
         let target = state.targets.get(&(host, slug.clone())).ok_or_else(missing)?;
-        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        if origin != target.origin {
+        // TS route parity (commerce [...path] route): absent Origin is
+        // served; a present Origin must be the exact registered origin.
+        let origin = unique_header(&headers, ORIGIN_HEADER)?;
+        if origin.is_some_and(|value| value != target.origin) {
             return Err(forbidden());
         }
         let key = unique_header(&headers, KEY_HEADER)?
@@ -251,6 +253,102 @@ mod tests {
         }
     }
 
+    use std::sync::Mutex;
+
+    const CREATE_PRODUCT: &str = "/api/v1/holdings/acme/commerce/products";
+    const UPDATE_PRODUCT: &str = "/api/v1/holdings/acme/commerce/products/product-1";
+    const CREATE_PARTY: &str = "/api/v1/holdings/acme/commerce/parties";
+    const UPDATE_PARTY: &str = "/api/v1/holdings/acme/commerce/parties/party-1";
+    const PRODUCT_BODY: &str = r#"{"sku":"AB-1","name":"Widget","price":"9.90"}"#;
+    const PRODUCT_UPDATE_BODY: &str =
+        r#"{"sku":"AB-1","name":"Widget","price":"9.90","expectedVersion":1}"#;
+    const PARTY_BODY: &str = r#"{"kind":"customer","code":"C1","name":"Acme"}"#;
+    const PARTY_UPDATE_BODY: &str =
+        r#"{"kind":"customer","code":"C1","name":"Acme","expectedVersion":1}"#;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+    }
+
+    impl Probe {
+        fn call(&self, op: &str, request: &CommerceMastersHttpRequest<'_>) {
+            let key = request.key.map_or("", |k| k.as_str());
+            self.seen.lock().unwrap().push(format!(
+                "{op}|{}|{}|{}|{key}",
+                request.host,
+                request.holding_slug,
+                request.id.unwrap_or("-"),
+            ));
+        }
+        fn result(&self, kind: &str, request: &CommerceMastersHttpRequest<'_>) -> Result<Value, BusinessError> {
+            if let Some(error) = &self.fail {
+                return Err(error.clone());
+            }
+            let key = request.key.map_or("", |k| k.as_str());
+            let (id, version) = match request.id {
+                Some(id) => (id.to_owned(), 2),
+                None => (format!("{kind}-{key}"), 1),
+            };
+            Ok(serde_json::json!({"id": id, "version": version}))
+        }
+    }
+
+    impl CommerceMastersHttpBackend for Probe {
+        fn save_product<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value> {
+            self.call("product", &request);
+            let result = self.result("products", &request);
+            Box::pin(async move { result })
+        }
+        fn save_party<'a>(&'a self, request: CommerceMastersHttpRequest<'a>) -> CommerceMastersHttpFuture<'a, Value> {
+            self.call("party", &request);
+            let result = self.result("parties", &request);
+            Box::pin(async move { result })
+        }
+    }
+
+    async fn server(probe: Probe) -> std::net::SocketAddr {
+        let router = commerce_masters_http_router(vec![CommerceMastersHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(probe),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        (status, serde_json::from_str(body).unwrap_or(Value::Null), text)
+    }
+
+    fn post(path: &str, host: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        let key = key.map_or_else(String::new, |v| format!("Idempotency-Key: {v}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
     #[test]
     fn target_configuration_requires_distinct_exact_holdings() {
         let backend: Arc<dyn CommerceMastersHttpBackend> = Arc::new(Noop);
@@ -269,5 +367,85 @@ mod tests {
             }])
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn create_and_update_success_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen: seen.clone(), fail: None }).await;
+        // TS route parity: absent Origin is served; present Origin must be exact.
+        let (status, body, headers) = http(addr, post(CREATE_PRODUCT, "acme.example.test", None, Some("prod-key-0001"), PRODUCT_BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"products-prod-key-0001","version":1}}));
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+        let (status, body, _) = http(addr, post(UPDATE_PRODUCT, "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0002"), PRODUCT_UPDATE_BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"product-1","version":2}}));
+        let (status, body, _) = http(addr, post(CREATE_PARTY, "acme.example.test", Some("https://acme.example.test"), Some("party-key-0001"), PARTY_BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"parties-party-key-0001","version":1}}));
+        let (status, body, _) = http(addr, post(UPDATE_PARTY, "acme.example.test", None, Some("party-key-0002"), PARTY_UPDATE_BODY)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::json!({"data":{"id":"party-1","version":2}}));
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "product|acme.example.test|acme|-|prod-key-0001",
+                "product|acme.example.test|acme|product-1|prod-key-0002",
+                "party|acme.example.test|acme|-|party-key-0001",
+                "party|acme.example.test|acme|party-1|party-key-0002",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_rejections_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe { seen: seen.clone(), fail: None }).await;
+        let malformed = serde_json::json!({
+            "error":{"code":"COMMERCE_MASTER_REQUEST_INVALID","message":"Use one bounded master request."}
+        });
+        let oversized = format!("{{\"sku\":\"{}\"}}", "a".repeat(9000));
+        for (request, expected_status, expected_body) in [
+            (post(CREATE_PRODUCT, "evil.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), PRODUCT_BODY), 404, serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}})),
+            (post("/api/v1/holdings/other/commerce/products", "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), PRODUCT_BODY), 404, serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}})),
+            (post(CREATE_PRODUCT, "acme.example.test", Some("https://evil.example.test"), Some("prod-key-0001"), PRODUCT_BODY), 403, serde_json::json!({"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}})),
+            (post(&format!("{CREATE_PRODUCT}?print=1"), "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), PRODUCT_BODY), 422, malformed.clone()),
+            (post(CREATE_PARTY, "acme.example.test", Some("https://acme.example.test"), None, PARTY_BODY), 422, serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}})),
+            (post(CREATE_PARTY, "acme.example.test", Some("https://acme.example.test"), Some("bad key"), PARTY_BODY), 422, serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}})),
+            (post(CREATE_PRODUCT, "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), "not-json"), 422, malformed.clone()),
+            (post(UPDATE_PARTY, "acme.example.test", Some("https://acme.example.test"), Some("party-key-0002"), "[1,2]"), 422, malformed.clone()),
+            (post(CREATE_PRODUCT, "acme.example.test", Some("https://acme.example.test"), Some("prod-key-0001"), &oversized), 422, malformed),
+        ] {
+            let (status, body, _) = http(addr, request).await;
+            assert_eq!(status, expected_status, "{body}");
+            assert_eq!(body, expected_body);
+        }
+        let (status, _, _) = http(addr, format!("GET {CREATE_PRODUCT} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n")).await;
+        assert_eq!(status, 405);
+        assert_eq!(seen.lock().unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn backend_error_branches_exact_bodies() {
+        // Codes/messages sourced from adapters/commerce_masters.rs,
+        // domain/commerce_masters.rs and the TS ITEM_TYPE_LOCKED wrapper.
+        for (error, route, body, key, expected_status) in [
+            (BusinessError::new(FailureKind::Conflict, "VERSION_CONFLICT", "The master record changed. Refresh and try again."), UPDATE_PRODUCT, PRODUCT_UPDATE_BODY, "prod-key-0002", 409),
+            (BusinessError::new(FailureKind::Conflict, "ITEM_TYPE_LOCKED", "This item has document or stock history. Create a new catalogue item to use a different type."), UPDATE_PRODUCT, PRODUCT_UPDATE_BODY, "prod-key-0002", 409),
+            (BusinessError::invalid("COMMERCE_PRODUCT_INVALID", "Use a valid master record."), CREATE_PRODUCT, PRODUCT_BODY, "prod-key-0001", 422),
+            (BusinessError::invalid("COMMERCE_PARTY_INVALID", "Use a valid master record."), CREATE_PARTY, PARTY_BODY, "party-key-0001", 422),
+            (BusinessError::new(FailureKind::Conflict, "MASTER_SOURCE_CHANGED", "The original master record changed before completion."), CREATE_PARTY, PARTY_BODY, "party-key-0001", 409),
+            (BusinessError::new(FailureKind::Unavailable, "COMMERCE_MASTER_UNAVAILABLE", "The Commerce master catalogue is unavailable."), UPDATE_PARTY, PARTY_UPDATE_BODY, "party-key-0002", 503),
+            (BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."), UPDATE_PRODUCT, PRODUCT_UPDATE_BODY, "prod-key-0002", 404),
+        ] {
+            let expected = serde_json::json!({"error":{"code":error.code,"message":error.message}});
+            let addr = server(Probe { seen: Arc::new(Mutex::new(Vec::new())), fail: Some(error) }).await;
+            let (status, body, _) = http(addr, post(route, "acme.example.test", Some("https://acme.example.test"), Some(key), body)).await;
+            assert_eq!(status, expected_status, "{body}");
+            assert_eq!(body, expected);
+        }
     }
 }

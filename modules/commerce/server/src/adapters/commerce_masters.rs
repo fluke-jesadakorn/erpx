@@ -35,6 +35,26 @@ fn changed() -> Error {
     )
     .into()
 }
+fn item_type_locked() -> Error {
+    // TS saveMaster wrapper mapping (adapters/commerce.ts): the Postgres
+    // item-type trigger raises 'ITEM_TYPE_LOCKED: …' on a locked update.
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ITEM_TYPE_LOCKED",
+        "This item has document or stock history. Create a new catalogue item to use a different type.",
+    )
+    .into()
+}
+fn product_update_error(error: sqlx::Error) -> Error {
+    let locked = error
+        .as_database_error()
+        .is_some_and(|db| db.message().contains("ITEM_TYPE_LOCKED"));
+    if locked {
+        item_type_locked()
+    } else {
+        unavailable()
+    }
+}
 fn version_conflict() -> Error {
     BusinessError::new(
         FailureKind::Conflict,
@@ -183,7 +203,7 @@ pub async fn save_product_master(
         .bind(expected)
         .execute(&mut *c)
         .await
-        .map_err(|_| unavailable())?
+        .map_err(product_update_error)?
         .rows_affected();
         if rows != 1 {
             return Err(version_conflict());
