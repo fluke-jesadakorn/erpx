@@ -611,10 +611,10 @@ mod tests {
 
     #[test]
     fn chained_delegates_compose_in_order() {
-        let mut chain =
+        let chain =
             ChainedInboxTargets::chain(vec![Box::new(DeferStub), Box::new(ProveStub)]);
         assert_eq!(chain.delegates.len(), 2);
-        let mut empty = ChainedInboxTargets::chain(vec![]);
+        let empty = ChainedInboxTargets::chain(vec![]);
         assert!(empty.delegates.is_empty());
     }
 }
