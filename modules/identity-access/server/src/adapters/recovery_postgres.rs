@@ -46,6 +46,15 @@ impl PgRecoveryCommands {
     }
 }
 
+fn quoted(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+}
+
+/// Receipt hashes must replay receipts the retained TS writer stored: the TS
+/// `requestHash` hashed `JSON.stringify` output, whose key order is the
+/// insertion order below (a `serde_json` map would sort keys alphabetically
+/// and hash different bytes). The nested input follows the TS schema order
+/// and omits `holdingSlug` when absent.
 fn digest(
     company_id: &str,
     holding_slug: Option<&str>,
@@ -54,18 +63,33 @@ fn digest(
     operation: &str,
     input: &RecoveryInput,
 ) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(
-        serde_json::to_vec(&json!({
-            "actor": actor,
-            "session": session,
-            "company": company_id,
-            "holding": holding_slug,
-            "operation": operation,
-            "input": input,
-        }))
-        .unwrap_or_default(),
+    let holding = holding_slug
+        .map(quoted)
+        .unwrap_or_else(|| "null".to_owned());
+    let body = match &input.holding_slug {
+        Some(slug) => format!(
+            "{{\"holdingSlug\":{},\"companyId\":{},\"reason\":{}}}",
+            quoted(slug),
+            quoted(&input.company_id),
+            quoted(&input.reason)
+        ),
+        None => format!(
+            "{{\"companyId\":{},\"reason\":{}}}",
+            quoted(&input.company_id),
+            quoted(&input.reason)
+        ),
+    };
+    let payload = format!(
+        "{{\"actor\":{},\"session\":{},\"company\":{},\"holding\":{},\"operation\":{},\"input\":{}}}",
+        quoted(actor),
+        quoted(session),
+        quoted(company_id),
+        holding,
+        quoted(operation),
+        body
     );
+    let mut hasher = Sha256::new();
+    hasher.update(payload.as_bytes());
     format!("{:x}", hasher.finalize())
 }
 
@@ -468,5 +492,89 @@ pub fn target(
         holding_slug,
         display_name,
         commands,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(holding_slug: Option<&str>, company_id: &str, reason: &str) -> RecoveryInput {
+        RecoveryInput {
+            holding_slug: holding_slug.map(str::to_owned),
+            company_id: company_id.to_owned(),
+            reason: reason.to_owned(),
+        }
+    }
+
+    /// Expected values are SHA-256 over the retained TS `requestHash`
+    /// (`JSON.stringify({actor,session,company,holding,operation,input})`
+    /// in its insertion order, with the input as parsed by the TS schema:
+    /// `holdingSlug` omitted when absent, then `companyId`, then `reason`).
+    #[test]
+    fn digest_matches_ts_stringify_bytes_for_platform_scope() {
+        let body = input(
+            None,
+            "platform",
+            "Restore access while the normal administrator is unavailable.",
+        );
+        assert_eq!(
+            digest(
+                "platform",
+                None,
+                "fixture-a",
+                "sess-1",
+                "emergency.activate",
+                &body,
+            ),
+            "fdae3e5d63a13a11dc77bd8d7de6444956da9fdd493b51ed8ba0286d0b73ce56"
+        );
+        assert_eq!(
+            digest(
+                "platform",
+                None,
+                "fixture-a",
+                "sess-1",
+                "emergency.revoke",
+                &body,
+            ),
+            "772d83f6445e66d848795b5f5f07153fa45f256b455bdff41c0d61b9bbea4322"
+        );
+    }
+
+    #[test]
+    fn digest_matches_ts_stringify_bytes_for_holding_scope() {
+        let body = input(Some("acme"), "c-1", "Break-glass for outage 42.");
+        assert_eq!(
+            digest(
+                "c-1",
+                Some("acme"),
+                "user-9",
+                "sess-9",
+                "emergency.activate",
+                &body
+            ),
+            "04f69614aa43ebf70991f2bfad95058219364a550b84d0d16eaa6d198c0d137b"
+        );
+    }
+
+    #[test]
+    fn digest_escapes_strings_like_ts_stringify() {
+        let body = input(
+            Some("acme \"x\""),
+            "c\\1",
+            "line1\nline2 \"quoted\" \\ tab\t unicode é",
+        );
+        assert_eq!(
+            digest(
+                "c\n3",
+                Some("acme \"x\""),
+                "u\"1",
+                "s\\2",
+                "emergency.activate",
+                &body,
+            ),
+            "688eed744efb4a3a37e7220de858fea50d7e5520f75d78023d9830dedcad0042"
+        );
     }
 }
