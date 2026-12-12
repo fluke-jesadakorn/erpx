@@ -1,7 +1,10 @@
 //! Owner-local `CalendarHttpBackend` for the calendar GET router and
 //! `CalendarPostBackend` for the announcement (Slice 1),
-//! appointment-invitation (Slice 2) and appointment-lifecycle
-//! (Slice 3) POST routers.
+//! appointment-invitation (Slice 2), appointment-lifecycle
+//! (Slice 3) and preparation-task / roster-shift (Slice 4) POST
+//! routers. Slice 4 kinds dispatch direct in disabled mode and
+//! fail closed unavailable in enforced modes until the
+//! people-preparation and roster purchase boundaries bind.
 //!
 //! Composition supplies the actor port and the Holding pool; this adapter
 //! owns only the sequencing, mirroring the push-session backend
@@ -53,7 +56,8 @@ use crate::adapters::calendar_write_pg::{
 };
 use crate::adapters::push_session_backend::SystemPushClock;
 use crate::application::calendar::{
-    CalendarActor, CalendarService, bangkok_today, data_unavailable, descendants,
+    CalendarActor, CalendarService, CalendarTaskPorts, bangkok_today, command_unavailable,
+    data_unavailable, descendants,
 };
 use crate::domain::calendar_command::{
     CalendarCommandKind, CalendarCommandReceipt, ChangeScope,
@@ -222,6 +226,7 @@ pub struct CalendarBackend {
     clock: Arc<dyn Clock + Send + Sync>,
     holding_id: Option<HoldingId>,
     enforcement: Option<PackageEnforcementMode>,
+    task_ports: Option<Arc<dyn CalendarTaskPorts>>,
 }
 
 impl CalendarBackend {
@@ -236,6 +241,7 @@ impl CalendarBackend {
             clock,
             holding_id: None,
             enforcement: None,
+            task_ports: None,
         }
     }
 
@@ -247,7 +253,17 @@ impl CalendarBackend {
             clock: Arc::new(SystemPushClock),
             holding_id: None,
             enforcement: None,
+            task_ports: None,
         }
+    }
+
+    /// Bind the Slice 4 owner ports (retirement clearance,
+    /// attachment binding, roster reschedule) the composition root
+    /// supplies over the Holding pool. Unbound, clearance task
+    /// branches and shift reschedules fail closed unavailable.
+    pub fn with_task_ports(mut self, ports: Arc<dyn CalendarTaskPorts>) -> Self {
+        self.task_ports = Some(ports);
+        self
     }
 
     /// Bind the registered Holding id the purchase boundary attaches
@@ -4103,6 +4119,7 @@ impl CalendarPostBackend for CalendarBackend {
             let clock = self.clock.clone();
             let kind = request.kind.clone();
             let key = request.key.clone();
+            let task_ports = self.task_ports.clone();
             PgUnitOfWork::new(pool)
                 .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                     let actor = actor.clone();
@@ -4110,7 +4127,27 @@ impl CalendarPostBackend for CalendarBackend {
                     let kind = kind.clone();
                     let key = key.clone();
                     let holding = holding.clone();
+                    let task_ports = task_ports.clone();
                     Box::pin(async move {
+                        // Slice 4 kinds never enter the manual
+                        // `work.calendar` boundary below: retained
+                        // TS wraps task.plan/task.complete in the
+                        // people-preparation purchase transaction
+                        // and shift.reschedule in the roster purchase
+                        // transaction. Until those boundaries bind
+                        // (composition follow-up), non-disabled modes
+                        // fail closed unavailable; disabled mode runs
+                        // the plain transaction exactly as retained.
+                        let slice4 = matches!(
+                            kind,
+                            CalendarCommandKind::TaskPlan { .. }
+                                | CalendarCommandKind::TaskComplete { .. }
+                                | CalendarCommandKind::TaskReschedule { .. }
+                                | CalendarCommandKind::ShiftReschedule { .. }
+                        );
+                        if slice4 && mode != PackageEnforcementMode::Disabled {
+                            return Err(PgTransactionError::Business(command_unavailable()));
+                        }
                         match mode {
                             // Retained disabled mode: the whole
                             // boundary short-circuits to a plain
@@ -4118,6 +4155,29 @@ impl CalendarPostBackend for CalendarBackend {
                             PackageEnforcementMode::Disabled => {
                                 let mut service =
                                     CalendarService::new(connection, actor, clock);
+                                if let Some(ports) = &task_ports {
+                                    service = service.with_task_ports(ports.clone());
+                                }
+                                // Slice 4 dispatches direct (see the
+                                // pre-branch above); every other kind
+                                // keeps its manual-family dispatch.
+                                match &kind {
+                                    CalendarCommandKind::TaskPlan { .. }
+                                    | CalendarCommandKind::TaskComplete { .. }
+                                    | CalendarCommandKind::TaskReschedule { .. } => {
+                                        return service
+                                            .write_task(&kind, &key)
+                                            .await
+                                            .map_err(TxError::from);
+                                    }
+                                    CalendarCommandKind::ShiftReschedule { .. } => {
+                                        return service
+                                            .write_shift_reschedule(&kind, &key)
+                                            .await
+                                            .map_err(TxError::from);
+                                    }
+                                    _ => {}
+                                }
                                 // Disabled mode skips the reminder
                                 // capture entirely, exactly as retained.
                                 match manual_family(&kind) {
@@ -4209,6 +4269,7 @@ mod tests {
             clock: Arc::new(FixedClock(10)),
             holding_id: None,
             enforcement: None,
+            task_ports: None,
         }
     }
 

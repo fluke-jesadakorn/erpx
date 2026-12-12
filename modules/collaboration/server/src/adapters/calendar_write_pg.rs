@@ -1517,6 +1517,185 @@ pub(crate) async fn absence_witness(
     Ok(found.is_some())
 }
 
+// ---------------------------------------------------------------------------
+// Slice 4 preparation-task facts and writes (owner statements verbatim,
+// $?->$n; reads from the people-payroll native-read registry, writes
+// from the collaboration notification-statement bridge TS delegates to).
+// ---------------------------------------------------------------------------
+
+const TASK_ROW_SQL: &str = "SELECT t.*,coalesce(e.branch_id,p.branch_id) branch_id,coalesce(e.department_id,p.department_id) department_id FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id LEFT JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id LEFT JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"title\",\"level_id\",\"reports_to_position_id\",\"is_ceo\",\"active\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"requirements\",\"roster_required\" FROM organization_positions) p ON p.id=t.position_id AND p.company_id=t.company_id WHERE t.id=$1 AND t.company_id=$2";
+const TASK_ASSIGNEE_SQL: &str =
+    "SELECT assignee_id,responsibility FROM people_preparation_tasks WHERE id=$1 AND company_id=$2";
+const PERSON_ID_BY_USER_SQL: &str =
+    "SELECT id FROM hr_people WHERE company_id=$1 AND user_id=$2 AND merged_into_id IS NULL";
+const COMMAND_AUTHORITY_SQL: &str = "SELECT 1 FROM assignments WHERE company_id=$1 AND user_id=$2 AND scope_kind='holding' AND iam_role_allows(role,company_id,'iam.directory.manage') AND iam_assignment_active(id,$3) LIMIT 1";
+const SAME_PERSON_SQL: &str = "SELECT 1 WHERE iam_same_person($1,$2,$3)";
+const PREP_TASK_RESCHEDULE_SQL: &str = "UPDATE people_preparation_tasks SET due_date=$1,assignee_id=$2,responsibility=$3,version=version+1,updated_at=$4 WHERE id=$5 AND company_id=$6";
+const PREP_TASK_COMPLETE_SQL: &str = "UPDATE people_preparation_tasks SET status=$1,completion_reason=$2,document_references=$3::jsonb,completed_by=$4,completed_at=$5,version=version+1,updated_at=$6 WHERE id=$7 AND company_id=$8";
+
+/// One preparation-task row (`people_payroll_rd_calendar_task_row`):
+/// the `taskCommand` guards and branches consume only these members.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PreparationTaskRow {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub version: i64,
+    pub privileged: bool,
+    pub assignee_id: Option<String>,
+    pub clearance_type: Option<String>,
+    pub title: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+}
+
+pub(crate) async fn task_row(
+    connection: &mut PgConnection,
+    id: &str,
+    company_id: &str,
+) -> Result<Option<PreparationTaskRow>, WriteError> {
+    let row = sqlx::query(TASK_ROW_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    row.map(|row| {
+        Ok(PreparationTaskRow {
+            id: row.try_get("id")?,
+            kind: row.try_get("kind")?,
+            status: row.try_get("status")?,
+            version: i64::from(row.try_get::<i32, _>("version")?),
+            privileged: row.try_get("privileged")?,
+            assignee_id: row.try_get("assignee_id")?,
+            clearance_type: row.try_get("clearance_type")?,
+            title: row.try_get("title")?,
+            branch_id: row.try_get("branch_id")?,
+            department_id: row.try_get("department_id")?,
+        })
+    })
+    .transpose()
+}
+
+/// The retained `task.reschedule` assignee read
+/// (`people_payroll_rd_calendar_task_assignee`): the current
+/// `(assignee_id, responsibility)` the plan delegation replays.
+pub(crate) async fn task_assignee(
+    connection: &mut PgConnection,
+    id: &str,
+    company_id: &str,
+) -> Result<Option<(Option<String>, String)>, WriteError> {
+    let row = sqlx::query(TASK_ASSIGNEE_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    row.map(|row| {
+        Ok((
+            row.try_get("assignee_id")?,
+            row.try_get("responsibility")?,
+        ))
+    })
+    .transpose()
+}
+
+/// The plan assignee person read (`people_payroll_rd_calendar_person_id`):
+/// one unmerged person by Company and user id, if any.
+pub(crate) async fn person_id_by_user(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+) -> Result<Option<String>, WriteError> {
+    let id: Option<String> = sqlx::query_scalar(PERSON_ID_BY_USER_SQL)
+        .bind(company_id)
+        .bind(user_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(id)
+}
+
+/// The Company-IT authority probe (`pc_calendar_command_authority`):
+/// a holding-scope active assignment whose role may manage directory.
+pub(crate) async fn command_authority_exists(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<bool, WriteError> {
+    let found: Option<i32> = sqlx::query_scalar(COMMAND_AUTHORITY_SQL)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(now)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// The same-person probe (`pc_calendar_same_person`): whether the
+/// task assignee id and the actor user id resolve to one person.
+pub(crate) async fn same_person(
+    connection: &mut PgConnection,
+    assignee_id: Option<&str>,
+    user_id: &str,
+    company_id: &str,
+) -> Result<bool, WriteError> {
+    let found: Option<i32> = sqlx::query_scalar(SAME_PERSON_SQL)
+        .bind(assignee_id)
+        .bind(user_id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// Retained `write8` (`people_prep_task_reschedule`).
+pub(crate) async fn prep_task_reschedule(
+    connection: &mut PgConnection,
+    due_date: Option<&str>,
+    assignee_id: Option<&str>,
+    responsibility: &str,
+    now: i64,
+    id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(PREP_TASK_RESCHEDULE_SQL)
+        .bind(due_date)
+        .bind(assignee_id)
+        .bind(responsibility)
+        .bind(now)
+        .bind(id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+/// Retained `write11` (`people_prep_task_complete`): the retained
+/// bridge binds `now` for both `completed_at` and `updated_at`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn prep_task_complete(
+    connection: &mut PgConnection,
+    status: &str,
+    reason: &str,
+    references_json: &str,
+    completed_by: &str,
+    now: i64,
+    id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(PREP_TASK_COMPLETE_SQL)
+        .bind(status)
+        .bind(reason)
+        .bind(references_json)
+        .bind(completed_by)
+        .bind(now)
+        .bind(now)
+        .bind(id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1809,5 +1988,45 @@ mod tests {
         assert!(ABSENCE_WITNESS_SQL.contains("l.state='approved'"));
         assert!(ABSENCE_WITNESS_SQL.contains("absence_date<=(to_timestamp(($3::bigint-1)/1000.0) AT TIME ZONE $4)::date"));
         assert!(ABSENCE_WITNESS_SQL.contains("absence_date>=(to_timestamp($5::bigint/1000.0) AT TIME ZONE $6)::date) LIMIT 1"));
+    }
+
+    #[test]
+    fn task_sql_matches_the_owner_statement_shapes() {
+        assert_eq!(
+            hash(TASK_ASSIGNEE_SQL),
+            hash(
+                "SELECT assignee_id,responsibility FROM people_preparation_tasks WHERE id=$1 AND company_id=$2"
+            )
+        );
+        assert_eq!(
+            hash(PERSON_ID_BY_USER_SQL),
+            hash(
+                "SELECT id FROM hr_people WHERE company_id=$1 AND user_id=$2 AND merged_into_id IS NULL"
+            )
+        );
+        assert_eq!(
+            hash(COMMAND_AUTHORITY_SQL),
+            hash(
+                "SELECT 1 FROM assignments WHERE company_id=$1 AND user_id=$2 AND scope_kind='holding' AND iam_role_allows(role,company_id,'iam.directory.manage') AND iam_assignment_active(id,$3) LIMIT 1"
+            )
+        );
+        assert_eq!(
+            hash(SAME_PERSON_SQL),
+            hash("SELECT 1 WHERE iam_same_person($1,$2,$3)")
+        );
+        assert_eq!(
+            hash(PREP_TASK_RESCHEDULE_SQL),
+            hash(
+                "UPDATE people_preparation_tasks SET due_date=$1,assignee_id=$2,responsibility=$3,version=version+1,updated_at=$4 WHERE id=$5 AND company_id=$6"
+            )
+        );
+        assert_eq!(
+            hash(PREP_TASK_COMPLETE_SQL),
+            hash(
+                "UPDATE people_preparation_tasks SET status=$1,completion_reason=$2,document_references=$3::jsonb,completed_by=$4,completed_at=$5,version=version+1,updated_at=$6 WHERE id=$7 AND company_id=$8"
+            )
+        );
+        assert!(TASK_ROW_SQL.starts_with("SELECT t.*,coalesce(e.branch_id,p.branch_id) branch_id"));
+        assert!(TASK_ROW_SQL.ends_with("WHERE t.id=$1 AND t.company_id=$2"));
     }
 }

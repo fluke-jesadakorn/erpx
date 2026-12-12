@@ -20,8 +20,11 @@
 //! dispatch, which keeps pool and transaction ownership in the
 //! backend. Slice 1 announcement writes dispatch in this service
 //! (`write_announcement`), as do the Slice 2 invitation responses
-//! (`write_appointment_invitation`) and the Slice 3 appointment
-//! lifecycle (`write_appointment_lifecycle`); every other write stays
+//! (`write_appointment_invitation`), the Slice 3 appointment
+//! lifecycle (`write_appointment_lifecycle`) and the Slice 4
+//! preparation tasks (`write_task`) plus roster shift reschedules
+//! (`write_shift_reschedule`, delegated to the bound
+//! [`CalendarTaskPorts`] roster seam). Every other write stays
 //! with the retained TypeScript `calendarCommand` handler.
 use crate::adapters::calendar_http::{CalendarHttpReadReply, CalendarReadKind};
 use crate::adapters::calendar_read_pg::{
@@ -30,18 +33,21 @@ use crate::adapters::calendar_read_pg::{
     READ_68, READ_69, execute_calendar_read,
 };
 use crate::adapters::calendar_write_pg::{
-    CalendarNode, EligiblePerson, WriteError, absence_witness, active_recipient_ids,
-    actor_staff_persons, announcement_dates, announcement_status, announcement_upsert,
-    appointment_clone, appointment_status_write, appointment_update, appointment_upsert,
-    appointment_version_bump, attendee_clone, attendee_conflict, attendee_delete, attendee_insert,
-    attendee_reminder_update, attendee_response_update, eligible_persons, history_insert,
-    occurrence_exception_cancel, occurrence_exception_upsert, occurrence_response_upsert,
-    participant_clone, participant_conflict, participant_delete, participant_insert,
-    publish_calendar_notice, reminder_delivery_delete, replay_receipt, role_allows, series_delete,
-    series_insert, series_until, series_upsert, unlinked_user_person, write_command_receipt,
+    CalendarNode, EligiblePerson, PreparationTaskRow, WriteError, absence_witness,
+    active_recipient_ids, actor_staff_persons, announcement_dates, announcement_status,
+    announcement_upsert, appointment_clone, appointment_status_write, appointment_update,
+    appointment_upsert, appointment_version_bump, attendee_clone, attendee_conflict,
+    attendee_delete, attendee_insert, attendee_reminder_update, attendee_response_update,
+    command_authority_exists, eligible_persons, history_insert, occurrence_exception_cancel,
+    occurrence_exception_upsert, occurrence_response_upsert, participant_clone,
+    participant_conflict, participant_delete, participant_insert, person_id_by_user,
+    prep_task_complete, prep_task_reschedule, publish_calendar_notice, reminder_delivery_delete,
+    replay_receipt, role_allows, same_person, series_delete, series_insert, series_until,
+    series_upsert, task_assignee, task_row, unlinked_user_person, write_command_receipt,
 };
 use crate::domain::calendar_command::{
-    AnnouncementStatus, AppointmentScope, CalendarCommandKind, CalendarCommandReceipt, ChangeScope,
+    AnnouncementStatus, AppointmentScope, CalendarCommandKind, CalendarCommandReceipt,
+    ChangeScope, ClearanceReference, TaskCompletionStatus,
 };
 use crate::domain::calendar_recurrence::{
     RecurrenceRule, days_from_civil, occurrence_key_matches, occurrence_ordinal,
@@ -123,13 +129,15 @@ impl CalendarActor {
         !self.company_id.is_empty() && !self.user_id.is_empty()
     }
 
-    /// Retained `hasPermission` for the Slice 1/3 permissions: the
+    /// Retained `hasPermission` for the Slice 1/3/4 permissions: the
     /// snapshot list when present, else the catalogued built-in roles
     /// for `calendar.announcements.publish` and
     /// `calendar.appointments.manage` (`holding_owner`, `hr_admin`,
     /// `people_manager`, `operations_manager` — the same live catalog
-    /// role set for both). The database `iam_role_allows` half still
-    /// gates every command.
+    /// role set for both), `iam.directory.manage` (`holding_owner`,
+    /// `it_admin`, holding scope only) and `organization.manage`
+    /// (`holding_owner`, `hr_admin`) for the Slice 4 task gates. The
+    /// database `iam_role_allows` half still gates every command.
     pub fn has_permission(&self, permission: &str) -> bool {
         if self.permissions.contains(&permission.to_owned()) {
             return true;
@@ -137,13 +145,19 @@ impl CalendarActor {
         if !self.permissions.is_empty() {
             return false;
         }
-        matches!(
-            permission,
-            "calendar.announcements.publish" | "calendar.appointments.manage"
-        ) && matches!(
-            self.role.as_deref(),
-            Some("holding_owner" | "hr_admin" | "people_manager" | "operations_manager")
-        )
+        let role = self.role.as_deref();
+        match permission {
+            "calendar.announcements.publish" | "calendar.appointments.manage" => matches!(
+                role,
+                Some("holding_owner" | "hr_admin" | "people_manager" | "operations_manager")
+            ),
+            "iam.directory.manage" => {
+                matches!(role, Some("holding_owner" | "it_admin"))
+                    && self.assignment_scope.as_deref().is_none_or(|scope| scope == "holding")
+            }
+            "organization.manage" => matches!(role, Some("holding_owner" | "hr_admin")),
+            _ => false,
+        }
     }
 }
 
@@ -212,6 +226,15 @@ fn expected(actual: i64, supplied: Option<i64>) -> Result<(), BusinessError> {
             "This record changed. Refresh before trying again.",
         ))
     }
+}
+
+/// Retained Company-IT authority fact (`it` in `taskCommand`):
+/// directory-manage permission with no selected branch or
+/// department workspace.
+fn company_it(actor: &CalendarActor) -> bool {
+    actor.has_permission("iam.directory.manage")
+        && actor.branch_id.is_none()
+        && actor.department_id.is_none()
 }
 
 /// Organization scope for one actor: the retained node list plus the
@@ -454,11 +477,116 @@ fn utc_timestamp_text(epoch_ms: i64) -> String {
 pub type CalendarReadFuture<'a> =
     Pin<Box<dyn Future<Output = Result<CalendarHttpReadReply, BusinessError>> + Send + 'a>>;
 
+/// Future returned by one Slice 4 owner-port call.
+pub type CalendarTaskPortFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+
+/// The preparation-task facts the Slice 4 owner ports consume
+/// (the retained `taskCommand` row, without placement fields the
+/// service has already enforced).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CalendarTaskView {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub version: i64,
+    pub privileged: bool,
+    pub assignee_id: Option<String>,
+    pub clearance_type: Option<String>,
+    pub title: String,
+}
+
+impl From<&PreparationTaskRow> for CalendarTaskView {
+    fn from(row: &PreparationTaskRow) -> Self {
+        Self {
+            id: row.id.clone(),
+            kind: row.kind.clone(),
+            status: row.status.clone(),
+            version: row.version,
+            privileged: row.privileged,
+            assignee_id: row.assignee_id.clone(),
+            clearance_type: row.clearance_type.clone(),
+            title: row.title.clone(),
+        }
+    }
+}
+
+/// One validated `shift.reschedule` input for the roster seam.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CalendarShiftReschedule {
+    pub id: String,
+    pub expected_version: i64,
+    pub date: String,
+    pub start_time: String,
+    pub end_time: String,
+    pub reason: String,
+}
+
+/// Cross-owner ports the Slice 4 task branches delegate to: the
+/// people-payroll retirement-clearance gates and attachment binding
+/// (`requireClearancePlan`, `requireClearanceCompletion`,
+/// `prepareAttachmentBinding`, the `write9` retirement notice) and
+/// the roster reschedule (`rescheduleRosterShift`). No Rust port
+/// trait exists in-tree for these owners (OC514 §5.2), so this is
+/// the smallest seam: composition binds an implementation over the
+/// same Holding connection; unbound, clearance branches and shift
+/// reschedules fail closed `CALENDAR_COMMAND_UNAVAILABLE` before
+/// any write, while non-clearance task branches run owner-local.
+pub trait CalendarTaskPorts: Send + Sync {
+    fn clearance_plan<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        task: &'a CalendarTaskView,
+        assignee_id: Option<&'a str>,
+    ) -> CalendarTaskPortFuture<'a, ()>;
+
+    fn clearance_completion<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        task: &'a CalendarTaskView,
+        status: TaskCompletionStatus,
+        reason: &'a str,
+        references: &'a [ClearanceReference],
+    ) -> CalendarTaskPortFuture<'a, ()>;
+
+    fn bind_clearance_attachments<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        task: &'a CalendarTaskView,
+        attachment_set_ids: &'a [String],
+        command_id: &'a str,
+    ) -> CalendarTaskPortFuture<'a, ()>;
+
+    /// Retained `write9`: the retirement-clearance assignment notice
+    /// for a newly assigned clearance task.
+    #[allow(clippy::too_many_arguments)]
+    fn retirement_notice<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        task: &'a CalendarTaskView,
+        assignee_id: &'a str,
+        new_version: i64,
+        now: i64,
+    ) -> CalendarTaskPortFuture<'a, ()>;
+
+    fn reschedule_roster_shift<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        shift: &'a CalendarShiftReschedule,
+    ) -> CalendarTaskPortFuture<'a, CalendarCommandReceipt>;
+}
+
 /// Scoped calendar reads bound to one transaction, one actor and one clock.
 pub struct CalendarService<'a> {
     connection: &'a mut PgConnection,
     actor: CalendarActor,
     clock: Arc<dyn Clock + Send + Sync>,
+    task_ports: Option<Arc<dyn CalendarTaskPorts>>,
 }
 
 impl<'a> CalendarService<'a> {
@@ -471,7 +599,15 @@ impl<'a> CalendarService<'a> {
             connection,
             actor,
             clock,
+            task_ports: None,
         }
+    }
+
+    /// Bind the Slice 4 owner ports (clearance, attachment binding,
+    /// roster). Unbound services fail those branches closed.
+    pub fn with_task_ports(mut self, ports: Arc<dyn CalendarTaskPorts>) -> Self {
+        self.task_ports = Some(ports);
+        self
     }
 
     pub fn actor(&self) -> &CalendarActor {
@@ -2104,6 +2240,407 @@ impl<'a> CalendarService<'a> {
         Ok(())
     }
 
+    /// Slice 4 dispatch: `task.plan`, `task.complete` and
+    /// `task.reschedule` (the retained delegation to the plan body
+    /// with the stored assignee/responsibility), in the retained
+    /// order — receipt replay first, then access, the shared
+    /// `taskCommand` guards, the per-action branch, the `write57`
+    /// history row, and the shared receipt commit. Clearance
+    /// branches delegate their gates to the bound
+    /// [`CalendarTaskPorts`]; unbound they fail closed before any
+    /// write. The caller owns the transaction.
+    pub async fn write_task(
+        &mut self,
+        kind: &CalendarCommandKind,
+        key: &str,
+    ) -> Result<CalendarCommandReceipt, BusinessError> {
+        let operation = kind.operation();
+        let record_id = kind.record_id(key);
+        let now = self.clock.now().get();
+        let actor = self.actor.clone();
+        let fingerprint = command_fingerprint(&actor, &operation, &record_id, kind);
+        if let Some(receipt) = self.stored_receipt(key, &fingerprint).await? {
+            return Ok(receipt);
+        }
+        let access = self.access().await?;
+        let result = match kind {
+            CalendarCommandKind::TaskPlan {
+                id,
+                expected_version,
+                due_date,
+                assignee_id,
+                responsibility,
+            } => {
+                self.task_plan_body(
+                    &access,
+                    id,
+                    *expected_version,
+                    due_date.as_deref(),
+                    assignee_id.as_deref(),
+                    responsibility,
+                    &record_id,
+                    now,
+                )
+                .await?
+            }
+            CalendarCommandKind::TaskReschedule {
+                id,
+                expected_version,
+                due_date,
+            } => {
+                let Some((assignee_id, responsibility)) = task_assignee(
+                    &mut *self.connection,
+                    id,
+                    &actor.company_id,
+                )
+                .await
+                .map_err(write_err)?
+                else {
+                    return Err(not_found("Task not found."));
+                };
+                self.task_plan_body(
+                    &access,
+                    id,
+                    *expected_version,
+                    Some(due_date.as_str()),
+                    assignee_id.as_deref(),
+                    &responsibility,
+                    &record_id,
+                    now,
+                )
+                .await?
+            }
+            CalendarCommandKind::TaskComplete {
+                status,
+                reason,
+                references,
+                attachment_set_ids,
+                id,
+                expected_version,
+            } => {
+                self.task_complete_body(
+                    &access,
+                    id,
+                    *expected_version,
+                    *status,
+                    reason,
+                    references,
+                    attachment_set_ids,
+                    &record_id,
+                    key,
+                    now,
+                )
+                .await?
+            }
+            _ => return Err(invalid_action()),
+        };
+        self.finish_command(kind, key, &operation, &record_id, &fingerprint, result, now)
+            .await
+    }
+
+    /// Retained `taskCommand` plan branch, in order: row, placement,
+    /// version and pending guards; clearance plan gate or the
+    /// privileged/`organization.manage` authority split; assignee
+    /// eligibility (`read6` Company-IT probe for privileged tasks,
+    /// `read7` + `eligiblePerson` otherwise); the `write8` update;
+    /// and the `write9` retirement notice on a clearance
+    /// reassignment.
+    #[allow(clippy::too_many_arguments)]
+    async fn task_plan_body(
+        &mut self,
+        access: &CalendarAccess,
+        id: &str,
+        expected_version: i64,
+        due_date: Option<&str>,
+        assignee_id: Option<&str>,
+        responsibility: &str,
+        record_id: &str,
+        now: i64,
+    ) -> Result<CalendarCommandReceipt, BusinessError> {
+        let actor = self.actor.clone();
+        let Some(task) = task_row(&mut *self.connection, id, &actor.company_id)
+            .await
+            .map_err(write_err)?
+        else {
+            return Err(not_found("Task not found."));
+        };
+        Self::require_placement(
+            access,
+            &actor.company_id,
+            task.branch_id.as_deref(),
+            task.department_id.as_deref(),
+        )?;
+        expected(task.version, Some(expected_version))?;
+        if task.status != "pending" {
+            return Err(conflict(
+                "INVALID_TRANSITION",
+                "Only pending preparation tasks can be changed.",
+            ));
+        }
+        let view = CalendarTaskView::from(&task);
+        if task.clearance_type.is_some() {
+            let ports = self.task_ports.clone().ok_or_else(command_unavailable)?;
+            ports
+                .clearance_plan(&mut *self.connection, &actor, &view, assignee_id)
+                .await?;
+            if due_date.is_none() {
+                return Err(BusinessError::invalid(
+                    "CLEARANCE_DUE_DATE",
+                    "Clearance tasks need a due date.",
+                ));
+            }
+        } else if task.privileged || !actor.has_permission("organization.manage") {
+            if !company_it(&actor) {
+                return Err(forbidden(
+                    "This preparation task requires Company IT authority.",
+                ));
+            }
+            self.need_permission("iam.directory.manage").await?;
+        } else {
+            self.need_permission("organization.manage").await?;
+        }
+        if let Some(assignee) = assignee_id
+            && task.clearance_type.is_none()
+        {
+            if task.privileged {
+                let authority = command_authority_exists(
+                    &mut *self.connection,
+                    &actor.company_id,
+                    assignee,
+                    now,
+                )
+                .await
+                .map_err(write_err)?;
+                if !authority {
+                    return Err(BusinessError::invalid(
+                        "CALENDAR_ASSIGNEE",
+                        "Access and directory tasks require an active Company IT assignee.",
+                    ));
+                }
+            } else {
+                let Some(person_id) =
+                    person_id_by_user(&mut *self.connection, &actor.company_id, assignee)
+                        .await
+                        .map_err(write_err)?
+                else {
+                    return Err(BusinessError::invalid(
+                        "CALENDAR_ASSIGNEE",
+                        "Choose an active staff assignee in this Company.",
+                    ));
+                };
+                self.eligible_person(access, &person_id, false).await?;
+            }
+        }
+        prep_task_reschedule(
+            &mut *self.connection,
+            due_date,
+            assignee_id,
+            responsibility,
+            now,
+            id,
+            &actor.company_id,
+        )
+        .await
+        .map_err(write_err)?;
+        if task.clearance_type.is_some()
+            && let Some(assignee) = assignee_id
+            && task.assignee_id.as_deref() != Some(assignee)
+        {
+            let ports = self.task_ports.clone().ok_or_else(command_unavailable)?;
+            ports
+                .retirement_notice(
+                    &mut *self.connection,
+                    &actor,
+                    &view,
+                    assignee,
+                    task.version + 1,
+                    now,
+                )
+                .await?;
+        }
+        Ok(CalendarCommandReceipt {
+            id: record_id.to_owned(),
+            version: task.version + 1,
+            status: "pending".to_owned(),
+            warnings: Vec::new(),
+        })
+    }
+
+    /// Retained `taskCommand` complete branch, in order: the shared
+    /// guards; the position-workflow and not-required gates; the
+    /// clearance completion gate or the assigned-colleague /
+    /// Company-IT split (`read10` same-person probe); the clearance
+    /// attachment binding; and the `write11` completion update.
+    #[allow(clippy::too_many_arguments)]
+    async fn task_complete_body(
+        &mut self,
+        access: &CalendarAccess,
+        id: &str,
+        expected_version: i64,
+        status: TaskCompletionStatus,
+        reason: &str,
+        references: &[ClearanceReference],
+        attachment_set_ids: &[String],
+        record_id: &str,
+        key: &str,
+        now: i64,
+    ) -> Result<CalendarCommandReceipt, BusinessError> {
+        let actor = self.actor.clone();
+        let Some(task) = task_row(&mut *self.connection, id, &actor.company_id)
+            .await
+            .map_err(write_err)?
+        else {
+            return Err(not_found("Task not found."));
+        };
+        Self::require_placement(
+            access,
+            &actor.company_id,
+            task.branch_id.as_deref(),
+            task.department_id.as_deref(),
+        )?;
+        expected(task.version, Some(expected_version))?;
+        if task.status != "pending" {
+            return Err(conflict(
+                "INVALID_TRANSITION",
+                "Only pending preparation tasks can be changed.",
+            ));
+        }
+        let view = CalendarTaskView::from(&task);
+        if task.kind == "position" {
+            return Err(conflict(
+                "PRIVILEGED_WORKFLOW",
+                "Position preparation completes through the access package workflow.",
+            ));
+        }
+        let clearance = task.clearance_type.is_some();
+        if !clearance && status == TaskCompletionStatus::NotRequired {
+            return Err(BusinessError::invalid(
+                "INVALID_TRANSITION",
+                "Not required is available for retirement clearance tasks.",
+            ));
+        }
+        if clearance {
+            let ports = self.task_ports.clone().ok_or_else(command_unavailable)?;
+            ports
+                .clearance_completion(
+                    &mut *self.connection,
+                    &actor,
+                    &view,
+                    status,
+                    reason,
+                    references,
+                )
+                .await?;
+        } else {
+            let needs_it_gate = task.privileged || access.staff_person_id.is_none();
+            let needs_it_gate = if needs_it_gate {
+                true
+            } else {
+                !same_person(
+                    &mut *self.connection,
+                    task.assignee_id.as_deref(),
+                    &actor.user_id,
+                    &actor.company_id,
+                )
+                .await
+                .map_err(write_err)?
+            };
+            if needs_it_gate {
+                if !company_it(&actor) {
+                    return Err(forbidden(
+                        "Only the assigned colleague can complete this task; IT work requires Company IT authority.",
+                    ));
+                }
+                self.need_permission("iam.directory.manage").await?;
+            }
+        }
+        if clearance && !attachment_set_ids.is_empty() {
+            let ports = self.task_ports.clone().ok_or_else(command_unavailable)?;
+            ports
+                .bind_clearance_attachments(
+                    &mut *self.connection,
+                    &actor,
+                    &view,
+                    attachment_set_ids,
+                    key,
+                )
+                .await?;
+        }
+        let references_json = serde_json::to_string(
+            &references
+                .iter()
+                .map(|reference| json!({"kind": reference.kind.as_str(), "id": reference.id}))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap_or_default();
+        prep_task_complete(
+            &mut *self.connection,
+            status.as_str(),
+            reason,
+            &references_json,
+            &actor.user_id,
+            now,
+            id,
+            &actor.company_id,
+        )
+        .await
+        .map_err(write_err)?;
+        Ok(CalendarCommandReceipt {
+            id: record_id.to_owned(),
+            version: task.version + 1,
+            status: status.as_str().to_owned(),
+            warnings: Vec::new(),
+        })
+    }
+
+    /// Slice 4 shift dispatch: receipt replay first, then access,
+    /// then the bound roster port (`rescheduleRosterShift` in the
+    /// retained dispatch), the `write57` history row, and the
+    /// shared receipt commit. Unbound, it fails closed before any
+    /// write; the roster purchase boundary stays with the port's
+    /// composition binding.
+    pub async fn write_shift_reschedule(
+        &mut self,
+        kind: &CalendarCommandKind,
+        key: &str,
+    ) -> Result<CalendarCommandReceipt, BusinessError> {
+        let operation = kind.operation();
+        let record_id = kind.record_id(key);
+        let now = self.clock.now().get();
+        let actor = self.actor.clone();
+        let fingerprint = command_fingerprint(&actor, &operation, &record_id, kind);
+        if let Some(receipt) = self.stored_receipt(key, &fingerprint).await? {
+            return Ok(receipt);
+        }
+        let _access = self.access().await?;
+        let result = match kind {
+            CalendarCommandKind::ShiftReschedule {
+                id,
+                expected_version,
+                date,
+                start_time,
+                end_time,
+                reason,
+            } => {
+                let ports = self.task_ports.clone().ok_or_else(command_unavailable)?;
+                let input = CalendarShiftReschedule {
+                    id: id.clone(),
+                    expected_version: *expected_version,
+                    date: date.clone(),
+                    start_time: start_time.clone(),
+                    end_time: end_time.clone(),
+                    reason: reason.clone(),
+                };
+                ports
+                    .reschedule_roster_shift(&mut *self.connection, &actor, &input)
+                    .await?
+            }
+            _ => return Err(invalid_action()),
+        };
+        self.finish_command(kind, key, &operation, &record_id, &fingerprint, result, now)
+            .await
+    }
+
     /// Local `YYYY-MM-DDTHH:MM` renderings of two instants in
     /// `timezone` (`wp_cal_read_01`): the instant binds travel as UTC
     /// timestamps through the `AT TIME ZONE 'UTC'` leg, then render
@@ -2513,6 +3050,37 @@ mod tests {
         actor.permissions = Vec::new();
         actor.role = Some("viewer".into());
         assert!(!actor.has_permission("calendar.announcements.publish"));
+    }
+
+    #[test]
+    fn task_permission_fallbacks_match_the_live_catalog_roles() {
+        let mut directory_actor = actor();
+        directory_actor.role = Some("it_admin".into());
+        // Holding scope from the catalog; an absent scope kind keeps
+        // the retained scope-check pass-through.
+        assert!(directory_actor.has_permission("iam.directory.manage"));
+        assert!(!directory_actor.has_permission("organization.manage"));
+        directory_actor.assignment_scope = Some("branch".into());
+        assert!(!directory_actor.has_permission("iam.directory.manage"));
+
+        let mut org_actor = actor();
+        org_actor.role = Some("hr_admin".into());
+        assert!(org_actor.has_permission("organization.manage"));
+        assert!(!org_actor.has_permission("iam.directory.manage"));
+        // A present snapshot list replaces the fallback entirely.
+        org_actor.permissions = vec!["organization.manage".into()];
+        assert!(org_actor.has_permission("organization.manage"));
+        assert!(!org_actor.has_permission("iam.directory.manage"));
+
+        // Company-IT fact: permission plus no selected workspace.
+        let mut it_actor = actor();
+        it_actor.permissions = vec!["iam.directory.manage".into()];
+        assert!(company_it(&it_actor));
+        it_actor.branch_id = Some("branch-1".into());
+        assert!(!company_it(&it_actor));
+        it_actor.branch_id = None;
+        it_actor.department_id = Some("dept-1".into());
+        assert!(!company_it(&it_actor));
     }
 
     #[test]

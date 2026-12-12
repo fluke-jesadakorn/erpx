@@ -3,9 +3,11 @@
 //! calendar-post-w24.md` §3.2), Slice 1 announcements
 //! (`announcement.save`, `announcement.reschedule`,
 //! `announcement.status`), Slice 2 invitation responses
-//! (`appointment.respond`, `appointment.reminder.set`) plus Slice 3
+//! (`appointment.respond`, `appointment.reminder.set`), Slice 3
 //! appointment lifecycle (`appointment.save`, `appointment.reschedule`,
-//! `appointment.status`).
+//! `appointment.status`) and Slice 4 preparation tasks and roster
+//! shifts (`task.plan`, `task.complete`, `task.reschedule`,
+//! `shift.reschedule`, OC514 §5.1).
 //!
 //! Parsing mirrors the retained zod members in
 //! `modules/work-projection/ui/src/lib/calendar-domain.ts`
@@ -204,10 +206,58 @@ pub struct AppointmentRecurrence {
     pub until_date: Option<String>,
 }
 
+/// The retained `task.complete` status enum (`clearanceCompletion`
+/// in `people-payroll-ui/lib/retirement`), defaulting to
+/// `completed`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TaskCompletionStatus {
+    #[default]
+    Completed,
+    NotRequired,
+}
+
+impl TaskCompletionStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TaskCompletionStatus::Completed => "completed",
+            TaskCompletionStatus::NotRequired => "not_required",
+        }
+    }
+}
+
+/// The retained clearance reference `kind` enum (strict object).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClearanceReferenceKind {
+    Payroll,
+    Expense,
+    Invoice,
+    Journal,
+}
+
+impl ClearanceReferenceKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ClearanceReferenceKind::Payroll => "payroll",
+            ClearanceReferenceKind::Expense => "expense",
+            ClearanceReferenceKind::Invoice => "invoice",
+            ClearanceReferenceKind::Journal => "journal",
+        }
+    }
+}
+
+/// One validated clearance reference (`kind` + `id`, strict).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClearanceReference {
+    pub kind: ClearanceReferenceKind,
+    pub id: String,
+}
+
 /// One validated calendar command (Slice 1 announcements, Slice 2
-/// invitation responses, Slice 3 appointment lifecycle). Every other
-/// calendar action stays with the retained TypeScript
-/// `calendarCommand` until its own slice lands.
+/// invitation responses, Slice 3 appointment lifecycle, Slice 4
+/// preparation tasks and roster shifts). All twelve retained actions
+/// parse here; transport (HTTP subpaths, gateway templates) and the
+/// people-preparation / roster purchase boundaries stay with their
+/// own slices (OC514 §5.3–5).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CalendarCommandKind {
     AnnouncementSave {
@@ -281,6 +331,41 @@ pub enum CalendarCommandKind {
         occurrence_id: Option<String>,
         scope: Option<ChangeScope>,
     },
+    TaskPlan {
+        id: String,
+        expected_version: i64,
+        /// JSON `null` (clear the due date) is `None`; the member
+        /// itself is required.
+        due_date: Option<String>,
+        /// JSON `null` (unassign) is `None`; the member itself is
+        /// required.
+        assignee_id: Option<String>,
+        responsibility: String,
+    },
+    /// Field order matches the retained schema shape
+    /// (`...clearanceCompletion, id, expectedVersion`): the
+    /// completion members precede `id` in the fingerprint.
+    TaskComplete {
+        status: TaskCompletionStatus,
+        reason: String,
+        references: Vec<ClearanceReference>,
+        attachment_set_ids: Vec<String>,
+        id: String,
+        expected_version: i64,
+    },
+    TaskReschedule {
+        id: String,
+        expected_version: i64,
+        due_date: String,
+    },
+    ShiftReschedule {
+        id: String,
+        expected_version: i64,
+        date: String,
+        start_time: String,
+        end_time: String,
+        reason: String,
+    },
 }
 
 impl CalendarCommandKind {
@@ -294,6 +379,10 @@ impl CalendarCommandKind {
             CalendarCommandKind::AppointmentSave { .. } => "appointment.save",
             CalendarCommandKind::AppointmentReschedule { .. } => "appointment.reschedule",
             CalendarCommandKind::AppointmentStatusChange { .. } => "appointment.status",
+            CalendarCommandKind::TaskPlan { .. } => "task.plan",
+            CalendarCommandKind::TaskComplete { .. } => "task.complete",
+            CalendarCommandKind::TaskReschedule { .. } => "task.reschedule",
+            CalendarCommandKind::ShiftReschedule { .. } => "shift.reschedule",
         }
     }
 
@@ -311,7 +400,11 @@ impl CalendarCommandKind {
             | CalendarCommandKind::AppointmentRespond { id, .. }
             | CalendarCommandKind::AppointmentReminderSet { id, .. }
             | CalendarCommandKind::AppointmentReschedule { id, .. }
-            | CalendarCommandKind::AppointmentStatusChange { id, .. } => Some(id.as_str()),
+            | CalendarCommandKind::AppointmentStatusChange { id, .. }
+            | CalendarCommandKind::TaskPlan { id, .. }
+            | CalendarCommandKind::TaskComplete { id, .. }
+            | CalendarCommandKind::TaskReschedule { id, .. }
+            | CalendarCommandKind::ShiftReschedule { id, .. } => Some(id.as_str()),
         }
     }
 
@@ -334,6 +427,11 @@ impl CalendarCommandKind {
             CalendarCommandKind::AppointmentStatusChange { status, .. } => {
                 format!("{}.{}", self.action(), status.as_str())
             }
+            // The retained parsed input always carries `status`
+            // (zod default), so the history action always suffixes.
+            CalendarCommandKind::TaskComplete { status, .. } => {
+                format!("{}.{}", self.action(), status.as_str())
+            }
             _ => self.action().to_owned(),
         }
     }
@@ -341,7 +439,10 @@ impl CalendarCommandKind {
     /// Purchase purpose from the retained `calendarCommandPurpose`
     /// rule: `announcement.save`, `appointment.save`, a publish
     /// transition and a non-null reminder set are `new-work`;
-    /// everything else here settles existing work.
+    /// everything else here settles existing work. The Slice 4
+    /// kinds never enter the manual `work.calendar` boundary: the
+    /// retained people-preparation and roster wrappers both settle
+    /// existing work (`purpose: "settle-existing"`).
     pub fn is_new_work(&self) -> bool {
         match self {
             CalendarCommandKind::AnnouncementSave { .. }
@@ -353,7 +454,11 @@ impl CalendarCommandKind {
             CalendarCommandKind::AnnouncementReschedule { .. }
             | CalendarCommandKind::AppointmentRespond { .. }
             | CalendarCommandKind::AppointmentReschedule { .. }
-            | CalendarCommandKind::AppointmentStatusChange { .. } => false,
+            | CalendarCommandKind::AppointmentStatusChange { .. }
+            | CalendarCommandKind::TaskPlan { .. }
+            | CalendarCommandKind::TaskComplete { .. }
+            | CalendarCommandKind::TaskReschedule { .. }
+            | CalendarCommandKind::ShiftReschedule { .. } => false,
         }
     }
 
@@ -583,6 +688,85 @@ impl CalendarCommandKind {
                 if let Some(scope) = scope {
                     fields.push(format!("\"scope\":{}", text(scope.as_str())));
                 }
+            }
+            CalendarCommandKind::TaskPlan {
+                id,
+                expected_version,
+                due_date,
+                assignee_id,
+                responsibility,
+            } => {
+                fields.push(format!("\"id\":{}", text(id)));
+                fields.push(format!("\"expectedVersion\":{expected_version}"));
+                match due_date {
+                    Some(date) => fields.push(format!("\"dueDate\":{}", text(date))),
+                    None => fields.push("\"dueDate\":null".to_owned()),
+                }
+                match assignee_id {
+                    Some(assignee) => {
+                        fields.push(format!("\"assigneeId\":{}", text(assignee)))
+                    }
+                    None => fields.push("\"assigneeId\":null".to_owned()),
+                }
+                fields.push(format!("\"responsibility\":{}", text(responsibility)));
+            }
+            CalendarCommandKind::TaskComplete {
+                status,
+                reason,
+                references,
+                attachment_set_ids,
+                id,
+                expected_version,
+            } => {
+                // Schema shape order: the spread clearance members
+                // precede `id`/`expectedVersion`; zod defaults
+                // materialize all four members into the fingerprint.
+                fields.push(format!("\"status\":{}", text(status.as_str())));
+                fields.push(format!("\"reason\":{}", text(reason)));
+                let entries = references
+                    .iter()
+                    .map(|reference| {
+                        format!(
+                            "{{\"kind\":{},\"id\":{}}}",
+                            text(reference.kind.as_str()),
+                            text(&reference.id)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                fields.push(format!("\"references\":[{entries}]"));
+                let sets = attachment_set_ids
+                    .iter()
+                    .map(|set| text(set))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                fields.push(format!("\"attachmentSetIds\":[{sets}]"));
+                fields.push(format!("\"id\":{}", text(id)));
+                fields.push(format!("\"expectedVersion\":{expected_version}"));
+            }
+            CalendarCommandKind::TaskReschedule {
+                id,
+                expected_version,
+                due_date,
+            } => {
+                fields.push(format!("\"id\":{}", text(id)));
+                fields.push(format!("\"expectedVersion\":{expected_version}"));
+                fields.push(format!("\"dueDate\":{}", text(due_date)));
+            }
+            CalendarCommandKind::ShiftReschedule {
+                id,
+                expected_version,
+                date,
+                start_time,
+                end_time,
+                reason,
+            } => {
+                fields.push(format!("\"id\":{}", text(id)));
+                fields.push(format!("\"expectedVersion\":{expected_version}"));
+                fields.push(format!("\"date\":{}", text(date)));
+                fields.push(format!("\"startTime\":{}", text(start_time)));
+                fields.push(format!("\"endTime\":{}", text(end_time)));
+                fields.push(format!("\"reason\":{}", text(reason)));
             }
         }
         format!("{{{}}}", fields.join(","))
@@ -973,6 +1157,109 @@ fn parse_recurrence(raw: &Value) -> Result<AppointmentRecurrence, BusinessError>
     })
 }
 
+/// The retained `task.plan` responsibility member: required,
+/// trimmed, at most 300 UTF-16 units, empty allowed (no zod min).
+fn required_responsibility(
+    object: &serde_json::Map<String, Value>,
+) -> Result<String, BusinessError> {
+    let text = object
+        .get("responsibility")
+        .and_then(Value::as_str)
+        .ok_or_else(|| validation("Required"))?;
+    let trimmed = js_trim(text);
+    if utf16_len(trimmed) > 300 {
+        return Err(validation("Required"));
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// The retained nullable ISO-date member (`task.plan` `dueDate`):
+/// the key must be present; JSON `null` is `None`.
+fn required_nullable_date(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+) -> Result<Option<String>, BusinessError> {
+    match object.get(name) {
+        Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .filter(|text| is_iso_date(text))
+            .map(|text| Some(text.to_owned()))
+            .ok_or_else(|| validation("Required")),
+        None => Err(validation("Required")),
+    }
+}
+
+/// The retained nullable id member (`task.plan` `assigneeId`): the
+/// key must be present; JSON `null` is `None`.
+fn required_nullable_id(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+) -> Result<Option<String>, BusinessError> {
+    match object.get(name) {
+        Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .filter(|text| is_calendar_id(text))
+            .map(|text| Some(text.to_owned()))
+            .ok_or_else(|| validation("Required")),
+        None => Err(validation("Required")),
+    }
+}
+
+/// The retained shift time shape: `^([01]\d|2[0-3]):[0-5]\d$`.
+fn is_shift_time(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 5 || bytes[2] != b':' {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .enumerate()
+        .all(|(index, byte)| index == 2 || byte.is_ascii_digit())
+    {
+        return false;
+    }
+    let hour: u32 = value[0..2].parse().unwrap_or(99);
+    let minute: u32 = value[3..5].parse().unwrap_or(99);
+    hour <= 23 && minute <= 59
+}
+
+fn required_shift_time(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+) -> Result<String, BusinessError> {
+    object
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|text| is_shift_time(text))
+        .map(str::to_owned)
+        .ok_or_else(|| validation("Required"))
+}
+
+/// One strict clearance reference: exactly `kind` and `id`, with
+/// `id` 1..=180 UTF-16 units (no calendar-id charset, no trim).
+fn parse_clearance_reference(raw: &Value) -> Result<ClearanceReference, BusinessError> {
+    let object = raw.as_object().ok_or_else(|| validation("Required"))?;
+    if object.len() != 2 || !object.contains_key("kind") || !object.contains_key("id") {
+        return Err(validation("Required"));
+    }
+    let kind = match object.get("kind").and_then(Value::as_str) {
+        Some("payroll") => ClearanceReferenceKind::Payroll,
+        Some("expense") => ClearanceReferenceKind::Expense,
+        Some("invoice") => ClearanceReferenceKind::Invoice,
+        Some("journal") => ClearanceReferenceKind::Journal,
+        _ => return Err(validation("Required")),
+    };
+    let id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty() && utf16_len(text) <= 180)
+        .map(str::to_owned)
+        .ok_or_else(|| validation("Required"))?;
+    Ok(ClearanceReference { kind, id })
+}
+
 fn date_range(start: &str, end: &str) -> Result<(), BusinessError> {
     if end < start {
         return Err(validation(
@@ -984,8 +1271,8 @@ fn date_range(start: &str, end: &str) -> Result<(), BusinessError> {
 
 /// Parse one calendar command object. The caller has already run
 /// the transport guards (product policy, then the per-resource prefix
-/// check); an action outside Slices 1–3 fails closed here as
-/// `INVALID_CALENDAR_ACTION` rather than dispatching.
+/// check); an action outside the twelve retained members fails
+/// closed here as `INVALID_CALENDAR_ACTION` rather than dispatching.
 pub fn parse_calendar_command(raw: &Value) -> Result<CalendarCommandKind, BusinessError> {
     let object = raw.as_object().ok_or_else(|| {
         BusinessError::invalid(
@@ -1232,6 +1519,89 @@ pub fn parse_calendar_command(raw: &Value) -> Result<CalendarCommandKind, Busine
                 scope,
             })
         }
+        Some("task.reschedule") => {
+            let id = required_id(object, "id")?;
+            let expected_version = required_version(object)?;
+            let due_date = required_date(object, "dueDate")?;
+            Ok(CalendarCommandKind::TaskReschedule {
+                id,
+                expected_version,
+                due_date,
+            })
+        }
+        Some("shift.reschedule") => {
+            let id = required_id(object, "id")?;
+            let expected_version = required_version(object)?;
+            let date = required_date(object, "date")?;
+            let start_time = required_shift_time(object, "startTime")?;
+            let end_time = required_shift_time(object, "endTime")?;
+            let reason = trimmed_with_default(object, "reason", 1000)?;
+            Ok(CalendarCommandKind::ShiftReschedule {
+                id,
+                expected_version,
+                date,
+                start_time,
+                end_time,
+                reason,
+            })
+        }
+        Some("task.plan") => {
+            let id = required_id(object, "id")?;
+            let expected_version = required_version(object)?;
+            let due_date = required_nullable_date(object, "dueDate")?;
+            let assignee_id = required_nullable_id(object, "assigneeId")?;
+            let responsibility = required_responsibility(object)?;
+            Ok(CalendarCommandKind::TaskPlan {
+                id,
+                expected_version,
+                due_date,
+                assignee_id,
+                responsibility,
+            })
+        }
+        Some("task.complete") => {
+            // Schema shape order: spread clearance members first.
+            let status = match object.get("status") {
+                None => TaskCompletionStatus::Completed,
+                Some(value) => match value.as_str() {
+                    Some("completed") => TaskCompletionStatus::Completed,
+                    Some("not_required") => TaskCompletionStatus::NotRequired,
+                    _ => return Err(validation("Required")),
+                },
+            };
+            let reason = trimmed_with_default(object, "reason", 2000)?;
+            let references = match object.get("references") {
+                None => Vec::new(),
+                Some(Value::Array(items)) if items.len() <= 30 => items
+                    .iter()
+                    .map(parse_clearance_reference)
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => return Err(validation("Required")),
+            };
+            let attachment_set_ids = match object.get("attachmentSetIds") {
+                None => Vec::new(),
+                Some(Value::Array(items)) if items.len() <= 20 => items
+                    .iter()
+                    .map(|item| {
+                        item.as_str()
+                            .filter(|text| !text.is_empty())
+                            .map(str::to_owned)
+                            .ok_or_else(|| validation("Required"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => return Err(validation("Required")),
+            };
+            let id = required_id(object, "id")?;
+            let expected_version = required_version(object)?;
+            Ok(CalendarCommandKind::TaskComplete {
+                status,
+                reason,
+                references,
+                attachment_set_ids,
+                id,
+                expected_version,
+            })
+        }
         _ => Err(BusinessError::invalid(
             "INVALID_CALENDAR_ACTION",
             "Use an action for this calendar resource.",
@@ -1383,9 +1753,9 @@ mod tests {
         }))
         .unwrap_err();
         assert_eq!(error.code, "VALIDATION_FAILED");
-        // Non-Slice-1/2/3 actions never dispatch from the domain parser.
+        // Unknown actions never dispatch from the domain parser.
         for raw in [
-            json!({"action":"task.plan"}),
+            json!({"action":"task.delete"}),
             json!({"id":"a1"}),
             json!(["announcement.save"]),
         ] {
@@ -1692,6 +2062,202 @@ mod tests {
             assert_eq!(error.code, "VALIDATION_FAILED", "{raw}");
             assert_eq!(error.message, message, "{raw}");
         }
+    }
+
+    #[test]
+    fn task_and_shift_kinds_parse_with_purposes_and_fingerprints() {
+        let plan = parse_calendar_command(&json!({
+            "action": "task.plan", "id": "task-1", "expectedVersion": 2,
+            "dueDate": "2026-12-20", "assigneeId": "user-9",
+            "responsibility": "  HR review ", "surprise": true
+        }))
+        .unwrap();
+        assert_eq!(
+            plan,
+            CalendarCommandKind::TaskPlan {
+                id: "task-1".into(),
+                expected_version: 2,
+                due_date: Some("2026-12-20".into()),
+                assignee_id: Some("user-9".into()),
+                responsibility: "HR review".into(),
+            }
+        );
+        assert_eq!(plan.action(), "task.plan");
+        assert_eq!(plan.operation(), "calendar.task.plan");
+        assert_eq!(plan.supplied_id(), Some("task-1"));
+        assert!(!plan.is_new_work());
+        assert_eq!(plan.history_action(), "task.plan");
+        assert_eq!(
+            plan.fingerprint_input_json(),
+            r#"{"action":"task.plan","id":"task-1","expectedVersion":2,"dueDate":"2026-12-20","assigneeId":"user-9","responsibility":"HR review"}"#
+        );
+
+        // Nullable members stay explicit nulls in the fingerprint.
+        let unplanned = parse_calendar_command(&json!({
+            "action": "task.plan", "id": "task-1", "expectedVersion": 2,
+            "dueDate": null, "assigneeId": null, "responsibility": ""
+        }))
+        .unwrap();
+        assert_eq!(
+            unplanned.fingerprint_input_json(),
+            r#"{"action":"task.plan","id":"task-1","expectedVersion":2,"dueDate":null,"assigneeId":null,"responsibility":""}"#
+        );
+
+        let reschedule = parse_calendar_command(&json!({
+            "action": "task.reschedule", "id": "task-1", "expectedVersion": 3,
+            "dueDate": "2027-01-05"
+        }))
+        .unwrap();
+        assert_eq!(reschedule.action(), "task.reschedule");
+        assert!(!reschedule.is_new_work());
+        assert_eq!(reschedule.history_action(), "task.reschedule");
+        assert_eq!(
+            reschedule.fingerprint_input_json(),
+            r#"{"action":"task.reschedule","id":"task-1","expectedVersion":3,"dueDate":"2027-01-05"}"#
+        );
+
+        let shift = parse_calendar_command(&json!({
+            "action": "shift.reschedule", "id": "shift-1", "expectedVersion": 4,
+            "date": "2026-12-21", "startTime": "09:00", "endTime": "17:30"
+        }))
+        .unwrap();
+        assert_eq!(shift.action(), "shift.reschedule");
+        assert!(!shift.is_new_work());
+        assert_eq!(shift.history_action(), "shift.reschedule");
+        // The zod reason default materializes into the fingerprint.
+        assert_eq!(
+            shift.fingerprint_input_json(),
+            r#"{"action":"shift.reschedule","id":"shift-1","expectedVersion":4,"date":"2026-12-21","startTime":"09:00","endTime":"17:30","reason":""}"#
+        );
+        let shift_reason = parse_calendar_command(&json!({
+            "action": "shift.reschedule", "id": "shift-1", "expectedVersion": 4,
+            "date": "2026-12-21", "startTime": "09:00", "endTime": "17:30",
+            "reason": "  Cover swap  "
+        }))
+        .unwrap();
+        assert!(shift_reason
+            .fingerprint_input_json()
+            .contains(r#""reason":"Cover swap""#));
+    }
+
+    #[test]
+    fn task_complete_parses_clearance_defaults_and_references() {
+        // Absent clearance members materialize their zod defaults.
+        let minimal = parse_calendar_command(&json!({
+            "action": "task.complete", "id": "task-1", "expectedVersion": 5
+        }))
+        .unwrap();
+        assert_eq!(
+            minimal,
+            CalendarCommandKind::TaskComplete {
+                status: TaskCompletionStatus::Completed,
+                reason: String::new(),
+                references: Vec::new(),
+                attachment_set_ids: Vec::new(),
+                id: "task-1".into(),
+                expected_version: 5,
+            }
+        );
+        assert!(!minimal.is_new_work());
+        assert_eq!(minimal.history_action(), "task.complete.completed");
+        assert_eq!(
+            minimal.fingerprint_input_json(),
+            r#"{"action":"task.complete","status":"completed","reason":"","references":[],"attachmentSetIds":[],"id":"task-1","expectedVersion":5}"#
+        );
+
+        let full = parse_calendar_command(&json!({
+            "action": "task.complete",
+            "status": "not_required",
+            "reason": "  Reviewed  ",
+            "references": [{"kind": "payroll", "id": "run-1"}, {"kind": "expense", "id": "exp 1"}],
+            "attachmentSetIds": ["set-1"],
+            "id": "task-1", "expectedVersion": 6
+        }))
+        .unwrap();
+        assert_eq!(full.history_action(), "task.complete.not_required");
+        assert_eq!(
+            full.fingerprint_input_json(),
+            r#"{"action":"task.complete","status":"not_required","reason":"Reviewed","references":[{"kind":"payroll","id":"run-1"},{"kind":"expense","id":"exp 1"}],"attachmentSetIds":["set-1"],"id":"task-1","expectedVersion":6}"#
+        );
+    }
+
+    #[test]
+    fn task_and_shift_kinds_reject_invalid_members() {
+        let cases = [
+            // Bare actions reach member validation, not the action fence.
+            json!({"action":"task.plan"}),
+            json!({"action":"task.complete"}),
+            json!({"action":"task.reschedule"}),
+            json!({"action":"shift.reschedule"}),
+            // task.plan: nullable keys must be present, ids/dates keep
+            // the retained shapes, responsibility is capped.
+            json!({"action":"task.plan","id":"t1","expectedVersion":1,"assigneeId":null,"responsibility":"R"}),
+            json!({"action":"task.plan","id":"t1","expectedVersion":1,"dueDate":"2026-12-01","responsibility":"R"}),
+            json!({"action":"task.plan","id":"t1","expectedVersion":1,"dueDate":"2026-02-30","assigneeId":null,"responsibility":"R"}),
+            json!({"action":"task.plan","id":"t1","expectedVersion":1,"dueDate":null,"assigneeId":"bad id","responsibility":"R"}),
+            json!({"action":"task.plan","id":"t1","expectedVersion":0,"dueDate":null,"assigneeId":null,"responsibility":"R"}),
+            json!({"action":"task.plan","id":"t1","expectedVersion":1,"dueDate":null,"assigneeId":null}),
+            // task.reschedule: dueDate is a required real date.
+            json!({"action":"task.reschedule","id":"t1","expectedVersion":1,"dueDate":null}),
+            json!({"action":"task.reschedule","id":"t1","expectedVersion":1,"dueDate":"2026-13-01"}),
+            // shift.reschedule: HH:MM shape bounds both times.
+            json!({"action":"shift.reschedule","id":"s1","expectedVersion":1,"date":"2026-12-01","startTime":"24:00","endTime":"17:00"}),
+            json!({"action":"shift.reschedule","id":"s1","expectedVersion":1,"date":"2026-12-01","startTime":"9:00","endTime":"17:00"}),
+            json!({"action":"shift.reschedule","id":"s1","expectedVersion":1,"date":"2026-12-01","startTime":"09:00","endTime":"17:60"}),
+            json!({"action":"shift.reschedule","id":"s1","expectedVersion":1,"date":"2026-12-01","startTime":"09:00"}),
+            // task.complete: status enum, strict references, set ids.
+            json!({"action":"task.complete","status":"done","id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","status":null,"id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","references":[{"kind":"payroll","id":"r1","extra":1}],"id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","references":[{"kind":"other","id":"r1"}],"id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","references":[{"kind":"payroll","id":""}],"id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","references":[{"kind":"payroll"}],"id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","references":"r1","id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","attachmentSetIds":[""],"id":"t1","expectedVersion":1}),
+            json!({"action":"task.complete","attachmentSetIds":[1],"id":"t1","expectedVersion":1}),
+        ];
+        for raw in cases {
+            let error = parse_calendar_command(&raw).unwrap_err();
+            assert_eq!(error.code, "VALIDATION_FAILED", "{raw}");
+            assert_eq!(error.message, "Required", "{raw}");
+        }
+        let long_responsibility = "x".repeat(301);
+        let error = parse_calendar_command(&json!({
+            "action":"task.plan","id":"t1","expectedVersion":1,
+            "dueDate":null,"assigneeId":null,"responsibility":long_responsibility
+        }))
+        .unwrap_err();
+        assert_eq!(error.code, "VALIDATION_FAILED");
+        let long_reason = "x".repeat(1001);
+        let error = parse_calendar_command(&json!({
+            "action":"shift.reschedule","id":"s1","expectedVersion":1,
+            "date":"2026-12-01","startTime":"09:00","endTime":"17:00","reason":long_reason
+        }))
+        .unwrap_err();
+        assert_eq!(error.code, "VALIDATION_FAILED");
+        let long_clearance_reason = "x".repeat(2001);
+        let error = parse_calendar_command(&json!({
+            "action":"task.complete","reason":long_clearance_reason,
+            "id":"t1","expectedVersion":1
+        }))
+        .unwrap_err();
+        assert_eq!(error.code, "VALIDATION_FAILED");
+        let many_refs: Vec<Value> = (0..31)
+            .map(|index| json!({"kind":"payroll","id":format!("r{index}")}))
+            .collect();
+        let error = parse_calendar_command(&json!({
+            "action":"task.complete","references":many_refs,
+            "id":"t1","expectedVersion":1
+        }))
+        .unwrap_err();
+        assert_eq!(error.code, "VALIDATION_FAILED");
+        let many_sets: Vec<Value> = (0..21).map(|index| json!(format!("set-{index}"))).collect();
+        let error = parse_calendar_command(&json!({
+            "action":"task.complete","attachmentSetIds":many_sets,
+            "id":"t1","expectedVersion":1
+        }))
+        .unwrap_err();
+        assert_eq!(error.code, "VALIDATION_FAILED");
     }
 
     #[test]

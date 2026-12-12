@@ -28,4 +28,7 @@ pub use crate::adapters::calendar_read_pg::{
     CALENDAR_HISTORY_SQL, CalendarReadCommand, INTERVAL_BOUNDS_SQL, arity, execute_calendar_read,
     supported, validate,
 };
-pub use crate::application::calendar::{CalendarActor, CalendarService, bangkok_today};
+pub use crate::application::calendar::{
+    CalendarActor, CalendarService, CalendarShiftReschedule, CalendarTaskPortFuture,
+    CalendarTaskPorts, CalendarTaskView, bangkok_today,
+};
