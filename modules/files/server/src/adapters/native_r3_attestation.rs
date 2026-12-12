@@ -280,12 +280,19 @@ pub struct PriorAttestation<'a> {
 }
 
 /// Eager owner-service preflight, in the TS service order: generic-target
-/// guard, sanitized-evidence applicability, then the note policy. Confirmation
-/// is the HTTP layer's literal-`true` schema, so the executor always passes
+/// guard, sanitized-evidence applicability, then the note policy, then the
+/// registered attachment-policy lookup (TS `attachmentPolicy(...)` at the
+/// service's policy step, before `authorizeTarget`). Confirmation is the
+/// HTTP layer's literal-`true` schema, so the executor always passes
 /// confirmed. The SQL adapter runs this on the unlocked set image before the
 /// owning-record authority, exactly as the TS service validated before
 /// `authorizeTarget`.
-pub fn preflight_attestation(target_type: &str, note: &str) -> Result<(), BusinessError> {
+pub fn preflight_attestation(
+    target_type: &str,
+    purpose_key: &str,
+    component_kind: &str,
+    note: &str,
+) -> Result<(), BusinessError> {
     if target_type == "project" {
         return Err(BusinessError::new(
             FailureKind::Unavailable,
@@ -305,6 +312,7 @@ pub fn preflight_attestation(target_type: &str, note: &str) -> Result<(), Busine
             "Record a concise review note of 10 to 1,000 characters.",
         )
     })?;
+    crate::domain::attachment_policy::attachment_policy(target_type, purpose_key, component_kind)?;
     Ok(())
 }
 
@@ -434,10 +442,17 @@ pub type AttestationFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Busine
 
 /// Selected work context, resolved by composition from the request's normal
 /// sign-in flow and current assignment. No request value mints this identity.
+/// `assignment_id`, `branch_id` and `department_id` are the gateway-injected
+/// selected-assignment facts the owning-record authority re-reads fresh
+/// (TS `currentAttachmentActor`); composition fills them from the already
+/// injected `x-erpx-context-assignment` / workspace headers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkActor {
     pub company_id: String,
     pub user_id: String,
+    pub assignment_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
 }
 
 pub trait AttestationContext: Send + Sync {
@@ -450,11 +465,18 @@ pub trait AttestationContext: Send + Sync {
 }
 
 /// Exact Files-owned facts presented to the owning-record write authority.
+/// `branch_id`/`department_id` are the set row's scope; `actor_branch_id`/
+/// `actor_department_id` are the selected-assignment scope from the work
+/// context, used by the authority's fresh-assignment re-read and workspace
+/// scope check (TS `assertWorkspaceScope`).
 #[derive(Clone, Debug)]
 pub struct AttestationTarget<'a> {
     pub company_id: &'a str,
     pub branch_id: Option<&'a str>,
     pub department_id: Option<&'a str>,
+    pub assignment_id: &'a str,
+    pub actor_branch_id: Option<&'a str>,
+    pub actor_department_id: Option<&'a str>,
     pub set_id: &'a str,
     pub target_type: &'a str,
     pub target_id: &'a str,
@@ -479,6 +501,9 @@ pub trait AttestationAuthority: Send + Sync {
 pub struct AttestationCommand<'a> {
     pub company_id: &'a str,
     pub user_id: &'a str,
+    pub assignment_id: &'a str,
+    pub branch_id: Option<&'a str>,
+    pub department_id: Option<&'a str>,
     pub set_id: &'a str,
     pub note: &'a str,
     pub command_key: &'a str,
@@ -659,6 +684,9 @@ impl AttestationExecutor for PgAttestationExecutor {
         let authority = self.authority.clone();
         let company = command.company_id.to_owned();
         let user = command.user_id.to_owned();
+        let assignment = command.assignment_id.to_owned();
+        let actor_branch = command.branch_id.map(str::to_owned);
+        let actor_department = command.department_id.map(str::to_owned);
         let set_id = command.set_id.to_owned();
         let note = command.note.to_owned();
         let key = command.command_key.to_owned();
@@ -666,6 +694,9 @@ impl AttestationExecutor for PgAttestationExecutor {
         Box::pin(async move {
             let company = &company;
             let user = &user;
+            let assignment = &assignment;
+            let actor_branch = &actor_branch;
+            let actor_department = &actor_department;
             let set_id = &set_id;
             let note = &note;
             let key = &key;
@@ -675,6 +706,9 @@ impl AttestationExecutor for PgAttestationExecutor {
                     move |connection| {
                         let company = company.to_owned();
                         let user = user.to_owned();
+                        let assignment = assignment.to_owned();
+                        let actor_branch = actor_branch.clone();
+                        let actor_department = actor_department.clone();
                         let set_id = set_id.to_owned();
                         let note = note.to_owned();
                         let key = key.to_owned();
@@ -697,11 +731,19 @@ impl AttestationExecutor for PgAttestationExecutor {
                                 .into());
                             };
                             let before = SetImage::from_row(&before).map_err(|_| inaccessible())?;
-                            preflight_attestation(&before.target_type, note.as_str())?;
+                            preflight_attestation(
+                                &before.target_type,
+                                &before.purpose_key,
+                                &before.component_kind,
+                                note.as_str(),
+                            )?;
                             let target = AttestationTarget {
                                 company_id: company.as_str(),
                                 branch_id: before.branch_id.as_deref(),
                                 department_id: before.department_id.as_deref(),
+                                assignment_id: assignment.as_str(),
+                                actor_branch_id: actor_branch.as_deref(),
+                                actor_department_id: actor_department.as_deref(),
                                 set_id: before.id.as_str(),
                                 target_type: before.target_type.as_str(),
                                 target_id: before.target_id.as_str(),
@@ -1014,6 +1056,9 @@ async fn attest(
             .attest(AttestationCommand {
                 company_id: &actor.company_id,
                 user_id: &actor.user_id,
+                assignment_id: &actor.assignment_id,
+                branch_id: actor.branch_id.as_deref(),
+                department_id: actor.department_id.as_deref(),
                 set_id: &set_id,
                 note: &note,
                 command_key: key,
@@ -1106,22 +1151,33 @@ mod tests {
 
     #[test]
     fn preflight_matches_ts_eager_order_and_codes() {
-        let project = preflight_attestation("project", "short").expect_err("project");
+        let project =
+            preflight_attestation("project", "project_document", "record", "short").expect_err("project");
         assert_eq!(project.code, "NATIVE_PROJECT_FILES_REQUIRED");
         assert_eq!(project.kind, FailureKind::Unavailable);
-        let inapplicable = preflight_attestation("other", "short").expect_err("inapplicable");
+        let inapplicable =
+            preflight_attestation("other", "other_purpose", "record", "short").expect_err("inapplicable");
         assert_eq!(inapplicable.code, "ATTACHMENT_ATTESTATION_NOT_APPLICABLE");
-        let note = preflight_attestation(TARGET, "short").expect_err("note");
+        let note = preflight_attestation(TARGET, "sanitized_review_evidence", "record", "short")
+            .expect_err("note");
         assert_eq!(note.code, "ATTACHMENT_ATTESTATION_NOTE");
         assert_eq!(note.kind, FailureKind::InvalidInput);
-        assert!(preflight_attestation(TARGET, "reviewed all artifacts").is_ok());
-        for target in [
-            "iam_migration",
-            "company_release_acceptance",
-            "people_provision_operation",
-            "company_provisioning",
+        // Policy lookup runs after the note check (TS service order).
+        let policy = preflight_attestation(TARGET, "wrong_purpose", "record", "reviewed all artifacts")
+            .expect_err("policy");
+        assert_eq!(policy.code, "ATTACHMENT_POLICY_UNKNOWN");
+        assert_eq!(policy.kind, FailureKind::InvalidInput);
+        let note_first = preflight_attestation(TARGET, "wrong_purpose", "record", "short")
+            .expect_err("note before policy");
+        assert_eq!(note_first.code, "ATTACHMENT_ATTESTATION_NOTE");
+        assert!(preflight_attestation(TARGET, "sanitized_review_evidence", "record", "reviewed all artifacts").is_ok());
+        for (target, purpose) in [
+            ("iam_migration", "migration_evidence"),
+            ("company_release_acceptance", "sanitized_release_evidence"),
+            ("people_provision_operation", "sanitized_provisioning_evidence"),
+            ("company_provisioning", "sanitized_provisioning_evidence"),
         ] {
-            assert!(preflight_attestation(target, "reviewed all artifacts").is_ok(), "{target}");
+            assert!(preflight_attestation(target, purpose, "record", "reviewed all artifacts").is_ok(), "{target}");
         }
     }
 
@@ -1164,6 +1220,9 @@ mod tests {
                 Ok(WorkActor {
                     company_id: "company".to_owned(),
                     user_id: "user".to_owned(),
+                    assignment_id: "assignment-1".to_owned(),
+                    branch_id: None,
+                    department_id: None,
                 })
             })
         }
