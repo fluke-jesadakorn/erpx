@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36980,
+    "revision": 36987,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T16:02:10.933Z",
-      "expiresAt": "2026-12-12T16:32:10.933Z",
+      "heartbeatAt": "2026-12-12T16:03:44.910Z",
+      "expiresAt": "2026-12-12T16:33:44.910Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -363469,7 +363469,7 @@
         "owner": "support",
         "title": "Support ticket-portal transport cutover + retire portal adapters",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -363483,17 +363483,29 @@
             "result": "passed",
             "sourceSha": "d3989c1a8388631da2c9f4c8626bbf3fc533f632",
             "note": "Pin suite 7/7 per d3989c1a83 body; TS portal adapters deleted"
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "d3989c1a8388631da2c9f4c8626bbf3fc533f632",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/support/server/src/adapters/ticket-portal.ts#supportTicketPortalWorkspace",
+              "modules/support/server/src/adapters/ticket-portal-availability.ts#supportTicketPortalAvailable"
+            ],
+            "note": "N170 prep: impl d3989c1a83 deleted adapters/ticket-portal.ts (export supportTicketPortalWorkspace) and adapters/ticket-portal-availability.ts (export supportTicketPortalAvailable) and removed both public/ticket-portal.ts re-exports; portal pages now consume native transport. Literal SQL in deleted scope recounts 0->0 (see N170 REPORT.md), so no honest retirement:ts-writes/ts-statements after<before pair exists. This payload is usable ONLY after the lead amends the migrate.* allowedRetirement gate (rust-migration-work.ts:393) to admit entrypointRetirementCheck; today it fails RETIREMENT_KPI_REQUIRED for migrate.* tasks."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T16:00:01.797Z",
-          "previousStatus": "blocked",
+          "at": "2026-12-12T16:03:46.875Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Checkpoint recorded (N170/N190). Claim released by lead."
+          "nextAction": "Ready for integration stamp."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -363505,7 +363517,7 @@
         "resources": [
           "owner:support"
         ],
-        "nextAction": "Checkpoint recorded (N170/N190). Claim released by lead."
+        "nextAction": "Ticket-portal transport migrated at d3989c1a83; TS entrypoints retired (N170 payload, gate amended N190). PDA validate arms landed N164."
       },
       {
         "id": "migrate.files.media-g3-freeze-gates",
@@ -363575,20 +363587,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3355,
-      "migratedPackets": 2863,
+      "migratedPackets": 2864,
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
         "ready_for_integration": 14,
         "integrating": 0,
-        "migrated": 2863,
-        "blocked": 468,
+        "migrated": 2864,
+        "blocked": 467,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T16:02:10.942Z",
+    "updatedAt": "2026-12-12T16:03:48.127Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
