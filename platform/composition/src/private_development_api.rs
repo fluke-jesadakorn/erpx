@@ -5071,6 +5071,10 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut crm_command_targets = Vec::new();
         #[cfg(feature = "existing-business")]
+        let mut crm_identity_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut crm_intake_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
         let mut crm_activity_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_activity_workspace_targets = Vec::new();
@@ -5740,6 +5744,34 @@ async fn assemble_checked(
                         )),
                     )),
                 });
+                let crm_intake_backend = Arc::new(crate::crm_intake::CrmIntakeBackend::new(
+                    config.policy.clone(),
+                    Arc::new(FinanceJournalReadScopeHeaders),
+                    Arc::new(crate::crm_intake::CrmIntakeService::new(
+                        authorizer.clone(),
+                        crate::crm_intake::CrmIntakeConfiguration::new(
+                            holding.registration.holding_id.clone(),
+                            company.clone(),
+                        ),
+                        Arc::new(SharedClock(clock.clone())),
+                    )),
+                ));
+                crm_identity_targets.push(
+                    erpx_crm_server::public::accounts_http::CrmAccountCommandHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: crm_intake_backend.clone(),
+                    },
+                );
+                crm_intake_targets.push(
+                    erpx_crm_server::public::leads_intake_http::CrmLeadIntakeHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: crm_intake_backend.clone(),
+                    },
+                );
                 #[cfg(feature = "existing-business")]
                 {
                     let marketing_backend = Arc::new(crate::marketing::MarketingBackend::new(
@@ -10069,6 +10101,20 @@ async fn assemble_checked(
             );
         }
         #[cfg(feature = "existing-business")]
+        if !crm_identity_targets.is_empty() {
+            router = router.merge(
+                crate::crm_intake::crm_account_command_router(crm_identity_targets)
+                    .map_err(|_| "PRIVATE_API_CRM_IDENTITY_ROUTER_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !crm_intake_targets.is_empty() {
+            router = router.merge(
+                crate::crm_intake::crm_lead_intake_router(crm_intake_targets)
+                    .map_err(|_| "PRIVATE_API_CRM_INTAKE_ROUTER_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
         if !crm_work_targets.is_empty() {
             router = router.merge(
                 crate::crm_work::crm_work_router(crm_work_targets)
@@ -13329,6 +13375,28 @@ async fn assemble_checked(
                     .map(|h| (h.host.clone(), h.registration.slug.clone()))
             })
             .collect(),
+        crm_identity_targets: config
+            .crm_companies
+            .keys()
+            .filter_map(|holding_id| {
+                config
+                    .holdings
+                    .iter()
+                    .find(|h| &h.registration.holding_id == holding_id)
+                    .map(|h| (h.host.clone(), h.registration.slug.clone()))
+            })
+            .collect(),
+        crm_intake_targets: config
+            .crm_companies
+            .keys()
+            .filter_map(|holding_id| {
+                config
+                    .holdings
+                    .iter()
+                    .find(|h| &h.registration.holding_id == holding_id)
+                    .map(|h| (h.host.clone(), h.registration.slug.clone()))
+            })
+            .collect(),
         crm_activity_command_targets: config
             .crm_companies
             .keys()
@@ -13658,6 +13726,8 @@ struct Boundary {
     platform_targets: BTreeSet<(String, String)>,
     crm_targets: BTreeSet<(String, String)>,
     crm_command_targets: BTreeSet<(String, String)>,
+    crm_identity_targets: BTreeSet<(String, String)>,
+    crm_intake_targets: BTreeSet<(String, String)>,
     crm_activity_command_targets: BTreeSet<(String, String)>,
     crm_activity_workspace_targets: BTreeSet<(String, String)>,
     quality_work_context_targets: BTreeSet<(String, String)>,
@@ -16187,6 +16257,55 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 .contains(&(host.to_owned(), (*slug).to_owned())),
             _ => false,
         };
+    let crm_identity = request.method() == axum::http::Method::POST
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "crm",
+                "identity",
+                "changes",
+            ] => state
+                .crm_identity_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            _ => false,
+        };
+    let crm_intake = request.method() == axum::http::Method::POST
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            ["", "api", "v1", "holdings", slug, "crm", "leads"] => state
+                .crm_intake_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "crm",
+                "leads",
+                id,
+                "qualification",
+                "changes",
+            ] if !id.is_empty() => state
+                .crm_intake_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            _ => false,
+        };
     let crm_activity_command = request.method() == axum::http::Method::POST
         && match request
             .uri()
@@ -17069,6 +17188,8 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || collaboration_feed
         || collaboration_page
         || crm_command
+        || crm_identity
+        || crm_intake
         || crm_activity_command
         || crm_activity_workspace
         || marketing_command
@@ -17181,6 +17302,8 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || collaboration_feed && request.method() == axum::http::Method::POST
             || field_operations
             || crm_command
+            || crm_identity
+            || crm_intake
             || marketing_command
             || support_ticket
             || support_incident

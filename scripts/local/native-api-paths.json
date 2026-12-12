@@ -127,6 +127,14 @@
       "path": "crm/activities"
     },
     {
+      "method": "POST",
+      "path": "crm/identity/changes"
+    },
+    {
+      "method": "POST",
+      "path": "crm/leads"
+    },
+    {
       "method": "GET",
       "path": "customer-duplicates"
     },
