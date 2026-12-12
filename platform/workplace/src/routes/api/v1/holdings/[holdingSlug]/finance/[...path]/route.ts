@@ -31,7 +31,7 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {createFinanceStarter,financeStarterSchema} from "@erpx/finance-server/public/finance-starter";
-import {createInvoice,createParty,createPayment,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,financeChartListNative,listInvoices,listPayments,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
+import {createInvoice,createParty,createPayment,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,financeChartListNative,listPayments,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
 import {nativeFinanceAging} from '@erpx/finance-server/public/finance-invoice-read';
 import { z } from "zod";
 import {financeDueWorkspace} from "@erpx/finance-server/public/finance-due-drafts";
@@ -237,7 +237,7 @@ export async function GET(request: Request, context: FinanceRouteContext) {
     }
     if (parts[0] === "invoices") {
       if(parts[1])return nativeServiceInvoiceReadback(request,actor,holdingSlug,parts[1]);
-      return Response.json(canonicalDestinationLinks({data:await listInvoices(actor)}));
+      // List arm deleted (N141): gateway pin owns GET finance/invoices (paged contract).
     }
     if(parts[0]==="payables"&&parts.length===2)return nativeSupplierBillDetail(request,actor,holdingSlug,parts[1]);
     if (parts[0] === "payments") {

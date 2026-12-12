@@ -92,16 +92,16 @@ describe('finance catch-all invoices detail cutover', () => {
     expect(branch).toContain('if(parts[1])return nativeServiceInvoiceReadback(request,actor,holdingSlug,parts[1]);');
     expect(branch).not.toContain('getInvoice');
     // Second row (1a(1)): the TS getInvoice arm and its route import are gone;
-    // the invoices list arm stays TS.
+    // the invoices list arm was deleted after the gateway pin (N141).
     expect(route()).not.toContain('getInvoice');
-    expect(route()).toContain('listInvoices(actor)');
+    expect(route()).not.toContain('listInvoices(actor)');
   });
 
-  it('pins the mounted Rust route and the absent gateway template', () => {
+  it('pins the mounted Rust route and the gateway template', () => {
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/invoices/{id}/workspace"');
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('get(invoice_workspace::<C>)');
     expect(read('platform/composition/src/private_development_api.rs')).toContain('finance_journal_read_router(');
-    expect(read('scripts/local/native-api-paths.json')).not.toContain('finance/invoices');
+    expect(read('scripts/local/native-api-paths.json')).toContain('finance/invoices');
     // Generic standalone invoices have no Rust detail read yet: the client
     // validator accepts only field-service receivables and fails closed.
     expect(read('modules/finance/ui/src/adapters/server/native-service-invoice.ts')).toContain("i.source_type!=='field_service'");

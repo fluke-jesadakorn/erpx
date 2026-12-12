@@ -14,12 +14,13 @@ import {nativeWorkflowCommit,replayCommand} from "@erpx/workflow-server/public/c
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {prepareBusinessEvidence} from "@erpx/records-server/public/business-evidence";
-import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createInventoryTransitApplication,type InventoryTransitRepository} from '@erpx/inventory-server/application/transit';import {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,transitWorkItem} from '@erpx/inventory-server/domain/transit';export {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,transitWorkItem} from '@erpx/inventory-server/domain/transit';
+import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createInventoryTransitApplication,type InventoryTransitRepository} from '../inventory-oracle/application-transit';import {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,transitWorkItem} from '@erpx/inventory-server/domain/transit';export {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,transitWorkItem} from '@erpx/inventory-server/domain/transit';
 import {inventoryTransitSources as owner0} from '@erpx/finance-server/public/inventory-transit-sources';
-import {OPEN_PERIOD_GUARD_SQL} from '../../../modules/finance/server/src/adapters/finance-read-tail-r16-sql';
 // Lane 308 retired the finance r46 adapter; guard SQL inlined from its HEAD text.
 const accountChartGuardSql = (tail: string) =>
   `EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=?${tail})`;
+// OPEN_PERIOD_GUARD_SQL was removed from finance-read-tail-r16-sql; literal inlined.
+const OPEN_PERIOD_GUARD_SQL = "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)";
 import {inventoryTransitSources as owner1} from './legacy-transit-notice';
 import {inventoryTransitSources as owner2} from '@erpx/commerce-server/public/inventory-transit-sources';
 import {nativeFilesRead} from '../../../modules/files/server/src/adapters/native-files-command';
