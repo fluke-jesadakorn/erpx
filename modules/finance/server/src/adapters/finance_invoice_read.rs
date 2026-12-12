@@ -1,6 +1,14 @@
 //! Native Finance invoice list and historical aging read. The aging projection
 //! reuses the dated accounting-evidence CTE; mutable workflow status is never
 //! the historical balance authority.
+//!
+//! The public `GET /finance/invoices` wire contract is the paged
+//! [`InvoicePage`] below (30 rows, cursor pagination, `q`/`kind`/`status`/
+//! `queue`/`chartId`/`cursor` filters, Company scope only). It is consumed by
+//! the native invoice presenter (`native-invoice-read.ts` `NativeInvoicePage`)
+//! and must not be reshaped to the plain array returned by the internal
+//! lane-7 invoice-list port (`finance-invoice-read.ts` `invoices`, limit 100,
+//! ten projected columns), which serves server-side readers only.
 use base64::Engine;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -428,6 +436,27 @@ pub async fn read_invoice_aging(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The public wire shape is the paged object, not the lane-7 array port:
+    /// presenters validate `data.items` plus cursor fields and fail closed
+    /// on any other shape.
+    #[test]
+    fn invoice_page_wire_shape_is_paged_not_array() {
+        let page = InvoicePage {
+            items: vec![json!({"id": "i1"})],
+            next_cursor: Some("next".to_owned()),
+            previous_cursor: None,
+            has_more: true,
+        };
+        let value = serde_json::to_value(&page).unwrap();
+        let object = value.as_object().unwrap();
+        assert_eq!(object.len(), 4);
+        for key in ["items", "nextCursor", "previousCursor", "hasMore"] {
+            assert!(object.contains_key(key), "missing {key}");
+        }
+        assert!(object["items"].is_array());
+        assert!(!value.is_array(), "public contract is never a bare array");
+    }
 
     /// The catch-all aging cutover depends on the owner returning the complete
     /// historical row, not a plan a TypeScript caller would execute.

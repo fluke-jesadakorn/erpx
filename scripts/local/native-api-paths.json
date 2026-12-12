@@ -644,6 +644,10 @@
     },
     {
       "method": "GET",
+      "path": "finance/invoices"
+    },
+    {
+      "method": "GET",
       "path": "finance/charts/{id}/accounts"
     },
     {
