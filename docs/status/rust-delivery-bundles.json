@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36797,
+    "revision": 36800,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T12:36:59.832Z",
-      "expiresAt": "2026-12-12T13:06:59.832Z",
+      "heartbeatAt": "2026-12-12T12:38:18.373Z",
+      "expiresAt": "2026-12-12T13:08:18.373Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -362289,8 +362289,15 @@
         "resources": [
           "owner:files"
         ],
-        "status": "ready_for_integration",
-        "claim": null,
+        "status": "integrating",
+        "claim": {
+          "runId": "run-20261212-muse-lead-r3",
+          "agentId": "muse-lead",
+          "claimedAt": "2026-12-12T12:38:19.336Z",
+          "heartbeatAt": "2026-12-12T12:38:19.336Z",
+          "expiresAt": "2026-12-12T13:08:19.336Z",
+          "generation": 351
+        },
         "baseSha": null,
         "implementedCommit": "c377015a2ed4df18fbaa02c28536ad1b90f471e5",
         "lastPushedSha": "8f059b3e0b539c3f7437f5c632a746d8b6fe5004",
@@ -362305,7 +362312,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator resumed goal after accidental pause 2026-12-12: previous run run-20261212-muse-lead-r1 is this same session, heartbeat stopped at lease expiry 07:35Z during pause, WIP partition reviewed (114 dirty files inventoried by slice), active claims are this session own migrate.runtime + derivatives-shared-handler",
+        "blocker": null,
         "nextAction": "Follow-up: regenerate architecture snapshots/turbo after benefits-native-read generator breakage fixed; then mark migrated",
         "handoff": {
           "runId": "run-20261212-muse-lead-r1",
@@ -363060,8 +363067,8 @@
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 19,
-        "integrating": 0,
+        "ready_for_integration": 18,
+        "integrating": 1,
         "migrated": 2853,
         "blocked": 472,
         "deferred": 0,
@@ -363069,7 +363076,7 @@
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T12:37:03.264Z",
+    "updatedAt": "2026-12-12T12:38:19.345Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
