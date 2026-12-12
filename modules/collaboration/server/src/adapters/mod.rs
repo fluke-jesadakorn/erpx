@@ -153,3 +153,7 @@ pub(crate) mod beta_pg;
 pub(crate) mod daily_plan_http;
 
 pub(crate) mod daily_plan_pg;
+
+pub(crate) mod executive_report_http;
+
+pub(crate) mod executive_report_pg;

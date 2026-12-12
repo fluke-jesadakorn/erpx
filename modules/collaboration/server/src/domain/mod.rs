@@ -29,3 +29,5 @@ pub mod push_session;
 pub(crate) mod beta_reads;
 
 pub(crate) mod daily_plan;
+
+pub(crate) mod executive_report;

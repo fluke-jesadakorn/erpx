@@ -346,3 +346,5 @@ pub mod inbox_post_http;
 pub mod beta_http;
 
 pub mod daily_plan_http;
+
+pub mod executive_report_http;
