@@ -28,7 +28,7 @@ pub async fn posting_prerequisites<R: PrereqRepository>(
     repository: &mut R,
     now: TimestampMillis,
 ) -> Result<Value, R::Error> {
-    actor.require_read(now)?;
+    actor.require_prerequisites_read(now)?;
     let periods = repository.periods(&actor.company_id).await?;
     let rates = repository.rates(&actor.company_id).await?;
     Ok(project_prerequisites(&base, &periods, &rates)?)
@@ -82,6 +82,37 @@ mod tests {
         .unwrap_err();
         assert_eq!(error.kind, FailureKind::Forbidden);
         assert_eq!(repo.calls, 0);
+    }
+
+    #[tokio::test]
+    async fn read_only_actor_never_reads_references() {
+        let mut repo = Repo { calls: 0 };
+        let error = posting_prerequisites(
+            &actor(&["finance.read"]),
+            json!({"configuration":null,"charts":[],"accounts":[]}),
+            &mut repo,
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "PERMISSION_REQUIRED");
+        assert_eq!(repo.calls, 0);
+    }
+
+    #[tokio::test]
+    async fn approve_only_actor_projects_references() {
+        let mut repo = Repo { calls: 0 };
+        let rows = posting_prerequisites(
+            &actor(&["finance.read", "finance.approve"]),
+            json!({"configuration":null,"charts":[{"id":"c","name":"THB","baseCurrency":"THB"}],"accounts":[]}),
+            &mut repo,
+            NOW,
+        )
+        .await
+        .unwrap();
+        assert_eq!(repo.calls, 2);
+        assert_eq!(rows, json!({"charts":[{"id":"c","name":"THB","baseCurrency":"THB"}],"accounts":[],"periods":[],"rates":[]}));
     }
 
     #[tokio::test]

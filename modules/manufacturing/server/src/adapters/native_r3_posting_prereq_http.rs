@@ -18,6 +18,7 @@ pub type PrereqHttpFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Busines
 pub struct PrereqHttpRequest<'a> {
     pub host: &'a str,
     pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
 }
 
 /// The retained GET returns only `{data}` plus `Cache-Control`.
@@ -147,6 +148,7 @@ async fn read_prerequisites(
             .prerequisites(PrereqHttpRequest {
                 host: &target.host,
                 holding_slug: &target.holding_slug,
+                headers: request.headers(),
             })
             .await
     }
@@ -202,6 +204,22 @@ mod tests {
         }
     }
 
+    struct Capture;
+
+    impl PrereqHttpBackend for Capture {
+        fn prerequisites<'a>(&'a self, request: PrereqHttpRequest<'a>) -> PrereqHttpFuture<'a, Value> {
+            let cookie = request.headers.get("cookie").and_then(|v| v.to_str().ok()).map(str::to_owned);
+            let company = request
+                .headers
+                .get("x-erpx-context-company")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            Box::pin(async move {
+                Ok(serde_json::json!({"cookie": cookie, "company": company}))
+            })
+        }
+    }
+
     fn probe_router() -> Router {
         prerequisites_router(vec![PrereqHttpTarget {
             host: "acme.example.test".into(),
@@ -243,6 +261,25 @@ mod tests {
         assert_eq!(status, 200);
         assert_eq!(body, r#"{"data":{"accounts":[],"charts":[],"periods":[],"rates":[]}}"#);
         assert!(head.to_lowercase().contains("cache-control: private, no-store"));
+    }
+
+    #[tokio::test]
+    async fn headers_reach_backend() {
+        let router = prerequisites_router(vec![PrereqHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            backend: Arc::new(Capture),
+        }])
+        .unwrap();
+        let raw = format!(
+            "GET {PATH} HTTP/1.1\r\n{HOST}Cookie: session=abc\r\nx-erpx-context-company: company-1\r\nConnection: close\r\n\r\n"
+        );
+        let (status, body, _) = call(router, raw).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            serde_json::json!({"data": {"cookie": "session=abc", "company": "company-1"}})
+        );
     }
 
     #[tokio::test]

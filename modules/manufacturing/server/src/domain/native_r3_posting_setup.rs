@@ -48,6 +48,26 @@ impl PostingSetupActor {
         )
     }
 
+    /// Prerequisites gate: `finance.read` plus `finance.write` or
+    /// `finance.approve` (mirrors the retained TS view permission).
+    pub fn require_prerequisites_read(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        if !self.has("finance.read") || !(self.has("finance.write") || self.has("finance.approve")) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "PERMISSION_REQUIRED",
+                "A current finance.read and finance.write or finance.approve assignment is required to read production posting prerequisites.",
+            ));
+        }
+        if self.expires_at <= now.get() {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "WORK_CONTEXT_EXPIRED",
+                "The selected work context expired. Refresh the page and retry.",
+            ));
+        }
+        Ok(())
+    }
+
     /// Retained command gate for the setup write.
     pub fn require_write(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require(
@@ -101,6 +121,18 @@ mod tests {
         assert!(actor(&[]).require_read(NOW).is_err());
         assert!(actor(&["finance.read"]).require_read(NOW).is_err());
         assert!(actor(&["finance.read", "finance.write"]).require_read(NOW).is_ok());
+    }
+
+    #[test]
+    fn prerequisites_read_requires_read_and_write_or_approve() {
+        assert!(actor(&[]).require_prerequisites_read(NOW).is_err());
+        assert!(actor(&["finance.read"]).require_prerequisites_read(NOW).is_err());
+        assert!(actor(&["finance.approve"]).require_prerequisites_read(NOW).is_err());
+        assert!(actor(&["finance.read", "finance.write"]).require_prerequisites_read(NOW).is_ok());
+        assert!(actor(&["finance.read", "finance.approve"]).require_prerequisites_read(NOW).is_ok());
+        let mut expired = actor(&["finance.read", "finance.approve"]);
+        expired.expires_at = NOW.get();
+        assert_eq!(expired.require_prerequisites_read(NOW).unwrap_err().code, "WORK_CONTEXT_EXPIRED");
     }
 
     #[test]
