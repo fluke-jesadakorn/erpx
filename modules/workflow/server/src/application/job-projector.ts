@@ -4,7 +4,7 @@ interface JobProjectorPorts{
  knownHolding(id:string):boolean; clock:Clock; production:boolean;
  customerNotificationId(fulfillmentId:string):Promise<string|null>;
  deliverCustomerNotification(id:string):Promise<void>;
- legalAi():Promise<void>;executiveGeneration():Promise<void>;socialAgent(id:string):Promise<void>;
+ legalAi():Promise<void>;socialAgent(id:string):Promise<void>;
  expenseAi(id:string):Promise<void>;financeAi():Promise<void>;requestAi(id:string):Promise<void>;
  ownerSource(kind:'task'|'overtime'|'leave'|'payroll',id:string):Promise<ProjectionSource|null>;
  project(message:EventMessage,payload:EventMessage['payload'],version:number,work:ProjectionWork|null,times:{receiptAt:number;workAt:number;checkpointAt:number;updatedAt:number}):Promise<void>;
@@ -17,7 +17,6 @@ export function createJobProjectorApplication(ports:JobProjectorPorts){
    if(id)await ports.deliverCustomerNotification(id);
   }
   if(!ports.production&&message.eventType==='legal.ai.queue')await ports.legalAi();
-  if(!ports.production&&message.eventType==='executive.generation.queue')await ports.executiveGeneration();
   if(!ports.production&&['social.post.publish','social.post.comment','social.agent.retry'].includes(message.eventType))await ports.socialAgent(message.aggregateId);
   const flags=eventWork(message);
   if(message.eventType==='expense.ai.prepare')await ports.expenseAi(message.aggregateId);

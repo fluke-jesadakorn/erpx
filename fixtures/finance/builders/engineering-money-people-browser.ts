@@ -16,7 +16,6 @@ import {createPeriod,createPeriodSchema,createParty,createPayment,importBankStat
 import {prepareAccountingProfile,decideAccountingProfile} from "@erpx/finance-server/public/accounting-profiles";
 import {confirmManualRate} from '@erpx/finance-server/public/company-money';
 import {createPayGroup,payGroupSchema} from "@erpx/people-payroll-server/public/people-payroll";
-import {changeLearningAssignment} from "@erpx/learning-server/public/learning";
 
 type Input={run:string;directory:string;control:PostgresDatabase;db:PostgresDatabase;files:FileStore;workspaceProducts?:readonly ProductId[]};
 export type EngineeringMoneyPeopleUser={key:string;email:string;userId:string;role:string;assignmentId:string;workspaceBase:string};
