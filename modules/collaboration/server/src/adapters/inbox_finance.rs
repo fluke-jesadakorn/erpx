@@ -309,18 +309,21 @@ async fn purchase_history(
     Ok(())
 }
 
-/// Retained invoice identity read: company-scoped with the party join, plus
-/// the numeric version the projection surfaces.
+/// Retained invoice identity read SQL, mirroring
+/// `finance_rd_invoice2_invoice_snapshot`: the party join binds by id only
+/// (no company equality, exactly like the oracle SQL); the invoice row
+/// itself is company-scoped, plus the numeric version the projection
+/// surfaces.
+const INVOICE_IDENTITY_SQL: &str = "SELECT i.id,i.version FROM finance_invoices i \
+     JOIN finance_parties p ON p.id=i.party_id \
+     WHERE i.id=$1 AND i.company_id=$2";
+
 async fn invoice_identity(
     c: &mut PgConnection,
     company_id: &str,
     source_id: &str,
 ) -> Result<Option<(String, i64)>, BusinessError> {
-    sqlx::query(
-        "SELECT i.id,i.version FROM finance_invoices i \
-          JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id \
-          WHERE i.id=$1 AND i.company_id=$2",
-    )
+    sqlx::query(INVOICE_IDENTITY_SQL)
     .bind(source_id)
     .bind(company_id)
     .fetch_optional(&mut *c)
@@ -355,8 +358,16 @@ async fn journal_identity(
         .transpose()
 }
 
-/// Retained refund obligation identity read: company- plus Work-frame-scoped
-/// with the party join, exactly like the retained obligation scope.
+/// Retained refund obligation identity read SQL, mirroring
+/// `finance_rd_refund_obligation_point_obligation`: the party join binds
+/// by id only (no company equality, exactly like the oracle SQL); the
+/// obligation row itself is company- plus Work-frame-scoped.
+const REFUND_IDENTITY_SQL: &str = "SELECT o.id FROM finance_refund_obligations o \
+     JOIN finance_parties p ON p.id=o.party_id \
+     WHERE o.id=$1 AND o.company_id=$2 \
+     AND ($3::text IS NULL OR o.branch_id=$3) \
+     AND ($4::text IS NULL OR o.department_id=$4)";
+
 async fn refund_identity(
     c: &mut PgConnection,
     company_id: &str,
@@ -364,13 +375,7 @@ async fn refund_identity(
     department_id: Option<&str>,
     source_id: &str,
 ) -> Result<Option<String>, BusinessError> {
-    sqlx::query_scalar(
-        "SELECT o.id FROM finance_refund_obligations o \
-          JOIN finance_parties p ON p.id=o.party_id AND p.company_id=o.company_id \
-          WHERE o.id=$1 AND o.company_id=$2 \
-          AND ($3::text IS NULL OR o.branch_id=$3) \
-          AND ($4::text IS NULL OR o.department_id=$4)",
-    )
+    sqlx::query_scalar(REFUND_IDENTITY_SQL)
     .bind(source_id)
     .bind(company_id)
     .bind(branch_id)
@@ -750,5 +755,21 @@ mod tests {
         let enforced =
             FinanceInboxTargets::new(None, None).enforcement_mode(PackageEnforcementMode::Shadow);
         assert_eq!(enforced.enforcement, Some(PackageEnforcementMode::Shadow));
+    }
+
+    #[test]
+    fn identity_reads_join_the_party_by_id_only_like_the_oracle() {
+        // The retained snapshots join the party by id only
+        // (`finance_rd_invoice2_invoice_snapshot`,
+        // `finance_rd_refund_obligation_point_obligation`); the document
+        // row itself stays company-scoped.
+        assert!(INVOICE_IDENTITY_SQL.contains("JOIN finance_parties p ON p.id=i.party_id"));
+        assert!(!INVOICE_IDENTITY_SQL.contains("p.company_id=i.company_id"));
+        assert!(INVOICE_IDENTITY_SQL.contains("WHERE i.id=$1 AND i.company_id=$2"));
+        assert!(REFUND_IDENTITY_SQL.contains("JOIN finance_parties p ON p.id=o.party_id"));
+        assert!(!REFUND_IDENTITY_SQL.contains("p.company_id=o.company_id"));
+        assert!(REFUND_IDENTITY_SQL.contains("WHERE o.id=$1 AND o.company_id=$2"));
+        assert!(REFUND_IDENTITY_SQL.contains("($3::text IS NULL OR o.branch_id=$3)"));
+        assert!(REFUND_IDENTITY_SQL.contains("($4::text IS NULL OR o.department_id=$4)"));
     }
 }
