@@ -82,8 +82,8 @@ describe('native Commercial package-grant lock plans', () => {
     expect(adapter).toContain("nativeCommercialOwnerRead('package-grants.revision-anchor')");
     expect(adapter).not.toContain('SELECT pg_advisory_xact_lock');
     expect(adapter).not.toContain('SELECT version FROM company_package_revisions');
-    expect(adapter).toContain('.bind(`commercial.package:${key}`)');
-    expect(adapter).toContain(".bind(companyId).first()");
+    expect(adapter).toContain("executeNativeRun(database, { sql: await nativeCommercialOwnerRead('package-grants.package-key'), values: [`commercial.package:${key}`] })");
+    expect(adapter).toContain("executeNativeFirst(database, { sql: await nativeCommercialOwnerRead('package-grants.revision-anchor'), values: [companyId] })");
   });
 
   it('moves the purchase-command boundary locks into the native contract', () => {

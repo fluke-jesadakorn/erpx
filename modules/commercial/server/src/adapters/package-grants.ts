@@ -1,5 +1,5 @@
 import "server-only";
-import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
+import { executeNativeAll, executeNativeFirst, executeNativeRun } from "@erpx/platform-runtime-server/public/native-plan";
 import { nativeCommercialOwnerRead } from "@erpx/commercial-server/adapters/native-owner-read";
 import { createHash } from "node:crypto";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -54,14 +54,14 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
   function unit(database: SqlDatabase): PackageGrantUnit {
     return {
       authorize: companyId => ports.authorize(database, companyId),
-      lock: async key => { await database.prepare(await nativeCommercialOwnerRead('package-grants.package-key')).bind(`commercial.package:${key}`).run(); },
+      lock: async key => { await executeNativeRun(database, { sql: await nativeCommercialOwnerRead('package-grants.package-key'), values: [`commercial.package:${key}`] }); },
       current: async (companyId, packageId) => {
-        const row = await database.prepare(await nativeCommercialOwnerRead('package-grants.current-grant')).bind(companyId, packageId).first<Row>();
+        const row = await executeNativeFirst<Row>(database, { sql: await nativeCommercialOwnerRead('package-grants.current-grant'), values: [companyId, packageId] });
         return row ? grantFromRow(row) : null;
       },
       receipt: async key => {
-        if (await database.prepare(await nativeCommercialOwnerRead('package-grants.change-set-exists')).bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT");
-        const row = await database.prepare(await nativeCommercialOwnerRead('package-grants.grant-receipt')).bind(key).first<{ request_hash: string; after_json: CompanyPackageGrant | string }>();
+        if (await executeNativeFirst(database, { sql: await nativeCommercialOwnerRead('package-grants.change-set-exists'), values: [key] })) throw new Error("IDEMPOTENCY_CONFLICT");
+        const row = await executeNativeFirst<{ request_hash: string; after_json: CompanyPackageGrant | string }>(database, { sql: await nativeCommercialOwnerRead('package-grants.grant-receipt'), values: [key] });
         return row ? { hash: row.request_hash, grant: typeof row.after_json === "string" ? JSON.parse(row.after_json) as CompanyPackageGrant : row.after_json } : null;
       },
       obligations: (companyId, packageId) => ports.obligations(database, companyId, packageId),
@@ -102,7 +102,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
           // The grant trigger also advances this row for older compatible code.
           // Lock it to detect inserts outside an older SERIALIZABLE snapshot.
           await ownerWrite(database, 'grant.revision-anchor', [companyId], companyId, `commercial:revision:${companyId}`);
-          await database.prepare(await nativeCommercialOwnerRead('package-grants.revision-anchor')).bind(companyId).first();
+          await executeNativeFirst(database, { sql: await nativeCommercialOwnerRead('package-grants.revision-anchor'), values: [companyId] });
         }
         return readCompanyPackageGrants(database, companyId, locking);
       },
@@ -113,8 +113,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
         // its hash and raise IDEMPOTENCY_CONFLICT on a key-reuse mismatch.
         // (An exists-probe on this same table must not throw here: that made
         // every exact replay fail instead of returning the stored result.)
-        const row = await database.prepare(await nativeCommercialOwnerRead('package-grants.change-set-receipt')).bind(key)
-          .first<{ request_hash: string; result_json: PackageGrantBatchPreview | string }>();
+        const row = await executeNativeFirst<{ request_hash: string; result_json: PackageGrantBatchPreview | string }>(database, { sql: await nativeCommercialOwnerRead('package-grants.change-set-receipt'), values: [key] });
         return row ? { hash: row.request_hash, result: typeof row.result_json === "string" ? JSON.parse(row.result_json) as PackageGrantBatchPreview : row.result_json } : null;
       },
       saveReceipt: async (key, digest, actorId, result) => {
@@ -152,7 +151,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
 /** Reads on the supplied owner unit; commands must supply their protected transaction. */
 export async function readCompanyPackageGrants(database: SqlDatabase, companyId: string, forShare = false): Promise<CompanyPackageGrant[]> {
   const kind = forShare ? 'package-grants.company-grants-for-share' : 'package-grants.company-grants';
-  return (await database.prepare(await nativeCommercialOwnerRead(kind)).bind(companyId).all<Row>()).results.map(grantFromRow);
+  return (await executeNativeAll<Row>(database, { sql: await nativeCommercialOwnerRead(kind), values: [companyId] })).results.map(grantFromRow);
 }
 
 /** Optimistic Company revision binds every persisted grant, including unchanged packages. */

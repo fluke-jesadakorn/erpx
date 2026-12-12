@@ -73,8 +73,8 @@ describe('native Commercial owner-read client', () => {
     const caller = src('adapters/package-grants.ts');
     expect(caller).toContain("nativeCommercialOwnerRead('package-grants.package-key')");
     expect(caller).toContain("nativeCommercialOwnerRead('package-grants.revision-anchor')");
-    expect(caller).toContain('.bind(`commercial.package:${key}`)');
-    expect(caller).toContain('.bind(companyId).first()');
+    expect(caller).toContain("executeNativeRun(database, { sql: await nativeCommercialOwnerRead('package-grants.package-key'), values: [`commercial.package:${key}`] })");
+    expect(caller).toContain("executeNativeFirst(database, { sql: await nativeCommercialOwnerRead('package-grants.revision-anchor'), values: [companyId] })");
   });
 
   it('moves every projection read shell into the native owner contract', () => {

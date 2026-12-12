@@ -5,6 +5,7 @@ import 'server-only';
 import {monthBounds} from '@erpx/billing-ui/lib/billing';
 import {readNativeSeatHistory,type Lane37Actor} from './native-lane-37/client';
 import {nativeCommercialOwnerRead} from '@erpx/commercial-server/adapters/native-owner-read';
+import {executeNativeAll,executeNativeFirst} from '@erpx/platform-runtime-server/public/native-plan';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {createSeatMeterApplication,type SeatMeterRepository} from '@erpx/commercial-server/application/seats';
 import type {AssignmentEvent,MemberEvent,RoleEvent} from '@erpx/commercial-server/domain/seats';
@@ -26,10 +27,8 @@ function repository(db:SqlDatabase,control:SqlDatabase,actor?:Lane37Actor):SeatM
     roles:r.roles.map(row=>({event_id:row.eventId,company_id:row.companyId,role_id:row.roleId,captured_at:row.capturedAt,present:row.present,state_json:row.stateJson})) as RoleEvent[],
     hasCutoffDependency:cutoffs?.dependency??true};},async activeCandidates(asOf){const holding=db;const candidates=(await commercialSeatCandidates(holding,asOf)).results;
    return candidates;},async accounts(ids){const rows=(await commercialSeatAccounts(control,ids)).results;
-    return rows;},async snapshot(holdingId,month){const snapshot=await control.prepare(await nativeCommercialOwnerRead('projection.seat-snapshot'))
-    .bind(holdingId,month).first<{snapshot_id:string;seat_coverage:string;seat_source_count:number}>();
-   return snapshot;},async summaryRows(holdingId,month){const rows=(await control.prepare(await nativeCommercialOwnerRead('projection.seat-summary-rows'))
-    .bind(holdingId,month).all<{intervals_json:string;snapshot_id:string}>()).results;
+    return rows;},async snapshot(holdingId,month){const snapshot=await executeNativeFirst<{snapshot_id:string;seat_coverage:string;seat_source_count:number}>(control,{sql:await nativeCommercialOwnerRead('projection.seat-snapshot'),values:[holdingId,month]});
+   return snapshot;},async summaryRows(holdingId,month){const rows=(await executeNativeAll<{intervals_json:string;snapshot_id:string}>(control,{sql:await nativeCommercialOwnerRead('projection.seat-summary-rows'),values:[holdingId,month]})).results;
    return rows;}};}
 export async function readHoldingSeatIntervals(db:SqlDatabase,actor:Lane37Actor,month:string){const {start,end}=monthBounds(month);if(end>Date.now())return {coverage:'unavailable' as const,users:[]};
   const cutoffs=await commercialSeatCutoffDependency(db,start,end);

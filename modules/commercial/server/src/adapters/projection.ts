@@ -1,7 +1,7 @@
 import {commercialSeatProjectionAccounts} from '@erpx/identity-access-server/public/commercial-seat-facts';
 import {readNativeProjectionFacts,type Lane37Actor,type ProjectionFacts} from './native-lane-37/client';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {nativeStatement} from '@erpx/platform-runtime-server/public/native-plan';
+import {executeNativeAll,executeNativeFirst,nativeStatement} from '@erpx/platform-runtime-server/public/native-plan';
 
 import { nativeCommercialOwnerWrite, NativeCommercialOwnerWriteError } from "@erpx/commercial-server/adapters/native-owner-write";
 import { nativeCommercialOwnerRead, nativeCommercialOwnerDynamic } from "@erpx/commercial-server/adapters/native-owner-read";
@@ -20,11 +20,10 @@ import type {Binding,SnapshotHeader,MeterRow} from '@erpx/commercial-server/doma
 import {readHoldingUsage} from '@erpx/commercial-server/adapters/usage';
 import {readControlSeatSummary} from '@erpx/commercial-server/adapters/seats';
 function transaction(tx:SqlDatabase):UsageProjectionTransaction{return {
- principalCoverage:async()=>(await tx.prepare(await nativeCommercialOwnerRead('projection.principal-coverage'))
-    .first<{since_at:number}>()),principalAccounts:async ids=>{return (await commercialSeatProjectionAccounts(tx,ids)).results;},principalEvents:async(end,ids)=>{const events:{id:number;user_id:string;status:string;effective_at:number}[]=[];for(let offset=0;offset<ids.length;offset+=63){const planned=await nativeCommercialOwnerDynamic('projection.principal-events-eval',[end,...ids.slice(offset,offset+63)]);events.push(...(await nativeStatement(tx,{sql:planned.sql,values:planned.values}).all<{id:number;user_id:string;status:string;effective_at:number}>()).results);}return events.sort((a,b)=>a.user_id<b.user_id?-1:a.user_id>b.user_id?1:(a.effective_at-b.effective_at)||(a.id-b.id));},
+ principalCoverage:async()=>executeNativeFirst<{since_at:number}>(tx,{sql:await nativeCommercialOwnerRead('projection.principal-coverage'),values:[]}),principalAccounts:async ids=>{return (await commercialSeatProjectionAccounts(tx,ids)).results;},principalEvents:async(end,ids)=>{const events:{id:number;user_id:string;status:string;effective_at:number}[]=[];for(let offset=0;offset<ids.length;offset+=63){const planned=await nativeCommercialOwnerDynamic('projection.principal-events-eval',[end,...ids.slice(offset,offset+63)]);events.push(...(await nativeStatement(tx,{sql:planned.sql,values:planned.values}).all<{id:number;user_id:string;status:string;effective_at:number}>()).results);}return events.sort((a,b)=>a.user_id<b.user_id?-1:a.user_id>b.user_id?1:(a.effective_at-b.effective_at)||(a.id-b.id));},
  async ensureHeader(plan){const {binding,month,snapshotId,observedAt,coverage,activeSeat}=plan;
    await ownerWrite('usage.snapshot-ensure', [binding.id, month, snapshotId, observedAt, coverage.ai, coverage.storage,
-     coverage.unreconciledOriginals,activeSeat?.count??null,activeSeat?.asOf??null], binding.id, `usage:${snapshotId}:ensure`);},lockHeader:async(holdingId,month)=>{const binding={id:holdingId};return tx.prepare(await nativeCommercialOwnerRead('projection.snapshot-header-lock')).bind(binding.id, month).first<{refreshed_at:number}>();},async meter(plan,row){const {snapshotId}=plan;
+     coverage.unreconciledOriginals,activeSeat?.count??null,activeSeat?.asOf??null], binding.id, `usage:${snapshotId}:ensure`);},lockHeader:async(holdingId,month)=>{const binding={id:holdingId};return executeNativeFirst<{refreshed_at:number}>(tx,{sql:await nativeCommercialOwnerRead('projection.snapshot-header-lock'),values:[binding.id,month]});},async meter(plan,row){const {snapshotId}=plan;
    await ownerWrite('usage.meter', [row.holding_id,row.month,row.source_key,row.company_id,row.company_name,
      row.branch_id,row.branch_name,row.meter_kind,row.funding_source,row.pricing_status,
      row.quantity,row.input_tokens,row.output_tokens,row.average_daily_bytes,
@@ -80,8 +79,7 @@ function repository(control:SqlDatabase,actor?:Lane37Actor):UsageProjectionRepos
       const [ai, storage, existing] = await Promise.all([
         commercialEarliestAIUsage(source,),
         commercialEarliestOriginal(source,{holdingId:binding.id,holdingSlug:binding.slug}),
-        control.prepare(await nativeCommercialOwnerRead('projection.history-months'))
-          .bind(binding.id).all<{ month: string }>(),
+        executeNativeAll<{ month: string }>(control,{sql:await nativeCommercialOwnerRead('projection.history-months'),values:[binding.id]}),
       ]);
       return {ai,storage,existing:existing.results};}};}
 function application(control:SqlDatabase,actor?:Lane37Actor){return createUsageProjectionApplication({repository:repository(control,actor),transactions:isTransactionalSqlDatabase(control)?{run:action=>control.transaction(tx=>action(transaction(tx)))}:undefined,clock:{now:()=>Date.now()},identifiers:{next:randomUUID},hash:value=>createHash('sha256').update(value).digest('hex'),readHolding:readHoldingUsage});}
