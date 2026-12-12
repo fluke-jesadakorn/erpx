@@ -4843,6 +4843,7 @@ async fn assemble_checked(
         let mut learning_targets = Vec::new();
         let mut executive_reads_targets = Vec::new();
         let mut executive_generation_targets = Vec::new();
+        let mut executive_report_targets = Vec::new();
         let executive_generation_provider = Arc::new(
             erpx_agent_server::public::guided_intake_ports::AiProviderEnv {
                 production: std::env::var("NODE_ENV").as_deref() == Ok("production"),
@@ -7593,7 +7594,20 @@ async fn assemble_checked(
                         )),
                     },
                 );
-                executive_generation_targets.push(crate::executive_generation::ExecutiveGenerationTarget {
+                executive_generation_targets.push(
+                    crate::executive_generation::ExecutiveGenerationTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        holding: holding.registration.holding_id.clone(),
+                        company: company.clone(),
+                        policy: config.policy.clone(),
+                        scopes: Arc::new(FinanceJournalReadScopeHeaders),
+                        authorizer: authorizer.clone(),
+                        clock: Arc::new(SharedClock(clock.clone())),
+                        provider: executive_generation_provider.clone(),
+                    },
+                );
+                executive_report_targets.push(crate::executive_reports::ExecutiveReportsTarget {
                     host: holding.host.clone(),
                     holding_slug: holding.registration.slug.clone(),
                     holding: holding.registration.holding_id.clone(),
@@ -7602,7 +7616,6 @@ async fn assemble_checked(
                     scopes: Arc::new(FinanceJournalReadScopeHeaders),
                     authorizer: authorizer.clone(),
                     clock: Arc::new(SharedClock(clock.clone())),
-                    provider: executive_generation_provider.clone(),
                 });
                 executive_reads_targets.push(crate::executive_reads::ExecutiveReadsTarget {
                     host: holding.host.clone(),
@@ -9361,6 +9374,12 @@ async fn assemble_checked(
                     executive_generation_targets,
                 )
                 .map_err(|_| "PRIVATE_API_EXECUTIVE_GENERATION_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !executive_report_targets.is_empty() {
+            router = router.merge(
+                crate::executive_reports::executive_reports_router(executive_report_targets)
+                    .map_err(|_| "PRIVATE_API_EXECUTIVE_REPORTS_CONFIGURATION_INVALID")?,
             );
         }
         if !quality_targets.is_empty() {
@@ -17289,6 +17308,78 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             }
             _ => false,
         };
+    let executive_generate = match (
+        request.method(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ) {
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "executive",
+                report_id,
+                "generate",
+            ],
+        ) if !slug.is_empty() && !report_id.is_empty() => state.policy.audience(host).is_some(),
+        _ => false,
+    };
+    let executive_cancel = match (
+        request.method(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ) {
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "executive",
+                report_id,
+                "cancel",
+            ],
+        ) if !slug.is_empty() && !report_id.is_empty() => state.policy.audience(host).is_some(),
+        _ => false,
+    };
+    let executive_jobs = match (
+        request.method(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ) {
+        (
+            &axum::http::Method::GET,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "executive",
+                report_id,
+                "jobs",
+            ],
+        ) if !slug.is_empty() && !report_id.is_empty() => state.policy.audience(host).is_some(),
+        _ => false,
+    };
     let allowed = (matches!(
         request.uri().path(),
         "/api/auth/get-session" | "/api/health" | "/api/ready"
@@ -17334,6 +17425,9 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || benefits
         || account_security
         || commerce
+        || executive_generate
+        || executive_cancel
+        || executive_jobs
         || commercial_owner_write
         || commercial_owner_read
         || manufacturing_owner_read
