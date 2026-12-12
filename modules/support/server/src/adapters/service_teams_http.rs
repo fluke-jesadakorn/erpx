@@ -175,6 +175,21 @@ async fn plan_read(
         if values.len() > 64 {
             return Err(validation_failed());
         }
+        if kind == crate::adapters::native_support_read_sql::RD_TICKET_PORTAL_CUSTOMER_BINDING_ENG
+        {
+            if values.len() != 5 {
+                return Err(validation_failed());
+            }
+            let scheduled = values[4].as_str().ok_or_else(validation_failed)?;
+            let sql =
+                crate::adapters::native_support_read_sql::customer_binding_eng_statement(
+                    scheduled,
+                )
+                .ok_or_else(validation_failed)?;
+            return Ok(json!({
+                "statements": [{ "sql": sql, "values": values[..4].to_vec() }]
+            }));
+        }
         if let Some(guard) = crate::adapters::native_support_read_sql::guard_statement(kind) {
             if values.len() != guard.bind_count {
                 return Err(validation_failed());

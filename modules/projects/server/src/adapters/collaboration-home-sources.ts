@@ -1,6 +1,5 @@
 import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
 import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {projectsPackageEnforcementMode,readPurchasedAccess,checkPurchasedCapability} from '@erpx/commercial-server/public/purchase-command-boundary';
@@ -8,10 +7,9 @@ import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purch
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {projectMemberScopeGuard,projectMemberScopeSql} from '@erpx/projects-server/adapters/project-read-projections';
 import {projectOwnerOrMemberColumnSql} from '@erpx/projects-server/adapters/project-read-projections';
 import {staffProjectByRefHead} from './read-tail-r34';
-import {nativeProjectReadAll,nativeProjectReadFirst} from './native-projects-read';
+import {nativeProjectGuard,nativeProjectReadAll,nativeProjectReadFirst} from './native-projects-read';
 
 
 /** Positional binds for the native audience kinds registered in Rust
@@ -97,6 +95,6 @@ export function collaborationHomeSources(db: SqlDatabase) {
                 title: string;
             }>('projects_rd_collaboration_home_projects',[companyId,userId,userId2],db);
         }, guardProjectAudience(key: string, value: "audience-project", id: string, companyId: string, userId: string, userId2: string) {
-            return assertion(db, key, value, projectMemberScopeGuard(projectMemberScopeSql), [id, companyId, userId, userId2]);
+            return nativeProjectGuard('projects_guard_member_scope', key, value, [id, companyId, userId, userId2], db, companyId);
         } };
 }

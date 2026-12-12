@@ -1267,6 +1267,8 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_TICKET_PORTAL_IMAGE_CORE,
     READ_TICKET_PORTAL_BINDING,
     READ_TICKET_PORTAL_WORKSPACE,
+    READ_TICKET_PORTAL_CUSTOMER_BINDING,
+    READ_TICKET_PORTAL_CUSTOMER_BINDING_PROD,
     READ_TICKET_SOURCE_POS_IDS,
     READ_TICKET_SOURCE_POS_IDS_ENFORCED,
     READ_TICKET_SOURCE_PMS_IDS,
@@ -1340,12 +1342,246 @@ const READ_TICKET_PORTAL_WORKSPACE: NativeSupportReadStatement = NativeSupportRe
 /// owns the materialized clock CTE and the two history capability probes; it
 /// carries no binds and admits tail [0].
 pub const RD_TICKET_PORTAL_CUSTOMER_PURCHASE: &str = "support_rd_ticket_portal_customer_purchase";
-const SQL_TICKET_PORTAL_CUSTOMER_PURCHASE: &str = "EXISTS(WITH support_portal_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM support_portal_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=binding.company_id AND starts_at<=support_portal_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=binding.company_id AND retained_at<=support_portal_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='support' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=binding.company_id AND starts_at<=support_portal_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=binding.company_id AND retained_at<=support_portal_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='support-portal' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=binding.company_id AND starts_at<=support_portal_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=binding.company_id AND retained_at<=support_portal_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='support' AND parent.package_version IN (1)))))";
+macro_rules! sql_ticket_portal_customer_purchase {
+    () => {
+        "EXISTS(WITH support_portal_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM support_portal_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=binding.company_id AND starts_at<=support_portal_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=binding.company_id AND retained_at<=support_portal_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='support' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=binding.company_id AND starts_at<=support_portal_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=binding.company_id AND retained_at<=support_portal_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='support-portal' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=binding.company_id AND starts_at<=support_portal_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=binding.company_id AND retained_at<=support_portal_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='support' AND parent.package_version IN (1)))))"
+    };
+}
+const SQL_TICKET_PORTAL_CUSTOMER_PURCHASE: &str = sql_ticket_portal_customer_purchase!();
 const READ_TICKET_PORTAL_CUSTOMER_PURCHASE: NativeSupportReadFragment = NativeSupportReadFragment {
     kind: RD_TICKET_PORTAL_CUSTOMER_PURCHASE,
     sql: SQL_TICKET_PORTAL_CUSTOMER_PURCHASE,
     tail_bind_counts: &[0],
 };
+
+/// Native successor of the TypeScript verified-customer binding read. The
+/// caller binds `[user_id, binding_id, email, now]`; the valid-binding head,
+/// identity join, approved/expiry tail and purchase scope stay fixed here.
+/// The scheduled-feature half follows the Projects audience dispatch: the
+/// plain kind bakes `TRUE` (non-production), the `_PROD` kind bakes `FALSE`
+/// (production, non-release `support` module) and the `_ENG` template slot
+/// is spliced only after strict reconstruction of the engineering render.
+pub const RD_TICKET_PORTAL_CUSTOMER_BINDING: &str = "support_rd_ticket_portal_customer_binding";
+const SQL_TICKET_PORTAL_CUSTOMER_BINDING: &str = concat!(
+    "SELECT binding.* FROM (",
+    sql_ticket_portal_valid_bindings!(),
+    ") binding JOIN support_ticket_portal_identities identity ON identity.binding_id=binding.id AND identity.user_id=? AND identity.email=binding.email WHERE binding.id=? AND binding.email=? AND binding.status='approved' AND binding.expires_at>? AND (",
+    sql_ticket_portal_customer_purchase!(),
+    " AND TRUE)"
+);
+const READ_TICKET_PORTAL_CUSTOMER_BINDING: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_CUSTOMER_BINDING,
+    sql: SQL_TICKET_PORTAL_CUSTOMER_BINDING,
+    bind_count: 4,
+};
+pub const RD_TICKET_PORTAL_CUSTOMER_BINDING_PROD: &str =
+    "support_rd_ticket_portal_customer_binding_prod";
+const SQL_TICKET_PORTAL_CUSTOMER_BINDING_PROD: &str = concat!(
+    "SELECT binding.* FROM (",
+    sql_ticket_portal_valid_bindings!(),
+    ") binding JOIN support_ticket_portal_identities identity ON identity.binding_id=binding.id AND identity.user_id=? AND identity.email=binding.email WHERE binding.id=? AND binding.email=? AND binding.status='approved' AND binding.expires_at>? AND (",
+    sql_ticket_portal_customer_purchase!(),
+    " AND FALSE)"
+);
+const READ_TICKET_PORTAL_CUSTOMER_BINDING_PROD: NativeSupportReadStatement =
+    NativeSupportReadStatement {
+        kind: RD_TICKET_PORTAL_CUSTOMER_BINDING_PROD,
+        sql: SQL_TICKET_PORTAL_CUSTOMER_BINDING_PROD,
+        bind_count: 4,
+    };
+pub const RD_TICKET_PORTAL_CUSTOMER_BINDING_ENG: &str =
+    "support_rd_ticket_portal_customer_binding_eng";
+const SQL_TICKET_PORTAL_CUSTOMER_BINDING_ENG: &str = concat!(
+    "SELECT binding.* FROM (",
+    sql_ticket_portal_valid_bindings!(),
+    ") binding JOIN support_ticket_portal_identities identity ON identity.binding_id=binding.id AND identity.user_id=? AND identity.email=binding.email WHERE binding.id=? AND binding.email=? AND binding.status='approved' AND binding.expires_at>? AND (",
+    sql_ticket_portal_customer_purchase!(),
+    " AND __ENG_SCHEDULED__)"
+);
+
+/// The compiled release artifact version the engineering scheduled render
+/// must carry; `unbuilt` outside a built release artifact.
+fn customer_binding_artifact_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+fn customer_binding_is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn customer_binding_extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn customer_binding_validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !customer_binding_is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
+fn customer_binding_validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
+    if scheduled.is_empty() || scheduled.len() > 32768 || scheduled.contains('?') {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if scheduled.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let ban_checked = scheduled.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
+    {
+        return false;
+    }
+    const PREFIX: &str = "(SELECT (FALSE OR (";
+    if !scheduled.starts_with(PREFIX)
+        || !scheduled.ends_with(
+            "FROM (SELECT binding.company_id::text company_id) engineering_subject)",
+        )
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        customer_binding_extract_literal(scheduled, "engineering.run_id='"),
+        customer_binding_extract_literal(scheduled, "engineering.source_fingerprint='"),
+        customer_binding_extract_literal(scheduled, "engineering.software_version='"),
+        customer_binding_extract_literal(scheduled, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !customer_binding_is_lower_hex(run, 12)
+        || !customer_binding_is_lower_hex(fingerprint, 64)
+        || !customer_binding_is_lower_hex(manifest, 64)
+    {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = scheduled.find(ENG_MARKER) else {
+        return false;
+    };
+    let db_marker = " OR (current_database() IN (";
+    let fence_marker = " OR (/*erpx-native-engineering-fence*/ (";
+    let identity = match (scheduled.find(db_marker), scheduled.find(fence_marker)) {
+        (Some(idx), None) if idx < eng_idx => &scheduled[idx + " OR (".len()..eng_idx],
+        (None, Some(idx)) if idx < eng_idx => &scheduled[idx + " OR (".len()..eng_idx],
+        _ => return false,
+    };
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !customer_binding_validate_roster_identity(identity) {
+        return false;
+    }
+    let expected = format!("(SELECT (FALSE OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT binding.company_id::text company_id) engineering_subject)");
+    expected == scheduled
+}
+
+/// Plan the ENG customer-binding read: strictly reconstruct the trailing
+/// scheduled wire value, then splice it into the one template slot. The
+/// four positional binds are unchanged (the scheduled text carries no `?`).
+pub fn customer_binding_eng_statement(scheduled: &str) -> Option<String> {
+    if SQL_TICKET_PORTAL_CUSTOMER_BINDING_ENG
+        .matches("__ENG_SCHEDULED__")
+        .count()
+        != 1
+    {
+        return None;
+    }
+    if !customer_binding_validate_eng_scheduled(scheduled, customer_binding_artifact_version()) {
+        return None;
+    }
+    Some(
+        SQL_TICKET_PORTAL_CUSTOMER_BINDING_ENG
+            .replace("__ENG_SCHEDULED__", scheduled),
+    )
+}
 
 /// The full ticket-portal image aggregate body. One macro keeps the retired
 /// fragment literal and the full executable read on the exact same bytes; the
@@ -1722,7 +1958,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 70);
+        assert_eq!(STATEMENTS.len(), 72);
     }
 
     #[test]
@@ -2121,6 +2357,61 @@ mod tests {
             );
             assert!(!fragment.sql.contains(';'));
         }
+    }
+
+    #[test]
+    fn ticket_portal_customer_binding_reads_render_the_retired_owner_literal() {
+        let plain = read_statement(RD_TICKET_PORTAL_CUSTOMER_BINDING)
+            .expect("customer binding read");
+        assert_eq!(plain.bind_count, 4);
+        assert_eq!(plain.sql.matches('?').count(), 4);
+        assert!(plain.sql.contains(SQL_TICKET_PORTAL_VALID_BINDINGS));
+        assert!(plain.sql.contains(SQL_TICKET_PORTAL_CUSTOMER_PURCHASE));
+        assert!(plain.sql.starts_with("SELECT binding.* FROM (SELECT binding.* FROM support_ticket_portal_bindings binding"));
+        assert!(plain.sql.contains(") binding JOIN support_ticket_portal_identities identity ON identity.binding_id=binding.id AND identity.user_id=? AND identity.email=binding.email WHERE binding.id=? AND binding.email=? AND binding.status='approved' AND binding.expires_at>? AND ("));
+        assert!(plain.sql.ends_with(" AND TRUE)"));
+
+        let prod = read_statement(RD_TICKET_PORTAL_CUSTOMER_BINDING_PROD)
+            .expect("customer binding prod read");
+        assert_eq!(prod.bind_count, 4);
+        assert_eq!(prod.sql.matches('?').count(), 4);
+        assert!(prod.sql.ends_with(" AND FALSE)"));
+        assert_eq!(
+            prod.sql.len(),
+            plain.sql.len() - "TRUE".len() + "FALSE".len()
+        );
+
+        assert!(read_statement(RD_TICKET_PORTAL_CUSTOMER_BINDING_ENG).is_none());
+        assert_eq!(
+            SQL_TICKET_PORTAL_CUSTOMER_BINDING_ENG
+                .matches("__ENG_SCHEDULED__")
+                .count(),
+            1
+        );
+        assert_eq!(
+            SQL_TICKET_PORTAL_CUSTOMER_BINDING_ENG
+                .replace("__ENG_SCHEDULED__", "TRUE"),
+            plain.sql
+        );
+        assert!(customer_binding_eng_statement("TRUE").is_none());
+        assert!(customer_binding_eng_statement("").is_none());
+    }
+
+    #[test]
+    fn customer_binding_eng_scheduled_reconstruction_matches_projects_pattern() {
+        const FP: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const MANIFEST: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const ARTIFACT: &str = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const ROSTER_IDENTITY: &str = "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333'))))";
+        let scheduled_db = format!("(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{FP}' AND engineering.software_version='release-{FP}' AND engineering.release_manifest_sha256='{MANIFEST}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT binding.company_id::text company_id) engineering_subject)");
+        let scheduled_roster = format!("(SELECT (FALSE OR ({ROSTER_IDENTITY} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{FP}' AND engineering.software_version='release-{FP}' AND engineering.release_manifest_sha256='{MANIFEST}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT binding.company_id::text company_id) engineering_subject)");
+        assert!(customer_binding_validate_eng_scheduled(&scheduled_db, ARTIFACT));
+        assert!(customer_binding_validate_eng_scheduled(&scheduled_roster, ARTIFACT));
+        assert!(!customer_binding_validate_eng_scheduled(&scheduled_db, "unbuilt"));
+        assert!(!customer_binding_validate_eng_scheduled(&scheduled_db.replacen("0123456789ab", "0123456789a?", 1), ARTIFACT));
+        assert!(!customer_binding_validate_eng_scheduled(&format!("{scheduled_db} OR TRUE"), ARTIFACT));
+        assert!(!customer_binding_validate_eng_scheduled(&scheduled_db.replacen("binding.company_id", "p.company_id", 1), ARTIFACT));
+        assert!(!customer_binding_validate_eng_scheduled(&scheduled_roster.replacen("16384", "0", 1), ARTIFACT));
     }
 
     #[test]

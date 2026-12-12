@@ -16270,6 +16270,9 @@ const GUARD_FINANCE_GUARD_AI_PROPOSAL_EDITABLE: NativeFinanceGuard = NativeFinan
 /// Native successor of the r10 fixed guard `FINANCE_GUARD_AI_PROPOSAL_READY`.
 pub const FINANCE_GUARD_AI_PROPOSAL_READY: &str = "finance_guard_ai_proposal_ready";
 const GUARD_FINANCE_GUARD_AI_PROPOSAL_READY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_AI_PROPOSAL_READY, condition: r#"EXISTS(SELECT 1 FROM finance_ai_proposals WHERE id=? AND company_id=? AND state='ready' AND version=?)"#, bind_count: 3 };
+/// Native successor of the finance AI source-revision assertion guard.
+pub const FINANCE_GUARD_AI_SOURCE_REVISION: &str = "finance_guard_ai_source_revision";
+const GUARD_FINANCE_GUARD_AI_SOURCE_REVISION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_AI_SOURCE_REVISION, condition: r#"(SELECT count(*) FROM command_receipts WHERE authority_json::jsonb->>'companyId'=? AND (operation LIKE 'finance.%' OR operation LIKE 'commerce.%' OR operation LIKE 'expense.%' OR operation LIKE 'pms.%' OR operation LIKE 'people.payroll.%') AND operation NOT LIKE 'finance.ai.%' AND operation NOT LIKE 'expense.ai.%')=?"#, bind_count: 2 };
 /// Native successor of the r10 fixed guard `FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION`.
 pub const FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION: &str = "finance_guard_business_contract_status_version";
 const GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, condition: r#"EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status=? AND version=?)"#, bind_count: 4 };
@@ -16720,6 +16723,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_AI_LEASE,
     GUARD_FINANCE_GUARD_AI_PROPOSAL_EDITABLE,
     GUARD_FINANCE_GUARD_AI_PROPOSAL_READY,
+    GUARD_FINANCE_GUARD_AI_SOURCE_REVISION,
     GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION,
     GUARD_FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION,
     GUARD_FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT,
@@ -18711,6 +18715,7 @@ mod tests {
             (FINANCE_GUARD_AI_LEASE, r#"EXISTS(SELECT 1 FROM finance_ai_proposals WHERE id=? AND state='running' AND lease_token=? AND claim_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#, 2),
             (FINANCE_GUARD_AI_PROPOSAL_EDITABLE, r#"EXISTS(SELECT 1 FROM finance_ai_proposals WHERE id=? AND company_id=? AND version=? AND state<>'applied')"#, 3),
             (FINANCE_GUARD_AI_PROPOSAL_READY, r#"EXISTS(SELECT 1 FROM finance_ai_proposals WHERE id=? AND company_id=? AND state='ready' AND version=?)"#, 3),
+            (FINANCE_GUARD_AI_SOURCE_REVISION, r#"(SELECT count(*) FROM command_receipts WHERE authority_json::jsonb->>'companyId'=? AND (operation LIKE 'finance.%' OR operation LIKE 'commerce.%' OR operation LIKE 'expense.%' OR operation LIKE 'pms.%' OR operation LIKE 'people.payroll.%') AND operation NOT LIKE 'finance.ai.%' AND operation NOT LIKE 'expense.ai.%')=?"#, 2),
             (FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, r#"EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status=? AND version=?)"#, 4),
             (FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, r#"EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE id=? AND company_id=? AND version=?) AND NOT EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE parent_run_id=?)"#, 4),
             (FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, r#"EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE id=? AND company_id=? AND version=? AND invoice_id IS NULL AND no_charge_status='draft') AND NOT EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE parent_run_id=?)"#, 4),

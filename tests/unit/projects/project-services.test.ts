@@ -658,7 +658,8 @@ it('keeps one shared definition per byte-identical Projects collaboration-home S
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../../../modules/projects/server/src/adapters/collaboration-home-sources.ts',import.meta.url),'utf8');
  const count=(token:string)=>source.split(token).length-1;
- expect(source).toContain("import {projectMemberScopeGuard,projectMemberScopeSql} from '@erpx/projects-server/adapters/project-read-projections';");
+ expect(source).not.toContain('projectMemberScopeGuard(projectMemberScopeSql)');
+ expect(source).toContain('projects_guard_member_scope');
  expect(source).not.toContain("import {projectAssignmentScopeSql} from '@erpx/projects-server/adapters/package-obligations';");
  expect(source).not.toContain("import {membersJsonSql} from '@erpx/projects-server/adapters/social-purchase-sources';");
  expect(source).not.toContain('const workforceActorScope');
@@ -694,8 +695,10 @@ it('keeps one byte-identical member-scope guard for the Projects assertion reade
  const home=await readFile(new URL('../../../modules/projects/server/src/adapters/collaboration-home-sources.ts',import.meta.url),'utf8');
  const ops=await readFile(new URL('../../../modules/projects/server/src/adapters/operations-staff-tasks-facts.ts',import.meta.url),'utf8');
  expect(count(defs,'export const projectMemberScopeGuard =')).toBe(1);
- expect(count(home,'projectMemberScopeGuard(projectMemberScopeSql)')).toBe(1);
- expect(count(ops,'projectMemberScopeGuard(projectMemberScopeSql)')).toBe(1);
+ expect(count(home,'projects_guard_member_scope')).toBe(1);
+ expect(count(ops,'projects_guard_member_scope')).toBe(1);
+ expect(count(home,'projectMemberScopeGuard(projectMemberScopeSql)')).toBe(0);
+ expect(count(ops,'projectMemberScopeGuard(projectMemberScopeSql)')).toBe(0);
  expect(count(home,'EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=? AND p.company_id=? AND ${projectMemberScopeSql})')).toBe(0);
  expect(count(ops,'EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=? AND p.company_id=? AND (p.owner_user_id=?')).toBe(0);
 });

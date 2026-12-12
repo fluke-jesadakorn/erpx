@@ -43,7 +43,8 @@ describe('Support read-tail r19 valid-binding outer read family', () => {
         expect(sources.match(/export async function portalValidBindingRead\(/g) ?? []).toHaveLength(1);
         expect(staff).toContain('support_rd_ticket_portal_binding');
         expect(staff).toContain('support_rd_ticket_portal_workspace');
-        expect(customer).toContain("portalValidBindingRead('binding.*',4)");
+        expect(customer).toContain('support_rd_ticket_portal_customer_binding');
+        expect(customer).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('database.prepare');
         expect(customer).not.toContain('SELECT binding.* FROM (');

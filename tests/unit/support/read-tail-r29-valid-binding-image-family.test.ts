@@ -53,8 +53,8 @@ function rustFragment(name: string): string {
 function rustConcat(name: string): string {
     const match = registry.match(new RegExp(`const SQL_${name}: &str = concat!\\(([\\s\\S]*?)\\n\\);`));
     if (!match) throw new Error(`missing concat SQL_${name}`);
-    return [...match[1]!.matchAll(/(sql_ticket_portal_valid_bindings!\(\))|("((?:[^"\\\\]|\\\\.)*)")/g)]
-        .map(part => part[1] !== undefined ? validBefore : JSON.parse(`"${part[3]!}"`) as string)
+    return [...match[1]!.matchAll(/(sql_ticket_portal_customer_purchase!\(\))|(sql_ticket_portal_valid_bindings!\(\))|("((?:[^"\\\\]|\\\\.)*)")/g)]
+        .map(part => part[1] !== undefined ? purchaseBefore : part[2] !== undefined ? validBefore : JSON.parse(`"${part[4]!}"`) as string)
         .join('');
 }
 
@@ -82,7 +82,8 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(rustFragment('TICKET_PORTAL_CUSTOMER_PURCHASE')).toBe(purchaseBefore);
         expect(registry).toContain('pub const RD_TICKET_PORTAL_CUSTOMER_PURCHASE: &str = "support_rd_ticket_portal_customer_purchase";');
         const customer = src('adapters/ticket-portal-customer.ts');
-        expect(customer).toContain("nativeSupportReadFragment('support_rd_ticket_portal_customer_purchase',0)");
+        expect(customer).not.toContain("nativeSupportReadFragment('support_rd_ticket_portal_customer_purchase',0)");
+        expect(customer).toContain('support_rd_ticket_portal_customer_binding');
         expect(customer).toContain("scheduledFeaturePredicate('binding.company_id','support')");
         expect(customer).not.toContain('purchasedCapabilityPredicate');
         expect(customer).not.toContain('packageClockSql');
@@ -93,12 +94,15 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(await portalValidBindingRead('binding.*', 9)).toBe(prefixBefore);
     });
 
-    test('the staff tails are native and only the customer 4-bind tail remains', () => {
+    test('the staff and customer tails are native reads', () => {
         const staff = src('adapters/ticket-portal.ts');
         const customer = src('adapters/ticket-portal-customer.ts');
         expect(staff).toContain('support_rd_ticket_portal_binding');
         expect(staff).toContain('support_rd_ticket_portal_workspace');
-        expect(customer).toContain("portalValidBindingRead('binding.*',4)");
+        expect(customer).toContain('support_rd_ticket_portal_customer_binding');
+        expect(customer).toContain('support_rd_ticket_portal_customer_binding_prod');
+        expect(customer).toContain('support_rd_ticket_portal_customer_binding_eng');
+        expect(customer).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('portalValidBindingSelect');
         expect(customer).not.toContain('portalValidBindingSelect');
@@ -112,6 +116,16 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(rustConcat('TICKET_PORTAL_WORKSPACE')).toBe(workspaceBefore);
         expect(registry).toContain('pub const RD_TICKET_PORTAL_BINDING: &str = "support_rd_ticket_portal_binding";');
         expect(registry).toContain('pub const RD_TICKET_PORTAL_WORKSPACE: &str = "support_rd_ticket_portal_workspace";');
+    });
+
+    test('the customer binding tails render byte-identically over the native head and purchase scope', () => {
+        const tail = ` JOIN support_ticket_portal_identities identity ON identity.binding_id=binding.id AND identity.user_id=? AND identity.email=binding.email WHERE binding.id=? AND binding.email=? AND binding.status='approved' AND binding.expires_at>? AND (${purchaseBefore} AND `;
+        expect(rustConcat('TICKET_PORTAL_CUSTOMER_BINDING')).toBe(`${prefixBefore}${tail}TRUE)`);
+        expect(rustConcat('TICKET_PORTAL_CUSTOMER_BINDING_PROD')).toBe(`${prefixBefore}${tail}FALSE)`);
+        expect(rustConcat('TICKET_PORTAL_CUSTOMER_BINDING_ENG')).toBe(`${prefixBefore}${tail}__ENG_SCHEDULED__)`);
+        expect(registry).toContain('pub const RD_TICKET_PORTAL_CUSTOMER_BINDING: &str = "support_rd_ticket_portal_customer_binding";');
+        expect(registry).toContain('pub const RD_TICKET_PORTAL_CUSTOMER_BINDING_PROD: &str =');
+        expect(registry).toContain('pub fn customer_binding_eng_statement(scheduled: &str) -> Option<String>');
     });
 
     test('image family selects the complete native read kinds with one JSON bind', async () => {

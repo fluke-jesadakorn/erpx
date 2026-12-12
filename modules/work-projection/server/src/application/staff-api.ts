@@ -13,7 +13,7 @@ import type {getProject,listProjects,projectSchema} from "@erpx/projects-server/
 import type {StaffResource,StaffRequestContext} from "../domain/staff-api";
 type WithoutDatabase<F> = F extends (...args:infer A)=>infer R ? A extends [unknown,...infer Tail] ? (...args:Tail)=>R:never:never;
 type ProjectCommandPort = {request:Request;holdingSlug:string;operation:"work-log.save" | "work-log.review" | "milestone.save" | "milestone.transition" | "project.save";projectId?:string;recordId?:string;input:unknown;key:string;branchSlug?:string;departmentSlug?:string};
-export type StaffApiPorts={requireWorkContext:typeof requireWorkContext;prepare(actor:WorkContext):Promise<void>;now():number;error(status:number,code:string,message:string):Error;requestPublicOrigin:typeof requestPublicOrigin;markNotificationRead(actor:WorkContext,id:string,key:string,now:number):Promise<unknown>;
+export type StaffApiPorts={requireWorkContext:typeof requireWorkContext;openUnit(actor:WorkContext):Promise<void>;now():number;error(status:number,code:string,message:string):Error;requestPublicOrigin:typeof requestPublicOrigin;markNotificationRead(actor:WorkContext,id:string,key:string,now:number):Promise<unknown>;
 listStaffNotifications:WithoutDatabase<typeof listStaffNotifications>;
 staffPeople:WithoutDatabase<typeof staffPeople>;
 activeStaff:WithoutDatabase<typeof activeStaff>;
@@ -35,7 +35,7 @@ facts:{projectMembers(value:string):Promise<{results:Record<string,unknown>[]}>;
 approvalQueue(companyId:string,value:0 | 1):Promise<{results:Record<string,unknown>[]}>;
 betaApproval(value:string,companyId:string):Promise<Record<string,unknown>|null>;};};
 export function createStaffApiService(ports:StaffApiPorts){return async function execute(resource:StaffResource,request:Request,context:StaffRequestContext){
-const {holdingSlug,path:p=[]}=await context.params;const actor=await ports.requireWorkContext(holdingSlug);await ports.prepare(actor);const projectScope=actor.scope.kind==='holding'?{}:{branchSlug:actor.scope.branchSlug,...(actor.scope.kind==='department'?{departmentSlug:actor.scope.departmentSlug}:{})};
+const {holdingSlug,path:p=[]}=await context.params;const actor=await ports.requireWorkContext(holdingSlug);await ports.openUnit(actor);const projectScope=actor.scope.kind==='holding'?{}:{branchSlug:actor.scope.branchSlug,...(actor.scope.kind==='department'?{departmentSlug:actor.scope.departmentSlug}:{})};
       let data: unknown;
       if (request.method === "GET") {
         if (resource === "staff" && p[0] === "notifications")

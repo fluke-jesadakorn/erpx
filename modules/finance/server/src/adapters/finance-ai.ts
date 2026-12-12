@@ -9,7 +9,6 @@ import { financeAiDate } from "@erpx/finance-ui/lib/finance-ai";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-config";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { captureJobAuthority, requireJobAuthority } from "@erpx/identity-access-server/public/iam-jobs";
@@ -18,7 +17,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { resolveAiProvider, aiSnapshotGuard, aiUsageStatement } from "@erpx/agent-server/public/ai-providers";
 import { generateProviderJson, withAiGatewayScope } from "@erpx/agent-server/public/ai-transport";
 import { assertProductionModuleEnabled, productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
-import { financeAiRevision, financeAiSnapshot, financeRevisionSql, requireFinanceAiScope } from "@erpx/finance-server/public/finance-ai-source";
+import { financeAiRevision, financeAiSnapshot, requireFinanceAiScope } from "@erpx/finance-server/public/finance-ai-source";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 
@@ -54,12 +53,12 @@ reserve:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,prov
   return nativeFinanceCommit(db, actor, key, operation, input, input.sourceId, snapshot.version, { id, state: "queued" }, old ? 'collab_ai_reserve_retry' : 'collab_ai_reserve_new', old ? [queuedActor, usageId, now, id, ...usage, ...event] : [id, actor.companyId, input.kind, input.sourceId, snapshot.version, snapshot.hash, JSON.stringify(snapshot), JSON.stringify(snapshot.input), snapshot.companyRevision, policy.version, JSON.stringify(provider), queuedActor, usageId, now, now, ...usage, ...event], [
     nativeFinanceLockEffect('finance_lock_ai_policies_rowu', [actor.companyId], db), aiRequestQuotaLock(db,actor.companyId),
     ...productionFeatureGuard(db, key, actor.companyId, "finance"), policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider),
-    assertion(db, key, "finance-ai-source", `${financeRevisionSql}=?`, [actor.companyId, snapshot.companyRevision]),
+    nativeFinanceGuard('finance_guard_ai_source_revision', key, "finance-ai-source", [actor.companyId, snapshot.companyRevision]),
     nativeFinanceGuard('finance_guard_ai_budget',key,"finance-ai-budget",[actor.companyId, month, actor.companyId, actor.companyId, businessDate, policy.daily_limit, actor.companyId, month, policy.monthly_limit, actor.companyId, now]),
   ]);},
 complete:async(facts)=>{const {actor,command,id,token,claimed,result,inputTokens,outputTokens,provider,latest,latestPolicy,current,resultHash}=facts;return db.batch(await Promise.all([
       ...iamMutationGuards(db, actor, command), ...productionFeatureGuard(db, command, actor.companyId, "finance"), policyGuard(db, command, latestPolicy), aiSnapshotGuard(db, command, latest),
-      assertion(db, command, "finance-ai-source", `${financeRevisionSql}=?`, [actor.companyId, current.companyRevision]),
+      nativeFinanceGuard('finance_guard_ai_source_revision', command, "finance-ai-source", [actor.companyId, current.companyRevision]),
       nativeFinanceGuard('finance_guard_ai_lease', command, "finance-ai-lease", [id, token]),
       await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'ai_stmt_8', [JSON.stringify(result), Date.now(), id, token]),
       await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'ai_stmt_9', [inputTokens, outputTokens, claimed.usage_id]),
@@ -98,7 +97,7 @@ scanSucceeded:async(policy)=>{return (await nativeFinanceOwnerWriteSystem(db, po
 scanFailed:async(policy,message,nextScan)=>{return (await nativeFinanceOwnerWriteSystem(db, policy.company_id, 'ai_stmt_16', [message,nextScan,policy.company_id,policy.version])).run();}}),draftStatements:async(facts:FinanceAiDraftPlan)=>{const {actor,id,invoiceId,input,key,row,policy,snapshot,provider}=facts;  return [
     policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider),
     // The native command receipt is inserted before domain steps.
-    assertion(db, key, "finance-ai-source", `${financeRevisionSql}=?`, [actor.companyId, snapshot.companyRevision + 1]),
+    nativeFinanceGuard('finance_guard_ai_source_revision', key, "finance-ai-source", [actor.companyId, snapshot.companyRevision + 1]),
     nativeFinanceGuard('finance_guard_ai_proposal_ready', key, "finance-ai-proposal", [id, actor.companyId, row.version]),
     await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'ai_stmt_17', [key, Date.now(), id]),
     await event(db, actor, id, "apply_draft", { invoiceId, sourceHash: row.source_hash, sourceVersion: row.source_version, selectedAccounts: { debitAccountId: input.debitAccountId, creditAccountId: input.creditAccountId, taxAccountId: input.taxAccountId ?? null }, reason: input.aiReason }, key),

@@ -59,7 +59,9 @@ const literalized: ReadonlyArray<readonly [string, string, string, string | null
     ['SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE', 'support_rd_attachment_migration_scope', attachmentMigration, "'support_rd_attachment_migration_scope': 1,"],
     ['SUPPORT_RD_SLA_ALERTS', 'support_rd_sla_alerts', slaAlerts, "'support_rd_sla_alerts': 6,"],
     ['SUPPORT_RD_WORK_TEAM_COVERAGE', 'support_rd_work_team_coverage', workTeam, "'support_rd_work_team_coverage': 8,"],
-    ['SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE', 'support_rd_ticket_portal_customer_purchase', ticketPortalCustomer, "'support_rd_ticket_portal_customer_purchase',"],
+    ['SUPPORT_RD_TICKET_PORTAL_CUSTOMER_BINDING', 'support_rd_ticket_portal_customer_binding', ticketPortalCustomer, "'support_rd_ticket_portal_customer_binding': 4,"],
+    ['SUPPORT_RD_TICKET_PORTAL_CUSTOMER_BINDING_PROD', 'support_rd_ticket_portal_customer_binding_prod', ticketPortalCustomer, "'support_rd_ticket_portal_customer_binding_prod': 4,"],
+    ['SUPPORT_RD_TICKET_PORTAL_CUSTOMER_BINDING_ENG', 'support_rd_ticket_portal_customer_binding_eng', ticketPortalCustomer, "'support_rd_ticket_portal_customer_binding_eng': 5,"],
     ['SUPPORT_GD_ATTACHMENT_INCIDENT_VERSION', 'support_gd_attachment_incident_version', attachmentsPortal, "'support_gd_attachment_incident_version': 3,"],
     ['SUPPORT_RD_INCIDENT_BY_ID', 'support_rd_incident_by_id', incidentRead, "'support_rd_incident_by_id': 10,"],
 ];

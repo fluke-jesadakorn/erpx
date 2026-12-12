@@ -14,12 +14,20 @@ pub struct NativeGuardStatement {
 }
 
 pub const GUARD_ATTACHMENT_PROJECT_VERSION: &str = "projects_guard_attachment_project_version";
+pub const GUARD_MEMBER_SCOPE: &str = "projects_guard_member_scope";
 
-const GUARDS: &[NativeGuardStatement] = &[NativeGuardStatement {
-    kind: GUARD_ATTACHMENT_PROJECT_VERSION,
-    condition: "EXISTS(SELECT 1 FROM staff_projects WHERE id=? AND company_id=? AND version=?)",
-    bind_count: 3,
-}];
+const GUARDS: &[NativeGuardStatement] = &[
+    NativeGuardStatement {
+        kind: GUARD_ATTACHMENT_PROJECT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM staff_projects WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_MEMBER_SCOPE,
+        condition: "EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=? AND p.company_id=? AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?)))",
+        bind_count: 4,
+    },
+];
 
 /// Resolve an owner guard condition. `None` for every unregistered
 /// discriminator; guards are never reported as reads.
@@ -38,7 +46,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 1);
+        assert_eq!(GUARDS.len(), 2);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"), "{}", guard.kind);
@@ -60,6 +68,7 @@ mod tests {
             );
         }
         assert!(is_guard(GUARD_ATTACHMENT_PROJECT_VERSION));
+        assert!(is_guard(GUARD_MEMBER_SCOPE));
         assert!(!is_guard("projects_rd_task_image"));
         assert!(guard_statement("projects_guard_unknown").is_none());
     }
@@ -72,5 +81,15 @@ mod tests {
             "EXISTS(SELECT 1 FROM staff_projects WHERE id=? AND company_id=? AND version=?)"
         );
         assert_eq!(guard.bind_count, 3);
+    }
+
+    #[test]
+    fn member_scope_guard_condition_matches_literal_and_binds() {
+        let guard = guard_statement(GUARD_MEMBER_SCOPE).expect("guard kind");
+        assert_eq!(
+            guard.condition,
+            "EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=? AND p.company_id=? AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?)))"
+        );
+        assert_eq!(guard.bind_count, 4);
     }
 }
