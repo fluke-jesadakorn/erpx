@@ -588,6 +588,10 @@
     },
     {
       "method": "POST",
+      "path": "commerce/orders/{id}/reservations"
+    },
+    {
+      "method": "POST",
       "path": "commerce/command-plan"
     },
     {
