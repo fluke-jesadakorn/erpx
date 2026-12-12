@@ -17,7 +17,7 @@ plus the `reports/crm-marketing` sibling). No Next route was deleted.
 | `POST .../crm` native fence (reassign/disqualify/qualify/reopen, link-quote/negotiate/lose/reopen/win/win-pms) | `POST .../crm/native-command` (+ `command-plan`, `lock-plan`, company-keyed router) | Covered |
 | Activity commands from CRM UI (`crm/activities` base) | `POST .../crm/activities`, `POST .../crm/activities/{activity_id}/changes`; reads `GET .../crm/activities`, `.../activities/work` | Covered |
 | Pipeline / activities reads | `GET .../crm/leads`, `GET .../crm/activities[/work]` | Covered |
-| `GET .../reports/crm-marketing` (`kind` dispatch) | `GET .../reports/crm-marketing` (`crm_marketing_report_router`, empty targets rejected) | Covered in-crate; composition mount pending |
+| `GET .../reports/crm-marketing` (`kind` dispatch) | `GET .../reports/crm-marketing` (`crm_marketing_report_router`, empty targets rejected) | Covered in-crate: `read_crm_marketing_report` executor (CRM via `read_sales_report`, marketing via `PgCrmMarketingReport` over `crm_rd_analytics_*` plans); composition backend binding + mount pending |
 | Reports sibling | `GET .../reports/sales-crm` (`sales_report_http`) | Covered (Rust-only) |
 
 Other owner-local GET slices with no separate Next file (consumed through

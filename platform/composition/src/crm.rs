@@ -112,6 +112,36 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
     }
 }
 
+/// Development package switch, identical to the retained TypeScript reader.
+/// Invalid values and non-local enforcement fail closed; disabled keeps the
+/// read unguarded exactly as the retired TypeScript wrapper did.
+fn purchase_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    let raw = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+        .unwrap_or_else(|_| "disabled".to_owned());
+    let mode = match raw.as_str() {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
+        }
+    };
+    if mode != PackageEnforcementMode::Disabled
+        && std::env::var("ERPX_ENVIRONMENT").as_deref() != Ok("local")
+    {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
 #[derive(Clone, Copy)]
 struct CrmSources;
 
@@ -568,6 +598,165 @@ impl<C: Clock + Send + Sync + 'static>
                     })
                 },
             ).await.map_err(business)
+        })
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static>
+    erpx_crm_server::public::crm_marketing_report_http::CrmMarketingReportBackend
+    for CrmBackend<C>
+{
+    fn read<'a>(
+        &'a self,
+        request: erpx_crm_server::public::crm_marketing_report_http::CrmMarketingReportRequest<'a>,
+    ) -> erpx_crm_server::public::crm_marketing_report_http::CrmMarketingReportFuture<
+        'a,
+        erpx_crm_server::public::crm_marketing_report_http::CrmMarketingReportPayload,
+    > {
+        use erpx_crm_server::public::crm_marketing_report_http::{
+            CrmMarketingReportScope, read_crm_marketing_report,
+        };
+        use erpx_crm_server::public::sales_report::{SalesReportAccess, SalesReportScope};
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            let clock = self.service.clock.clone();
+            let holding = self.service.configuration.holding.clone();
+            let company = self.service.company().clone();
+            self.service
+                .authorizer
+                .execute_with_sources_deferred(
+                    request.host,
+                    proof,
+                    self.service.input(move || Ok(selection)),
+                    CrmService::<C>::access(),
+                    CrmSources,
+                    move |connection, current| {
+                        let (clock, holding, company, query) = (
+                            clock.clone(),
+                            holding.clone(),
+                            company.clone(),
+                            request.query.clone(),
+                        );
+                        Box::pin(async move {
+                            let workspace = current.selection().workspace();
+                            if current.holding_id() != &holding || workspace.company_id != company {
+                                return Err(scope().into());
+                            }
+                            let now = clock.now();
+                            let mode = purchase_mode()?;
+                            let (present, enforced) = match mode {
+                                PackageEnforcementMode::Disabled => (false, false),
+                                PackageEnforcementMode::Shadow => (true, false),
+                                PackageEnforcementMode::Enforced => (true, true),
+                            };
+                            let catalogue = current_package_catalogue()?;
+                            let mut purchased = PgCompanyPurchaseReader::new(
+                                holding.clone(),
+                                company.clone(),
+                                connection,
+                                &catalogue,
+                            );
+                            let purchase = purchased
+                                .inspect(
+                                    &PurchaseRequest {
+                                        capabilities: [
+                                            "sales.crm",
+                                            "sales.marketing",
+                                            "sales.orders",
+                                            "pms.reservations",
+                                            "pms.guest-accounts",
+                                            "finance.sales-posting",
+                                            "finance.hotel-posting",
+                                            "finance.accounting",
+                                        ]
+                                        .into_iter()
+                                        .map(str::to_owned)
+                                        .collect(),
+                                        purpose: CapabilityPurpose::History,
+                                        mode,
+                                    },
+                                    now,
+                                )
+                                .await
+                                .map_err(business)?;
+                            let has = |capability| {
+                                purchase.access.iter().any(|access| {
+                                    access.capability == capability && access.allowed_by_mode
+                                })
+                            };
+                            let assignment = current.selection().assignment();
+                            let (
+                                crm,
+                                marketing,
+                                hotel,
+                                sales_revenue,
+                                hotel_revenue,
+                                costs,
+                                sales_orders,
+                            ) = if mode == PackageEnforcementMode::Disabled {
+                                (true, true, true, true, true, true, true)
+                            } else {
+                                let crm = has("sales.crm");
+                                let sales_orders = crm && has("sales.orders");
+                                let marketing = current.require_permission("records.read").is_ok()
+                                    && current.modules().iter().any(|module| module == "marketing")
+                                    && has("sales.marketing");
+                                let hotel = current.require_permission("pms.read").is_ok()
+                                    && has("pms.reservations");
+                                (
+                                    crm,
+                                    marketing,
+                                    hotel,
+                                    sales_orders && has("finance.sales-posting"),
+                                    crm && hotel
+                                        && has("pms.guest-accounts")
+                                        && has("finance.hotel-posting"),
+                                    marketing
+                                        && current.require_permission("finance.read").is_ok()
+                                        && has("finance.accounting"),
+                                    sales_orders,
+                                )
+                            };
+                            let scope = CrmMarketingReportScope {
+                                sales: SalesReportScope {
+                                    company_id: company.as_str().to_owned(),
+                                    branch_id: workspace
+                                        .branch_id
+                                        .as_ref()
+                                        .map(|id| id.as_str().to_owned()),
+                                    department_id: workspace
+                                        .department_id
+                                        .as_ref()
+                                        .map(|id| id.as_str().to_owned()),
+                                    sales_orders,
+                                    access: SalesReportAccess {
+                                        crm,
+                                        marketing,
+                                        hotel,
+                                        sales_revenue,
+                                        hotel_revenue,
+                                        costs,
+                                        revision: purchase.revision.clone(),
+                                    },
+                                },
+                                present,
+                                enforced,
+                                assignment_id: assignment.id.as_str().to_owned(),
+                                user_id: current.user_id().as_str().to_owned(),
+                                role: assignment.role.clone(),
+                                pms_read: current.require_permission("pms.read").is_ok(),
+                                records_read: current.require_permission("records.read").is_ok(),
+                                marketing_module: current
+                                    .modules()
+                                    .iter()
+                                    .any(|module| module == "marketing"),
+                            };
+                            read_crm_marketing_report(connection, &scope, query, now.get()).await
+                        })
+                    },
+                )
+                .await
+                .map_err(business)
         })
     }
 }

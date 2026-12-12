@@ -4651,13 +4651,15 @@ async fn assemble_checked(
                 )
                 .ok()
                 .flatten();
-                let mode = crate::finance_journal_detail::finance_purchase_mode(config.environment())
-                    .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
+                let mode =
+                    crate::finance_journal_detail::finance_purchase_mode(config.environment())
+                        .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
                 let read_only =
                     erpx_files_server::public::attachment_features::attachments_v2_read_only();
-                let messaging_mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
-                    config.environment(),
-                );
+                let messaging_mode =
+                    crate::messaging_attachment_history::messaging_attachment_package_mode(
+                        config.environment(),
+                    );
                 files_service = files_service.with_messaging_content(
                     crate::messaging_attachment_content::MessagingAttachmentContentConfiguration {
                         store: store.clone(),
@@ -4815,8 +4817,9 @@ async fn assemble_checked(
             )
             .map_err(|_| "PRIVATE_API_WORKFLOW_WAVE3_CONFIGURATION_INVALID")?,
         );
-        let finance_package_mode = crate::finance_journal_detail::finance_purchase_mode(config.environment())
-            .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
+        let finance_package_mode =
+            crate::finance_journal_detail::finance_purchase_mode(config.environment())
+                .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
         let mut targets = Vec::new();
         let mut revenue_targets = Vec::new();
         let mut finance_report_targets = Vec::new();
@@ -5060,6 +5063,8 @@ async fn assemble_checked(
         let mut crm_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_sales_report_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut crm_marketing_report_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_history_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -5533,14 +5538,26 @@ async fn assemble_checked(
                         backend: crm_backend.clone(),
                     },
                 );
-                if config.profile == Profile::OasisDemoStaging && holding.host == OASIS_DEMO_HOLDING_HOST {
-                    crm_sales_report_targets.push(erpx_crm_server::public::sales_report_http::CrmSalesReportHttpTarget {
+                if config.profile == Profile::OasisDemoStaging
+                    && holding.host == OASIS_DEMO_HOLDING_HOST
+                {
+                    crm_sales_report_targets.push(
+                        erpx_crm_server::public::sales_report_http::CrmSalesReportHttpTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            backend: crm_backend.clone(),
+                        },
+                    );
+                }
+                crm_marketing_report_targets.push(
+                    erpx_crm_server::public::crm_marketing_report_http::CrmMarketingReportTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
                         backend: crm_backend.clone(),
-                    });
-                }
+                    },
+                );
                 crm_history_targets.push(
                     erpx_crm_server::public::crm_case_event_history::CrmCaseEventHistoryHttpTarget {
                         host: holding.host.clone(),
@@ -9980,8 +9997,19 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         if !crm_sales_report_targets.is_empty() {
             router = router.merge(
-                erpx_crm_server::public::sales_report_http::crm_sales_report_router(crm_sales_report_targets)
-                    .map_err(|_| "PRIVATE_API_CRM_SALES_REPORT_ROUTER_INVALID")?,
+                erpx_crm_server::public::sales_report_http::crm_sales_report_router(
+                    crm_sales_report_targets,
+                )
+                .map_err(|_| "PRIVATE_API_CRM_SALES_REPORT_ROUTER_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !crm_marketing_report_targets.is_empty() {
+            router = router.merge(
+                erpx_crm_server::public::crm_marketing_report_http::crm_marketing_report_router(
+                    crm_marketing_report_targets,
+                )
+                .map_err(|_| "PRIVATE_API_CRM_MARKETING_REPORT_ROUTER_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -16224,11 +16252,39 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             ["", "api", "v1", "holdings", _, "page"]
                 | ["", "api", "v1", "holdings", _, "posts", _, "source-entry"]
         )
-        && state.policy.holdings.iter().any(|holding| holding.host == host);
-    let crm_sales_report = state.oasis_demo_staging && host == OASIS_DEMO_HOLDING_HOST
+        && state
+            .policy
+            .holdings
+            .iter()
+            .any(|holding| holding.host == host);
+    let crm_sales_report = state.oasis_demo_staging
+        && host == OASIS_DEMO_HOLDING_HOST
         && request.method() == axum::http::Method::GET
         && request.uri().path() == "/api/v1/holdings/oasis-demo/reports/sales-crm"
-        && state.crm_targets.contains(&(host.to_owned(), "oasis-demo".to_owned()));
+        && state
+            .crm_targets
+            .contains(&(host.to_owned(), "oasis-demo".to_owned()));
+    let crm_marketing_report = request.method() == axum::http::Method::GET
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "reports",
+                "crm-marketing",
+            ] => state
+                .crm_targets
+                .contains(&(host.to_owned(), (*slug).to_owned())),
+            _ => false,
+        };
     let crm_command = request.method() == axum::http::Method::POST
         && match request
             .uri()
@@ -17194,6 +17250,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || platform_operations
         || crm
         || crm_sales_report
+        || crm_marketing_report
         || collaboration_feed
         || collaboration_page
         || crm_command
