@@ -50,8 +50,19 @@ impl RetainedCustomerReceipt {
         Ok(())
     }
 }
-/// A new confirmation stages exactly one issued copy. Exact command replay is
-/// resolved by Workflow before this effect; this port never invents a replay.
+fn retained_from_image(unit: Unit, image: &Value) -> Result<RetainedCustomerReceipt, Error> {
+    Ok(RetainedCustomerReceipt {
+        unit,
+        company: image["company_id"].as_str().ok_or_else(changed)?.to_owned(),
+        id: image["id"].as_str().ok_or_else(changed)?.to_owned(),
+        expected: image.clone(),
+    })
+}
+
+/// A new confirmation stages exactly one issued copy. An existing copy for
+/// this payment and Company is retained unchanged, matching the retained TS
+/// `ensureCustomerReceipt`; exact Workflow command replay is resolved by
+/// Workflow before this effect.
 pub async fn issue_customer_receipt(
     c: &mut PgConnection,
     actor: &FinanceActor,
@@ -60,14 +71,17 @@ pub async fn issue_customer_receipt(
     clock: &impl Clock,
 ) -> Result<RetainedCustomerReceipt, Error> {
     let unit = unit(c).await?;
-    let existing: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM finance_customer_receipts WHERE payment_id=$1)",
+    let existing: Option<Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(r) FROM finance_customer_receipts r WHERE payment_id=$1 AND company_id=$2 FOR SHARE",
     )
     .bind(payment_id)
-    .fetch_one(&mut *c)
+    .bind(actor.company_id.as_str())
+    .fetch_optional(&mut *c)
     .await?;
-    if existing {
-        return Err(changed());
+    if let Some(image) = existing {
+        let retained = retained_from_image(unit, &image)?;
+        retained.require_current(c).await?;
+        return Ok(retained);
     }
     let source:Option<Option<Value>>=sqlx::query_scalar("SELECT CASE WHEN octet_length(to_jsonb(p)::text)+octet_length(to_jsonb(party)::text)<=65536 THEN to_jsonb(p)||jsonb_build_object('customer_name',party.name,'customer_code',party.code) END FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id JOIN finance_parties party ON party.id=p.party_id AND party.company_id=p.company_id WHERE p.id=$1 AND p.company_id=$2 AND p.kind='receipt' AND p.status='settled' AND j.status='posted' FOR UPDATE OF p").bind(payment_id).bind(actor.company_id.as_str()).fetch_optional(&mut *c).await?;
     let source = source.flatten().ok_or_else(changed)?;
@@ -236,4 +250,51 @@ pub async fn customer_receipt_payment(
 ) -> Result<String, Error> {
     unit(c).await?;
     sqlx::query_scalar("SELECT r.payment_id FROM finance_customer_receipts r JOIN finance_payments p ON p.id=r.payment_id AND p.company_id=r.company_id WHERE r.id=$1 AND r.company_id=$2 FOR SHARE OF r,p").bind(id).bind(actor.company_id.as_str()).fetch_optional(c).await?.ok_or_else(||BusinessError::new(FailureKind::NotFound,"RECEIPT_NOT_FOUND","Receipt not found in this workspace.").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image() -> Value {
+        json!({"id":"customer-receipt-pay-1","company_id":"company-1","payment_id":"pay-1"})
+    }
+
+    #[test]
+    fn customer_receipt_existing_image_retains_its_id_and_company() {
+        let retained = retained_from_image(("db".into(), 7, "tx".into(), "start".into()), &image())
+            .expect("retained");
+        assert_eq!(retained.id(), "customer-receipt-pay-1");
+        assert_eq!(retained.company, "company-1");
+        assert_eq!(retained.expected, image());
+    }
+
+    #[test]
+    fn customer_receipt_existing_image_without_id_is_source_changed() {
+        let result = retained_from_image(
+            ("db".into(), 7, "tx".into(), "start".into()),
+            &json!({"company_id":"company-1"}),
+        );
+        let Err(err) = result else {
+            panic!("changed");
+        };
+        let PgTransactionError::Business(error) = err else {
+            panic!("business error");
+        };
+        assert!(matches!(error.kind, FailureKind::Conflict));
+        assert_eq!(error.code, "CUSTOMER_RECEIPT_SOURCE_CHANGED");
+    }
+
+    #[test]
+    fn customer_receipt_changed_error_code_is_pinned() {
+        let PgTransactionError::Business(error) = changed() else {
+            panic!("business error");
+        };
+        assert!(matches!(error.kind, FailureKind::Conflict));
+        assert_eq!(error.code, "CUSTOMER_RECEIPT_SOURCE_CHANGED");
+        assert_eq!(
+            error.message,
+            "The posted receipt source changed before its immutable copy was retained."
+        );
+    }
 }
