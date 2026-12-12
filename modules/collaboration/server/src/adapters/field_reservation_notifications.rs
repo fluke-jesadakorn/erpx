@@ -31,6 +31,16 @@ fn changed() -> Error {
     )
     .into()
 }
+const MAX_SAFE: i64 = 9_007_199_254_740_991;
+fn notice_is_valid(n: &FieldReservationNotice) -> bool {
+    matches!(n.phase, "expiring" | "expired")
+        && (1..=MAX_SAFE).contains(&n.version)
+        && (0..=MAX_SAFE).contains(&n.now)
+        && n.identity.starts_with("field:")
+}
+fn existing_version_acceptable(actual: Option<i64>, current: i64) -> bool {
+    actual.is_some_and(|v| v >= 1 && v <= current)
+}
 async fn image(c: &mut PgConnection, id: &str) -> Result<Value, Error> {
     sqlx::query_scalar("SELECT jsonb_build_array(to_jsonb(n),to_jsonb(e),to_jsonb(d)) FROM staff_notifications n JOIN inbox_events e ON e.id='legacy:'||n.id AND e.company_id=n.company_id JOIN inbox_deliveries d ON d.id=n.id AND d.event_id=e.id WHERE n.id=$1 FOR SHARE OF n,e,d").bind(id).fetch_optional(c).await?.ok_or_else(changed)
 }
@@ -78,11 +88,7 @@ pub async fn write_field_reservation_notices<S: PgFieldReservationNoticeSource>(
     let mut inserted = 0;
     let mut images = Vec::new();
     for n in source.notices() {
-        if !matches!(n.phase, "expiring" | "expired")
-            || !(1..=9_007_199_254_740_991).contains(&n.version)
-            || !(0..=9_007_199_254_740_991).contains(&n.now)
-            || !n.identity.starts_with("field:")
-        {
+        if !notice_is_valid(n) {
             return Err(changed());
         }
         let id: String = sqlx::query_scalar("SELECT 'inventory-reservation-'||$1||'-'||md5($2)")
@@ -124,10 +130,7 @@ pub async fn write_field_reservation_notices<S: PgFieldReservationNoticeSource>(
         {
             return Err(changed());
         }
-        if !actual["record_version"]
-            .as_i64()
-            .is_some_and(|v| v >= 1 && v <= n.version)
-        {
+        if !existing_version_acceptable(actual["record_version"].as_i64(), n.version) {
             return Err(changed());
         }
         images.push((id, full));
@@ -138,4 +141,67 @@ pub async fn write_field_reservation_notices<S: PgFieldReservationNoticeSource>(
         inserted,
         images,
     })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn notice() -> FieldReservationNotice {
+        FieldReservationNotice {
+            identity: "field:reserved-part:1730000000000:fixture-a".into(),
+            company_id: "company".into(),
+            user_id: "fixture-a".into(),
+            order_id: "issue-order".into(),
+            version: 3,
+            phase: "expiring",
+            message: "Stock reservation expires within 24 hours; use, release, or re-reserve it from the source work",
+            now: 1_730_000_000_000,
+        }
+    }
+    fn business_code(error: Error) -> &'static str {
+        match error {
+            PgTransactionError::Business(error) => error.code,
+            PgTransactionError::Persistence(error) => error.code,
+        }
+    }
+    #[test]
+    fn field_reservation_notice_validation_pins_phases_and_bounds() {
+        for phase in ["expiring", "expired"] {
+            let n = FieldReservationNotice { phase, ..notice() };
+            assert!(notice_is_valid(&n), "{phase}");
+        }
+        for (label, n) in [
+            ("version-min", FieldReservationNotice { version: 1, ..notice() }),
+            ("version-max", FieldReservationNotice { version: MAX_SAFE, ..notice() }),
+            ("now-min", FieldReservationNotice { now: 0, ..notice() }),
+            ("now-max", FieldReservationNotice { now: MAX_SAFE, ..notice() }),
+        ] {
+            assert!(notice_is_valid(&n), "{label}");
+        }
+        for (label, n) in [
+            ("phase-other", FieldReservationNotice { phase: "pending", ..notice() }),
+            ("phase-empty", FieldReservationNotice { phase: "", ..notice() }),
+            ("version-zero", FieldReservationNotice { version: 0, ..notice() }),
+            ("version-negative", FieldReservationNotice { version: -1, ..notice() }),
+            ("version-over-max", FieldReservationNotice { version: MAX_SAFE + 1, ..notice() }),
+            ("now-negative", FieldReservationNotice { now: -1, ..notice() }),
+            ("now-over-max", FieldReservationNotice { now: MAX_SAFE + 1, ..notice() }),
+            ("identity-sales", FieldReservationNotice { identity: "sales:reserved-part:1:fixture-a".into(), ..notice() }),
+            ("identity-no-colon", FieldReservationNotice { identity: "field".into(), ..notice() }),
+            ("identity-empty", FieldReservationNotice { identity: String::new(), ..notice() }),
+        ] {
+            assert!(!notice_is_valid(&n), "{label}");
+        }
+    }
+    #[test]
+    fn field_reservation_existing_version_allows_earlier_alert_only() {
+        assert!(existing_version_acceptable(Some(1), 3));
+        assert!(existing_version_acceptable(Some(3), 3));
+        assert!(!existing_version_acceptable(Some(0), 3));
+        assert!(!existing_version_acceptable(Some(4), 3));
+        assert!(!existing_version_acceptable(None, 3));
+    }
+    #[test]
+    fn field_reservation_changed_error_code_is_pinned() {
+        assert_eq!(business_code(changed()), "FIELD_RESERVATION_NOTIFICATION_CHANGED");
+    }
 }
