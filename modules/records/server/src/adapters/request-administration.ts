@@ -6,7 +6,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { serviceOwner } from "@erpx/support-server/public/service-access";
 import { EmployeeRequestsIdentityAccessFacts } from "@erpx/identity-access-server/public/records-employee-requests-facts";
 import { resourceRequestRoute } from "@erpx/people-payroll-server/public/expense-routing";
-import { nativeEmployeeRequestDetailVariant } from '@erpx/records-server/public/native-employee-request-http';
+import { nativeEmployeeRequestDetailVariant } from '@erpx/records-server/public/native-employee-requests';
 import { createRequestAdministrationQuery } from "@erpx/records-server/application/request-administration";
 
 type AdminRequestRow = {id:string;state:string;kind:string;requester_user_id:string;created_by:string};

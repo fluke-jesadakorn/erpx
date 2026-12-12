@@ -5,7 +5,7 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {createFlowAccessApplication} from '@erpx/workflow-server/application/flow-access';
 import {flowRecord} from '@erpx/workflow-server/public/flow-record';
-import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-requests';
 export async function requireFlowAccess(actor:WorkContext,kind:FlowKind,id:string,provided?:SqlDatabase,cookie:string|null=null){
  let write=provided!;
  await createFlowAccessApplication({prepare:async holding=>{if(!provided)write=(await holdingResources(holding)).write;},ownerRead:async(actor,kind,id)=>{

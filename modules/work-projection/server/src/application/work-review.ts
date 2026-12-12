@@ -3,8 +3,8 @@ import type {WorkContext,publicScope} from "@erpx/identity-access-server/public/
 import {workspaceBase} from "@erpx/work-projection-ui/lib/workspace";
 import {sourceRecordLabel} from "@erpx/records-ui/lib/source-record";
 import type {WorkReview,WorkReviewKind,ReviewDecision} from "@erpx/work-projection-ui/lib/work-review";
-import type {SavedApproval} from '@erpx/records-server/public/employee-requests-contract';
-import type {NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
+import type {SavedApproval} from '@erpx/records-server/domain/employee-requests';
+import type {NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-requests';
 export type RequestDetail = NativeEmployeeRequestDetail;
 import type {expenseDetail} from '@erpx/people-payroll-server/public/expenses';
 import type {getLeave} from '@erpx/people-payroll-server/public/leave-read';

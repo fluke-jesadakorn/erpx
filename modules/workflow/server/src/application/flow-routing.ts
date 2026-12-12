@@ -23,7 +23,7 @@ type SavedApproval = {
     repairedBy?: string;
 };
 import type {approvalView} from '@erpx/workflow-server/public/approval-planning';
-import type {NativeEmployeeRequestOverride} from '@erpx/records-server/public/native-employee-request-http';
+import type {NativeEmployeeRequestOverride} from '@erpx/records-server/public/native-employee-requests';
 import type { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import type { productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import type { hasPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-read-snapshot";

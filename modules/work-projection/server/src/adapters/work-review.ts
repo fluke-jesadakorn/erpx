@@ -1,7 +1,7 @@
 import "server-only";
 import { publicScope } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
-import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-requests';
 import {expenseDetail} from '@erpx/people-payroll-server/public/expenses';
 import {getLeave} from '@erpx/people-payroll-server/public/leave-read';
 import {taskDetail} from '@erpx/operations-server/public/staff-tasks';

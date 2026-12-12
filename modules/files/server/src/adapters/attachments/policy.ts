@@ -29,7 +29,7 @@ import {authorizePayrollAttachmentPurchase} from "@erpx/people-payroll-server/pu
 import {authorizeCountAttachmentPurchase} from "@erpx/inventory-server/public/count-attachment-purchases";
 import { authorizeHospitalityAttachmentPurchase } from "@erpx/files-server/adapters/attachments/hospitality-purchases";
 import "server-only";
-import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-requests';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";

@@ -1,7 +1,7 @@
 import "server-only";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
-import {nativeEmployeeRequestDetailVariant,type NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
-import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests-contract';
+import {nativeEmployeeRequestDetailVariant,type NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-requests';
+import type {EmployeeRequest} from '@erpx/records-server/domain/employee-requests';
 import { purchaseRequestProgress } from "@erpx/procurement-server/public/purchase-request-progress";
 import { requestApproverLegalName } from "@erpx/people-payroll-server/public/people-app-entrypoint-facts";
 import { requestQuotation } from "@erpx/procurement-server/public/people-app-entrypoint-facts";

@@ -4,7 +4,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {legalPersonSource} from "@erpx/people-payroll-server/public/legal-evidence-read";
-import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-requests';
 import {readExpenseForLegal} from "@erpx/people-payroll-server/public/legal-expense-read";
 import {access,guards} from "@erpx/legal-server/adapters/legal/access";
 import {replayCommand} from "@erpx/workflow-server/public/commands";

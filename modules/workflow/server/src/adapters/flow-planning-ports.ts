@@ -28,7 +28,7 @@ import { stageWorkflowInvoicingNotification } from '@erpx/collaboration-server/p
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { workflowRecord } from '@erpx/workflow-server/adapters/document-sources';
 import {approvalView} from '@erpx/workflow-server/public/approval-planning';
-import {nativeEmployeeRequestOverride} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestOverride} from '@erpx/records-server/public/native-employee-requests';
 import { assertProductionModuleEnabled, productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import { hasPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-read-snapshot";
 import { currentPersonPrincipals, personIdentityIds } from "@erpx/identity-access-server/public/iam-person";

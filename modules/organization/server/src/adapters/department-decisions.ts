@@ -3,11 +3,11 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {approvalView} from '@erpx/workflow-server/public/approval-planning';
-import {nativeEmployeeRequestAct} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestAct} from '@erpx/records-server/public/native-employee-requests';
 import {departmentOverrideReceiptOperation,departmentOverridePendingApprovals} from '@erpx/workflow-server/public/department-override-facts';
 import {departmentOverrideRecordVersion,departmentOverrideApproverName,departmentOverrideOvertimeState} from '@erpx/people-payroll-server/public/department-override-facts';
 import {departmentOverridePendingRequests} from '@erpx/records-server/public/department-override-facts';
-import {nativeEmployeeRequestOverride,type NativeOverrideRequest} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestOverride,type NativeOverrideRequest} from '@erpx/records-server/public/native-employee-requests';
 import {transitionExpense} from '@erpx/people-payroll-server/public/expenses';
 import {approveLeave,transitionLeave} from '@erpx/people-payroll-server/public/leave';
 import {commandOvertime} from '@erpx/people-payroll-server/public/overtime';

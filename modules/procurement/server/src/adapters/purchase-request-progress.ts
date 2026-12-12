@@ -2,7 +2,7 @@ import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {hasPermission} from "@erpx/platform-contracts/permissions";
-import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-requests';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createPurchaseProgressApplication} from "@erpx/procurement-server/application/request-progress";

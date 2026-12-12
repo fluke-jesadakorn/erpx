@@ -16,7 +16,7 @@ import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {aiProviderOverview,aiSnapshotGuard,aiUsageStatement,resolveAiProvider} from "@erpx/agent-server/adapters/ai-runtime";
 import {generateProviderJson,withAiGatewayScope} from "@erpx/agent-server/adapters/ai-transport";
-import {nativeEmployeeRequestDetailVariant,type NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant,type NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-requests';
 import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import {getTask} from '@erpx/operations-server/public/staff-task-read';
 import {nativeHandbookReads} from "@erpx/collaboration-ui/lib/native-handbook-page";

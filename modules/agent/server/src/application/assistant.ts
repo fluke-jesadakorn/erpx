@@ -9,7 +9,7 @@ import type {AiEndpoint,AiMessage} from '@erpx/agent-server/domain/transport';
 import type {AiProviderSnapshot,AiProviderOverview} from '@erpx/agent-server/domain/providers';
 import type {AssistantGovernance} from '@erpx/agent-server/domain/governance';
 import {agentSourceAllowed} from '@erpx/agent-server/domain/source-policy';
-import type {NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
+import type {NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-requests';
 import {page,scopeKey,conversation,pick,sourceReference,type Row} from '@erpx/agent-server/domain/assistant';
 type EmployeeRequestDetailPort = (actor: WorkContext, id: string, cookie: string | null) => Promise<NativeEmployeeRequestDetail>;
 import type {getExpense} from '@erpx/people-payroll-server/public/expense-read';

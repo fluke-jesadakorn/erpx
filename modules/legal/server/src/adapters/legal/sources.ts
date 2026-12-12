@@ -4,7 +4,7 @@ import "server-only";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase,FileStore} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-requests';
 import {getTask} from '@erpx/operations-server/public/staff-task-read';
 import {readExpenseForLegal,readExpensePaymentForLegal} from "@erpx/people-payroll-server/public/legal-expense-read";
 import {legalLeaveSource} from "@erpx/people-payroll-server/public/legal-evidence-read";

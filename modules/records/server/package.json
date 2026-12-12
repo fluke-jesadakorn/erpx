@@ -72,7 +72,8 @@
     "./domain/record-details": "./src/domain/record-details.ts",
     "./domain/source-record-policy": "./src/domain/source-record-policy.ts",
     "./adapters/native-employee-request-http": "./src/adapters/native-employee-request-http.ts",
-    "./public/native-employee-request-http": "./src/public/native-employee-request-http.ts"
+    "./public/native-employee-request-http": "./src/public/native-employee-request-http.ts",
+    "./public/native-employee-requests": "./src/public/native-employee-requests.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

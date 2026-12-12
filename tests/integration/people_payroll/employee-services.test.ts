@@ -10,8 +10,8 @@ import type { WorkContext, WorkAssignment } from "@erpx/identity-access-server/p
 import {serviceTeamSchema} from '../../support/service-team-schema';
 import {seedServiceTeam,reviseServiceTeam} from '../../support/helpers/service-team-seed';
 import {resolveServiceTeam} from '@erpx/support-server/public/service-team-reads';
-import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests-contract';
-import {prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema} from '@erpx/records-server/domain/employee-requests';
+import {prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/adapters/employee-requests';
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
 /** OC738 successor for the deleted employee-requests-read adapter:
@@ -525,7 +525,7 @@ it('maps an approved requisition into RFQ and atomically links the awarded PO wi
 });
 it('splits one approved request across supplier awards and snapshots exact unit conversions for two purchase orders',async()=>{
  const {createRfq,actRfq,rfqDetail}=await import("@erpx/procurement-server/public/procurement-rfqs");
- const {requestQuotationSource}=await import("@erpx/records-server/public/employee-requests");
+ const {requestQuotationSource}=await import("@erpx/records-server/adapters/employee-requests");
  const {saveMaster,saveOrder,orderSchema}=await import("@erpx/commerce-server/public/commerce");
  await team('purchasing');
  const r=await request('purchase',f.claimant,{currency:'THB',items:[{description:'Laptop',quantity:'24',unit:'each',estimatedCost:'240000'}]});
