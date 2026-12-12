@@ -115,8 +115,13 @@ fn bounded_label(value: &str, limit: usize) -> bool {
     !trimmed.is_empty() && trimmed.chars().count() <= limit
 }
 
+/// The retained `code` schema pairs `^[A-Z]{3}$` with a current ISO 4217
+/// catalogue membership refine; the shape alone would admit codes such
+/// as `ZZZ` that `currencyScale` rejects.
 fn valid_currency(value: &str) -> bool {
-    value.len() == 3 && value.bytes().all(|byte| byte.is_ascii_uppercase())
+    value.len() == 3
+        && value.bytes().all(|byte| byte.is_ascii_uppercase())
+        && embedded_currency_rules().is_ok_and(|rules| rules.contains(value))
 }
 
 /// Strict `YYYY-MM-DD` calendar date, mirroring `z.iso.date()`. The
@@ -204,7 +209,9 @@ pub fn money_snapshot_usd(
         )
     })?
     .to_string();
-    if usd.len() > 38 {
+    // The NUMERIC(38,0) evidence bound counts digits; a minus sign is not
+    // a digit, so 38-digit negative evidence fits its positive twin.
+    if usd.strip_prefix('-').unwrap_or(&usd).len() > 38 {
         return Err(invalid_error(
             "MONEY_OVERFLOW",
             "Money evidence exceeds its numeric bounds.",
@@ -739,7 +746,11 @@ impl<C: Clock + Send + Sync + 'static> PgMoneySnapshotProducer for PgMoneySnapsh
 
 #[cfg(test)]
 mod tests {
-    use super::{MoneySnapshotInput, valid_date, validate_money_snapshot_input};
+    use super::{
+        MoneyRateCandidate, MoneyRateSelector, MoneySnapshotInput, money_snapshot_scale,
+        money_snapshot_usd, require_money_snapshot_scale, valid_date,
+        validate_money_snapshot_input,
+    };
 
     /// `valid_date` must accept exactly the strings `z.iso.date()` accepts:
     /// ten bytes, unsigned four-digit year, real calendar day.
@@ -826,5 +837,296 @@ mod tests {
         );
         input.transaction_date = "2026-07-15".into();
         assert!(validate_money_snapshot_input(&input).is_ok());
+    }
+
+    fn input_with_currency(currency: &str) -> MoneySnapshotInput {
+        let mut input = input_with_source_type("vendor");
+        input.currency = currency.into();
+        input
+    }
+
+    /// The retained `code` schema is `^[A-Z]{3}$` plus a current ISO 4217
+    /// catalogue refine, so an uppercase-but-unknown code such as `ZZZ`
+    /// fails identity validation. `XXX` and `XAG` are known codes whose
+    /// null ISO scale is resolved separately by `money_snapshot_scale`.
+    #[test]
+    fn currency_must_be_a_known_iso_code() {
+        for accepted in ["THB", "USD", "EUR", "KWD", "XXX", "XAG"] {
+            assert!(
+                validate_money_snapshot_input(&input_with_currency(accepted)).is_ok(),
+                "should accept {accepted:?}"
+            );
+        }
+        for rejected in ["ZZZ", "AAA", "thb", "TH", "THBX", "T1B", ""] {
+            assert_eq!(
+                validate_money_snapshot_input(&input_with_currency(rejected))
+                    .unwrap_err()
+                    .code,
+                "MONEY_SNAPSHOT_INVALID",
+                "should reject {rejected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn amount_units_use_the_native_safe_integer_bound() {
+        for accepted in [9_007_199_254_740_991, -9_007_199_254_740_991, 0] {
+            let mut input = input_with_source_type("vendor");
+            input.amount_units = accepted;
+            assert!(
+                validate_money_snapshot_input(&input).is_ok(),
+                "should accept {accepted}"
+            );
+        }
+        for rejected in [9_007_199_254_740_992, -9_007_199_254_740_992] {
+            let mut input = input_with_source_type("vendor");
+            input.amount_units = rejected;
+            assert_eq!(
+                validate_money_snapshot_input(&input).unwrap_err().code,
+                "MONEY_SNAPSHOT_INVALID",
+                "should reject {rejected}"
+            );
+        }
+    }
+
+    /// `currencyScale`: a fixed ISO scale wins over the Company scale, a
+    /// null ISO scale requires a Company scale in `0..=12`, and the
+    /// currency definition lookup uppercases its input.
+    #[test]
+    fn scale_resolution_matches_currency_scale() {
+        assert_eq!(money_snapshot_scale("THB", None).unwrap(), 2);
+        assert_eq!(
+            money_snapshot_scale("THB", Some(5)).unwrap(),
+            2,
+            "fixed ISO scale ignores the Company scale"
+        );
+        assert_eq!(money_snapshot_scale("JPY", Some(2)).unwrap(), 0);
+        assert_eq!(money_snapshot_scale("KWD", None).unwrap(), 3);
+        assert_eq!(money_snapshot_scale("XAG", Some(4)).unwrap(), 4);
+        assert_eq!(money_snapshot_scale("thb", None).unwrap(), 2);
+        for (currency, company_scale) in [
+            ("XAG", None),
+            ("XAG", Some(13)),
+            ("XAG", Some(-1)),
+            ("ZZZ", Some(2)),
+        ] {
+            assert_eq!(
+                money_snapshot_scale(currency, company_scale)
+                    .unwrap_err()
+                    .code,
+                "CURRENCY_SCALE_REQUIRED",
+                "should reject {currency:?} with {company_scale:?}"
+            );
+        }
+        assert!(require_money_snapshot_scale(None, 2).is_ok());
+        assert!(require_money_snapshot_scale(Some(2), 2).is_ok());
+        assert!(require_money_snapshot_scale(Some(0), 0).is_ok());
+        assert_eq!(
+            require_money_snapshot_scale(Some(3), 2).unwrap_err().code,
+            "CURRENCY_SCALE_MISMATCH"
+        );
+        assert_eq!(
+            require_money_snapshot_scale(Some(0), 2).unwrap_err().code,
+            "CURRENCY_SCALE_MISMATCH"
+        );
+    }
+
+    /// `convertWithRates` to USD at target scale 2: both quotes are parsed
+    /// at 18 decimal places (with a JS trim) and rounding happens once,
+    /// half away from zero, in target minor units.
+    #[test]
+    fn usd_conversion_matches_convert_with_rates() {
+        assert_eq!(money_snapshot_usd(12_345, 2, "35.5").unwrap(), "348");
+        assert_eq!(money_snapshot_usd(-12_345, 2, "35.5").unwrap(), "-348");
+        assert_eq!(
+            money_snapshot_usd(1, 2, "2").unwrap(),
+            "1",
+            "half a cent rounds away from zero"
+        );
+        assert_eq!(money_snapshot_usd(-1, 2, "2").unwrap(), "-1");
+        assert_eq!(money_snapshot_usd(0, 2, "35.5").unwrap(), "0");
+        assert_eq!(money_snapshot_usd(15_000, 0, "150").unwrap(), "10000");
+        assert_eq!(money_snapshot_usd(1, 0, "3").unwrap(), "33");
+        assert_eq!(money_snapshot_usd(1, 0, "6").unwrap(), "17");
+        assert_eq!(money_snapshot_usd(100, 2, "0.01").unwrap(), "10000");
+        assert_eq!(
+            money_snapshot_usd(12_345, 2, " 35.5 ").unwrap(),
+            "348",
+            "decimalUnits trims the rate before parsing"
+        );
+        assert_eq!(
+            money_snapshot_usd(12_345, 2, "35.5000000000000000000").unwrap(),
+            "348",
+            "zeros beyond 18 decimal places are exact"
+        );
+    }
+
+    #[test]
+    fn usd_conversion_rejects_non_positive_or_imprecise_rates() {
+        for rate in [
+            "0",
+            "-35.5",
+            "abc",
+            "",
+            "1.2.3",
+            ".5",
+            "5.",
+            "0.0000000000000000001",
+            "35.5000000000000000001",
+        ] {
+            assert_eq!(
+                money_snapshot_usd(1, 2, rate).unwrap_err().code,
+                "MONEY_OVERFLOW",
+                "should reject rate {rate:?}"
+            );
+        }
+    }
+
+    /// `usd_units` is `NUMERIC(38,0)`, which counts digits only: a leading
+    /// minus sign is not a digit, so 38-digit negative evidence fits
+    /// exactly like its positive twin and 39 digits exceeds the bound.
+    #[test]
+    fn usd_evidence_bound_counts_digits_not_the_minus_sign() {
+        let tiny_rate = "0.000000000000000001";
+        assert_eq!(
+            money_snapshot_usd(100_000_000_000_000_000, 0, tiny_rate).unwrap(),
+            format!("1{}", "0".repeat(37))
+        );
+        assert_eq!(
+            money_snapshot_usd(-100_000_000_000_000_000, 0, tiny_rate).unwrap(),
+            format!("-1{}", "0".repeat(37))
+        );
+        for amount in [1_000_000_000_000_000_000, -1_000_000_000_000_000_000] {
+            assert_eq!(
+                money_snapshot_usd(amount, 0, tiny_rate).unwrap_err().code,
+                "MONEY_OVERFLOW",
+                "39 digits should exceed NUMERIC(38,0) for {amount}"
+            );
+        }
+    }
+
+    fn candidate(id: &str, date: &str, quote: &str, confirmed_at: i64) -> MoneyRateCandidate {
+        MoneyRateCandidate {
+            id: id.into(),
+            effective_date: date.into(),
+            currency_per_usd: quote.into(),
+            confirmed_at,
+        }
+    }
+
+    /// `resolveRate`: a rate effective exactly on the transaction date is
+    /// dated (not a fallback), and no rows resolve to no rate.
+    #[test]
+    fn rate_selection_on_the_effective_date_is_dated_and_empty_selects_none() {
+        assert!(MoneyRateSelector::new()
+            .unwrap()
+            .select("THB", "2026-07-15")
+            .is_none());
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(candidate("boundary", "2026-07-15", "35", 10), "2026-07-15");
+        let selected = selector.select("THB", "2026-07-15").unwrap();
+        assert_eq!(selected.id, "boundary");
+        assert!(!selected.used_latest_fallback);
+    }
+
+    #[test]
+    fn rate_selection_prefers_later_effective_date_over_later_confirmation() {
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(candidate("early", "2026-01-01", "30", 999), "2026-07-15");
+        selector.observe(candidate("late", "2026-07-01", "36", 1), "2026-07-15");
+        let selected = selector.select("THB", "2026-07-15").unwrap();
+        assert_eq!(selected.id, "late");
+        assert!(!selected.used_latest_fallback);
+    }
+
+    /// The fallback sort is confirmation, then collated id; the retained
+    /// stable sort leaves the later effective date first when both tie,
+    /// in either stream order.
+    #[test]
+    fn fallback_selection_uses_confirmation_then_id_then_effective_date() {
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(candidate("a", "2026-05-01", "7", 10), "2025-01-01");
+        selector.observe(candidate("z", "2026-04-01", "9", 20), "2025-01-01");
+        selector.observe(candidate("y", "2026-06-01", "11", 20), "2025-01-01");
+        let selected = selector.select("THB", "2025-01-01").unwrap();
+        assert_eq!(
+            selected.id, "z",
+            "same confirmation: larger collated id wins"
+        );
+        assert!(selected.used_latest_fallback);
+        for quotes in [
+            [("2026-05-01", "7"), ("2026-06-01", "11")],
+            [("2026-06-01", "11"), ("2026-05-01", "7")],
+        ] {
+            let mut selector = MoneyRateSelector::new().unwrap();
+            for (date, quote) in quotes {
+                selector.observe(candidate("same", date, quote, 10), "2025-01-01");
+            }
+            assert_eq!(
+                selector
+                    .select("THB", "2025-01-01")
+                    .unwrap()
+                    .currency_per_usd,
+                "11"
+            );
+        }
+    }
+
+    /// `confirmedAt` ordering subtracts JS Numbers, so values past the
+    /// safe-integer edge that round to the same Number tie and the
+    /// collated id decides.
+    #[test]
+    fn confirmed_at_ordering_uses_js_number_precision() {
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(
+            candidate("a", "2026-05-01", "7", 9_007_199_254_740_993),
+            "2026-05-15",
+        );
+        selector.observe(
+            candidate("b", "2026-05-01", "11", 9_007_199_254_740_992),
+            "2026-05-15",
+        );
+        let selected = selector.select("THB", "2026-05-15").unwrap();
+        assert_eq!(selected.id, "b");
+        assert_eq!(selected.currency_per_usd, "11");
+    }
+
+    #[test]
+    fn usd_selection_ignores_observed_rate_rows() {
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(candidate("thb-row", "2026-01-01", "35", 10), "2026-07-15");
+        let selected = selector.select("USD", "2026-07-15").unwrap();
+        assert_eq!(selected.id, "USD");
+        assert_eq!(selected.currency_per_usd, "1");
+        assert_eq!(selected.effective_date, "2026-07-15");
+        assert_eq!(selected.confirmed_at, 0);
+        assert!(!selected.used_latest_fallback);
+    }
+
+    /// Strict-greater streaming keeps the first row when the collation
+    /// compares ids equally, exactly like the stable JS sort, in either
+    /// stream order.
+    #[test]
+    fn canonically_equal_ids_keep_the_first_observed_candidate() {
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(candidate("\u{e9}", "2026-05-01", "7", 10), "2026-05-15");
+        selector.observe(candidate("e\u{301}", "2026-05-01", "11", 10), "2026-05-15");
+        assert_eq!(
+            selector
+                .select("THB", "2026-05-15")
+                .unwrap()
+                .currency_per_usd,
+            "7"
+        );
+        let mut selector = MoneyRateSelector::new().unwrap();
+        selector.observe(candidate("e\u{301}", "2026-05-01", "7", 10), "2026-05-15");
+        selector.observe(candidate("\u{e9}", "2026-05-01", "11", 10), "2026-05-15");
+        assert_eq!(
+            selector
+                .select("THB", "2026-05-15")
+                .unwrap()
+                .currency_per_usd,
+            "7"
+        );
     }
 }
