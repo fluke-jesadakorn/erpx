@@ -425,24 +425,136 @@ fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
 }
 
+/// TS `new URL(request.url).searchParams` semantics: pairs keep request
+/// order, the first value for a name wins, an empty value stays empty, and
+/// malformed pairs never reject. (Axum's `Query` extractor would answer a
+/// plain-text 400 for a repeated key, where TS reads the first value.)
+fn ordered_query(request: &Request) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    if let Some(raw) = request.uri().query() {
+        for (name, value) in url::form_urlencoded::parse(raw.as_bytes()) {
+            pairs.push((name.into_owned(), value.into_owned()));
+        }
+    }
+    pairs
+}
+
+fn query_value(pairs: &[(String, String)], names: &[&str]) -> Option<String> {
+    pairs
+        .iter()
+        .find(|(name, _)| names.contains(&name.as_str()))
+        .map(|(_, value)| value.clone())
+}
+
+async fn read_feed_http(
+    State(state): State<Arc<SocialHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let values = ordered_query(&request);
+    let query = FeedQuery {
+        filter: query_value(&values, &["filter"]),
+        cursor: query_value(&values, &["cursor"]),
+        limit: query_value(&values, &["limit"]),
+    };
+    read_feed(State(state), Path(slug), Query(query), request).await
+}
+
+async fn read_thread_http(
+    State(state): State<Arc<SocialHttpState>>,
+    Path((slug, post_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let values = ordered_query(&request);
+    let query = ThreadQuery {
+        limit: query_value(&values, &["limit"]),
+    };
+    read_thread(State(state), Path((slug, post_id)), Query(query), request).await
+}
+
+async fn read_post_comments_http(
+    State(state): State<Arc<SocialHttpState>>,
+    Path((slug, post_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let values = ordered_query(&request);
+    let query = CommentsQuery {
+        cursor: query_value(&values, &["cursor"]),
+        limit: query_value(&values, &["limit"]),
+    };
+    read_post_comments(State(state), Path((slug, post_id)), Query(query), request).await
+}
+
+async fn read_page_http(
+    State(state): State<Arc<SocialHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let values = ordered_query(&request);
+    let query = SocialPageQuery {
+        post_id: query_value(&values, &["postId", "post_id"]),
+        tag: query_value(&values, &["tag"]),
+        skip_day: query_value(&values, &["skipDay", "skip_day"]),
+        skip_milestones: query_value(&values, &["skipMilestones", "skip_milestones"]),
+        source_only: query_value(&values, &["sourceOnly", "source_only"]),
+    };
+    read_page(State(state), Path(slug), Query(query), request).await
+}
+
+async fn read_source_entry_http(
+    State(state): State<Arc<SocialHttpState>>,
+    Path((slug, post_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let values = ordered_query(&request);
+    let company_id = query_value(&values, &["companyId", "company_id"]);
+    let assignment_id = query_value(&values, &["assignmentId", "assignment_id"]);
+    let version_raw = query_value(&values, &["assignmentVersion", "assignment_version"]);
+    let (Some(company_id), Some(assignment_id), Some(version_raw)) =
+        (company_id, assignment_id, version_raw)
+    else {
+        return error_response(BusinessError::invalid(
+            "SOCIAL_SOURCE_ENTRY_INVALID",
+            "The proposed role assignment is invalid.",
+        ));
+    };
+    let Ok(assignment_version) = version_raw.parse::<i64>() else {
+        return error_response(BusinessError::invalid(
+            "SOCIAL_SOURCE_ENTRY_VERSION_INVALID",
+            "The proposed assignment version is invalid.",
+        ));
+    };
+    read_source_entry(
+        State(state),
+        Path((slug, post_id)),
+        Query(SourceEntryQuery {
+            company_id,
+            assignment_id,
+            assignment_version,
+        }),
+        request,
+    )
+    .await
+}
+
 pub fn social_router(targets: Vec<SocialHttpTarget>) -> Result<Router, BusinessError> {
     let state = SocialHttpState::new(targets)?;
     Ok(Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/feed",
-            get(read_feed).post(create_post),
+            get(read_feed_http).post(create_post),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/feed/{post_id}",
-            get(read_thread),
+            get(read_thread_http),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/feed/{post_id}/comments",
-            get(read_post_comments).post(create_comment),
+            get(read_post_comments_http).post(create_comment),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/posts/{post_id}/comments",
-            get(read_post_comments).post(create_comment),
+            get(read_post_comments_http).post(create_comment),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/feed/{post_id}/revisions",
@@ -520,14 +632,14 @@ pub fn social_router(targets: Vec<SocialHttpTarget>) -> Result<Router, BusinessE
             "/api/v1/holdings/{holding_slug}/stories/{story_id}/archive",
             post(archive_story),
         )
-        .route("/api/v1/holdings/{holding_slug}/page", get(read_page))
+        .route("/api/v1/holdings/{holding_slug}/page", get(read_page_http))
         .route(
             "/api/v1/holdings/{holding_slug}/posts/{post_id}",
             get(read_post_detail),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/posts/{post_id}/source-entry",
-            get(read_source_entry),
+            get(read_source_entry_http),
         )
         .with_state(Arc::new(state)))
 }
@@ -1354,6 +1466,8 @@ mod tests {
         story_reads: Mutex<Vec<(String, String)>>,
         post_detail_reads: Mutex<Vec<(String, String, String)>>,
         handover_reads: Mutex<Vec<(String, String)>>,
+        source_entries: Mutex<Vec<(String, String, String, i64)>>,
+        comment_cursors: Mutex<Vec<Option<String>>>,
         failure: Option<BusinessError>,
     }
 
@@ -1549,6 +1663,39 @@ mod tests {
                     }],
                     ..HandoverViewFacts::default()
                 })
+            })
+        }
+
+        fn source_entry<'a>(
+            &'a self,
+            request: SocialHttpSourceEntryRequest<'a>,
+        ) -> SocialHttpFuture<'a, SocialSourceEntryData> {
+            self.source_entries.lock().unwrap().push((
+                request.host.into(),
+                request.company_id.into(),
+                request.assignment_id.into(),
+                request.assignment_version,
+            ));
+            Box::pin(async move {
+                if let Some(error) = &self.failure {
+                    return Err(error.clone());
+                }
+                Ok(SocialSourceEntryData { eligible: true })
+            })
+        }
+
+        fn comments_page<'a>(
+            &'a self,
+            request: SocialHttpCommentsRequest<'a>,
+        ) -> SocialHttpFuture<'a, SocialCommentsData> {
+            self.comment_cursors.lock().unwrap().push(
+                request.cursor.as_ref().map(|cursor| cursor.encode()),
+            );
+            Box::pin(async move {
+                if let Some(error) = &self.failure {
+                    return Err(error.clone());
+                }
+                Ok(SocialCommentsData::new(vec![], None))
             })
         }
 
@@ -2204,6 +2351,177 @@ mod tests {
             value["error"]["code"],
             "SOCIAL_POST_DETAIL_PORT_UNAVAILABLE"
         );
+    }
+
+    async fn start_router(backend: Arc<FakeBackend>) -> std::net::SocketAddr {
+        let router = social_router(vec![make_target(backend)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(
+                listener, router,
+            )
+            .await;
+        });
+        addr
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: String) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn raw_status(resp: &str) -> u16 {
+        resp.lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    fn raw_body(resp: &str) -> &str {
+        resp.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn raw_json(resp: &str) -> Value {
+        serde_json::from_str(raw_body(resp)).unwrap()
+    }
+
+    fn raw_get(path: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n")
+    }
+
+    const BOUNDED_HEADERS: [&str; 4] = [
+        "cache-control: private, no-store",
+        "referrer-policy: no-referrer",
+        "x-content-type-options: nosniff",
+        "content-type: application/json",
+    ];
+
+    /// TS `URLSearchParams.get` reads the first repeated value; the native
+    /// router must answer the same JSON, never axum's plain-text 400.
+    #[tokio::test]
+    async fn repeated_query_keys_read_the_first_value_like_url_search_params() {
+        let backend = Arc::new(FakeBackend::default());
+        let addr = start_router(backend.clone()).await;
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/feed?filter=following&filter=bogus"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        let lowered = resp.to_lowercase();
+        for header in BOUNDED_HEADERS {
+            assert!(lowered.contains(header), "{header} in {resp}");
+        }
+        assert_eq!(raw_json(&resp)["data"]["items"][0]["id"], "post-1");
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/feed?filter=bogus&filter=following"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(raw_json(&resp)["error"]["code"], "INVALID_FILTER");
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/feed?limit=0&limit=10"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(raw_json(&resp)["error"]["code"], "SOCIAL_LIMIT_INVALID");
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/page?skipDay=1&skipDay=bogus"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        assert_eq!(
+            backend.pages.lock().unwrap().as_slice(),
+            [("acme.example.test".into(), "acme".into(), true, false, false)]
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/feed/post-1/comments?cursor=11:comment-0&cursor=bad"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        assert_eq!(
+            backend.comment_cursors.lock().unwrap().as_slice(),
+            [Some("11:comment-0".to_string())]
+        );
+
+        let resp = raw_http(
+            addr,
+            format!(
+                "HEAD /api/v1/holdings/acme/feed HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        assert!(raw_body(&resp).is_empty(), "{resp}");
+    }
+
+    /// The retained TS transport sends camelCase source-entry params
+    /// (`native-social-page.ts`); the router reads the first value of each
+    /// and answers the `{data}` envelope, never plain text.
+    #[tokio::test]
+    async fn source_entry_reads_the_ts_camel_case_query_over_the_router() {
+        let backend = Arc::new(FakeBackend::default());
+        let addr = start_router(backend.clone()).await;
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/posts/post-1/source-entry?companyId=co-1&assignmentId=as-1&assignmentVersion=3&assignmentVersion=0&ignored=x",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 200, "{resp}");
+        let lowered = resp.to_lowercase();
+        for header in BOUNDED_HEADERS {
+            assert!(lowered.contains(header), "{header} in {resp}");
+        }
+        assert_eq!(raw_json(&resp)["data"]["eligible"], true);
+        assert_eq!(
+            backend.source_entries.lock().unwrap().as_slice(),
+            [(
+                "acme.example.test".to_string(),
+                "co-1".to_string(),
+                "as-1".to_string(),
+                3
+            )]
+        );
+
+        let resp = raw_http(
+            addr,
+            raw_get("/api/v1/holdings/acme/posts/post-1/source-entry?assignmentId=as-1&assignmentVersion=3"),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(raw_json(&resp)["error"]["code"], "SOCIAL_SOURCE_ENTRY_INVALID");
+
+        let resp = raw_http(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/posts/post-1/source-entry?companyId=co-1&assignmentId=as-1&assignmentVersion=fast",
+            ),
+        )
+        .await;
+        assert_eq!(raw_status(&resp), 422, "{resp}");
+        assert_eq!(
+            raw_json(&resp)["error"]["code"],
+            "SOCIAL_SOURCE_ENTRY_VERSION_INVALID"
+        );
+        assert_eq!(backend.source_entries.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
