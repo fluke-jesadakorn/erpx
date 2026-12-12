@@ -127,6 +127,10 @@ fn denied<T: std::fmt::Debug>(result: &Result<T, Error>) -> &'static str {
 
 #[tokio::test]
 async fn allow_list_and_company_scope_fail_closed() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping attachment version: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         for (index, target) in [
@@ -188,6 +192,10 @@ async fn allow_list_and_company_scope_fail_closed() {
 
 #[tokio::test]
 async fn allow_listed_target_bumps_once_and_a_stale_step_is_a_no_op() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping attachment version: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         guard(&pool, "finance_journal", "journal-co", 1)
@@ -250,6 +258,10 @@ async fn allow_listed_target_bumps_once_and_a_stale_step_is_a_no_op() {
 
 #[tokio::test]
 async fn service_invoice_evidence_keeps_the_same_version_contract() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping attachment version: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let first = step(
@@ -298,6 +310,10 @@ async fn service_invoice_evidence_keeps_the_same_version_contract() {
 
 #[tokio::test]
 async fn transit_shaped_posted_journal_with_lines_bumps() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping attachment version: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         // Transit-style seed: balanced lines, then the posted mark
@@ -340,6 +356,10 @@ async fn transit_shaped_posted_journal_with_lines_bumps() {
 
 #[tokio::test]
 async fn receipt_audit_and_outbox_share_the_callers_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping attachment version: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let rolled_back: Result<(), Error> = PgUnitOfWork::new(pool.clone())
