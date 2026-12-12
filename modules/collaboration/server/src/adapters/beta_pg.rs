@@ -466,6 +466,22 @@ pub fn encode_component(value: &str) -> String {
     out
 }
 
+/// TS `sourceSnapshot` head order (`social-source.ts`): the
+/// linked-module check precedes dedup/sort/limit, so a linked post
+/// answers `SOURCE_UNSUPPORTED` even when more than twenty comment ids
+/// were selected. Delegating to [`assemble_snapshot`] keeps the exact
+/// code/message; its linked check runs before the count and cap checks.
+fn linked_snapshot_error(post: &Value) -> Option<BusinessError> {
+    if post.get("linked_module").is_some_and(|value| !value.is_null()) {
+        match assemble_snapshot(post.clone(), Vec::new(), &[], String::new()) {
+            Err(error) => Some(error),
+            Ok(_) => None,
+        }
+    } else {
+        None
+    }
+}
+
 impl BetaBackend for PgBetaBackend {
     fn home<'a>(&'a self, request: BetaHomeRequest<'a>) -> BetaFuture<'a, Value> {
         Box::pin(async move {
@@ -537,6 +553,9 @@ impl BetaBackend for PgBetaBackend {
             let post = self.readable_post(&actor, request.post_id).await?;
             // TS order: linked check, then dedup/sort/limit, comments,
             // count check, serialized cap, hash (domain assembly).
+            if let Some(error) = linked_snapshot_error(&post) {
+                return Err(error);
+            }
             let ids = normalize_comment_ids(&request.comment_ids)?;
             let comments = if ids.is_empty() {
                 Vec::new()
@@ -549,9 +568,7 @@ impl BetaBackend for PgBetaBackend {
                 )
                 .await?
             };
-            if post.get("linked_module").is_some_and(|v| !v.is_null())
-                || comments.len() != ids.len()
-            {
+            if comments.len() != ids.len() {
                 return assemble_snapshot(post, comments, &ids, String::new());
             }
             let serialized = serialize_sources(&post, &comments);
@@ -678,6 +695,30 @@ mod tests {
         .unwrap();
         assert!(sql.contains("jsonb_array_elements_text($1::jsonb)"));
         assert_eq!(values, vec![json!("[\"p1\"]")]);
+    }
+
+    #[test]
+    fn linked_post_yields_source_unsupported_before_comment_limit() {
+        // TS `sourceSnapshot`: linked check first, then the 20-id limit.
+        // Both errors apply here; the linked gate must win.
+        let post = json!({"id": "p1", "linked_module": "workflow"});
+        let error = linked_snapshot_error(&post).unwrap();
+        assert_eq!(error.code, "SOURCE_UNSUPPORTED");
+        assert_eq!(
+            error.message,
+            "Create a standalone team post for this workflow. Linked business records keep their existing permissions."
+        );
+        let ids: Vec<String> = (0..21).map(|index| format!("c{index}")).collect();
+        assert_eq!(
+            normalize_comment_ids(&ids).unwrap_err().code,
+            "SOURCE_LIMIT"
+        );
+    }
+
+    #[test]
+    fn unlinked_post_passes_linked_gate() {
+        assert!(linked_snapshot_error(&json!({"id": "p1"})).is_none());
+        assert!(linked_snapshot_error(&json!({"id": "p1", "linked_module": null})).is_none());
     }
 
     #[test]
