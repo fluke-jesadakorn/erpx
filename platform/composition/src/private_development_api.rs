@@ -4844,6 +4844,7 @@ async fn assemble_checked(
         let mut executive_reads_targets = Vec::new();
         let mut executive_generation_targets = Vec::new();
         let mut executive_report_targets = Vec::new();
+        let mut executive_report_read_targets = Vec::new();
         let executive_generation_provider = Arc::new(
             erpx_agent_server::public::guided_intake_ports::AiProviderEnv {
                 production: std::env::var("NODE_ENV").as_deref() == Ok("production"),
@@ -7623,6 +7624,19 @@ async fn assemble_checked(
                     authorizer: authorizer.clone(),
                     clock: Arc::new(SharedClock(clock.clone())),
                 });
+                executive_report_read_targets.push(
+                    crate::executive_reports::executive_report_read_target(
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        holding.registration.holding_id.clone(),
+                        company.clone(),
+                        config.policy.clone(),
+                        Arc::new(FinanceJournalReadScopeHeaders),
+                        authorizer.clone(),
+                        pools[i + 1].clone(),
+                        clock.clone(),
+                    ),
+                );
                 executive_reads_targets.push(crate::executive_reads::ExecutiveReadsTarget {
                     host: holding.host.clone(),
                     holding_slug: holding.registration.slug.clone(),
@@ -9386,6 +9400,14 @@ async fn assemble_checked(
             router = router.merge(
                 crate::executive_reports::executive_reports_router(executive_report_targets)
                     .map_err(|_| "PRIVATE_API_EXECUTIVE_REPORTS_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !executive_report_read_targets.is_empty() {
+            router = router.merge(
+                erpx_collaboration_server::public::executive_report_http::executive_report_router(
+                    executive_report_read_targets,
+                )
+                .map_err(|_| "PRIVATE_API_EXECUTIVE_REPORT_READS_CONFIGURATION_INVALID")?,
             );
         }
         if !quality_targets.is_empty() {

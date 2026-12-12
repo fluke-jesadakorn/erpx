@@ -2,25 +2,22 @@
 //! with the selected coordinator; owner ports supply quotation and sales-order
 //! facts.
 use crate::business_http::BusinessScopeSlugs;
-use erpx_commercial_server::public::{
-    capability_decision::PgCapabilityDecisionReader,
-    purchases::{CapabilityPurpose, PackageEnforcementMode, current_package_catalogue},
-};
 use erpx_commerce_server::public::order::PgCommerceOrders;
 use erpx_commerce_server::public::order::{
     AuditEntry, CommerceFulfillmentRepository, CommerceOrderActor, CommerceOrderCommandRepository,
     CommerceOrderFuture, CommerceOrderSaveRepository, CommercePurchasePurpose, ConvertedReadback,
-    OrderCommandReceipt, OutboxEntry, PurchaseCapabilityScope, ReceiptEntry, SalesOrderLineRow,
-    SalesOrderRow, SaveOrderCommand, SaveOrderInput, SaveOrderLinePlan, SaveOrderPlan,
-    SaveOrderPriceList, SaveOrderProduct, SaveOrderWarehouse, ServiceCompletionCommand,
-    ServiceCompletionLineInput, TransitionCommand, TransitionPlan, fulfill_service_order,
-    order_detail, save_order_outcome_native, transition_order_guarded,
+    OrderCommandReceipt, OutboxEntry, PurchaseCapabilityScope, ReceiptEntry, ReservationInput,
+    SalesOrderLineRow, SalesOrderRow, SaveOrderCommand, SaveOrderInput, SaveOrderLinePlan,
+    SaveOrderPlan, SaveOrderPriceList, SaveOrderProduct, SaveOrderWarehouse,
+    ServiceCompletionCommand, ServiceCompletionLineInput, TransitionCommand, TransitionPlan,
+    fulfill_service_order, order_detail, save_order_outcome_native, transition_order_guarded,
 };
 use erpx_commerce_server::public::order_http::ServiceCompletionInput;
 use erpx_commerce_server::public::order_http::{
     CommerceOrderHttpBackend, CommerceOrderHttpCommand, CommerceOrderHttpFuture,
     CommerceOrderHttpRequest, CommerceOrderHttpResponse, CommerceOrderHttpTarget,
-    CommerceSalesDeliveryHttpBackend, CommerceSalesDeliveryHttpRequest,
+    CommerceOrderReservationHttpRequest, CommerceSalesDeliveryHttpBackend,
+    CommerceSalesDeliveryHttpRequest,
 };
 use erpx_commerce_server::public::receipt::{
     PgCommerceReceipt, ReceiptCommand, receive_purchase_order_with_goods_valuation,
