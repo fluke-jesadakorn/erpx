@@ -435,6 +435,18 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        error: Mutex<Option<BusinessError>>,
+        data: Mutex<Value>,
+    }
+
+    impl Fake {
+        fn new() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                error: Mutex::new(None),
+                data: Mutex::new(json!({"ok": true})),
+            }
+        }
     }
 
     impl BillingTargetEvidenceHttpBackend for Fake {
@@ -450,8 +462,11 @@ mod tests {
                     request.command.action(),
                     request.command.expected_version()
                 ));
+                if let Some(error) = self.error.lock().unwrap().take() {
+                    return Err(error);
+                }
                 Ok(BillingTargetEvidenceHttpResponse {
-                    data: json!({"ok": true}),
+                    data: self.data.lock().unwrap().clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
@@ -459,9 +474,7 @@ mod tests {
     }
 
     fn state() -> (BillingTargetEvidenceHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake {
-            seen: Mutex::new(Vec::new()),
-        });
+        let fake = Arc::new(Fake::new());
         let state = BillingTargetEvidenceHttpState::new(vec![BillingTargetEvidenceHttpTarget {
             host: "holding.erpxbrowser.test:3102".into(),
             holding_slug: "acme".into(),
@@ -538,5 +551,406 @@ mod tests {
             let response = block_on(state.execute(&headers(origin, key), slug, None, body, operating_cost));
             assert!(response.status().is_client_error(), "{origin:?} {slug} {key:?}");
         }
+    }
+
+    const REQUEST_INVALID: (&str, &str) =
+        ("VALIDATION_FAILED", "Use a valid target evidence request.");
+    const DOMAIN_INVALID: (&str, &str) = (
+        "BILLING_REQUEST_INVALID",
+        "Use one bounded Billing request.",
+    );
+    const KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_TARGET_EVIDENCE_SOURCE_INVALID",
+        "The native target evidence response is unavailable.",
+    );
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!("{{\"error\":{{\"code\":\"{code}\",\"message\":\"{message}\"}}}}")
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    fn state_with(fake: Arc<Fake>) -> BillingTargetEvidenceHttpState {
+        BillingTargetEvidenceHttpState::new(vec![BillingTargetEvidenceHttpTarget {
+            host: "holding.erpxbrowser.test:3102".into(),
+            holding_slug: "acme".into(),
+            origin: "http://127.0.0.1:3102".into(),
+            backend: fake,
+        }])
+        .unwrap()
+    }
+
+    // Wire passthrough the retained TS client depends on: backend conflicts
+    // and unavailable errors keep their exact status/code/message, a receipt
+    // other than {ok:true} fails closed as unavailable, and a request with
+    // no Host cannot select a registered target.
+    #[test]
+    fn backend_errors_and_bad_receipt_keep_exact_envelopes() {
+        let fake = Arc::new(Fake::new());
+        *fake.error.lock().unwrap() =
+            Some(crate::domain::target_evidence_command::month_not_closed());
+        let state = state_with(fake);
+        let response = block_on(state.execute(
+            &headers(Some("http://127.0.0.1:3102"), Some("billing:evidence:1")),
+            "acme",
+            None,
+            COST,
+            operating_cost,
+        ));
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            response.headers().get("content-type").unwrap(),
+            "application/json"
+        );
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(
+                "MONTH_NOT_CLOSED",
+                "Record actual operating costs only after the month ends."
+            )
+        );
+
+        let fake = Arc::new(Fake::new());
+        *fake.error.lock().unwrap() = Some(BusinessError::new(
+            FailureKind::Unavailable,
+            "BILLING_TARGET_EVIDENCE_BACKEND_UNAVAILABLE",
+            "The native target evidence backend is unavailable.",
+        ));
+        let state = state_with(fake);
+        let response = block_on(state.execute(
+            &headers(Some("http://127.0.0.1:3102"), Some("billing:evidence:1")),
+            "acme",
+            None,
+            CAPACITY,
+            capacity,
+        ));
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(
+                "BILLING_TARGET_EVIDENCE_BACKEND_UNAVAILABLE",
+                "The native target evidence backend is unavailable."
+            )
+        );
+
+        let fake = Arc::new(Fake::new());
+        *fake.data.lock().unwrap() = json!({"ok": false});
+        let state = state_with(fake);
+        let response = block_on(state.execute(
+            &headers(Some("http://127.0.0.1:3102"), Some("billing:evidence:1")),
+            "acme",
+            None,
+            EXTRA,
+            extra,
+        ));
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(SOURCE_INVALID.0, SOURCE_INVALID.1)
+        );
+
+        let state = state_with(Arc::new(Fake::new()));
+        let response =
+            block_on(state.execute(&HeaderMap::new(), "acme", None, COST, operating_cost));
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            block_on(body_text(response)),
+            exact_error(NOT_FOUND.0, NOT_FOUND.1)
+        );
+    }
+
+    const ROUTER_HOST: &str = "acme.example.test";
+    const ROUTER_ORIGIN: &str = "https://acme.example.test";
+    const COST_ROUTE: &str = "/api/v1/holdings/acme/billing/target/evidence/operating-cost";
+    const CAPACITY_ROUTE: &str = "/api/v1/holdings/acme/billing/target/evidence/capacity";
+    const EXTRA_ROUTE: &str = "/api/v1/holdings/acme/billing/target/extra";
+    const EVIDENCE_OK: &str = "{\"context\":{\"companyId\":\"acme-co\"},\"data\":{\"ok\":true}}";
+    const KEY: &str = "billing:evidence:1";
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let router = billing_target_evidence_router(vec![BillingTargetEvidenceHttpTarget {
+            host: ROUTER_HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ROUTER_ORIGIN.into(),
+            backend: fake,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    fn raw_post(
+        path: &str,
+        host: &str,
+        origin: Option<&str>,
+        content_type: Option<&str>,
+        key: Option<&str>,
+        body: &str,
+    ) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        let content_type =
+            content_type.map_or_else(String::new, |value| format!("Content-Type: {value}\r\n"));
+        let key = key.map_or_else(String::new, |value| format!("Idempotency-Key: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{origin}{content_type}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    // TS-shaped wire: the retained client POSTs Host + Origin https://{host}
+    // + Content-Type application/json + Idempotency-Key with the exact
+    // camelCase bodies its builders emit for record-operating-cost,
+    // review-target-capacity and approve-target-extra, and reads
+    // {data:{ok:true}, context} from the 200 reply.
+    #[tokio::test]
+    async fn router_serves_ts_shaped_evidence_commands_and_rejects_edges_exact() {
+        let fake = Arc::new(Fake::new());
+        let addr = serve_router(fake.clone()).await;
+        let json = Some("application/json");
+        let origin = Some(ROUTER_ORIGIN);
+        let key = Some(KEY);
+        let cost = std::str::from_utf8(COST).unwrap();
+        let capacity = std::str::from_utf8(CAPACITY).unwrap();
+        let extra = std::str::from_utf8(EXTRA).unwrap();
+
+        let (status, head, text) = http_raw(
+            addr,
+            raw_post(COST_ROUTE, ROUTER_HOST, origin, json, key, cost),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, EVIDENCE_OK);
+        let head = head.to_ascii_lowercase();
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+
+        for (path, body) in [(CAPACITY_ROUTE, capacity), (EXTRA_ROUTE, extra)] {
+            let (status, _, text) =
+                http_raw(addr, raw_post(path, ROUTER_HOST, origin, json, key, body)).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(text, EVIDENCE_OK, "{path}");
+        }
+
+        // House convention: absent Origin is served, present must be exact.
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(COST_ROUTE, ROUTER_HOST, None, json, key, cost),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, EVIDENCE_OK);
+
+        // A charset parameter keeps the media type application/json.
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                COST_ROUTE,
+                ROUTER_HOST,
+                origin,
+                Some("application/json; charset=utf-8"),
+                key,
+                cost,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, EVIDENCE_OK);
+
+        let (status, head, text) = http_raw(
+            addr,
+            raw_post(
+                COST_ROUTE,
+                ROUTER_HOST,
+                Some("https://evil.example"),
+                json,
+                key,
+                cost,
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(COST_ROUTE, "evil.example.test", None, json, key, cost),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/other/billing/target/evidence/operating-cost",
+                ROUTER_HOST,
+                origin,
+                json,
+                key,
+                cost,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+
+        for missing_key in [None, Some("abc"), Some("bad key!")] {
+            let (status, _, text) = http_raw(
+                addr,
+                raw_post(COST_ROUTE, ROUTER_HOST, origin, json, missing_key, cost),
+            )
+            .await;
+            assert_eq!(status, 422, "{missing_key:?}");
+            assert_eq!(
+                text,
+                exact_error(KEY_REQUIRED.0, KEY_REQUIRED.1),
+                "{missing_key:?}"
+            );
+        }
+        let bad_category = cost.replace("infrastructure", "other");
+        let unknown_field = format!("{{\"extra\":true,{}}}", &cost[1..cost.len() - 1]);
+        let missing_field = cost.replace(",\"evidenceId\":\"evidence-1\"", "");
+        for (path, ct, body) in [
+            (format!("{COST_ROUTE}?version=2"), json, cost),
+            (COST_ROUTE.to_owned(), Some("text/plain"), cost),
+            (COST_ROUTE.to_owned(), None, cost),
+            (COST_ROUTE.to_owned(), json, "not-json"),
+            (COST_ROUTE.to_owned(), json, unknown_field.as_str()),
+            (COST_ROUTE.to_owned(), json, missing_field.as_str()),
+            (CAPACITY_ROUTE.to_owned(), json, cost),
+        ] {
+            let (status, _, text) =
+                http_raw(addr, raw_post(&path, ROUTER_HOST, origin, ct, key, body)).await;
+            assert_eq!(status, 422, "{path} {body}");
+            assert_eq!(
+                text,
+                exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+                "{path} {body}"
+            );
+        }
+
+        // Syntactically exact bodies that fail domain validation keep the
+        // domain error envelopes the TS client passes through verbatim.
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(COST_ROUTE, ROUTER_HOST, origin, json, key, &bad_category),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(DOMAIN_INVALID.0, DOMAIN_INVALID.1));
+
+        let bad_extra = extra.replace("\"setup\"", "\"rent\"");
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(EXTRA_ROUTE, ROUTER_HOST, origin, json, key, &bad_extra),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            text,
+            exact_error(
+                "EXTRA_APPROVAL_REQUIRED",
+                "Service kind, amount, dates, description and approved quote evidence are required."
+            )
+        );
+
+        let duplicate_origin = format!(
+            "POST {COST_ROUTE} HTTP/1.1\r\nHost: {ROUTER_HOST}\r\nContent-Type: application/json\r\nIdempotency-Key: {KEY}\r\nOrigin: {ROUTER_ORIGIN}\r\nOrigin: {ROUTER_ORIGIN}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{cost}",
+            cost.len()
+        );
+        let (status, _, text) = http_raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let duplicate_key = format!(
+            "POST {COST_ROUTE} HTTP/1.1\r\nHost: {ROUTER_HOST}\r\nContent-Type: application/json\r\nIdempotency-Key: {KEY}\r\nIdempotency-Key: {KEY}\r\nOrigin: {ROUTER_ORIGIN}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{cost}",
+            cost.len()
+        );
+        let (status, _, text) = http_raw(addr, duplicate_key).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let oversized = "x".repeat(BODY_LIMIT + 1);
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(COST_ROUTE, ROUTER_HOST, origin, json, key, &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let (status, _, text) = http_raw(addr, raw_get(COST_ROUTE, ROUTER_HOST, origin)).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        for path in [
+            "/api/v1/holdings/acme/billing/target/evidence",
+            "/api/v1/holdings/acme/billing/target/rollout/approve",
+            "/api/v1/holdings/acme/billing/target/evidence/operating-cost/",
+        ] {
+            let (status, _, text) =
+                http_raw(addr, raw_post(path, ROUTER_HOST, origin, json, key, cost)).await;
+            assert_eq!(status, 404, "{path}");
+            assert_eq!(text, "", "{path}");
+        }
+
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            [
+                "acme.example.test:acme:record-operating-cost:2",
+                "acme.example.test:acme:review-target-capacity:2",
+                "acme.example.test:acme:approve-target-extra:2",
+                "acme.example.test:acme:record-operating-cost:2",
+                "acme.example.test:acme:record-operating-cost:2",
+            ]
+        );
     }
 }
