@@ -1900,7 +1900,6 @@
 @source "../../../../modules/manufacturing/ui/src/public/native-planning-workspace.ts";
 @source "../../../../modules/manufacturing/ui/src/routes/api/v1/holdings/[holdingSlug]/production/initial-physical-stock/[[...path]]/route.ts";
 @source "../../../../modules/manufacturing/ui/src/routes/api/v1/holdings/[holdingSlug]/production/posting-setup/[...path]/route.ts";
-@source "../../../../modules/manufacturing/ui/src/routes/api/v1/holdings/[holdingSlug]/production/posting-setup/route.ts";
 @source "../../../../modules/manufacturing/ui/src/routes/api/v1/holdings/[holdingSlug]/production/route.ts";
 @source "../../../../modules/manufacturing/ui/src/routes/holdings/[holdingSlug]/@record/production/manufacturing/[id]/[recordSection]/page.tsx";
 @source "../../../../modules/manufacturing/ui/src/routes/holdings/[holdingSlug]/@record/production/manufacturing/[id]/page.tsx";

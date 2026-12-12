@@ -1,14 +1,11 @@
-import {manufacturingExistingPostingSetup} from '@erpx/commerce-server/public/manufacturing-existing-posting-setup';
-import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {ManufacturingPostingSetup} from '@erpx/manufacturing-ui/components/posting-setup';
-import {requireWorkContext,publicScope} from '@erpx/identity-access-server/public/authorization';
-import {manufacturingPostingSetup} from '@erpx/manufacturing-server/public/posting-setup';
-import {manufacturingPostingPrerequisites} from '@erpx/finance-server/public/manufacturing-posting-prerequisites';
-import {manufacturingPostingProfiles} from '@erpx/manufacturing-server/public/posting-profiles';
-import {workspaceBase} from '@erpx/work-projection-ui/lib/workspace';
+import {requireWorkContext} from '@erpx/identity-access-server/public/authorization';
+import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {pageError} from '@erpx/work-projection-server/public/page-error';
 export const dynamic='force-dynamic';
 export default async function Page({params}:{params:Promise<{holdingSlug:string}>}){
- const {holdingSlug}=await params,actor=await requireWorkContext(holdingSlug),[initial,initialPrerequisites,initialProfiles,initialExisting]=await Promise.all([manufacturingPostingSetup(actor),manufacturingPostingPrerequisites(actor),manufacturingPostingProfiles(actor),manufacturingExistingPostingSetup(actor)]).catch(error=>pageError(error,holdingSlug));
- return <ManufacturingPostingSetup base={workspaceBase(publicScope(actor))} initial={initial} initialPrerequisites={initialPrerequisites} initialProfiles={initialProfiles} initialExisting={initialExisting} canPrepareInitialStock={initial.available&&initial.configured===true&&!actor.departmentId&&hasPermission(actor,'inventory.read')&&hasPermission(actor,'inventory.prepare')}/>;
+ const {holdingSlug}=await params;
+ // OC573 (b) interim: the TS read was deleted in 58dac1c709 and no native read
+ // has landed. Surface an explicit unavailable error; (c)-read replaces this.
+ await requireWorkContext(holdingSlug);
+ await pageError(new ApiError(503,'NATIVE_MANUFACTURING_UNAVAILABLE','Manufacturing posting setup is unavailable until the native service lands.'),holdingSlug);
 }
