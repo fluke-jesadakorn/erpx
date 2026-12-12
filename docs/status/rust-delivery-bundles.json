@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36924,
+    "revision": 36927,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T15:40:25.646Z",
-      "expiresAt": "2026-12-12T16:10:25.646Z",
+      "heartbeatAt": "2026-12-12T15:41:33.981Z",
+      "expiresAt": "2026-12-12T16:11:33.981Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -36858,8 +36858,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:11:40.222Z",
-          "heartbeatAt": "2026-12-12T15:40:25.646Z",
-          "expiresAt": "2026-12-12T16:10:25.646Z",
+          "heartbeatAt": "2026-12-12T15:41:33.981Z",
+          "expiresAt": "2026-12-12T16:11:33.981Z",
           "generation": 352
         },
         "baseSha": null,
@@ -119572,8 +119572,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:11:37.578Z",
-          "heartbeatAt": "2026-12-12T15:40:25.646Z",
-          "expiresAt": "2026-12-12T16:10:25.646Z",
+          "heartbeatAt": "2026-12-12T15:41:33.981Z",
+          "expiresAt": "2026-12-12T16:11:33.981Z",
           "generation": 352
         },
         "baseSha": null,
@@ -288395,14 +288395,21 @@
           "finance-invoice-dev"
         ],
         "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Repeat SSO invoice page and record drawer in normal Chrome window after navigation stops aborting. Verify Acme INV-ACME-CO-0029 and Northstar Company INV-NORTHSTAR-CO-0029, Document lines and returning to the original Sales list. The Axum invoice-line endpoint on 3193 returns one real row for both. Keep generic invoice header, allocations and history TS consumers until scoped owner parity.",
-        "status": "blocked",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "N141",
+          "claimedAt": "2026-12-12T15:42:10.615Z",
+          "heartbeatAt": "2026-12-12T15:42:10.615Z",
+          "expiresAt": "2026-12-12T16:12:10.615Z",
+          "generation": 352
+        },
         "checks": [],
         "retainedLegacy": [],
         "baseSha": "1f5f08255576327956aaec16fe5c1feb61d2fe83",
         "implementedCommit": "160b4d5e90760c716a8b68966501938fa384cbbe",
         "lastPushedSha": "160b4d5e90760c716a8b68966501938fa384cbbe",
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-finance-invoice-click",
           "agentId": "codex-lead",
@@ -362889,8 +362896,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:40:32.220Z",
-          "heartbeatAt": "2026-12-12T15:40:32.220Z",
-          "expiresAt": "2026-12-12T16:10:32.220Z",
+          "heartbeatAt": "2026-12-12T15:41:33.981Z",
+          "expiresAt": "2026-12-12T16:11:33.981Z",
           "generation": 352
         },
         "baseSha": null,
@@ -363609,7 +363616,7 @@
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T15:40:32.850Z",
+    "updatedAt": "2026-12-12T15:42:10.623Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
