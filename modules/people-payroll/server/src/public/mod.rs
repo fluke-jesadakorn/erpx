@@ -104,6 +104,7 @@ pub mod native_r3_self_service;
 pub mod native_r3_people_core;
 pub mod native_r3_leave_requests;
 pub mod native_r3_overtime_requests;
+pub mod native_r3_overtime_commands;
 pub mod native_r3_people_country_packs;
 pub mod native_leave_calendar { pub use crate::adapters::native_leave_calendar::*; }
 pub mod native_r3_staff;

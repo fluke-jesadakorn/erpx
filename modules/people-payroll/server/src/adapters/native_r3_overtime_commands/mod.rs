@@ -21,8 +21,8 @@ pub use application::{
 };
 pub use domain::{
     COMMAND_ACTIONS, OvertimeActor, OvertimeTarget, configuration_invalid, invalid, not_found,
-    origin_forbidden, unavailable, valid_command, valid_details, valid_eligibility, valid_id,
-    valid_origin, valid_slug, MAX_BODY, MAX_KEY,
+    origin_forbidden, overtime_not_found, unavailable, valid_command, valid_details,
+    valid_eligibility, valid_id, valid_origin, valid_slug, MAX_BODY, MAX_KEY,
 };
 pub use http::{OvertimeCommandPorts, router, router_with_ports};
 pub use postgres::{

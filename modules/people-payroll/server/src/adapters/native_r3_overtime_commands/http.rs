@@ -10,8 +10,8 @@ use super::application::{
 };
 use super::domain::{
     OvertimeActor, OvertimeTarget, configuration_invalid, invalid, not_found, origin_forbidden,
-    unavailable, valid_command, valid_details, valid_eligibility, valid_id, valid_origin,
-    valid_slug, MAX_BODY, MAX_KEY,
+    overtime_not_found, unavailable, valid_command, valid_details, valid_eligibility, valid_id,
+    valid_origin, valid_slug, MAX_BODY, MAX_KEY,
 };
 use super::postgres::PgOvertimeWriteStore;
 use erpx_platform_runtime_server::public::http_support::{
@@ -136,13 +136,16 @@ fn configure(
 fn finish(
     targets: BTreeMap<(String, String), (OvertimeTarget, Arc<OvertimeCommandPorts>)>,
 ) -> Router {
+    // `PATCH=POST` aliases every subpath in the retired route, root
+    // create included. The wildcard mirrors the retired `[...path]`
+    // catch-all: dispatch uses only the first segment (`path[0]`).
     Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/overtime-requests",
-            post(create),
+            post(create).patch(create),
         )
         .route(
-            "/api/v1/holdings/{holding_slug}/overtime-requests/{id}",
+            "/api/v1/holdings/{holding_slug}/overtime-requests/{*path}",
             post(command).patch(command),
         )
         .with_state(Arc::new(AppState { targets }))
@@ -224,12 +227,13 @@ async fn create(
         check_origin(&headers, &target.origin)?;
         let who = actor(&headers)?;
         let body = body_value(request).await?;
-        // Retired route: POST with no path segment is create; its
-        // `preview`/`eligibility` literals arrive on `/{id}` below.
+        // Retired route order: the key gate precedes the details schema
+        // parse inside create; `preview`/`eligibility` literals arrive
+        // on the wildcard path below.
+        let key = command_key(&headers)?;
         if !valid_details(&body) {
             return Err(invalid("VALIDATION_FAILED", "Invalid overtime details."));
         }
-        let key = command_key(&headers)?;
         ports.command.create(&who, &body, &key).await
     }
     .await;
@@ -241,9 +245,12 @@ async fn create(
 
 async fn command(
     State(state): State<Arc<AppState>>,
-    Path((slug, id)): Path<(String, String)>,
+    Path((slug, rest)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    // Retired catch-all: only `path[0]` dispatches; deeper segments are
+    // ignored exactly as the Next route ignored them.
+    let id = rest.split('/').next().unwrap_or_default().to_owned();
     let headers = request.headers().clone();
     let result = async {
         let (target, ports) = ports_for(&state, &headers, &slug)?;
@@ -255,11 +262,10 @@ async fn command(
                 return Err(invalid("VALIDATION_FAILED", "Invalid overtime details."));
             }
             let actual = body.get("actual").and_then(Value::as_bool).unwrap_or(false);
-            let exclude = body
-                .get("id")
-                .and_then(Value::as_str)
-                .filter(|value| valid_id(value))
-                .map(str::to_owned);
+            // Retired route passes any string `raw.id` through a visible
+            // `getOvertime` resolution (404 when absent); the preview
+            // port owns that resolution. Non-strings exclude nothing.
+            let exclude = body.get("id").and_then(Value::as_str).map(str::to_owned);
             return ports
                 .preview
                 .preview(&who, &body, actual, exclude.as_deref())
@@ -272,11 +278,14 @@ async fn command(
             }
             return ports.command.eligibility(&who, &body, &key).await;
         }
-        if !valid_id(&id) {
-            return Err(invalid("VALIDATION_FAILED", "Invalid overtime request id."));
-        }
+        // Retired route parses the command schema before the service
+        // resolves the row; an unresolvable id then surfaces the
+        // retained `getOvertime` 404 wording.
         if !valid_command(&body) {
             return Err(invalid("VALIDATION_FAILED", "Invalid overtime command."));
+        }
+        if !valid_id(&id) {
+            return Err(overtime_not_found());
         }
         ports.command.command(&who, &id, &body, &key).await
     }
@@ -527,5 +536,63 @@ mod tests {
 
         let (code, _) = serve(ports(true), post(base, DETAILS, "Idempotency-Key: k1\r\n")).await;
         assert_eq!(code, 503);
+    }
+
+    #[tokio::test]
+    async fn patch_alias_catchall_and_key_order_match_the_retired_route() {
+        let base = "/api/v1/holdings/acme/overtime-requests";
+        // PATCH aliases POST at the root create subpath too.
+        let patch_create = format!(
+            "PATCH {base} HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            headers(),
+            DETAILS.len(),
+            DETAILS
+        );
+        let (code, body) = serve(ports(false), patch_create).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["id"], json!("ot-k1"));
+
+        // Catch-all: only the first segment dispatches.
+        let cmd_body = r#"{"action":"withdraw","expectedVersion":1}"#;
+        let (code, body) = serve(
+            ports(false),
+            post(&format!("{base}/ot-1/extra/deep"), cmd_body, "Idempotency-Key: k2\r\n"),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["id"], json!("ot-1"));
+
+        // Create: missing key wins over an invalid details body.
+        let (code, body) = serve(ports(false), post(base, "{}", "")).await;
+        assert_eq!(code, 422);
+        assert_eq!(body["error"]["code"], json!("COMMAND_KEY_REQUIRED"));
+
+        // Preview: any string `id` is the exclusion candidate; a
+        // non-string `id` excludes nothing. No key is required.
+        let with_id = r#"{"id":"ot-9","mode":"advance","startLocal":"2026-11-28T08:00","endLocal":"2026-11-28T10:00","timezone":"Asia/Bangkok","reason":"Release work"}"#;
+        let (code, body) = serve(ports(false), post(&format!("{base}/preview"), with_id, "")).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["excludeId"], json!("ot-9"));
+
+        let numeric_id = r#"{"id":9,"mode":"advance","startLocal":"2026-11-28T08:00","endLocal":"2026-11-28T10:00","timezone":"Asia/Bangkok","reason":"Release work"}"#;
+        let (code, body) = serve(ports(false), post(&format!("{base}/preview/extra"), numeric_id, "")).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["excludeId"], Value::Null);
+
+        // Command schema failure precedes id resolution; a well-formed
+        // command on an unresolvable id surfaces the retained 404.
+        let (code, _) = serve(
+            ports(false),
+            post(&format!("{base}/bad%20id"), r#"{"action":"delete","expectedVersion":1}"#, "Idempotency-Key: k2\r\n"),
+        )
+        .await;
+        assert_eq!(code, 422);
+        let (code, body) = serve(
+            ports(false),
+            post(&format!("{base}/bad%20id"), cmd_body, "Idempotency-Key: k2\r\n"),
+        )
+        .await;
+        assert_eq!(code, 404);
+        assert_eq!(body["error"]["message"], json!("Overtime request not found."));
     }
 }

@@ -115,10 +115,12 @@ fn configure(
 }
 
 fn finish(targets: BTreeMap<(String, String), Arc<OvertimePorts>>) -> Router {
+    // The wildcard mirrors the retired `[...path]` catch-all: detail
+    // dispatch uses only the first segment (`path[0]`).
     Router::new()
         .route("/api/v1/holdings/{holding_slug}/overtime-requests", get(list))
         .route(
-            "/api/v1/holdings/{holding_slug}/overtime-requests/{id}",
+            "/api/v1/holdings/{holding_slug}/overtime-requests/{*path}",
             get(detail),
         )
         .with_state(Arc::new(AppState { targets }))
@@ -214,9 +216,10 @@ async fn list(
 
 async fn detail(
     State(state): State<Arc<AppState>>,
-    Path((slug, id)): Path<(String, String)>,
+    Path((slug, rest)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    let id = rest.split('/').next().unwrap_or_default().to_owned();
     let headers = request.headers().clone();
     let result = async {
         let ports = ports_for(&state, &headers, &slug)?;
@@ -396,6 +399,27 @@ mod tests {
         let (code, _, body) = serve(
             ports("draft", false),
             request("/api/v1/holdings/acme/overtime-requests/ot-404"),
+        )
+        .await;
+        assert_eq!(code, 404);
+        assert_eq!(body["error"]["message"], json!("Overtime request not found."));
+    }
+
+    #[tokio::test]
+    async fn catchall_dispatches_on_first_segment_only() {
+        // Deeper segments are ignored, exactly as `path[0]` dispatch did.
+        let (code, _, body) = serve(
+            ports("draft", false),
+            request("/api/v1/holdings/acme/overtime-requests/ot-1/extra/deep"),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["id"], json!("ot-1"));
+
+        // Literal subpaths are ids on GET, and miss as the retained read did.
+        let (code, _, body) = serve(
+            ports("draft", false),
+            request("/api/v1/holdings/acme/overtime-requests/preview"),
         )
         .await;
         assert_eq!(code, 404);

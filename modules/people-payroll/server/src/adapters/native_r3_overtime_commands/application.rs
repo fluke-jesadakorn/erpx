@@ -14,7 +14,11 @@ pub type OvertimeFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Retained `previewOvertime` (no idempotency key; `actual` and the
-/// excluded request id follow the retired route's body flags).
+/// excluded request id follow the retired route's body flags). A
+/// string body `id` arrives as `exclude_id` unchanged: the port
+/// resolves it through the retained visible `getOvertime` read first
+/// and fails `404 NOT_FOUND` ("Overtime request not found.") when it
+/// does not resolve, exactly as the retired route's argument did.
 pub trait OvertimePreviewPort: Send + Sync {
     fn preview<'a>(
         &'a self,
