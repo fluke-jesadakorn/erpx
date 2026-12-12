@@ -63,6 +63,35 @@ fn changed() -> BusinessError {
     )
 }
 
+/// Service-owned Counts keep the field-service writer (N260 P2): the
+/// retained TS owner split routes marked ids there before any generic
+/// save. This generic command has no service-source recheck, so it
+/// fails closed with the retained 404 shape when the create receipt
+/// carries the service seed marker. Detection ignores Company by
+/// design (routing hint only, exactly like the retained TS check);
+/// the scoped source reads still decide existence for generic ids.
+async fn service_count_marked(c: &mut PgConnection, id: &str) -> Result<bool, Error> {
+    let row: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM command_receipts \
+         WHERE operation='inventory.count.create' \
+         AND jsonb_exists(result_json::jsonb, '_serviceInitialPhysicalStockCount') \
+         AND record_id=$1 LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *c)
+    .await?;
+    Ok(row.is_some())
+}
+
+fn service_count_guard() -> Error {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "COUNT_NOT_FOUND",
+        "Stock count not found in this workspace.",
+    )
+    .into()
+}
+
 #[derive(Clone)]
 pub struct InventoryCountCommand<C> {
     pub authorizer: Arc<HoldingWorkAuthorizer>,
@@ -785,6 +814,11 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for Effects<'_, C> {
         _: &WorkflowRequest,
     ) -> Result<WorkflowOutput, Error> {
         let workspace = self.current.selection().workspace();
+        if self.request.operation == "inventory.count.update"
+            && service_count_marked(c, self.record_id).await?
+        {
+            return Err(service_count_guard());
+        }
         let product_ids: Vec<String> = self
             .input
             .lines
@@ -943,6 +977,9 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for TransitionEffects<'_, C> {
         _: &CommandActor,
         _: &WorkflowRequest,
     ) -> Result<WorkflowOutput, Error> {
+        if service_count_marked(c, self.id).await? {
+            return Err(service_count_guard());
+        }
         let now = self.clock.now();
         let workspace = self.current.selection().workspace();
         let (record, lines) = read_count_transition_source(

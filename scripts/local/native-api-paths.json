@@ -533,6 +533,14 @@
     },
     {
       "method": "POST",
+      "path": "stock-counts"
+    },
+    {
+      "method": "POST",
+      "path": "stock-counts/{id}/{action}"
+    },
+    {
+      "method": "POST",
       "path": "landed-costs"
     },
     {
