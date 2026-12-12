@@ -16,7 +16,12 @@ export async function RequestAdministration({
   record?: string;
 }) {
   const cookie = (await headers()).get("cookie");
-  const issues = await requestAdministrationData(actor, record, cookie);
+  // The native detail payload carries title, version and nextAction; the administration port type omits them.
+  type Issue = NonNullable<Awaited<ReturnType<typeof requestAdministrationData>>>[number];
+  const issues = (await requestAdministrationData(actor, record, cookie)) as (Issue & {
+    request: Issue["request"] & { title: string; version: number };
+    nextAction: string;
+  })[] | null;
   if (!issues) return null;
   return (
     <Card as="section" appearance="standard" className="ui-panel">

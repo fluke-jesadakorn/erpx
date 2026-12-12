@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
 
@@ -43,6 +44,9 @@ export default async function RequestPage({
     ),
     row = detail.request,
     query = await searchParams;
+  // The native detail payload carries the control shapes; its port type leaves handlers and children untyped.
+  const uiDetail = detail as unknown as ComponentProps<typeof RequestFiles>["detail"];
+  const children = detail.children as unknown as { id: string; title: string; kind: string; state: string }[];
   const purchaseProgress = row.kind === "purchase"
     ? await presentation.purchaseRequestProgress(actor, row.id, cookie)
     : null;
@@ -50,7 +54,7 @@ export default async function RequestPage({
   for (const key of [...back.keys()])
     if (!["view", "q", "queue", "type", "responsibility", "offset", "tracking"].includes(key))
       back.delete(key);
-  const latestMessage = [...detail.events].reverse().find((e) => e.note);
+  const latestMessage = [...uiDetail.events].reverse().find((e) => e.note);
   const flow = await documentFlow(actor,"request",id);
   const savedApproval = JSON.parse(row.approval_json) as {route?:{steps?:{userId:string}[]};decisions?:{userId?:string;originalApproverUserId?:string;actualApproverUserId?:string}[]};
   const approverIds = [...new Set([...(savedApproval.route?.steps??[]).map(step=>step.userId),...(savedApproval.decisions??[]).flatMap(decision=>[decision.userId,decision.originalApproverUserId,decision.actualApproverUserId].filter((id):id is string=>!!id))])];
@@ -68,12 +72,12 @@ export default async function RequestPage({
         title={row.title || "Untitled request"}
         description={`${requestKinds.find(([id]) => id === row.kind)?.[1]} · ${categoryLabel(row.category)}`}
         action={<RequestState state={row.state} />}
-      /><RecordSections evidence={<RequestFiles base={base} detail={detail} />} history={<RequestHistory detail={detail} approverNames={approverNames} />}><WidgetGrid pageKey="requests-detail">
+      /><RecordSections evidence={<RequestFiles base={base} detail={uiDetail} />} history={<RequestHistory detail={uiDetail} approverNames={approverNames} />}><WidgetGrid pageKey="requests-detail">
       <FlowPanel flow={flow} actor={actor} kind="request" id={id} base={base}/>
       {purchaseProgress && <FeatureWidget appearance="standard" id="requests-detail-purchase-progress" title="Purchase-to-payment progress"><PurchaseRequestProgress base={base} progress={purchaseProgress}/></FeatureWidget>}
       <section data-critical-notice><RecordNextAction flow={flow}/></section><RequestActions
         base={base}
-        detail={{...detail,actions:detail.actions.filter(a=>flow.canAct||["edit","cancel","repair","comment","resource-request"].includes(a))}}
+        detail={{...uiDetail,actions:detail.actions.filter(a=>flow.canAct||["edit","cancel","repair","comment","resource-request"].includes(a))}}
         userId={actor.userId}
         companyId={actor.companyId}
       />
@@ -210,7 +214,7 @@ export default async function RequestPage({
               Original service request
             </Link>
           )}
-          {detail.children.map((c) => (
+          {children.map((c) => (
             <p key={c.id}>
               <Link href={canonicalUiHref(`${base}/requests/${c.id}`)}>{c.title || c.kind}</Link>{" "}
               · <RequestState state={c.state} />
