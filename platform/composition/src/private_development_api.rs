@@ -17081,28 +17081,92 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             .policy
             .audience(host)
             .is_some_and(|_| !slug.is_empty()),
-        _ => false,
-    };
-    let pos_owner_write = match (
-        request.method(),
-        request.uri().path().split('/').collect::<Vec<_>>().as_slice(),
-    ) {
         (
             &axum::http::Method::POST,
-            ["", "api", "v1", "holdings", slug, "pos", "owner-write"],
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "posting-setup",
+                "charts" | "accounts" | "periods" | "rates",
+            ],
         ) => state
             .policy
             .audience(host)
             .is_some_and(|_| !slug.is_empty()),
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "sales-posting-setup",
+                "charts" | "accounts" | "periods" | "rates" | "defaults",
+            ],
+        ) => state
+            .policy
+            .audience(host)
+            .is_some_and(|_| !slug.is_empty()),
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "sales-posting-setup",
+                "defaults",
+                default_id,
+                "decide",
+            ],
+        ) if !slug.is_empty() && !default_id.is_empty() => state.policy.audience(host).is_some(),
+        _ => false,
+    };
+    let pos_owner_write = match (
+        request.method(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ) {
+        (&axum::http::Method::POST, ["", "api", "v1", "holdings", slug, "pos", "owner-write"]) => {
+            state
+                .policy
+                .audience(host)
+                .is_some_and(|_| !slug.is_empty())
+        }
         _ => false,
     };
     let organization_owner_write = match (
         request.method(),
-        request.uri().path().split('/').collect::<Vec<_>>().as_slice(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
     ) {
         (
             &axum::http::Method::POST,
-            ["", "api", "v1", "holdings", slug, "organization", "owner-write"],
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "organization",
+                "owner-write",
+            ],
         ) => state
             .policy
             .audience(host)
