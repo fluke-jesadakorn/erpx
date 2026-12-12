@@ -93,15 +93,19 @@ fn unique_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a st
 
 fn find_target<'a>(
     targets: &'a Targets,
-    headers: &'a HeaderMap,
+    headers: &HeaderMap,
     slug: &str,
 ) -> Result<&'a CrmMarketingReportTarget, BusinessError> {
     let host = unique_header(headers, "host")?.filter(|value| !value.is_empty()).ok_or_else(missing)?;
     let target = targets
         .get(&(host.to_owned(), slug.to_owned()))
         .ok_or_else(missing)?;
-    let origin = unique_header(headers, "origin")?;
-    if origin.is_some_and(|value| value != target.origin) {
+    let mut origins = headers.get_all("origin").iter();
+    if origins
+        .next()
+        .is_some_and(|value| value.to_str().ok() != Some(target.origin.as_str()))
+        || origins.next().is_some()
+    {
         return Err(BusinessError::new(
             FailureKind::Forbidden,
             "REPORT_ORIGIN",
@@ -173,6 +177,7 @@ async fn read(
     request: Request,
 ) -> Response {
     let result = async move {
+        let target = find_target(&state.targets, request.headers(), &slug)?;
         let bytes = request.uri().query().unwrap_or("").as_bytes();
         if bytes.len() > QUERY_LIMIT
             || bytes.iter().enumerate().any(|(index, byte)| {
@@ -189,7 +194,6 @@ async fn read(
         query.validate()?;
         let (parts, body) = request.into_parts();
         to_bytes(body, 0).await.map_err(|_| request_invalid())?;
-        let target = find_target(&state.targets, &parts.headers, &slug)?;
         target
             .backend
             .read(CrmMarketingReportRequest {
@@ -277,5 +281,171 @@ mod tests {
             .expect("origin mismatch is rejected");
         assert_eq!(error.code, "REPORT_ORIGIN");
         assert_eq!(error.kind, FailureKind::Forbidden);
+    }
+
+    use erpx_platform_runtime_server::public::http_support::serve;
+    use std::sync::Mutex;
+
+    const REPORT_PATH: &str = "/api/v1/holdings/acme/reports/crm-marketing";
+    const HOST: &str = "acme.jesadakorn.com";
+    const ORIGIN: &str = "https://acme.jesadakorn.com";
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<(String, Option<String>)>>>,
+    }
+
+    impl CrmMarketingReportBackend for Probe {
+        fn read<'a>(
+            &'a self,
+            request: CrmMarketingReportRequest<'a>,
+        ) -> CrmMarketingReportFuture<'a, CrmMarketingReportPayload> {
+            self.seen.lock().expect("seen").push((
+                format!("{:?}", request.query.kind()),
+                request.query.campaign_id.clone(),
+            ));
+            Box::pin(async move {
+                if request.query.campaign_id.as_deref() == Some("backend-error") {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "REPORT_ACCESS_REQUIRED",
+                        "The original current report authority and purchased history are required.",
+                    ));
+                }
+                Ok(json!({"data": {"ok": true}}))
+            })
+        }
+    }
+
+    async fn serve_probe(
+    ) -> (std::net::SocketAddr, Arc<Mutex<Vec<(String, Option<String>)>>>, tokio::task::JoinHandle<()>)
+    {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = crm_marketing_report_router(vec![CrmMarketingReportTarget {
+            host: HOST.to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: ORIGIN.to_owned(),
+            backend: Arc::new(Probe {
+                seen: seen.clone(),
+            }),
+        }])
+        .expect("router");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        (addr, seen, server)
+    }
+
+    fn get(path: &str, host: &str, origins: &[&str]) -> String {
+        let mut request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
+        for origin in origins {
+            request.push_str(&format!("Origin: {origin}\r\n"));
+        }
+        request.push_str("\r\n");
+        request
+    }
+
+    async fn roundtrip(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stream.write_all(raw.as_bytes()).await.expect("write");
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.expect("read");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .expect("status line");
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_lowercase();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body, head)
+    }
+
+    #[tokio::test]
+    async fn success_body_is_exact_and_forwards_kind_and_filters() {
+        let (addr, seen, server) = serve_probe().await;
+        let (status, body, head) = roundtrip(
+            addr,
+            get(
+                &format!("{REPORT_PATH}?kind=marketing&campaignId=campaign-1"),
+                HOST,
+                &[ORIGIN],
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"data":{"ok":true}}"#);
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert_eq!(
+            seen.lock().expect("seen").clone(),
+            vec![("Marketing".to_owned(), Some("campaign-1".to_owned()))]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_exact_for_every_http_branch() {
+        let (addr, _seen, server) = serve_probe().await;
+        let not_found = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        let origin_forbidden =
+            r#"{"error":{"code":"REPORT_ORIGIN","message":"The report is available from its Holding origin."}}"#;
+        let invalid = r#"{"error":{"code":"CRM_SALES_REPORT_REQUEST_INVALID","message":"Review the report filters and use valid ISO dates."}}"#;
+        let cases: Vec<(String, u16, &str)> = vec![
+            // Unknown target wins over a bad query (retired route resolves the
+            // work context before parsing the compatibility query).
+            (
+                get(
+                    &format!("{REPORT_PATH}?kind=bogus"),
+                    "other.example.test",
+                    &[],
+                ),
+                404,
+                not_found,
+            ),
+            (
+                get(REPORT_PATH, HOST, &["https://evil.example.test"]),
+                403,
+                origin_forbidden,
+            ),
+            (get(REPORT_PATH, HOST, &[ORIGIN, ORIGIN]), 403, origin_forbidden),
+            (
+                get(&format!("{REPORT_PATH}?wat=1"), HOST, &[ORIGIN]),
+                422,
+                invalid,
+            ),
+            (
+                get(&format!("{REPORT_PATH}?kind=bogus"), HOST, &[ORIGIN]),
+                422,
+                invalid,
+            ),
+            (
+                get(&format!("{REPORT_PATH}?kind=crm&kind=crm"), HOST, &[ORIGIN]),
+                422,
+                invalid,
+            ),
+            (
+                get(&format!("{REPORT_PATH}?from=28/11/2026"), HOST, &[ORIGIN]),
+                422,
+                invalid,
+            ),
+            (
+                get(
+                    &format!("{REPORT_PATH}?kind=marketing&campaignId=backend-error"),
+                    HOST,
+                    &[ORIGIN],
+                ),
+                403,
+                r#"{"error":{"code":"REPORT_ACCESS_REQUIRED","message":"The original current report authority and purchased history are required."}}"#,
+            ),
+        ];
+        for (raw, status, body) in cases {
+            let (actual_status, actual_body, _head) = roundtrip(addr, raw).await;
+            assert_eq!(actual_status, status);
+            assert_eq!(actual_body, body);
+        }
+        server.abort();
     }
 }
