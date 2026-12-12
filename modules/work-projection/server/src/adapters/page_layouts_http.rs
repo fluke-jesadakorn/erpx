@@ -19,7 +19,9 @@ use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
-const BODY_LIMIT: usize = 64 * 1024;
+/// Retained `serviceCommandBody` bound: bodies longer than this fail with
+/// `413 INPUT_TOO_LARGE` before JSON parsing.
+const BODY_LIMIT: usize = 192_000;
 
 pub type PageLayoutsHttpFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -97,7 +99,18 @@ fn origin_forbidden() -> BusinessError {
 fn command_key_required() -> BusinessError {
     BusinessError::invalid(
         "COMMAND_KEY_REQUIRED",
-        "Use a valid Idempotency-Key for this action.",
+        "A valid Idempotency-Key is required.",
+    )
+}
+
+fn invalid_json() -> BusinessError {
+    BusinessError::invalid("INVALID_JSON", "Provide valid JSON.")
+}
+
+fn input_too_large() -> BusinessError {
+    BusinessError::invalid(
+        "INPUT_TOO_LARGE",
+        "Shorten the content before saving.",
     )
 }
 
@@ -181,13 +194,16 @@ fn json_response(status: StatusCode, value: Value) -> Response {
 }
 
 fn error_response(error: BusinessError) -> Response {
-    let status = match error.kind {
-        FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
-        FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
-        FailureKind::Forbidden => StatusCode::FORBIDDEN,
-        FailureKind::NotFound => StatusCode::NOT_FOUND,
-        FailureKind::Conflict => StatusCode::CONFLICT,
-        FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    let status = match error.code {
+        "INPUT_TOO_LARGE" => StatusCode::PAYLOAD_TOO_LARGE,
+        _ => match error.kind {
+            FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
+            FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
+            FailureKind::Forbidden => StatusCode::FORBIDDEN,
+            FailureKind::NotFound => StatusCode::NOT_FOUND,
+            FailureKind::Conflict => StatusCode::CONFLICT,
+            FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        },
     };
     json_response(
         status,
@@ -247,19 +263,12 @@ impl PageLayoutsHttpState {
         &'a self,
         headers: &'a HeaderMap,
         holding_slug: &str,
-        mutation: bool,
     ) -> Result<ParsedTarget<'a>, BusinessError> {
         let host = unique_header(headers, "host")?.ok_or_else(missing)?;
         let target = self
             .targets
             .get(&(host.to_owned(), holding_slug.to_owned()))
             .ok_or_else(missing)?;
-        let origin = unique_header(headers, "origin")?;
-        if mutation || origin.is_some() {
-            if origin != Some(target.origin.as_str()) {
-                return Err(origin_forbidden());
-            }
-        }
         Ok(ParsedTarget { target, host })
     }
 
@@ -301,7 +310,7 @@ impl PageLayoutsHttpState {
             return Err(input());
         }
         Self::page_key(page_key)?;
-        let target = self.target(headers, holding_slug, false)?;
+        let target = self.target(headers, holding_slug)?;
         let response = target
             .target
             .backend
@@ -348,16 +357,14 @@ impl PageLayoutsHttpState {
             return Err(input());
         }
         Self::page_key(page_key)?;
-        let target = self.target(headers, holding_slug, true)?;
-        let content_type = unique_header(headers, "content-type")?
-            .unwrap_or_default()
-            .split(';')
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        if content_type != "application/json" {
-            return Err(input());
+        let target = self.target(headers, holding_slug)?;
+        // Retained `serviceCommandBody`: a present Origin must be the
+        // application origin for this Holding; an absent Origin is admitted.
+        // No Content-Type is required, exactly as in the retained reader.
+        if let Some(origin) = unique_header(headers, "origin")? {
+            if origin != target.target.origin.as_str() {
+                return Err(origin_forbidden());
+            }
         }
         let key = unique_header(headers, "idempotency-key")?
             .filter(|value| !value.is_empty())
@@ -370,9 +377,9 @@ impl PageLayoutsHttpState {
             return Err(command_key_required());
         }
         if body.len() > BODY_LIMIT {
-            return Err(input());
+            return Err(input_too_large());
         }
-        let value: Value = serde_json::from_slice(body).map_err(|_| input())?;
+        let value: Value = serde_json::from_slice(body).map_err(|_| invalid_json())?;
         let parsed = parse_page_layout_input(&value)?;
         let response = target
             .target
@@ -417,9 +424,9 @@ async fn command_handler(
 ) -> Response {
     let query = request.uri().query().map(str::to_owned);
     let headers = request.headers().clone();
-    let body = match to_bytes(request.into_body(), BODY_LIMIT).await {
+    let body = match to_bytes(request.into_body(), BODY_LIMIT + 1).await {
         Ok(body) => body,
-        Err(_) => return error_response(input()),
+        Err(_) => return error_response(input_too_large()),
     };
     state
         .command(&headers, &holding_slug, &page_key, query.as_deref(), &body)
@@ -538,6 +545,11 @@ mod tests {
         serde_json::from_slice(&bytes).unwrap()
     }
 
+    fn status_body(response: Response) -> (StatusCode, Value) {
+        let status = response.status();
+        (status, block_on(body(response)))
+    }
+
     #[test]
     fn get_wraps_exact_snapshot() {
         let (state, fake) = state();
@@ -553,10 +565,10 @@ mod tests {
             "private, no-store"
         );
         let value = block_on(body(response));
-        assert_eq!(value["data"]["version"], 2);
-        assert_eq!(value["data"]["organizationVersion"], 3);
-        assert_eq!(value["data"]["canPublish"], true);
-        assert_eq!(value.as_object().unwrap().len(), 1);
+        assert_eq!(
+            value,
+            json!({"data": {"personal": null, "organization": null, "version": 2, "organizationVersion": 3, "canPublish": true}})
+        );
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["read:acme.jesadakorn.com:acme:people-directory"]
@@ -567,19 +579,56 @@ mod tests {
     fn unknown_page_and_query_are_rejected() {
         let (state, _) = state();
         assert_eq!(
-            block_on(state.read(&headers(None, None, false), "acme", "platform-home", None))
-                .status(),
-            StatusCode::NOT_FOUND
+            status_body(block_on(state.read(
+                &headers(None, None, false),
+                "acme",
+                "platform-home",
+                None
+            ))),
+            (
+                StatusCode::NOT_FOUND,
+                json!({"error": {"code": "PAGE_LAYOUT_UNKNOWN", "message": "This page has no configurable widgets."}})
+            )
         );
         assert_eq!(
-            block_on(state.read(
+            status_body(block_on(state.read(
                 &headers(None, None, false),
                 "acme",
                 "people-directory",
                 Some("x=1")
-            ))
-            .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+            ))),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error": {"code": "LAYOUT_REQUEST_INVALID", "message": "Use the current page-layout route."}})
+            )
+        );
+        let mut wrong_host = headers(None, None, false);
+        wrong_host.insert("host", "other.jesadakorn.com".parse().unwrap());
+        assert_eq!(
+            status_body(block_on(state.read(
+                &wrong_host,
+                "acme",
+                "people-directory",
+                None
+            ))),
+            (
+                StatusCode::NOT_FOUND,
+                json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+            )
+        );
+        // The retained GET never fences Origin; only a present mismatched
+        // Origin on POST is forbidden.
+        assert_eq!(
+            status_body(block_on(state.read(
+                &headers(Some("https://evil.test"), None, false),
+                "acme",
+                "people-directory",
+                None
+            ))),
+            (
+                StatusCode::OK,
+                json!({"data": {"personal": null, "organization": null, "version": 2, "organizationVersion": 3, "canPublish": true}})
+            )
         );
     }
 
@@ -600,7 +649,10 @@ mod tests {
             valid,
         ));
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(block_on(body(response))["data"]["version"], 3);
+        assert_eq!(
+            block_on(body(response)),
+            json!({"data": {"personal": null, "organization": null, "version": 3, "organizationVersion": 3, "canPublish": true}})
+        );
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["command:acme.jesadakorn.com:acme:people-directory:wp-layout:save:1:true"]
@@ -621,25 +673,223 @@ mod tests {
             StatusCode::OK
         );
         assert_eq!(
-            block_on(state.command(
+            status_body(block_on(state.command(
                 &headers(Some("https://acme.jesadakorn.com"), Some("wp-layout:save:1"), true),
                 "acme", "people-directory", None,
                 br#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[]},"extra":1}"#
-            ))
-            .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+            ))),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error": {"code": "LAYOUT_INPUT_INVALID", "message": "Provide a valid layout command."}})
+            )
         );
         assert_eq!(
-            block_on(state.command(
+            status_body(block_on(state.command(
                 &headers(Some("https://evil.test"), Some("wp-layout:save:1"), true),
                 "acme",
                 "people-directory",
                 None,
                 valid
-            ))
-            .status(),
-            StatusCode::FORBIDDEN
+            ))),
+            (
+                StatusCode::FORBIDDEN,
+                json!({"error": {"code": "ORIGIN_FORBIDDEN", "message": "Use the application origin."}})
+            )
         );
+    }
+
+    #[test]
+    fn post_without_origin_or_content_type_matches_retained_body_reader() {
+        let valid =
+            br#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[]}}"#;
+        let success = json!({"data": {"personal": null, "organization": null, "version": 3, "organizationVersion": 3, "canPublish": true}});
+        let (first, fake) = state();
+        assert_eq!(
+            status_body(block_on(first.command(
+                &headers(None, Some("wp-layout:save:1"), false),
+                "acme",
+                "people-directory",
+                None,
+                valid
+            ))),
+            (StatusCode::OK, success.clone())
+        );
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            ["command:acme.jesadakorn.com:acme:people-directory:wp-layout:save:1:true"]
+        );
+        let (second, _) = state();
+        assert_eq!(
+            status_body(block_on(second.command(
+                &headers(
+                    Some("https://acme.jesadakorn.com"),
+                    Some("wp-layout:save:1"),
+                    false
+                ),
+                "acme",
+                "people-directory",
+                None,
+                valid
+            ))),
+            (StatusCode::OK, success)
+        );
+    }
+
+    #[test]
+    fn post_transport_errors_use_exact_retained_bodies() {
+        let (state, _) = state();
+        let valid =
+            br#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[]}}"#;
+        let origin = Some("https://acme.jesadakorn.com");
+        let key_required = (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": {"code": "COMMAND_KEY_REQUIRED", "message": "A valid Idempotency-Key is required."}}),
+        );
+        assert_eq!(
+            status_body(block_on(state.command(
+                &headers(origin, None, true),
+                "acme",
+                "people-directory",
+                None,
+                valid
+            ))),
+            key_required.clone()
+        );
+        assert_eq!(
+            status_body(block_on(state.command(
+                &headers(origin, Some("short"), true),
+                "acme",
+                "people-directory",
+                None,
+                valid
+            ))),
+            key_required
+        );
+        assert_eq!(
+            status_body(block_on(state.command(
+                &headers(origin, Some("wp-layout:save:1"), true),
+                "acme",
+                "people-directory",
+                None,
+                br#"{"action":"#
+            ))),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error": {"code": "INVALID_JSON", "message": "Provide valid JSON."}})
+            )
+        );
+        let large = vec![b'x'; 192_001];
+        assert_eq!(
+            status_body(block_on(state.command(
+                &headers(origin, Some("wp-layout:save:1"), true),
+                "acme",
+                "people-directory",
+                None,
+                &large
+            ))),
+            (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                json!({"error": {"code": "INPUT_TOO_LARGE", "message": "Shorten the content before saving."}})
+            )
+        );
+    }
+
+    struct Failing(BusinessError);
+
+    impl PageLayoutsHttpBackend for Failing {
+        fn read<'a>(
+            &'a self,
+            _request: PageLayoutsReadHttpRequest<'a>,
+        ) -> PageLayoutsHttpFuture<'a, PageLayoutsHttpResponse> {
+            Box::pin(async move { Err(self.0.clone()) })
+        }
+
+        fn command<'a>(
+            &'a self,
+            _request: PageLayoutsCommandHttpRequest<'a>,
+        ) -> PageLayoutsHttpFuture<'a, PageLayoutsHttpResponse> {
+            Box::pin(async move { Err(self.0.clone()) })
+        }
+    }
+
+    fn failing_state(error: BusinessError) -> PageLayoutsHttpState {
+        PageLayoutsHttpState::new(vec![PageLayoutsHttpTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.jesadakorn.com".into(),
+            backend: Arc::new(Failing(error)),
+        }])
+        .unwrap()
+    }
+
+    #[test]
+    fn backend_errors_keep_exact_wire_bodies() {
+        let valid =
+            br#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[]}}"#;
+        for (error, status) in [
+            (
+                BusinessError::new(
+                    FailureKind::Unauthenticated,
+                    "SIGN_IN_REQUIRED",
+                    "Sign in to arrange your workspace.",
+                ),
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Forbidden,
+                    "LAYOUT_PUBLISH_FORBIDDEN",
+                    "Company organization management is required to publish a layout.",
+                ),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Conflict,
+                    "VERSION_CONFLICT",
+                    "The saved layout changed. Reload the latest layout before saving.",
+                ),
+                StatusCode::CONFLICT,
+            ),
+            (
+                BusinessError::invalid("LAYOUT_REQUIRED", "Provide a layout."),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "WORK_LAYOUT_UNAVAILABLE",
+                    "The native Work layout is unavailable.",
+                ),
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+        ] {
+            let state = failing_state(error.clone());
+            let expected = json!({"error": {"code": error.code, "message": error.message}});
+            assert_eq!(
+                status_body(block_on(state.read(
+                    &headers(Some("https://acme.jesadakorn.com"), None, false),
+                    "acme",
+                    "people-directory",
+                    None
+                ))),
+                (status, expected.clone())
+            );
+            assert_eq!(
+                status_body(block_on(state.command(
+                    &headers(
+                        Some("https://acme.jesadakorn.com"),
+                        Some("wp-layout:save:1"),
+                        true
+                    ),
+                    "acme",
+                    "people-directory",
+                    None,
+                    valid
+                ))),
+                (status, expected)
+            );
+        }
     }
 
     #[test]
