@@ -399,6 +399,10 @@
       "path": "messaging/rooms/{id}/messages"
     },
     {
+      "method": "POST",
+      "path": "messaging/rooms/{id}/messages"
+    },
+    {
       "method": "GET",
       "path": "messaging/rooms/{id}/members"
     },
