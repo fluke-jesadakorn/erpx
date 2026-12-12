@@ -39,6 +39,10 @@ async fn setup(pool: &DatabasePool) {
 }
 #[tokio::test]
 async fn commerce_locks_wait_for_writer_and_fence_reference_writes() {
+ if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+     eprintln!("skipping portal commerce locks: ERPX_TEST_ADMIN_URL absent");
+     return;
+ }
  fixture::with_database(4,|pool| async move {
   setup(&pool).await;sqlx::query("INSERT INTO commerce_products(id,company_id,sku,name,unit,price_minor,tax_bps,status,version) VALUES('product','company','P1','Product','each',100,0,'active',1)").execute(pool.raw()).await.unwrap();
   let mut c=pool.raw().acquire().await.unwrap();assert!(lock_portal_commerce_sources(&mut c).await.is_err());drop(c);

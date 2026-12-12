@@ -556,6 +556,10 @@ async fn setup(pool: &DatabasePool) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn goods_delivery_posts_stock_journal_order_state_and_exact_replay() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales delivery: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let receipt = run(&pool, seller(), goods_command("delivery-goods-one", 3))
@@ -767,6 +771,10 @@ async fn goods_delivery_posts_stock_journal_order_state_and_exact_replay() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn mixed_delivery_completes_service_lines_without_stock_moves() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales delivery: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let receipt = run(&pool, owner(), mixed_command("delivery-mixed-one"))
@@ -891,6 +899,10 @@ async fn mixed_delivery_completes_service_lines_without_stock_moves() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn delivery_requires_current_iam_scope_and_version() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales delivery: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
 
@@ -951,6 +963,10 @@ async fn delivery_requires_current_iam_scope_and_version() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn quarantined_or_unallocated_lot_delivery_rolls_back_the_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales delivery: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         // A quality hold on the lot makes the whole delivery fail before any

@@ -29,6 +29,10 @@ async fn quality_masters_prove_active_product_and_scoped_warehouse_in_one_unit()
     use erpx_commerce_server::public::quality_masters::{
         QualityMasterRequest, inspect_quality_masters, lock_quality_masters,
     };
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3,|pool|async move {
         setup(&pool).await;
         let long_product=format!("product-{}","p".repeat(202));let long_warehouse=format!("warehouse-{}","w".repeat(202));
@@ -59,6 +63,10 @@ async fn quality_master_lock_waits_for_writer_then_reads_fresh_archival() {
         QualityMasterRequest, inspect_quality_masters, lock_quality_masters,
     };
     use sqlx::Connection;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         let mut writer = pool.raw().begin().await.unwrap();
@@ -130,6 +138,10 @@ async fn quality_customer_return_commerce_uses_actual_scoped_untracked_sources()
     use erpx_commerce_server::public::quality_return_origin::{
         QualityReturnSelector, inspect_quality_return_commerce, lock_quality_return_commerce,
     };
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         sqlx::raw_sql("INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES('return-chart','company','Return chart','THB','creator',0,0); INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,created_at,updated_at) VALUES('debit','return-chart','company','100','Debit','asset',0,0),('credit','return-chart','company','400','Credit','revenue',0,0)").execute(pool.raw()).await.unwrap();
@@ -231,6 +243,10 @@ async fn quality_receipt_commerce_witness_is_scoped_and_same_unit() {
     use erpx_commerce_server::public::quality_receipt_origin::{
         inspect_quality_receipt_commerce, lock_quality_receipt_commerce,
     };
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         sqlx::raw_sql("INSERT INTO commerce_products(id,company_id,sku,name,unit,price_minor,tax_bps,status,version,tracking_mode,item_type) VALUES('stock-product','company','STOCK-1','Stock','each',1000,0,'active',1,'none','stock'); UPDATE commerce_order_lines SET item_type='stock',product_id='stock-product' WHERE id='purchase-draft-line'; INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,created_at,version) VALUES('receipt-1','purchase-draft','R-1','2026-11-01','creator',0,1); INSERT INTO commerce_fulfillment_lines(id,fulfillment_id,order_line_id,quantity_milli,value_minor,subtotal_minor,tax_minor) VALUES('receipt-line','receipt-1','purchase-draft-line',1000,1000,1000,0)").execute(pool.raw()).await.unwrap();
@@ -265,6 +281,10 @@ async fn quality_receipt_commerce_witness_is_scoped_and_same_unit() {
 async fn quality_receipt_source_lock_conflicts_with_real_writers_in_both_orders() {
     use erpx_commerce_server::public::quality_receipt_origin::lock_quality_receipt_commerce;
     use sqlx::Connection;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let mut writer = pool.raw().begin().await.unwrap();
@@ -821,6 +841,10 @@ fn save_command(
 #[tokio::test(flavor = "multi_thread")]
 async fn save_creates_priced_quote_and_cas_updates_in_one_serializable_unit() {
     use erpx_commerce_server::public::order::OrderKind;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let active: Vec<String> = sqlx::query_scalar(
@@ -1058,6 +1082,10 @@ async fn save_creates_priced_quote_and_cas_updates_in_one_serializable_unit() {
 #[tokio::test(flavor = "multi_thread")]
 async fn oasis_kitchen_quote_keeps_fractional_measurement_and_document_number() {
     use erpx_commerce_server::public::order::OrderKind;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         sqlx::query(
@@ -1105,6 +1133,10 @@ async fn oasis_kitchen_quote_keeps_fractional_measurement_and_document_number() 
 #[tokio::test(flavor = "multi_thread")]
 async fn save_price_list_and_master_guards_fail_closed() {
     use erpx_commerce_server::public::order::OrderKind;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         sqlx::query(
@@ -1229,6 +1261,10 @@ async fn save_price_list_and_master_guards_fail_closed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn save_outcome_and_finance_money_snapshots_share_one_unit_and_replay_skips_money() {
     use erpx_commerce_server::public::order::OrderKind;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let key = "commerce-order-money-0001";
@@ -1403,6 +1439,10 @@ async fn save_outcome_and_finance_money_snapshots_share_one_unit_and_replay_skip
 
 #[tokio::test(flavor = "multi_thread")]
 async fn service_completion_writes_fulfillment_receipt_money_and_replay() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let key = "service-completion-0001";
@@ -1546,6 +1586,10 @@ async fn service_completion_writes_fulfillment_receipt_money_and_replay() {
 #[tokio::test(flavor = "multi_thread")]
 async fn save_replay_conflict_and_late_failure_roll_back_exactly() {
     use erpx_commerce_server::public::order::OrderKind;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let command = save_command(
@@ -1643,6 +1687,10 @@ async fn save_replay_conflict_and_late_failure_roll_back_exactly() {
 #[tokio::test]
 async fn purchase_order_save_uses_supplier_guard_and_po_number_and_transitions_run_with_purchase_authority() {
     use erpx_commerce_server::public::order::{OrderKind, SaveOrderInput, SaveOrderLineInput};
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let purchase = SaveOrderCommand {
@@ -1798,6 +1846,10 @@ async fn purchase_order_save_uses_supplier_guard_and_po_number_and_transitions_r
 
 #[tokio::test(flavor = "multi_thread")]
 async fn read_is_company_and_branch_scoped_and_requires_current_iam() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let document = run_detail(&pool, creator(), "quote-draft").await.unwrap();
@@ -1866,6 +1918,10 @@ async fn pending_quotation_count(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn pending_quotation_tile_tracks_approval_and_respects_role_and_workspace() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         sqlx::query(
@@ -1897,6 +1953,10 @@ async fn pending_quotation_tile_tracks_approval_and_respects_role_and_workspace(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn submit_persists_exact_receipt_audit_outbox_and_replays() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let key = "commerce-order-submit-0001";
@@ -1992,6 +2052,10 @@ async fn submit_persists_exact_receipt_audit_outbox_and_replays() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn approve_discount_and_cancel_paths_preserve_independence_and_guards() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let error = run_error(
@@ -2130,6 +2194,10 @@ async fn approve_discount_and_cancel_paths_preserve_independence_and_guards() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn convert_copies_the_quote_into_one_draft_sales_order() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let key = "commerce-order-convert-0001";
@@ -2227,6 +2295,10 @@ async fn convert_copies_the_quote_into_one_draft_sales_order() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn late_outbox_failure_rolls_back_and_exact_retry_persists_once() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         sqlx::raw_sql(
@@ -2290,6 +2362,10 @@ async fn late_outbox_failure_rolls_back_and_exact_retry_persists_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn transaction_and_serializable_guards_fail_closed() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
@@ -2327,6 +2403,10 @@ async fn transaction_and_serializable_guards_fail_closed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn native_conversion_without_finance_money_port_fails_and_rolls_back() {
     use erpx_commerce_server::public::order::transition_order_guarded;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         let key = "commerce-conversion-missing-finance-0001";
@@ -2350,6 +2430,10 @@ async fn native_conversion_without_finance_money_port_fails_and_rolls_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn conversion_preflight_preserves_actor_replay_and_quote_precedence() {
     use erpx_commerce_server::public::order::transition_order_guarded;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
         for (actor,order,version,key,code) in [
@@ -2658,6 +2742,10 @@ mod composed_goods_receipt {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn native_receipt_posts_valuation_journal_stock_and_quality_hold() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(4, |pool| async move {
             setup(&pool).await;
             receipt_seed(&pool).await;
@@ -2823,6 +2911,10 @@ mod composed_goods_receipt {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn native_receipt_replays_without_duplicate_stock_journal_or_hold() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(4, |pool| async move {
             setup(&pool).await;
             receipt_seed(&pool).await;
@@ -2866,6 +2958,10 @@ mod composed_goods_receipt {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn foreign_currency_receipt_freezes_functional_value_and_journal() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(4, |pool| async move {
             setup(&pool).await;
             receipt_seed(&pool).await;
@@ -2932,6 +3028,10 @@ mod composed_goods_receipt {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn foreign_and_missing_source_receipts_fail_closed_without_effects() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(4, |pool| async move {
             setup(&pool).await;
             receipt_seed(&pool).await;
@@ -3004,6 +3104,10 @@ mod composed_goods_receipt {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn closed_period_rejects_the_receipt_without_stock_or_receipt_rows() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            eprintln!("skipping commerce order postgres: ERPX_TEST_ADMIN_URL absent");
+            return;
+        }
         fixture::with_database(4, |pool| async move {
             setup(&pool).await;
             receipt_seed(&pool).await;

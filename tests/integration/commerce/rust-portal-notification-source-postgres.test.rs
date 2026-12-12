@@ -39,6 +39,10 @@ async fn setup(pool: &DatabasePool) {
 }
 #[tokio::test]
 async fn portal_scope_ignores_unrelated_fields_but_retains_unit_and_version() {
+ if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+     eprintln!("skipping portal notification source: ERPX_TEST_ADMIN_URL absent");
+     return;
+ }
  fixture::with_database(3,|pool| async move {
   setup(&pool).await;
   sqlx::query("INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,approved_by,version,created_at,updated_at) VALUES('binding','company','order-1','party-1','user@example.test',9000000000000,'approved','approved','creator','reviewer',2,0,0)").execute(pool.raw()).await.unwrap();
@@ -62,6 +66,10 @@ async fn portal_scope_ignores_unrelated_fields_but_retains_unit_and_version() {
 
 #[tokio::test]
 async fn portal_scope_waits_for_committed_writer_before_snapshot() {
+ if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+     eprintln!("skipping portal notification source: ERPX_TEST_ADMIN_URL absent");
+     return;
+ }
  fixture::with_database(4,|pool| async move {
   setup(&pool).await;
   let mut writer=pool.raw().begin().await.unwrap();

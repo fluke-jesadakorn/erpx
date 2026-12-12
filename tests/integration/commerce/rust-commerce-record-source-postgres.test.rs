@@ -72,6 +72,10 @@ async fn setup(pool: &DatabasePool) {
 
 #[tokio::test]
 async fn order_facts_are_company_fenced_bounded_and_change_detected() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce record source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         let company = CompanyId::new("company").unwrap();
@@ -155,6 +159,10 @@ async fn order_facts_are_company_fenced_bounded_and_change_detected() {
 
 #[tokio::test]
 async fn order_source_reads_require_a_serializable_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping commerce record source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let company = CompanyId::new("company").unwrap();

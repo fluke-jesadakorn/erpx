@@ -8,6 +8,10 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::BusinessError;
 #[tokio::test]
 async fn selected_scope_is_active_and_full_master_changes_are_fenced() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping service count masters: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
  let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");let m=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&m).await.unwrap();
  sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,company_id) VALUES('co','company','co','Company','co'); INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id) VALUES('br','branch','br','Branch','co','co','br'); INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES('wh','co','br','W','Warehouse'); INSERT INTO commerce_products(id,company_id,sku,name,price_minor) VALUES('p','co','P','Product',10)").execute(pool.raw()).await.unwrap();

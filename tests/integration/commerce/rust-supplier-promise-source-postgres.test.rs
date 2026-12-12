@@ -42,6 +42,10 @@ async fn setup(pool: &DatabasePool) {
 }
 #[tokio::test]
 async fn source_modes_preserve_scope_and_unbounded_lines() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping supplier promise source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
   setup(&pool).await;
   sqlx::raw_sql("INSERT INTO commerce_products(id,company_id,sku,name,unit,price_minor,tax_bps) SELECT 'p-'||n,'company','sku-'||n,'Product','each',1,0 FROM generate_series(1,10001) n; INSERT INTO commerce_order_lines(id,order_id,product_id,description,quantity_milli,fulfilled_milli,price_minor,tax_bps,subtotal_minor,tax_minor,ordinal) SELECT 'l-'||n,'order-1','p-'||n,'Line',1000,0,1,0,1,0,n FROM generate_series(1,10001) n;").execute(pool.raw()).await.unwrap();
@@ -65,6 +69,10 @@ async fn source_modes_preserve_scope_and_unbounded_lines() {
 
 #[tokio::test]
 async fn enabled_fence_waits_before_snapshot_for_line_writer() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping supplier promise source: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         let mut writer = pool.raw().begin().await.unwrap();

@@ -42,6 +42,10 @@ async fn setup(pool: &DatabasePool) {
 }
 #[tokio::test]
 async fn source_bound_version_is_atomic_and_never_grants_authority() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping supplier promise version: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         let mut c = pool.raw().acquire().await.unwrap();
