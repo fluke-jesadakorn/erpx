@@ -69,11 +69,30 @@ fn browser_cookie(headers: &HeaderMap) -> Result<SsoBrowserCookie, BusinessError
                 if found.is_some() {
                     return Err(rejected_sso());
                 }
-                found = Some(SsoBrowserCookie::parse(value)?);
+                found = Some(SsoBrowserCookie::parse(&percent_decode(value)?)?);
             }
         }
     }
     found.ok_or_else(rejected_sso)
+}
+// Retained TS cookie() percent-decodes the value before parsing; a malformed
+// escape rejects like an absent cookie.
+fn percent_decode(value: &str) -> Result<String, BusinessError> {
+    let bytes = value.as_bytes();
+    let mut result = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let part = bytes.get(index + 1..index + 3).ok_or_else(rejected_sso)?;
+            let part = std::str::from_utf8(part).map_err(|_| rejected_sso())?;
+            result.push(u8::from_str_radix(part, 16).map_err(|_| rejected_sso())?);
+            index += 3;
+        } else {
+            result.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(result).map_err(|_| rejected_sso())
 }
 fn redirect(url: Url) -> Response {
     let mut response = StatusCode::SEE_OTHER.into_response();
@@ -603,6 +622,67 @@ mod tests {
             assert_eq!(response.status(), StatusCode::SEE_OTHER);
             assert_eq!(location(&response), expected);
             assert_eq!(cookies(&response), [CLEAR]);
+            assert_private(&response);
+        }
+    }
+
+    #[tokio::test]
+    async fn account_sso_callback_percent_decodes_browser_cookie_like_retained_ts() {
+        let cookie = format!(
+            "__Host-erpx-sso={TXN}%2E%62{}%2e{}",
+            "b".repeat(42),
+            s43('v')
+        );
+        let response = send(
+            plain(),
+            "GET",
+            "finance.example.test",
+            &format!("/sso/callback?code={}&state={}", s43('c'), s43('s')),
+            Some(cookie),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            location(&response),
+            "https://finance.example.test/holdings/acme/finance/documents?status=paid"
+        );
+        assert_eq!(
+            cookies(&response),
+            [
+                format!(
+                    "__Host-erpx-product={TOKEN}; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Fri, 04 Dec 2026 18:00:00 GMT"
+                ),
+                CLEAR.to_owned(),
+            ]
+        );
+        assert_private(&response);
+        assert!(body(response).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn account_sso_callback_malformed_or_duplicate_browser_cookie_recovers_without_product_cookie() {
+        let valid = format!("__Host-erpx-sso={TXN}.{}.{}", s43('b'), s43('v'));
+        for cookie in [
+            format!("__Host-erpx-sso={TXN}.%ZZ.{}", s43('v')),
+            format!("__Host-erpx-sso={TXN}.%FF.{}", s43('v')),
+            format!("{valid}%"),
+            format!("{valid}; {valid}"),
+        ] {
+            let response = send(
+                plain(),
+                "GET",
+                "finance.example.test",
+                &format!("/sso/callback?code={}&state={}", s43('c'), s43('s')),
+                Some(cookie.clone()),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{cookie}");
+            assert_eq!(
+                location(&response),
+                "https://account.example.test/login?reason=sso_expired&app=finance",
+                "{cookie}"
+            );
+            assert_eq!(cookies(&response), [CLEAR], "{cookie}");
             assert_private(&response);
         }
     }
