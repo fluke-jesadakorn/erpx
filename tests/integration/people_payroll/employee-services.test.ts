@@ -13,7 +13,13 @@ import {resolveServiceTeam} from '@erpx/support-server/public/service-team-reads
 import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests-contract';
 import {prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/public/employee-requests';
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
-import {employeeRequestDetail,getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
+/** OC738 successor for the deleted employee-requests-read adapter:
+ * recordsPresentationQueries owns getEmployeeRequest/employeeRequestDetail
+ * over the native detail transport. The legacy (db, actor, id) call
+ * signature is preserved; db is unused (native owner reads by actor). */
+const getEmployeeRequest = async (_db: unknown, actor: WorkContext, id: string) => (await recordsPresentationQueries(actor.holdingId)).getEmployeeRequest(actor, id, null);
+const employeeRequestDetail = async (_db: unknown, actor: WorkContext, id: string) => (await recordsPresentationQueries(actor.holdingId)).employeeRequestDetail(actor, id, null);
 import { executeCommand } from "@erpx/workflow-server/public/commands";
 import { serviceAuthoritySnapshot } from "@erpx/support-server/public/service-access";
 import {

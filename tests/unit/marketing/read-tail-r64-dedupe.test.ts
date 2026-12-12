@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { marketingReadTailSql } from '../../../modules/marketing/server/src/adapters/read-tail-sql';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -20,22 +19,20 @@ async function selectTokens(): Promise<number> {
   return total;
 }
 
-describe('marketing read-tail r64 read-tail head cutover', () => {
-  it('emits byte-identical list, point and plain-source statements', () => {
-    expect(marketingReadTailSql('marketing_assets')).toBe('SELECT * FROM marketing_assets');
-    expect(marketingReadTailSql('marketing_assets', ' WHERE company_id=? ORDER BY updated_at DESC')).toBe(
-      'SELECT * FROM marketing_assets WHERE company_id=? ORDER BY updated_at DESC',
-    );
-  });
-
-  it('deletes the local selection token and delegates to the shared head', async () => {
-    const head = await src('read-tail-sql.ts');
-    expect(head.match(/SELECT /g)).toBeNull();
-    expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
-    expect(head).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
+// OC738: the read-tail/plain-source TS helpers were deleted; the native
+// marketing read registry owns the list/point statements.
+describe('marketing read-tail r64 read-tail head cutover (retired)', () => {
+  it('retires the TS read-tail helpers and pins the statements in the native registry', async () => {
+    await expect(src('read-tail-sql.ts')).rejects.toThrow();
+    await expect(src('marketing-plain-source-sql.ts')).rejects.toThrow();
     for (const name of ['marketing-local-point-read-sql.ts', 'marketing-company-list-sql.ts'])
       await expect(src(name)).rejects.toThrow();
-    expect(await src('marketing-plain-source-sql.ts')).toContain('marketingReadTailSql(');
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('SELECT * FROM marketing_assets WHERE company_id=? ORDER BY updated_at DESC');
+    expect(registry).toContain('SELECT * FROM marketing_assets WHERE id=? AND company_id=?');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=6 at 4 after r65', async () => {

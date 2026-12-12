@@ -95,7 +95,6 @@ const invoiceHistoryCte = `WITH history_cutoff AS (
 )`;
 import { enableAttachmentV2ForTest } from "../../support/helpers/attachment-v2";
 import { seedNativeQualityRelease } from "../../../fixtures/quality/hold";
-import {captureSupplierBill, decideSupplierBill} from "@erpx/procurement-server/testing/supplier-bill-oracle";
 
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({ holdingResources: async () => ({ write: env.H001_DB, files: env.H001_FILES }), runtimeEnv: async () => env }));
 let f: Awaited<ReturnType<typeof expenseFixture>>;
@@ -155,14 +154,12 @@ async function goods(kind: "purchase" | "sales", source?: { warehouseId: string;
   expect(await db.prepare("SELECT document_currency,stock_currency,stock_value_minor FROM commerce_goods_valuations WHERE fulfillment_id=?").bind(fulfillmentId).first()).toEqual({ document_currency: "USD", stock_currency: "THB", stock_value_minor: stockValue });
   return { warehouseId, productId, partyId, orderId, fulfillmentId, lineId, lotId, journalId };
 }
-async function invoice(source: Awaited<ReturnType<typeof goods>>, matched = false) {
-  let matchId: string | undefined;
-  if (matched) {
-    const bill = await captureSupplierBill(f.owner, { fulfillmentId: source.fulfillmentId, expectedVersion: 1, reference: key(), invoiceDate: "2026-09-29", dueDate: "2026-09-30", evidence: "Synthetic USD supplier bill independently checked against actual goods", lines: [{ fulfillmentLineId: source.lineId, quantity: "2", price: "60", taxBps: 0 }] }, key());
-    matchId = String(bill.id);
-    await decideSupplierBill(f.manager, matchId, { action: "approve", expectedVersion: 1, reason: "Independently reviewed document price variance", varianceAccountId: ids.variance }, key());
-  }
-  const result = await invoiceFulfillment(f.owner, source.fulfillmentId, { expectedVersion: matched ? 2 : 1, date: "2026-09-29", dueDate: "2026-09-30", ...(matchId ? { matchId, matchVersion: 2 } : {}) }, key()), invoiceId = String(result.invoiceId);
+// OC738: the matched=true variant seeded its bill through the deleted
+// supplier-bill-oracle writers; capture/decide are owned by the Rust
+// supplier-bill command and covered by the Rust supplier-bill suites. The
+// unmatched (direct AP) variant is retained below.
+async function invoice(source: Awaited<ReturnType<typeof goods>>) {
+  const result = await invoiceFulfillment(f.owner, source.fulfillmentId, { expectedVersion: 1, date: "2026-09-29", dueDate: "2026-09-30" }, key()), invoiceId = String(result.invoiceId);
   if (!await db.prepare("SELECT 1 FROM commerce_orders WHERE id=? AND kind='sales'").bind(source.orderId).first()) {
     expect(await db.prepare("SELECT COUNT(*) n FROM money_transaction_snapshots WHERE company_id=? AND source_type='finance_invoice' AND source_id=? AND amount_kind='draft:v1'").bind(f.company, invoiceId).first("n")).toBe(1);
   }
@@ -230,8 +227,8 @@ describe("native foreign Commerce goods carrying", () => {
     for (const account of [ids.inventory, ids.clearing, ids.payable, f.accounts.tax, ids.gain, ids.loss]) expect(await balance(account)).toBe(0);
     expect(await db.prepare("SELECT quantity_milli,value_minor FROM commerce_stock WHERE warehouse_id=? AND product_id=?").bind(source.warehouseId, source.productId).first()).toEqual({ quantity_milli: 0, value_minor: 0 });
   });
-  it.each([false, true])("retains receipt-date functional stock through revalued partial supplier returns and dated refunds (matched=%s)", async matched => {
-    const source = await goods("purchase"), invoiceId = await invoice(source, matched), total = matched ? 12000 : 10000, half = total / 200;
+  it("retains receipt-date functional stock through revalued partial supplier returns and dated refunds", async () => {
+    const source = await goods("purchase"), invoiceId = await invoice(source), total = 10000, half = total / 200;
     expect(await db.prepare("SELECT currency,fx_rate_micros,total_minor,base_total_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first()).toEqual({ currency: "USD", fx_rate_micros: 36000000, total_minor: total, base_total_minor: total * 36 });
     expect(await db.prepare("SELECT receipt_base_minor,invoice_clearing_base_minor,adjustment_minor FROM commerce_invoice_goods_carrying WHERE invoice_id=?").bind(invoiceId).first()).toEqual({ receipt_base_minor: 351235, invoice_clearing_base_minor: 360000, adjustment_minor: 8765 });
     const evidence=await db.prepare("SELECT g.invoice_fx_rate_micros,g.invoice_rate_basis,g.invoice_used_latest_fallback,r.effective_date::text effective_date,r.currency_per_usd::text quote FROM commerce_invoice_goods_carrying g JOIN company_fx_rates r ON r.id=g.invoice_target_rate_id WHERE g.invoice_id=?").bind(invoiceId).first();

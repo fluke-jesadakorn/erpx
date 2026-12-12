@@ -17,7 +17,6 @@ import {
   bindRecordAttachmentSet,
 } from "@erpx/files-server/public/attachments/service";
 import { FinanceAttachmentFinanceFacts } from "@erpx/finance-server/public/attachments-finance-facts";
-import { attachmentServiceFinanceFacts } from "@erpx/finance-server/public/attachments-service-facts";
 
 let fixture: Awaited<ReturnType<typeof expenseFixture>>;
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
@@ -174,9 +173,10 @@ describe("finance attachment version-guard cutover contract (retire.finance.atta
   // no SQL and no fallback remains in the binding path.
   it("leaves no typed version guard or step on the Finance TS facts", () => {
     const finance = FinanceAttachmentFinanceFacts(db);
-    const service = attachmentServiceFinanceFacts(db);
     expect(Object.keys(finance)).toEqual(["readOwner1"]);
-    expect(Object.keys(service)).toEqual([]);
+    // The service-facts adapter (attachmentServiceFinanceFacts) returned {}
+    // and was deleted outright (58dac1c709); no TS successor exists — the
+    // mounted whole-command binding route owns the service facts in Rust.
     expect(fixture.company).toBeTruthy();
     expect(fixture.owner.userId).toBeTruthy();
   });

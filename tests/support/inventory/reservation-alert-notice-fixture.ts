@@ -21,7 +21,7 @@ function manufacturingSelect(phase: 'expiring' | 'expired', timePredicate: strin
         AND ${scheduledFeaturePredicate("o.company_id", "inventory")}
       ON CONFLICT DO NOTHING`;
 }
-import { reservationAlertMessage, type ReservationAlertPhase } from '@erpx/inventory-server/domain/reservation-alerts';
+import { reservationAlertMessage, type ReservationAlertPhase } from '../inventory-oracle/domain-reservation-alerts';
 
 // Native-owned Commerce/Sales reservation projection (retired TS source). The
 // native projection lives in the Inventory owner's Rust; no TS bridge exists,

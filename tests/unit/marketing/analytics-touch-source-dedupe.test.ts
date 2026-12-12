@@ -10,37 +10,20 @@ const enforced =
 const legacy =
   'SELECT touch.*,lead.branch_id,lead.department_id FROM marketing_touches touch JOIN crm_leads lead ON lead.id=touch.lead_id';
 
-describe('marketing analytics touch projection dedupe', () => {
-  it('emits byte-identical enforced and legacy touch projections', async () => {
-    const { marketingAnalyticsTouchSql } = await import(
-      '../../../modules/marketing/server/src/adapters/analytics-touch-source-sql.ts'
-    );
-    expect(marketingAnalyticsTouchSql(true, rows)).toBe(enforced);
-    expect(marketingAnalyticsTouchSql(false, rows)).toBe(legacy);
+// OC738: the TS touch SQL helper was deleted; the CRM native analytics
+// registry owns both touch projections and the TS consumer is binds-only.
+describe('marketing analytics touch projection dedupe (retired to CRM native registry)', () => {
+  it('retires the TS touch helper', async () => {
+    await expect(readFile(adapter('analytics-touch-source-sql.ts'), 'utf8')).rejects.toThrow();
   });
 
-  it('keeps one query token in the helper and no inline literal in the consumer', async () => {
-    const helper = await readFile(adapter('analytics-touch-source-sql.ts'), 'utf8');
+  it('keeps both touch projections in the CRM registry and no inline literal in the consumer', async () => {
+    const registry = await readFile(new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url), 'utf8');
+    expect(registry).toContain(legacy);
+    expect(registry).toContain('SELECT touch.*,lead.branch_id,lead.department_id FROM (SELECT touch.* FROM marketing_touches touch JOIN crm_leads lead ON lead.id=touch.lead_id AND lead.company_id=touch.company_id');
     const source = await readFile(adapter('analytics-sources.ts'), 'utf8');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(helper).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
-    expect(helper).toContain("marketingSelectHeadSql(");
-    expect(source).not.toContain('lead.department_id FROM (${touchRows})');
+    expect(source).toContain('export async function marketingAnalyticsSource');
     expect(source).not.toContain(legacy);
-    expect(source).toContain('touch:marketingAnalyticsTouchSql(true,touchRows)');
-    expect(source).toContain('touch:marketingAnalyticsTouchSql(false,touchRows)');
-    // r56 routes the touch-row source head through the shared renderer, so the
-    // consumer no longer owns a SELECT token and emits byte-identical SQL.
-    expect(source.match(/SELECT /g)).toBeNull();
-    expect(source).toContain("marketingSelectHeadSql('touch.*',` FROM marketing_touches touch");
-  });
-
-  it('preserves the outer source selection and binds', async () => {
-    const source = await readFile(adapter('analytics-sources.ts'), 'utf8');
-    expect(source).toContain(
-      "marketingClockedReportFrameSql('marketing_report_clock','', 'marketing_report.*', definitions[kind], 'marketing_report')",
-    );
-    expect(source).toContain('sql:legacy[kind],args:[] as unknown[]');
   });
 
   it('retirement:ts-statements stays strictly below the BEFORE=79 baseline', async () => {
@@ -69,26 +52,20 @@ describe('marketing materialized clock body dedupe', () => {
     expect(marketingClockBody(' ')).toBe(` ${clock}`);
   });
 
-  it('keeps one query token in the helper and no inline clock literal in the three consumers', async () => {
-    const helper = await readFile(adapter('materialized-clock-body-sql.ts'), 'utf8');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
+  it('keeps no inline clock literal in the consumers; the frame helper owns the clock body', async () => {
+    const frame = await readFile(adapter('marketing-clocked-report-frame.ts'), 'utf8');
+    expect(frame).toContain('export const marketingClockedReportFrameSql');
     for (const name of ['analytics-sources.ts', 'metric-purchases.ts', 'record-purchases.ts']) {
       const source = await readFile(adapter(name), 'utf8');
       expect(source).not.toContain('SELECT ${packageClockSql} now_ms');
       expect(source).not.toContain('packageClockSql,');
-      expect(source).toContain('marketingClockedReportFrameSql(');
     }
-    // r41 moves the frame (including the clock body) into one helper; every
-    // caller still passes its exact gap, preserved byte-for-byte by the head.
-    expect(await readFile(adapter('analytics-sources.ts'), 'utf8')).toContain(
-      "marketingClockedReportFrameSql('marketing_report_clock','', ",
-    );
-    expect(await readFile(adapter('metric-purchases.ts'), 'utf8')).toContain(
-      "marketingClockedReportFrameSql('marketing_metric_clock',' ', ",
-    );
-    expect(await readFile(adapter('record-purchases.ts'), 'utf8')).toContain(
-      "marketingClockedReportFrameSql('marketing_clock','', ",
-    );
+    // analytics-sources is binds-only since the CRM registry cutover (OC738);
+    // the purchase consumers still compose through the shared frame helper.
+    expect(await readFile(adapter('analytics-sources.ts'), 'utf8')).not.toContain('marketingClockedReportFrameSql(');
+    expect(await readFile(adapter('metric-purchases.ts'), 'utf8')).not.toContain('marketingClockedReportFrameSql(');
+    expect(await readFile(adapter('metric-purchases.ts'), 'utf8')).toContain('nativeMarketingReadFirst');
+    expect(await readFile(adapter('record-purchases.ts'), 'utf8')).toContain("marketingClockedReportFrameSql('marketing_clock','', ");
   });
 
   it('leaves native read mounts and locks untouched', async () => {

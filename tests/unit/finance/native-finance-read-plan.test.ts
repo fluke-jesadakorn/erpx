@@ -2150,7 +2150,10 @@ describe('finance native reporting point/list read family cutover', () => {
     expect(adapter.match(/FOR UPDATE/g)?.length ?? 0).toBe(0);
     expect(adapter).toContain('finance_lock_reporting_revisions_rowu');
     expect(adapter.match(/assertion\(/g)?.length ?? 0).toBe(0);
-    expect(adapter).toContain('nativeFinanceReporting');
+    // OC731 removed the dead nativeFinanceReporting import (collaboration
+    // reporting symbol deleted, 58dac1c709); the adapter delegates through
+    // nativeFinanceRead* only, so the retired symbol must stay absent.
+    expect(adapter).not.toContain('nativeFinanceReporting');
   });
 });
 

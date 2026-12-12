@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { marketingAnalyticsRowsSql } from '../../../modules/marketing/server/src/adapters/analytics-null-scope-rows';
-import { marketingAnalyticsCampaignSql } from '../../../modules/marketing/server/src/adapters/analytics-campaign-source-sql';
-import { marketingAnalyticsCostRows } from '../../../modules/marketing/server/src/adapters/analytics-cost-rows';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -32,52 +29,32 @@ async function selectTokens(): Promise<number> {
 }
 
 describe('marketing NULL-scope analytics row-frame dedupe (r39)', () => {
-  it('renders the enforced, legacy and cost projections byte-identically from one head', () => {
-    expect(marketingAnalyticsRowsSql('campaign.*', 'marketing_campaigns campaign')).toBe(enforced);
-    expect(marketingAnalyticsRowsSql('*', 'marketing_campaigns')).toBe(legacy);
-    expect(marketingAnalyticsRowsSql('cost.*', 'marketing_campaign_costs cost')).toBe(
-      cost('marketing_campaign_costs cost'),
-    );
+  // OC738: the null-scope/campaign/cost TS helpers were deleted; the CRM
+  // native analytics registry owns all three projections.
+  it('retires the TS null-scope helpers and pins the projections in the CRM registry', async () => {
+    for (const name of ['analytics-null-scope-rows.ts', 'analytics-campaign-source-sql.ts', 'analytics-cost-rows.ts'])
+      await expect(src(name)).rejects.toThrow();
+    const registry = await readFile(new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url), 'utf8');
+    expect(registry).toContain(enforced);
+    expect(registry).toContain(legacy);
+    expect(registry).toContain('NULL::text branch_id,NULL::text department_id FROM marketing_campaign_costs');
+    const head = await src('select-head-sql.ts');
+    expect(head).toContain('export const marketingSelectHeadSql');
   });
 
-  it('keeps one statement token in the shared renderer and none in the three wrappers', async () => {
-    const head = await src('analytics-null-scope-rows.ts');
-    expect(head.match(/SELECT /g)).toBeNull();
-    expect(head).toContain('marketingSelectHeadSql(');
-    expect(head.match(/NULL::text branch_id,NULL::text department_id/g)).toHaveLength(1);
-    expect(head.match(/FROM \$\{source\}/g)).toHaveLength(1);
-
-    for (const name of ['analytics-campaign-source-sql.ts', 'analytics-cost-rows.ts']) {
-      expect((await src(name)).match(/SELECT /g)).toBeNull();
-    }
-  });
-
-  it('leaves only delegating wrappers with the original public signatures', () => {
-    expect(marketingAnalyticsCampaignSql(true)).toBe(enforced);
-    expect(marketingAnalyticsCampaignSql(false)).toBe(legacy);
-    expect(marketingAnalyticsCostRows('marketing_campaign_costs cost')).toBe(
-      cost('marketing_campaign_costs cost'),
-    );
-  });
-
-  it('keeps the analytics-sources consumers, variants and binds untouched', async () => {
+  it('keeps the analytics-sources consumer binds-only after the CRM cutover', async () => {
     const analytics = await src('analytics-sources.ts');
-    expect(analytics).toContain("import {marketingAnalyticsCostRows} from './analytics-cost-rows'");
-    expect(analytics).toContain("import {marketingAnalyticsCampaignSql} from './analytics-campaign-source-sql'");
-    expect(analytics).toContain('campaign:marketingAnalyticsCampaignSql(true)');
-    expect(analytics).toContain('campaign:marketingAnalyticsCampaignSql(false)');
-    expect(analytics.match(/marketingAnalyticsCostRows\(/g)).toHaveLength(2);
-    expect(analytics).toContain(
-      "marketingAnalyticsCostRows('marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id')",
-    );
-    expect(analytics).toContain("marketingAnalyticsCostRows('marketing_campaign_costs cost')");
+    expect(analytics).toContain('export async function marketingAnalyticsSource');
+    expect(analytics).not.toContain("from './analytics-cost-rows'");
+    expect(analytics).not.toContain("from './analytics-campaign-source-sql'");
+    expect(analytics).not.toContain('marketingAnalyticsCampaignSql(');
+    expect(analytics).not.toContain('marketingAnalyticsCostRows(');
   });
 
   it('leaves locks, settlement receipts and native read ports untouched', async () => {
     expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
-    expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
+    await expect(src('public-submission.ts')).rejects.toThrow();
     const obligations = await src('package-obligations.ts');
-    expect(obligations).toContain("command.operation='marketing.asset.activate'");
     expect(obligations).toContain("nativeMarketingLock('marketing-lock-package-obligation'");
     const purchases = await src('purchases.ts');
     expect(purchases).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");

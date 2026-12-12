@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { marketingPlainSourceSql } from '../../../modules/marketing/server/src/adapters/marketing-plain-source-sql';
-import { marketingReadTailSql } from '../../../modules/marketing/server/src/adapters/read-tail-sql';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -53,14 +51,17 @@ describe('marketing read-tail r45 dedupe', () => {
     );
     expect(registry).toContain('SELECT * FROM marketing_assets WHERE company_id=? ORDER BY updated_at DESC');
 
-    for (const [source, table] of [
-      ['candidate', 'marketing_lead_candidates'],
-      ['engagements', 'marketing_engagement_events'],
-      ['costs', 'marketing_campaign_costs'],
-      ['touches', 'marketing_touches'],
-      ['campaigns', 'marketing_campaigns'],
-    ] as const)
-      expect(marketingPlainSourceSql(source)).toBe(`SELECT * FROM ${table}`);
+    // OC738: marketingPlainSourceSql was deleted with the read-tail helpers;
+    // the plain sources are owned by the CRM native analytics registry.
+    for (const name of ['marketing-plain-source-sql.ts', 'read-tail-sql.ts'])
+      await expect(src(name)).rejects.toThrow();
+    const analytics = await readFile(
+      new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url),
+      'utf8',
+    );
+    expect(analytics).toContain('SELECT * FROM marketing_lead_candidates');
+    for (const table of ['marketing_campaign_costs', 'marketing_touches', 'marketing_campaigns'])
+      expect(analytics).toContain(`FROM ${table}`);
   });
 
   it('preserves the candidate trailing space and FOR UPDATE tail bytes', async () => {
@@ -72,24 +73,12 @@ describe('marketing read-tail r45 dedupe', () => {
     expect(registry).toContain('SELECT * FROM marketing_lead_candidates WHERE id=? AND company_id=?');
   });
 
-  it('keeps one owner-local terminal head and no duplicate head literals', async () => {
-    const head = await src('read-tail-sql.ts');
-    expect(head).toContain('export const marketingReadTailSql');
-    expect(head).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
-    expect(head.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(selectTokens(head)).toBe(0);
-    expect(marketingReadTailSql('t')).toBe('SELECT * FROM t');
-    expect(marketingReadTailSql('t', ' WHERE id=?')).toBe('SELECT * FROM t WHERE id=?');
-
-    for (const name of ['marketing-company-list-sql.ts', 'marketing-local-point-read-sql.ts']) {
-      await expect(src(name)).rejects.toThrow();
-    }
-    for (const name of ['marketing-plain-source-sql.ts']) {
-      const body = await src(name);
-      expect(body).not.toContain('SELECT * FROM');
-      expect(body).toContain('marketingReadTailSql(');
-      expect(selectTokens(body)).toBe(0);
-    }
+  it('retires the read-tail terminal head to the shared select-head renderer', async () => {
+    await expect(src('read-tail-sql.ts')).rejects.toThrow();
+    await expect(src('marketing-plain-source-sql.ts')).rejects.toThrow();
+    const head = await src('select-head-sql.ts');
+    expect(head).toContain('export const marketingSelectHeadSql');
+    expect(selectTokens(head)).toBe(1);
   });
 
   it('leaves native ports and pinned settled/floor statements untouched', async () => {

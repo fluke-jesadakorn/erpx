@@ -9,36 +9,22 @@ const enforced =
 const legacy =
   'SELECT *,NULL::text branch_id,NULL::text department_id FROM marketing_campaigns';
 
-describe('marketing analytics campaign projection dedupe', () => {
-  it('emits byte-identical enforced and legacy campaign projections', async () => {
-    const { marketingAnalyticsCampaignSql } = await import(
-      '../../../modules/marketing/server/src/adapters/analytics-campaign-source-sql.ts'
-    );
-    expect(marketingAnalyticsCampaignSql(true)).toBe(enforced);
-    expect(marketingAnalyticsCampaignSql(false)).toBe(legacy);
+// OC738: the TS campaign/null-scope SQL helpers were deleted; the CRM native
+// analytics registry owns both projections and the TS consumer is binds-only.
+describe('marketing analytics campaign projection dedupe (retired to CRM native registry)', () => {
+  it('retires the TS campaign and null-scope helpers', async () => {
+    await expect(readFile(adapter('analytics-campaign-source-sql.ts'), 'utf8')).rejects.toThrow();
+    await expect(readFile(adapter('analytics-null-scope-rows.ts'), 'utf8')).rejects.toThrow();
   });
 
-  it('keeps one query token in the shared head and no inline literal in the consumer', async () => {
-    const helper = await readFile(adapter('analytics-campaign-source-sql.ts'), 'utf8');
-    const head = await readFile(adapter('analytics-null-scope-rows.ts'), 'utf8');
+  it('keeps both campaign projections in the CRM registry and no inline literal in the consumer', async () => {
+    const registry = await readFile(new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url), 'utf8');
+    expect(registry).toContain(enforced);
+    expect(registry).toContain(legacy);
     const source = await readFile(adapter('analytics-sources.ts'), 'utf8');
-    // r39 routes both the campaign and the campaign-cost projections through
-    // one NULL-scope head; r47 folds that head into the shared renderer.
-    expect(helper.match(/SELECT /g)).toBeNull();
-    expect(helper).toContain('marketingAnalyticsRowsSql(projection, `marketing_campaigns${alias}`)');
-    expect(head.match(/SELECT /g)).toBeNull();
-    expect(head).toContain('marketingSelectHeadSql(');
+    expect(source).toContain('export async function marketingAnalyticsSource');
     expect(source).not.toContain(enforced);
     expect(source).not.toContain(legacy);
-    expect(source).toContain('campaign:marketingAnalyticsCampaignSql(true)');
-    expect(source).toContain('campaign:marketingAnalyticsCampaignSql(false)');
   });
 
-  it('preserves the outer source selection and binds', async () => {
-    const source = await readFile(adapter('analytics-sources.ts'), 'utf8');
-    expect(source).toContain(
-      "marketingClockedReportFrameSql('marketing_report_clock','', 'marketing_report.*', definitions[kind], 'marketing_report')",
-    );
-    expect(source).toContain('sql:legacy[kind],args:[] as unknown[]');
-  });
 });

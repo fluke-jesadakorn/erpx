@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import {
   createNativeIamAssignmentsClient,
@@ -385,94 +387,26 @@ describe('native Identity Access assignment transport', () => {
   });
 });
 
-describe('retired access-review command routes', () => {
-  const route = () =>
-    import(
-      '../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/iam/[[...path]]/route'
-    );
+describe('retired workplace iam catch-all route', () => {
+  const root = resolve(__dirname, '../../..');
+  const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
   afterEach(() => {
     delete process.env.ERPX_NATIVE_IAM_CONFIG;
   });
 
-  it('fails closed for access-review POST instead of falling back to TypeScript', async () => {
-    delete process.env.ERPX_NATIVE_IAM_CONFIG;
-    const { POST } = await route();
-    const response = await POST(
-      new Request(
-        'https://acme.example.com/api/v1/holdings/acme/iam/access-reviews',
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            name: 'Quarterly access certification',
-            dueAt: 1_000_000,
-            reason: 'Confirm every active company assignment',
-          }),
-        },
-      ),
-      {
-        params: Promise.resolve({
-          holdingSlug: 'acme',
-          path: ['access-reviews'],
-        }),
-      } as never,
-    );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: { code: 'NATIVE_IAM_REQUIRED' },
-    });
+  it('has no workplace TS route for the iam families', () => {
+    const file = 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/iam/[[...path]]/route.ts';
+    expect(existsSync(resolve(root, file)), file).toBe(false);
   });
 
-  it('fails closed for IAM GET reads instead of falling back to TypeScript', async () => {
-    delete process.env.ERPX_NATIVE_IAM_CONFIG;
-    const { GET } = await route();
-    const response = await GET(
-      new Request('https://acme.example.com/api/v1/holdings/acme/iam/access-reviews'),
-      {
-        params: Promise.resolve({
-          holdingSlug: 'acme',
-          path: ['access-reviews'],
-        }),
-      } as never,
+  it('serves roles and access-reviews from the native iam router', () => {
+    const http = read('modules/identity-access/server/src/adapters/iam_roles_http.rs');
+    expect(http).toContain('pub fn iam_roles_reviews_http_router(');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/iam/roles"');
+    expect(http).toContain('post(save_role)');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/iam/access-reviews"');
+    expect(read('platform/composition/src/private_development_api.rs')).toContain(
+      'iam_roles_reviews_http_router(',
     );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: { code: 'NATIVE_IAM_REQUIRED' },
-    });
-  });
-});
-
-describe('retired role-save command route', () => {
-  const route = () =>
-    import(
-      '../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/iam/[[...path]]/route'
-    );
-  afterEach(() => {
-    delete process.env.ERPX_NATIVE_IAM_CONFIG;
-  });
-
-  it('fails closed for role-save POST instead of falling back to TypeScript', async () => {
-    delete process.env.ERPX_NATIVE_IAM_CONFIG;
-    const { POST } = await route();
-    const response = await POST(
-      new Request('https://acme.example.com/api/v1/holdings/acme/iam/roles', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          name: 'Ledger viewer',
-          expectedVersion: 0,
-          permissions: ['finance.read', 'iam.self'],
-          scopes: ['holding'],
-          reason: 'Read-only finance work',
-        }),
-      }),
-      {
-        params: Promise.resolve({ holdingSlug: 'acme', path: ['roles'] }),
-      } as never,
-    );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: { code: 'NATIVE_IAM_REQUIRED' },
-    });
   });
 });

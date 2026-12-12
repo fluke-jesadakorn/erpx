@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { marketingAnalyticsRowsSql } from '../../../modules/marketing/server/src/adapters/analytics-null-scope-rows';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -57,15 +56,14 @@ async function ownerSelectTokens(): Promise<number> {
 }
 
 describe('marketing read-tail r47 dedupe', () => {
-  it(`renders the NULL-scope analytics head byte-identically from ${HEAD}`, () => {
-    expect(marketingAnalyticsRowsSql('campaign.*', 'marketing_campaigns campaign')).toBe(enforced);
-    expect(marketingAnalyticsRowsSql('*', 'marketing_campaigns')).toBe(legacy);
-    expect(marketingAnalyticsRowsSql('cost.*', 'marketing_campaign_costs cost')).toBe(
-      cost('marketing_campaign_costs cost'),
-    );
-    // The head carries no binds of its own; the caller's projection/source are
-    // the only substituted fragments.
-    expect(marketingAnalyticsRowsSql('campaign.*', 'marketing_campaigns campaign')).not.toContain('?');
+  // OC738: the NULL-scope head helper was deleted; the CRM native analytics
+  // registry owns the enforced/legacy/cost projections byte-identically.
+  it('retires the NULL-scope TS helper and pins the projections in the CRM registry', async () => {
+    await expect(src('analytics-null-scope-rows.ts')).rejects.toThrow();
+    const registry = await readFile(new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url), 'utf8');
+    expect(registry).toContain(enforced);
+    expect(registry).toContain(legacy);
+    expect(registry).toContain('NULL::text branch_id,NULL::text department_id FROM marketing_campaign_costs');
   });
 
   it('renders both metric breakdown variants byte-identically, keeping GROUP BY/ORDER and time binds', async () => {
@@ -93,31 +91,24 @@ describe('marketing read-tail r47 dedupe', () => {
     await expect(src('executive-evidence-rows.ts')).rejects.toThrow();
 
     await expect(src('executive-metric-breakdown-sql.ts')).rejects.toThrow();
-    for (const name of ['analytics-null-scope-rows.ts']) {
-      const body = await src(name);
-      expect(body).toContain('marketingSelectHeadSql(');
-      expect(selectTokens(body)).toBe(0);
-    }
+    await expect(src('analytics-null-scope-rows.ts')).rejects.toThrow();
   });
 
   it('leaves the protected r38/r40/r45 heads, settlement, candidate sources and locks untouched', async () => {
     await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
     expect((await src('owner-projection-source.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect(await src('owner-projection-source.ts')).toContain('marketingSelectHeadSql(');
-    expect(await src('read-tail-sql.ts')).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
-    expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
+    await expect(src('read-tail-sql.ts')).rejects.toThrow();
 
     expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('package-obligations.ts')).not.toContain('marketingPackageSettlementSources');
     expect(await src('native-marketing-read.ts')).toContain('export');
-    expect(await src('marketing-candidate-source.ts')).toContain(
-      "marketingPlainSourceSql('candidate')",
-    );
+    await expect(src('marketing-candidate-source.ts')).rejects.toThrow();
 
     expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
-    expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
+    await expect(src('public-submission.ts')).rejects.toThrow();
     await expect(src('marketing-company-list-sql.ts')).rejects.toThrow();
     await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
   });

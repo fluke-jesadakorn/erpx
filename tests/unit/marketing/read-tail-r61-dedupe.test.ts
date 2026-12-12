@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { marketingAnalyticsTouchSql } from '../../../modules/marketing/server/src/adapters/analytics-touch-source-sql';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -20,24 +19,17 @@ async function selectTokens(): Promise<number> {
   return total;
 }
 
-describe('marketing read-tail r61 analytics touch head cutover', () => {
-  it('emits byte-identical enforced and legacy touch projections', () => {
-    expect(marketingAnalyticsTouchSql(true, 'TOUCH_ROWS')).toBe(
-      'SELECT touch.*,lead.branch_id,lead.department_id FROM (TOUCH_ROWS) touch JOIN crm_leads lead ON lead.id=touch.lead_id AND lead.company_id=touch.company_id',
-    );
-    expect(marketingAnalyticsTouchSql(false, 'TOUCH_ROWS')).toBe(
-      'SELECT touch.*,lead.branch_id,lead.department_id FROM marketing_touches touch JOIN crm_leads lead ON lead.id=touch.lead_id',
-    );
-  });
-
-  it('deletes the local SELECT token and delegates to the shared head', async () => {
-    const helper = await src('analytics-touch-source-sql.ts');
-    expect(helper.match(/SELECT /g)).toBeNull();
-    expect(helper).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
-    expect(helper).toContain("'touch.*,lead.branch_id,lead.department_id'");
+// OC738: the TS touch head helper was deleted; the CRM native analytics
+// registry owns both touch projections (see analytics-touch-source-dedupe).
+describe('marketing read-tail r61 analytics touch head cutover (retired)', () => {
+  it('retires the TS touch helper and pins both projections in the CRM registry', async () => {
+    await expect(src('analytics-touch-source-sql.ts')).rejects.toThrow();
+    const registry = await readFile(new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url), 'utf8');
+    expect(registry).toContain('SELECT touch.*,lead.branch_id,lead.department_id FROM marketing_touches touch JOIN crm_leads lead ON lead.id=touch.lead_id');
+    expect(registry).toContain('SELECT touch.*,lead.branch_id,lead.department_id FROM (SELECT touch.* FROM marketing_touches touch JOIN crm_leads lead ON lead.id=touch.lead_id AND lead.company_id=touch.company_id');
     const consumer = await src('analytics-sources.ts');
-    expect(consumer).toContain('touch:marketingAnalyticsTouchSql(true,touchRows)');
-    expect(consumer).toContain('touch:marketingAnalyticsTouchSql(false,touchRows)');
+    expect(consumer).toContain('export async function marketingAnalyticsSource');
+    expect(consumer).not.toContain('marketingAnalyticsTouchSql(');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=9 at 7 after r62', async () => {

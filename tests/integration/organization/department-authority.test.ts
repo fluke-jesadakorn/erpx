@@ -9,7 +9,12 @@ import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
 import { decideDepartmentOverride,departmentOverrideDetail,departmentOverrideWork } from "@erpx/organization-server/public/department-decisions";
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
+/** OC738 successor for the deleted employee-requests-read adapter:
+ * recordsPresentationQueries owns getEmployeeRequest/employeeRequestDetail
+ * over the native detail transport. The legacy (db, actor, id) call
+ * signature is preserved; db is unused (native owner reads by actor). */
+const getEmployeeRequest = async (_db: unknown, actor: WorkContext, id: string) => (await recordsPresentationQueries(actor.holdingId)).getEmployeeRequest(actor, id, null);
 import { flowSettingsHub } from "@erpx/work-projection-server/public/flow-settings-hub";
 import { departmentFlowSettingsHistory } from "@erpx/organization-server/public/flow-settings-facts";
 import { activeLeavePolicySettings, leavePolicySettingsHistory } from "@erpx/people-payroll-server/public/flow-settings-facts";

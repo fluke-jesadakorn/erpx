@@ -21,7 +21,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 
-import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createInventoryConsumptionApplication,type InventoryConsumptionRepository} from '@erpx/inventory-server/application/consumption';import type {ConsumptionInput} from '@erpx/inventory-server/domain/consumption-input';import {inventoryConsumptionSources as commerceSources} from '@erpx/commerce-server/public/inventory-consumption-sources';import {inventoryConsumptionSources as financeSources} from './finance-consumption-sources-oracle';
+import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createInventoryConsumptionApplication,type InventoryConsumptionRepository} from '../inventory-oracle/application-consumption';import type {ConsumptionInput} from '../inventory-oracle/domain-consumption-input';import {inventoryConsumptionSources as commerceSources} from '@erpx/commerce-server/public/inventory-consumption-sources';import {inventoryConsumptionSources as financeSources} from './finance-consumption-sources-oracle';
 export {consumptionLotSchema} from '@erpx/inventory-server/domain/consumption';
 async function inward<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}

@@ -6,7 +6,13 @@ import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import {approvalView} from '@erpx/workflow-server/public/approval-planning';
 import {saveSpendingTemplate} from '@erpx/people-payroll-server/public/spending-templates';
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
+import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
+/** OC738 successor for the deleted employee-requests-read adapter:
+ * recordsPresentationQueries owns getEmployeeRequest/employeeRequestDetail
+ * over the native detail transport. The legacy (db, actor, id) call
+ * signature is preserved; db is unused (native owner reads by actor). */
+const getEmployeeRequest = async (_db: unknown, actor: WorkContext, id: string) => (await recordsPresentationQueries(actor.holdingId)).getEmployeeRequest(actor, id, null);
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { approvalAdministrationData } from "@erpx/workflow-server/public/approval-administration";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:db,files:env.H001_FILES}),runtimeEnv:async()=>env}));

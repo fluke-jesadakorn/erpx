@@ -5,7 +5,13 @@ import { getWorkReview } from "@erpx/work-projection-server/public/work-review";
 import { workReviewCommand } from "@erpx/work-projection-ui/lib/work-review";
 import {expenseDecisionSchema,transitionExpense} from '@erpx/people-payroll-server/public/expenses';
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
+import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
+/** OC738 successor for the deleted employee-requests-read adapter:
+ * recordsPresentationQueries owns getEmployeeRequest/employeeRequestDetail
+ * over the native detail transport. The legacy (db, actor, id) call
+ * signature is preserved; db is unused (native owner reads by actor). */
+const getEmployeeRequest = async (_db: unknown, actor: WorkContext, id: string) => (await recordsPresentationQueries(actor.holdingId)).getEmployeeRequest(actor, id, null);
 import {createLeave,submitLeave,leaveDraftSchema} from '@erpx/people-payroll-server/public/leave';
 import * as flowRouting from "@erpx/workflow-server/public/flow-routing";
 

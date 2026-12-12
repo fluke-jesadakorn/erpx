@@ -2,7 +2,12 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {expenseDb as db,expenseFixture,key} from "./expense-fixture";
 import type {AttachmentOwnerTuple,AttachmentOwnerFixture} from "./engineering-finance-people-attachment-owners";
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import { recordsPresentationQueries } from "@erpx/records-server/public/presentation-queries";
+/** OC738 successor for the deleted employee-requests-read adapter:
+ * recordsPresentationQueries owns getEmployeeRequest/employeeRequestDetail
+ * over the native detail transport. The legacy (db, actor, id) call
+ * signature is preserved; db is unused (native owner reads by actor). */
+const getEmployeeRequest = async (_db: unknown, actor: WorkContext, id: string) => (await recordsPresentationQueries(actor.holdingId)).getEmployeeRequest(actor, id, null);
 import {serviceTeamSchema} from '../service-team-schema';
 import {seedServiceTeam} from "./service-team-seed";
 import {createLeave,submitLeave,approveLeave,newLeaveSchema,leaveDraftSchema} from '@erpx/people-payroll-server/public/leave';

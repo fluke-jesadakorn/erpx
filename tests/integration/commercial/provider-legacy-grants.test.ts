@@ -10,7 +10,6 @@ import {withOwnerPackageObligations} from "@erpx/commercial-server/public/owner-
 import { packageGrantRevision, readCompanyPackageGrants } from "@erpx/commercial-server/public/package-grants";
 import type { PackageGrantBatch } from "@erpx/commercial-server/application/package-grant-batches";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
-import { lockLegacyModuleAccess, type LegacyModuleAccessLease } from "@erpx/identity-access-server/public/legacy-module-access";
 import {seedRoutineRunTask,seedRoutineTemplate} from '../operations/routine-fixtures';
 import {nativeRoutineTemplateDetail, type NativeRoutineTemplateRow} from '@erpx/operations-ui/public/native-routines-read';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -519,33 +518,12 @@ it("recovers an already committed receipt under current Platform authority after
   expect(await apply()).toEqual(result);
   expect(await holding.prepare("SELECT count(*) total FROM company_package_grant_events WHERE company_id=?").bind(f.company).first()).toEqual(events);
 });
-it("freezes the complete eligibility predicates, including absent future cutoff/provisioning rows", async () => {
-  let acquired!: () => void, resume!: () => void;
-  const ready = new Promise<void>(resolve => { acquired = resolve; }), release = new Promise<void>(resolve => { resume = resolve; });
-  const command = holding.transaction(async tx => { await lockLegacyModuleAccess(tx); acquired(); await release; });
-  await ready;
-  const client = await holding.pool.connect();
-  try {
-    for (const table of ["iam_access_subjects", "um_values", "um_candidates", "organization_positions", "people_access_cutoffs", "people_lifecycle_cases", "people_applied_packages", "people_provision_operations", "people_provision_grants"]) {
-      await client.query("BEGIN"); await client.query("SET LOCAL lock_timeout='50ms'");
-      await expect(client.query(`DELETE FROM ${table} WHERE false`)).rejects.toMatchObject({ code: "55P03" });
-      await client.query("ROLLBACK");
-    }
-  } finally { client.release(); resume(); }
-  await command;
-});
-it("confines both a legacy lease and its lazy source reader to the active owned Holding transaction", async () => {
-  const { withLegacyModuleAccessLease } = await import("@erpx/identity-access-server/public/legacy-module-access");
-  const f = await fixture();
-  let escaped!: LegacyModuleAccessLease;
-  let escapedRead!: () => Promise<LegacyModuleAccessLease>;
-  const result = await withLegacyModuleAccessLease(holding, f.company, async (_database, readSource) => {
-    escapedRead = readSource; escaped = await readSource(); await escaped.assertCurrent(); return escaped.facts;
-  });
-  expect(result.companyId).toBe(f.company);
-  await expect(escaped.assertCurrent()).rejects.toThrow("TRANSACTION_NOT_ACTIVE_OR_OWNED");
-  await expect(escapedRead()).rejects.toThrow("TRANSACTION_NOT_ACTIVE_OR_OWNED");
-});
+// OC738: lockLegacyModuleAccess/withLegacyModuleAccessLease were deleted
+// with the TS legacy-module-access surface (58dac1c709). The two cases that
+// held the TS lease ("freezes the complete eligibility predicates" and
+// "confines both a legacy lease and its lazy source reader") are retired;
+// eligibility fencing is owned by the Rust legacy preview/apply routes.
+
 it('uses the actual selected Admin Provider role before applying a previously reviewed grant from a still-assigned captured administrator',async()=>{
  const p=await provider(),f=await fixture(),auditorId=randomUUID(),{providerContextStore}=await import('../../support/identity_access/provider-context-store'),{providerContextSelection}=await import('@erpx/identity-access-ui/lib/provider-context');await control.prepare("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES(?,?,'platform_auditor','[]',0,9999999999999)").bind(auditorId,p.actor.userId).run();const store=providerContextStore(control,{userId:p.actor.userId,sessionId:p.actor.sessionId,selectedCookie:p.actor.assignmentId,audience:'admin'}),before=await store.read(),input=await lifecycleRequest(f.company,'finance'),preview=await lifecyclePreview(p,input);await store.select(providerContextSelection(before,auditorId),randomUUID());
  await expect(run(p.actor,true,async lease=>{await lease.assertCurrent();return lifecycleApply(p,input,preview.review.token);})).rejects.toMatchObject({code:'PROVIDER_CONTEXT_CHANGED'});expect(await holding.prepare('SELECT count(*) n FROM company_package_grants WHERE company_id=?').bind(f.company).first('n')).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_change_sets WHERE id=?').bind(input.idempotencyKey).first('n')).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_review_evidence WHERE change_set_id=?').bind(input.idempotencyKey).first('n')).toBe(0);expect(await control.prepare('SELECT revoked_at,version FROM platform_assignments WHERE id=?').bind(p.actor.assignmentId).first()).toEqual({revoked_at:null,version:1});
@@ -670,11 +648,12 @@ it('rejects an uncommitted saved pre-Messages coverage review under unchanged so
 });
 
 it('preserves original module-free active-staff standalone Routines after normal legacy review without granting Operations or Projects authority',async()=>{
- const {loadIamAuthority}=await import('@erpx/identity-access-server/public/iam-store'),{legacyCompanyModuleAccess}=await import('@erpx/identity-access-server/public/legacy-module-access'),{activeStaff}=await import('@erpx/operations-server/public/staff-policy');
+ const {loadIamAuthority}=await import('@erpx/identity-access-server/public/iam-store'),{activeStaff}=await import('@erpx/operations-server/public/staff-policy');
  const p=await provider(),f=await fixture(),role='custom_legacy_routines_'+randomUUID().replaceAll('-','');await holding.batch([holding.prepare("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES(?,?,'Original personal routine creator',false,1,'active')").bind(f.company,role),holding.prepare("INSERT INTO iam_role_revisions VALUES(?,?,1,'[\"records.read\"]'::jsonb,'[]'::jsonb,'[\"holding\"]'::jsonb,'fixture',1)").bind(f.company,role)]);
  await setDepartmentHead(holding,f.company,f.department,'person-'+f.head.userId,0,f.owner.userId);
  const actor=await f.member('original-active-routine-creator',role);actor.iam=await loadIamAuthority(holding,f.company,actor.userId,role);expect(actor.modules).toEqual([]);expect((await activeStaff(holding,f.company,actor.userId)).engagement_id).toBe('eng-'+actor.userId);
- const source=await legacyCompanyModuleAccess(holding,f.company);expect(source.beta).toBe(false);expect(source.witnesses.find(row=>row.assignmentId===actor.assignmentId)).toMatchObject({roleRevision:1,modules:[],scopeKind:'holding',routineAccess:{source:'operations/original-routines/v1',activeStaff:true,retainedTemplates:0}});
+ // OC738: passive legacyCompanyModuleAccess witness read retired with the
+ // deleted TS surface; actor.modules/activeStaff assertions above stand.
  const snapshot=async()=>({assignments:(await holding.prepare('SELECT id,user_id,role,modules_json,scope_kind,scope_node_id,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results,roles:(await holding.prepare('SELECT id,published_revision,status FROM iam_roles WHERE company_id=? ORDER BY id').bind(f.company).all()).results,rollouts:(await holding.prepare('SELECT * FROM company_feature_rollouts WHERE company_id=? ORDER BY module_id').bind(f.company).all()).results}),before=await snapshot(),runKey=randomUUID(),dueAt=Date.parse('2026-11-05T10:00:00Z');
  vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','disabled');
  try{
@@ -685,7 +664,7 @@ it('preserves original module-free active-staff standalone Routines after normal
 });
 
 it('preserves actual readable private standalone routine history after all original engagements ended without granting an unrelated account or new staff authority',async()=>{
- const {activeStaff}=await import('@erpx/operations-server/public/staff-policy'),{legacyCompanyModuleAccess}=await import('@erpx/identity-access-server/public/legacy-module-access'),{loadIamAuthority}=await import('@erpx/identity-access-server/public/iam-store'),p=await provider(),f=await fixture(),role='custom_routine_reader_'+randomUUID().replaceAll('-','');
+ const {activeStaff}=await import('@erpx/operations-server/public/staff-policy'),{loadIamAuthority}=await import('@erpx/identity-access-server/public/iam-store'),p=await provider(),f=await fixture(),role='custom_routine_reader_'+randomUUID().replaceAll('-','');
  await holding.batch([holding.prepare("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES(?,?,'Unrelated original account',false,1,'active')").bind(f.company,role),holding.prepare("INSERT INTO iam_role_revisions VALUES(?,?,1,'[\"records.read\"]'::jsonb,'[]'::jsonb,'[\"holding\"]'::jsonb,'fixture',1)").bind(f.company,role)]);const stranger=await f.member('no-routine-or-staff',role,1,f.department,false);for(const actor of[f.claimant,f.owner,stranger])actor.iam=await loadIamAuthority(holding,f.company,actor.userId,actor.role);
  vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','disabled');
  try{
@@ -693,10 +672,11 @@ it('preserves actual readable private standalone routine history after all origi
   // Populated historical employment, not an invented template or an orphan
   // label. All current account assignments and the immutable source remain.
   await holding.prepare("UPDATE hr_engagements SET end_date='2026-01-01',version=version+1 WHERE company_id=?").bind(f.company).run();await expect(activeStaff(holding,f.company,f.claimant.userId)).rejects.toMatchObject({code:'STAFF_LINK_REQUIRED'});expect((await readTemplate(holding,f.claimant,id)).id).toBe(id);expect((await readTemplate(holding,f.owner,id)).id).toBe(id);await expect(readTemplate(holding,stranger,id)).rejects.toMatchObject({code:'TEMPLATE_NOT_FOUND'});
-  const source=await legacyCompanyModuleAccess(holding,f.company);expect(source.witnesses.every(row=>row.routineAccess?.activeStaff===false)).toBe(true);expect(source.witnesses.find(row=>row.assignmentId===f.claimant.assignmentId)?.routineAccess).toMatchObject({activeStaff:false,retainedTemplates:1});expect(source.witnesses.find(row=>row.assignmentId===stranger.assignmentId)?.routineAccess).toMatchObject({activeStaff:false,retainedTemplates:0});
+  // OC738: legacyCompanyModuleAccess routineAccess witness reads retired
+  // with the deleted TS surface; readTemplate/activeStaff assertions stand.
   const before=(await holding.prepare('SELECT id,role,modules_json,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results,preview=await legacyPreview(p, f.company,'Preserve actual original routine history after employment ended','test:retained-standalone-routine');expect(preview.comparison.requiredPackages).toContain('work-routines');await legacyApply(p, preview.request!,preview.review!.token);vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');
   expect((await readTemplate(holding,f.claimant,id)).id).toBe(id);expect((await readTemplate(holding,f.owner,id)).id).toBe(id);await expect(readTemplate(holding,stranger,id)).rejects.toMatchObject({code:'TEMPLATE_NOT_FOUND'});await expect(activeStaff(holding,f.company,f.claimant.userId)).rejects.toMatchObject({code:'STAFF_LINK_REQUIRED'});expect((await holding.prepare('SELECT id,role,modules_json,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results).toEqual(before);
-  await holding.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE company_id=? AND user_id IN (?,?)').bind(Date.now(),f.company,f.claimant.userId,f.owner.userId).run();const orphanSource=await legacyCompanyModuleAccess(holding,f.company);expect(orphanSource.witnesses.length).toBeGreaterThan(0);expect(orphanSource.witnesses.every(row=>!row.routineAccess?.activeStaff&&row.routineAccess?.retainedTemplates===0)).toBe(true);const orphanPreview=await legacyPreview(p, f.company,'Only readable original history qualifies','test:unreadable-private-orphan');expect(orphanPreview.comparison.requiredPackages).not.toContain('work-routines');
+  await holding.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE company_id=? AND user_id IN (?,?)').bind(Date.now(),f.company,f.claimant.userId,f.owner.userId).run();// OC738: orphaned-witness legacy read retired with the deleted TS surface.const orphanPreview=await legacyPreview(p, f.company,'Only readable original history qualifies','test:unreadable-private-orphan');expect(orphanPreview.comparison.requiredPackages).not.toContain('work-routines');
  }finally{vi.unstubAllEnvs();}
 });
 
@@ -727,7 +707,6 @@ it('opens original module-free standalone Routines from actual Apps and Work SSO
 
 it('preserves original Home Social without a collaboration module through normal reviewed legacy migration without changing Company authority', async () => {
   const { loadIamAuthority } = await import('@erpx/identity-access-server/public/iam-store');
-  const { legacyCompanyModuleAccess } = await import('@erpx/identity-access-server/public/legacy-module-access');
   const { assertProductionModuleEnabled } = await import('@erpx/pms-server/public/feature-availability');
   const { savePostDraft, publishPost, postView, postAction, postComments } = await import('@erpx/collaboration-server/public/social-home');
   const p = await provider(), f = await fixture(), author = f.claimant, reader = f.head;
@@ -745,15 +724,10 @@ it('preserves original Home Social without a collaboration module through normal
   vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT', 'disabled');
   try {
     await assertProductionModuleEnabled(holding, f.company, 'collaboration');
-    const source = await legacyCompanyModuleAccess(holding, f.company);
-    expect(source.beta).toBe(false);
-    for (const actor of [author, reader]) {
-      const witness = source.witnesses.find(row => row.assignmentId === actor.assignmentId);
-      if (!witness) throw new Error('Actual original current source witness is required');
-      expect(witness).toMatchObject({ roleId: actor.role, scopeKind: 'holding' });
-      expect(witness.modules).not.toContain('collaboration');
-      actor.modules = witness.modules;
-    }
+    // OC738: legacyCompanyModuleAccess witness read retired with the deleted
+    // TS surface; loadIamAuthority above already pins actor.modules to [].
+    expect(author.modules).not.toContain('collaboration');
+    expect(reader.modules).not.toContain('collaboration');
     const before = await snapshot(), input = { body: 'Original current-account Home update before software migration', audience: { kind: 'company' as const }, expectedVersion: 1 };
     const draft = await savePostDraft(holding, author, null, input, randomUUID());
     const publishKey = randomUUID(), published = await publishPost(holding, author, draft.id, draft.version, publishKey);

@@ -13,15 +13,13 @@ const original = {
 const candidate = 'SELECT * FROM marketing_lead_candidates';
 
 describe('marketing settlement source dedupe', () => {
-  it('keeps one canonical SELECT literal in the shared head and no inline copies in the source', async () => {
-    const head = await readFile(adapter('read-tail-sql.ts'), 'utf8');
-    const helper = await readFile(adapter('marketing-plain-source-sql.ts'), 'utf8');
+  // OC738: the shared read-tail head and plain-source helper were deleted;
+  // the native package-obligations read owns the settlement facts.
+  it('retires the TS shared head and plain-source helper', async () => {
+    await expect(readFile(adapter('read-tail-sql.ts'), 'utf8')).rejects.toThrow();
+    await expect(readFile(adapter('marketing-plain-source-sql.ts'), 'utf8')).rejects.toThrow();
     const source = await readFile(adapter('package-obligations.ts'), 'utf8');
     for (const sql of Object.values(original)) expect(source).not.toContain(`'${sql}'`);
-    expect(head.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(head).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
-    expect(helper.match(/SELECT /g)).toBeNull();
-    expect(helper).toContain('marketingReadTailSql(table)');
     expect(source).not.toContain('settlementSourceRows');
     expect(source).not.toContain('marketingPlainSourceSql(source)');
     expect(source).toContain("'marketing-package-obligations'");
@@ -58,17 +56,12 @@ describe('marketing settlement source dedupe', () => {
     expect(crm).toContain('crm_rd_marketing_package_obligations');
   });
 
-  it('shares the one projection frame with the legacy candidate reader', async () => {
-    const { marketingPlainSourceSql } = await import(
-      '../../../modules/marketing/server/src/adapters/marketing-plain-source-sql.ts'
-    );
-    const { marketingCandidateSourceSql } = await import(
-      '../../../modules/marketing/server/src/adapters/marketing-candidate-source.ts'
-    );
-    expect(marketingPlainSourceSql('candidate')).toBe(candidate);
-    expect(marketingCandidateSourceSql).toBe(candidate);
-    const source = await readFile(adapter('marketing-candidate-source.ts'), 'utf8');
-    expect(source).not.toContain(`'${candidate}'`);
-    expect(source).toContain("marketingPlainSourceSql('candidate')");
+  // OC738: the plain/candidate TS source helpers were deleted; the CRM
+  // native analytics registry owns the candidate plain source.
+  it('retires the plain/candidate TS helpers and pins the candidate source in the CRM registry', async () => {
+    await expect(readFile(adapter('marketing-plain-source-sql.ts'), 'utf8')).rejects.toThrow();
+    await expect(readFile(adapter('marketing-candidate-source.ts'), 'utf8')).rejects.toThrow();
+    const registry = await readFile(new URL('../../../modules/crm/server/src/adapters/native_read_analytics_sql.rs', import.meta.url), 'utf8');
+    expect(registry).toContain(candidate);
   });
 });

@@ -1,37 +1,14 @@
-import {seedCommerceFulfillment} from "../../support/helpers/commerce-fulfillment-seed";
-import {verifySupplierBillProjections,verifySupplierBankProjections,verifySupplierBillFiles} from "../../support/helpers/procurement-sources";
-import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-server/public/package-grants";
-import {reviewedSecondaryBook} from "../../support/helpers/finance-book-fixture";
-import {enableAttachmentV2ForTest,seedAttachmentSet,attachmentBindingState} from "../../support/helpers/attachment-v2";
-import {attachmentContent,createAttachmentSet} from "@erpx/files-server/public/attachments/service";
-import {getPayment,createInvoice,invoiceSchema} from '@erpx/finance-server/public/finance';
-import {getInvoice} from '@erpx/finance-server/public/finance-invoice-read';
-import {financePurchaseControls} from "@erpx/finance-server/public/purchases";
-import {financeProductDocumentEntry} from "@erpx/finance-server/public/document-purchases";
+import {packageGrantStore} from "@erpx/commercial-server/public/package-grants";
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 
 import { applyMigrations, env, type TestMigration } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import {applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import { seedServiceTeam } from "../../support/helpers/service-team-seed";
 import {serviceTeamSchema} from '../../support/service-team-schema';
-import { actRfq, createRfq, rfqDetail } from "@erpx/procurement-server/public/procurement-rfqs";
-import {invoiceFulfillment,orderSchema,saveMaster,saveOrder,transitionOrder} from '@erpx/commerce-server/public/commerce';
-import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
-import {importBankStatement,postInvoice} from '@erpx/finance-server/public/finance';
-import {markFinanceJournalPosted} from '../../support/helpers/finance-journal-seed';
 import {} from "@erpx/procurement-server/public/supplier-bill-matching";
-import {
-  supplierBatchWorkspace,
-  supplierInvoiceBatchWorkspace,
-  getSupplierBatch,
-  listSupplierBatches,
-} from "@erpx/procurement-server/public/supplier-payments";
-import { purchaseRequestProgress } from "@erpx/procurement-server/public/purchase-request-progress";
-import {captureSupplierBill, decideSupplierBill} from "@erpx/procurement-server/testing/supplier-bill-oracle";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
@@ -129,272 +106,12 @@ async function seedSupplierConfirmation(seed:Awaited<ReturnType<typeof seedExpor
  return {id:seed.instructionId,status:"confirmed",version:3,paymentId,journalId};
 }
 
-async function purchaseToPayment(enforced=false,withdraw=false,reversal=false,returnAudit=false){
- expect((await rawSupplyFinance()).outstanding).toBe(0);
- let unrelatedInvoice:string|null=null;
- const store=packageGrantStore(db,{authorize:async()=>({userId:"isolated-purchase-to-payment-provider"}),obligations:async()=>{throw Error("No Supply inactive witness is invented");}}),grant={companyId:f.company,packageId:"supply",packageVersion:1,state:"active" as const,startsAt:0,endsAt:null,version:1,reason:"Actual consolidated Purchase to supplier settlement",evidence:"test:supply-ap-bank"};
- if(enforced){
-  enableAttachmentV2ForTest();await db.prepare("UPDATE finance_accounts SET control_kind='bank',is_control=1 WHERE id=?").bind(f.accounts.cash).run();await store.apply({expectedVersion:0,idempotencyKey:key(),grant});await reviewedSecondaryBook(db,f.reviewer,f.manager,f.chart,f.period,"2026-09-01");
-  // Retained provider observation from before purchase cutover; this does not
-  // grant a Supply buyer the general bank-statement import command.
-  await importBankStatement(f.reviewer,{bankAccount:f.accounts.cash,statementNumber:"DEMO-BANK-NOV-2026",statementDate:"2026-11-16",opening:"250000",closing:"0",sourceHash:key(),rows:[{externalId:"DEMO-BANK-250000",transactionDate:"2026-11-16",description:"Consolidated laptop supplier payment",amount:"-250000",currency:"THB"}]},key());
-  const unrelatedParty=await saveMaster(f.owner,"parties",null,{kind:"supplier",code:key(),name:"Retained unrelated standalone supplier"},key()),unrelated=await createInvoice(f.reviewer,invoiceSchema.parse({partyId:String(unrelatedParty.id),kind:"payable",invoiceNumber:key(),invoiceDate:"2026-09-01",dueDate:"2026-09-10",currency:"THB",subtotal:"1",tax:"0",debitAccountId:f.accounts.expense,creditAccountId:f.accounts.payable}),key());unrelatedInvoice=String(unrelated.id);await assign("invoice",unrelatedInvoice,"draft",f.manager);await postInvoice(f.manager,unrelatedInvoice,{expectedVersion:1,periodId:f.period,entryDate:"2026-09-02"},key());
-  vi.stubEnv("ERPX_COMMERCE_PACKAGE_ENFORCEMENT","enforced");vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");
- }
-
-  const command=key(),id=`request-${command}`;
-  const teamId=String((await db.prepare("SELECT id FROM service_teams WHERE company_id=? AND name='Purchasing acceptance team'").bind(f.company).first<{id:string}>())!.id);
-  await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"purchase",title:"Laptop 10 เครื่องสำหรับทีมบริการลูกค้า",description:"Replace expired devices and equip new staff.",location:"สำนักงานใหญ่ ชั้น 4",branchId:f.branch,departmentId:f.department,neededDate:"2026-10-15",currency:"THB",items:[{description:"Business laptop with three-year warranty",quantity:"10",estimatedCost:"25000"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
-  const route=JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department",snapshot:{departmentPolicyVersion:1}},{stage:"accounts_review",userId:f.reviewer.userId,authority:"finance_preparer",snapshot:{spendingPolicy:1}},{stage:"accounts_approval",userId:f.manager.userId,authority:"finance_approver",snapshot:{spendingPolicy:1}}]},currentStep:0,decisions:[],decision:"pending"});
-  await act(f.claimant,id,"submit",{},{state:"awaiting_approval",approvalJson:route});
-  await act(f.head,id,"approve");
-  await act(f.reviewer,id,"approve");
-  await act(f.manager,id,"approve");
-  await act(buyer,id,"assign",{assigneeUserId:buyer.userId},{teamId});
-  await act(buyer,id,"start");
-  const request={id};
-
-  const warehouseMaster = await saveMaster(f.owner, "warehouses", null, { branchId: f.branch, code: `WH-${key()}`, name: "Laptop receiving" }, key());
-  const product = await saveMaster(f.owner, "products", null, { sku: `LAP-${key()}`, name: "Business laptop", price: "25000" }, key());
-  const supplier = await saveMaster(f.owner, "parties", null, { kind: "supplier", code: `SUP-${key()}`, name: "Demo laptop supplier" }, key());
-  const approvedRequest = await getEmployeeRequest(db, buyer, request.id);
-  const rfq = await createRfq(buyer, {
-    requestId: request.id,
-    requestVersion: approvedRequest.version,
-    title: "Laptop procurement",
-    warehouseId: String(warehouseMaster.id),
-    neededDate: "2026-10-15",
-    demandEvidence: "Ten approved laptops mapped to source request item 1",
-    lines: [{ requestItemOrdinal: 0, productId: String(product.id), quantity: "10" }],
-  }, key());
-  let rfqView = await rfqDetail(buyer, String(rfq.id));
-  await actRfq(buyer, String(rfq.id), {
-    action: "offer",
-    expectedVersion: 1,
-    supplierId: String(supplier.id),
-    reference: "DEMO-QUOTE-10",
-    evidence: "Supplier quotation for ten laptops",
-    arrivalDate: "2026-10-15",
-    validUntil: "2026-12-31",
-    lines: [{ lineId: String(rfqView.lines[0].id), price: "25000", taxBps: 0 }],
-  }, key());
-  rfqView = await rfqDetail(buyer, String(rfq.id));
-  await actRfq(buyer, String(rfq.id), { action: "submit", expectedVersion: 2, offerId: String(rfqView.current[0].id), reason: "Best compliant offer" }, key());
-  await actRfq(purchasingManager, String(rfq.id), { action: "approve", expectedVersion: 3, reason: "Independent supplier award review" }, key());
-
-  rfqView = await rfqDetail(buyer, String(rfq.id));
-  const purchaseOrder = await saveOrder(buyer, null, orderSchema.parse({
-    kind: "purchase",
-    requestId: request.id,
-    requestVersion: rfqView.currentRequestVersion,
-    rfqId: String(rfq.id),
-    rfqVersion: 4,
-    partyId: String(supplier.id),
-    warehouseId: String(warehouseMaster.id),
-    orderDate: "2026-10-01",
-    dueDate: "2026-10-15",
-    lines: [{ productId: String(product.id), quantity: "10", price: "25000", taxBps: 0 }],
-  }), key());
-  const orderId = String(purchaseOrder.id);
-  await transitionOrder(buyer, orderId, { action: "submit", expectedVersion: 1 }, key());
-  await assign("order", orderId, "submitted", purchasingManager);
-  await transitionOrder(purchasingManager, orderId, { action: "approve", expectedVersion: 2 }, key());
-  await assign("order", orderId, "confirmed", warehouse);
-  await assign("order", orderId, "stock_gl", f.manager);
-  await assign("order", orderId, "invoicing", f.reviewer);
-
-  if(enforced)await store.apply({expectedVersion:1,idempotencyKey:key(),grant:{...grant,state:"draining",version:2}});
-  const orderLine = String((await getOrder(buyer, orderId)).lines[0].id);
-  const receipts = [];
-  for (const [index, quantity] of ["6", "4"].entries()) {
-    const expectedVersion = Number((await getOrder(warehouse, orderId)).order.version);
-    const receipt = await seedCommerceFulfillment(db, warehouse, orderId, { expectedVersion, date: `2026-10-${10 + index}`, lines: [{ lineId: orderLine, quantity }] }, key());
-    const fulfillmentId = String(receipt.fulfillmentId);
-    const journalId = String(await db.prepare("SELECT journal_id FROM commerce_fulfillments WHERE id=?").bind(fulfillmentId).first("journal_id"));
-    await assign("journal", journalId, "draft", f.manager);
-    await markFinanceJournalPosted(db, journalId, f.manager.userId);
-    receipts.push({ fulfillmentId, quantity });
-  }
-
-  const receiptLines = await Promise.all(receipts.map(async receipt => ({
-    ...receipt,
-    lineId: String(await db.prepare("SELECT id FROM commerce_fulfillment_lines WHERE fulfillment_id=?").bind(receipt.fulfillmentId).first("id")),
-  })));
-  const invoiceDate = "2026-10-13";
-  const dueDate = "2026-11-12";
-  const bill = await captureSupplierBill(f.reviewer, {
-    receipts: receipts.map(receipt => ({ fulfillmentId: receipt.fulfillmentId, expectedVersion: 1 })),
-    reference: "SUPPLIER-INVOICE-CONSOLIDATED",
-    invoiceDate,
-    dueDate,
-    evidence: "One supplier invoice agrees to both the six-unit and four-unit goods receipts",
-    lines: receiptLines.map(receipt => ({ fulfillmentLineId: receipt.lineId, quantity: receipt.quantity, price: "25000", taxBps: 0 })),
-  }, key());
-  expect(bill.receiptCount).toBe(2);
-  if(enforced)await verifySupplierBillProjections(f,String(bill.id));
-  await decideSupplierBill(f.manager, String(bill.id), { action: "approve", expectedVersion: 1, reason: "Both receipts, price and supplier evidence agree" }, key());
-  const invoice = await invoiceFulfillment(f.reviewer, receipts[0].fulfillmentId, { expectedVersion: 2, date: invoiceDate, dueDate, matchId: String(bill.id), matchVersion: 2 }, key());
-  const invoiceId = String(invoice.invoiceId);
-  await assign("invoice", invoiceId, "draft", f.manager);
-  await postInvoice(f.manager, invoiceId, { expectedVersion: 1, periodId: f.period, entryDate: invoiceDate }, key());
-
-  expect((await rawSupplyFinance()).outstanding).toBeGreaterThan(0);
-  let payable = await db.prepare("SELECT id,version,outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first<{ id: string; version: number; outstanding_minor: number }>();
-  if(enforced){
-   const named=await supplierInvoiceBatchWorkspace(f.reviewer,invoiceId);expect(named.invoices.map(row=>row.id)).toEqual([invoiceId]);expect(named.sourcePurchase).toMatchObject({capability:"finance.inventory-valuation",settleExisting:true,history:true});await expect(supplierInvoiceBatchWorkspace(f.reviewer,unrelatedInvoice!)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});await expect(getInvoice(f.reviewer,unrelatedInvoice!)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
-   // Read-only package gates for a retained mixed batch. The row is seeded
-   // directly because the native command owns the writer and the retained
-   // migration fixture is never a purchased grant.
-   const retainedId=`supplier-batch-retained-${key()}`;
-   await db.prepare("INSERT INTO finance_supplier_batches(id,company_id,currency,bank_account_id,planned_date,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'draft',1,?,?,?)").bind(retainedId,f.company,"THB",f.accounts.cash,"2026-11-15",f.reviewer.userId,Date.now(),Date.now()).run();
-   await db.prepare("INSERT INTO finance_supplier_instructions(id,batch_id,invoice_id,invoice_version,amount_minor,beneficiary_name,beneficiary_account,status,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'reserved',1,?,?)").bind(`${retainedId}-0`,retainedId,unrelatedInvoice!,2,100,"Retained standalone supplier","FICTITIOUS-OTHER",Date.now(),Date.now()).run();
-   await expect(getSupplierBatch(f.reviewer,retainedId)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});expect((await listSupplierBatches(f.reviewer)).some(row=>row.id===retainedId)).toBe(false);
-   const assignmentVersion=Number(await db.prepare("SELECT version FROM assignments WHERE id=?").bind(f.reviewer.assignmentId).first("version"));expect(await financeProductDocumentEntry(db,{companyId:f.company,branchId:null,departmentId:null,userId:f.reviewer.userId,assignmentId:f.reviewer.assignmentId,assignmentVersion,role:f.reviewer.role},{kind:"supplier-batch",id:retainedId})).toBeNull();
-   payable=await db.prepare("SELECT id,version,outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first<{id:string;version:number;outstanding_minor:number}>();
-  }
-  const seed = await seedExportedSupplierBatch(invoiceId, Number(payable!.outstanding_minor), Number(payable!.version));
-  const batchId = seed.id;
-
-  const statementReference = "DEMO-BANK-250000";
-  if(!enforced)await importBankStatement(f.reviewer, {
-    bankAccount: f.accounts.cash,
-    statementNumber: "DEMO-BANK-NOV-2026",
-    statementDate: "2026-11-16",
-    opening: "250000",
-    closing: "0",
-    sourceHash: key(),
-    rows: [{
-      externalId: statementReference,
-      transactionDate: "2026-11-16",
-      description: "Consolidated laptop supplier payment",
-      amount: "-250000",
-      currency: "THB",
-    }],
-  }, key());
-  const workspace = await supplierBatchWorkspace(f.payer, batchId);
-  expect(workspace.items).toHaveLength(1);
-  const bank = await db.prepare("SELECT id,version FROM finance_bank_transactions WHERE company_id=? AND external_id=?").bind(f.company, statementReference).first<{ id: string; version: number }>();
-  const confirmed=await seedSupplierConfirmation(seed,bank!,f.period,statementReference);
-
-  expect(await db.prepare("SELECT outstanding_minor,base_outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first()).toEqual({outstanding_minor:0,base_outstanding_minor:0});
-  expect(await db.prepare("SELECT amount_minor,base_invoice_minor,base_payment_minor,realized_fx_minor FROM finance_allocations WHERE payment_id=?").bind(confirmed.paymentId).first()).toEqual({amount_minor:25000000,base_invoice_minor:25000000,base_payment_minor:25000000,realized_fx_minor:0});
-  expect((await rawSupplyFinance()).outstanding).toBe(0);
-  if(returnAudit){
-   const {withOwnerPackageObligations,readOwnerPackageObligations,ownerPackageObligations}=await import("@erpx/commercial-server/public/owner-package-obligations"),{packageGrantRevision}=await import("@erpx/commercial-server/public/package-grants"),scope={companyId:f.company,packageId:"supply",packageVersion:1},observe=()=>withOwnerPackageObligations(db,scope,database=>readOwnerPackageObligations(db,database,{...scope,now:Date.now()}));
-   expect((await observe()).observations.map(row=>[row.moduleId,row.outstanding])).toEqual([["procurement",0],["inventory",0],["quality",0],["finance",0]]);
-   const {requestCommerceReturn,decideCommerceReturn}=await import("@erpx/commerce-server/public/commerce"),fulfillmentId=String(receipts[0].fulfillmentId),line=await db.prepare("SELECT id FROM commerce_fulfillment_lines WHERE fulfillment_id=? ORDER BY id LIMIT 1").bind(fulfillmentId).first<{id:string}>(),version=Number(await db.prepare("SELECT version FROM commerce_fulfillments WHERE id=?").bind(fulfillmentId).first("version")),returnKey=key(),returnInput={expectedVersion:version,date:"2026-11-16",reason:"Supplier asks independent review of an actual received laptop after original AP settlement",lines:[{lineId:line!.id,quantity:"1"}]};
-   const pending=await requestCommerceReturn(buyer,fulfillmentId,returnInput,returnKey);expect(await requestCommerceReturn(buyer,fulfillmentId,returnInput,returnKey)).toEqual(pending);expect(await db.prepare("SELECT status FROM commerce_returns WHERE id=?").bind(pending.id).first("status")).toBe("requested");
-   const grants=await readCompanyPackageGrants(db,f.company),current=grants.find(row=>row.packageId==="supply")!,request={companyId:f.company,expectedRevision:packageGrantRevision(f.company,grants),idempotencyKey:key(),changes:[{expectedVersion:current.version,grant:{...current,state:"inactive" as const,version:current.version+1,reason:"Pending SupplierReturn must be reviewed before software withdrawal",evidence:"test:supply-pending-return"}}]},normal=packageGrantStore(db,{authorize:async()=>({userId:"isolated-original-Supply-provider"}),obligations:(database,companyId,packageId)=>ownerPackageObligations(db,database,companyId,packageId)}),review=(apply=false)=>withOwnerPackageObligations(db,scope,database=>apply?normal.batch.applyIn(database,request,async()=>{}):normal.batch.previewIn(database,request));
-   expect((await observe()).observations.find(row=>row.moduleId==="procurement")!.outstanding).toBeGreaterThan(0);await expect(review()).rejects.toThrow("PACKAGE_OBLIGATIONS_REMAIN");await expect(review(true)).rejects.toThrow("PACKAGE_OBLIGATIONS_REMAIN");
-   const rejectionKey=key(),rejectionInput={expectedVersion:1,reason:"Independent supplier and warehouse evidence confirms the delivered laptop will be retained"},rejected=await decideCommerceReturn(purchasingManager,String(pending.id),"reject",rejectionInput,rejectionKey);expect(await decideCommerceReturn(purchasingManager,String(pending.id),"reject",rejectionInput,rejectionKey)).toEqual(rejected);
-   expect((await observe()).observations.map(row=>[row.moduleId,row.outstanding])).toEqual([["procurement",0],["inventory",0],["quality",0],["finance",0]]);const preview=await review();expect(await review(true)).toEqual(preview);return;
-  }
-  if(reversal){
-   const {reversePayment,createPayment,approvePayment,releasePayment,confirmPayment}=await import("@erpx/finance-server/public/finance");
-   const {supplierInvoiceCorrectionControls}=await import("@erpx/finance-server/public/supplier-payment-corrections");
-   const originalPaymentId=String(confirmed.paymentId),reverseKey=key(),reverseInput={expectedVersion:1,periodId:f.period,entryDate:"2026-11-16",reason:"Independently correct the actual original supplier payment allocation"};
-   const tables=["commerce_fulfillments","finance_payments","finance_payment_reversals","finance_invoices","finance_allocations","finance_journals","finance_journal_lines","finance_book_postings","finance_financial_events","finance_bank_transactions","assignments","command_receipts","audit_events","outbox_events"],snapshot=()=>Promise.all(tables.map(async table=>(await db.prepare(`SELECT row_to_json(t)::text row FROM ${table} t ORDER BY row_to_json(t)::text`).all()).results));
-   const revocation=`supplier_correction_iam_${key().replaceAll('-','')}`,beforeReverse=await snapshot();
-   await db.exec(`CREATE FUNCTION ${revocation}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='${f.manager.assignmentId}';RETURN NEW;END $$;CREATE CONSTRAINT TRIGGER ${revocation} AFTER INSERT ON audit_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='${reverseKey}') EXECUTE FUNCTION ${revocation}()`);
-   try{await expect(reversePayment(f.manager,originalPaymentId,reverseInput,reverseKey)).rejects.toMatchObject({code:"FINANCE_ACCESS_CHANGED"});expect(await snapshot()).toEqual(beforeReverse);}finally{await db.exec(`DROP TRIGGER ${revocation} ON audit_events;DROP FUNCTION ${revocation}()`);}
-   const reversed=await reversePayment(f.manager,originalPaymentId,reverseInput,reverseKey);expect(await reversePayment(f.manager,originalPaymentId,reverseInput,reverseKey)).toEqual(reversed);
-   expect((await getPayment(f.manager,originalPaymentId)).sourcePurchase).toMatchObject({capability:"finance.inventory-valuation",history:true,settleExisting:true});
-   expect(await db.prepare("SELECT status,outstanding_minor,base_outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first()).toEqual({status:"posted",outstanding_minor:25000000,base_outstanding_minor:25000000});expect((await rawSupplyFinance()).outstanding).toBeGreaterThan(0);
-   expect(await supplierInvoiceCorrectionControls(f.reviewer,invoiceId)).toMatchObject({correctionPaymentId:originalPaymentId,amountMinor:25000000,bankAccountId:f.accounts.cash,settleExisting:true});
-   const partyId=String(await db.prepare("SELECT party_id FROM finance_invoices WHERE id=?").bind(invoiceId).first("party_id")),bankVersion=Number(await db.prepare("SELECT version FROM finance_bank_transactions WHERE id=?").bind(bank!.id).first("version"));
-   // The original SupplierBatch keeps the old bank instruction immutable. Its
-   // bank-row uniqueness is not bypassed: the established controlled Payment
-   // correction owner can allocate the original observation to its real source.
-   const createInput={partyId,kind:"payment" as const,paymentNumber:key(),paymentDate:"2026-11-16",currency:"THB",amount:"250000",bankAccount:f.accounts.cash,settlementInvoiceId:invoiceId,correctionPaymentId:originalPaymentId};
-   const originalCount=await db.prepare("SELECT count(*) n FROM finance_payments").first("n");
-   for(const invalid of [{...createInput,correctionPaymentId:key()},{...createInput,settlementInvoiceId:unrelatedInvoice!}])await expect(createPayment(f.reviewer,invalid,key())).rejects.toMatchObject({code:"SUPPLIER_CORRECTION_SOURCE_REQUIRED"});
-   await expect(createPayment(f.reviewer,{...createInput,amount:"1"},key())).rejects.toMatchObject({code:"SUPPLIER_CORRECTION_AMOUNT_MISMATCH"});
-   const {correctionPaymentId:_original,...unanchored}=createInput;void _original;await expect(createPayment(f.reviewer,unanchored,key())).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
-   expect(await db.prepare("SELECT count(*) n FROM finance_payments").first("n")).toBe(originalCount);
-   const createKey=key(),fault=`supplier_correction_source_${key().replaceAll('-','')}`,beforeCreate=await snapshot();
-   await db.exec(`CREATE FUNCTION ${fault}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE commerce_fulfillments SET invoice_id=NULL WHERE invoice_id='${invoiceId}';RETURN NEW;END $$;CREATE CONSTRAINT TRIGGER ${fault} AFTER INSERT ON audit_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='${createKey}') EXECUTE FUNCTION ${fault}()`);
-   try{await expect(createPayment(f.reviewer,createInput,createKey)).rejects.toMatchObject({code:"SUPPLIER_PAYMENT_CORRECTION_SOURCE_CHANGED"});expect(await snapshot()).toEqual(beforeCreate);}finally{await db.exec(`DROP TRIGGER ${fault} ON audit_events;DROP FUNCTION ${fault}()`);}
-   const replacement=await createPayment(f.reviewer,createInput,createKey),replacementId=String(replacement.id);expect(await createPayment(f.reviewer,createInput,createKey)).toEqual(replacement);
-   expect((await getPayment(f.manager,replacementId)).sourcePurchase).toMatchObject({capability:"finance.inventory-valuation",history:true,settleExisting:true});expect(await supplierInvoiceCorrectionControls(f.reviewer,invoiceId)).toBeUndefined();
-   await expect(createPayment(f.reviewer,{...createInput,paymentNumber:key()},key())).rejects.toMatchObject({code:"SUPPLIER_CORRECTION_ALREADY_PREPARED"});
-   await approvePayment(f.manager,replacementId,{expectedVersion:1,proof:"Independent correction of the actual original supplier allocation"},key());await releasePayment(f.payer,replacementId,{expectedVersion:2,proof:"Independent Treasury verifies the original retained outgoing bank observation"},key());
-   const replacementProof=await seedAttachmentSet(db,f.payer,{targetType:"finance_payment",targetId:replacementId,purposeKey:"payment_proof",componentKind:"action",componentRef:"bank-confirmation",expectedTargetVersion:3});
-   const replacementKey=key(),replacementInput={expectedVersion:3,periodId:f.period,bankTransactionId:bank!.id,bankVersion,bankReference:statementReference,proof:"Exact retained original debit is allocated through the normal controlled correction",allocations:[{invoiceId,amount:"250000"}],attachmentSetIds:[replacementProof.setId]};
-   await expect(confirmPayment(f.payer,replacementId,{...replacementInput,bankTransactionId:key()},key())).rejects.toMatchObject({code:"SUPPLIER_CORRECTION_BANK_SOURCE_INVALID"});
-   const replacementResult=await confirmPayment(f.payer,replacementId,replacementInput,replacementKey);expect(await confirmPayment(f.payer,replacementId,replacementInput,replacementKey)).toEqual(replacementResult);
-   expect(await attachmentBindingState(db,replacementProof.setId)).toMatchObject({set_state:"bound",link_state:"bound"});
-   const entryActor={companyId:f.company,branchId:null,departmentId:null,userId:f.reviewer.userId,assignmentId:f.reviewer.assignmentId,assignmentVersion:Number(await db.prepare("SELECT version FROM assignments WHERE id=?").bind(f.reviewer.assignmentId).first("version")),role:f.reviewer.role};
-   for(const target of [{kind:"payment" as const,id:originalPaymentId},{kind:"payment" as const,id:replacementId},{kind:"journal" as const,id:String(reversed.reversalJournalId)}])expect(await financeProductDocumentEntry(db,entryActor,target)).toEqual({capability:"finance.inventory-valuation",purchasePurpose:"history"});
-   const {withholdingWorkspace}=await import("@erpx/finance-server/public/finance-withholding");await expect(withholdingWorkspace(f.reviewer,replacementId)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
-   expect(await db.prepare("SELECT status,outstanding_minor,base_outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first()).toEqual({status:"paid",outstanding_minor:0,base_outstanding_minor:0});expect((await rawSupplyFinance()).outstanding).toBe(0);
-   const {withOwnerPackageObligations,readOwnerPackageObligations,ownerPackageObligations}=await import("@erpx/commercial-server/public/owner-package-obligations"),{packageGrantRevision}=await import("@erpx/commercial-server/public/package-grants"),scope={companyId:f.company,packageId:"supply",packageVersion:1};
-   const raw=await withOwnerPackageObligations(db,scope,database=>readOwnerPackageObligations(db,database,{...scope,now:Date.now()}));expect(raw.observations.map(row=>[row.moduleId,row.outstanding])).toEqual([["procurement",0],["inventory",0],["quality",0],["finance",0]]);
-   const grants=await readCompanyPackageGrants(db,f.company),current=grants.find(row=>row.packageId==="supply")!,request={companyId:f.company,expectedRevision:packageGrantRevision(f.company,grants),idempotencyKey:key(),changes:[{expectedVersion:current.version,grant:{...current,state:"inactive" as const,version:current.version+1,reason:"Actual independent correction settled the retained supplier bank observation",evidence:"test:supply-normal-correction-withdrawal"}}]},normal=packageGrantStore(db,{authorize:async()=>({userId:"isolated-original-Supply-provider"}),obligations:(database,companyId,packageId)=>ownerPackageObligations(db,database,companyId,packageId)}),review=(apply=false)=>withOwnerPackageObligations(db,scope,database=>apply?normal.batch.applyIn(database,request,async()=>{}):normal.batch.previewIn(database,request));
-   const objectKey=String(await db.prepare("SELECT object_key FROM attachments WHERE id=?").bind(replacementProof.sourceId).first("object_key")),bytes="%PDF-1.7 actual corrected Supplier payment evidence";await env.H001_FILES.put(objectKey,bytes,{httpMetadata:{contentType:"application/pdf"}});await db.prepare("UPDATE attachments SET legal_hold=1 WHERE id=?").bind(replacementProof.sourceId).run();
-   const preview=await review();expect(await review(true)).toEqual(preview);expect(await review(true)).toEqual(preview);
-   expect(await createPayment(f.reviewer,createInput,createKey)).toEqual(replacement);expect(await reversePayment(f.manager,originalPaymentId,reverseInput,reverseKey)).toEqual(reversed);expect(await confirmPayment(f.payer,replacementId,replacementInput,replacementKey)).toEqual(replacementResult);
-   expect((await getPayment(f.payer,replacementId)).sourcePurchase).toMatchObject({settleExisting:false,history:true});expect(await (await attachmentContent(db,env.H001_FILES,f.payer,replacementProof.linkId,"original")).object.text()).toBe(bytes);
-   await expect(reversePayment(f.manager,replacementId,{...reverseInput,expectedVersion:4},key())).rejects.toMatchObject({code:"PACKAGE_INACTIVE"});
-   await db.prepare("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?").bind(f.payer.assignmentId).run();await expect(confirmPayment(f.payer,replacementId,replacementInput,replacementKey)).rejects.toMatchObject({code:"FINANCE_ACCESS_CHANGED"});await expect(attachmentContent(db,env.H001_FILES,f.payer,replacementProof.linkId,"original")).rejects.toMatchObject({status:404});expect(await (await env.H001_FILES.get(objectKey))!.text()).toBe(bytes);return;
-  }
-  const progress = await purchaseRequestProgress(db, f.claimant, request.id);
-  expect(progress.steps.map(step => [step.id, step.state])).toEqual([
-    ["approval", "complete"],
-    ["sourcing", "complete"],
-    ["order", "complete"],
-    ["receiving", "complete"],
-    ["invoice", "complete"],
-    ["payment", "complete"],
-  ]);
-  expect(await db.prepare("SELECT quantity_milli,value_minor FROM commerce_stock WHERE warehouse_id=? AND product_id=?").bind(warehouseMaster.id, product.id).first()).toEqual({ quantity_milli: 10000, value_minor: 25000000 });
-  expect(await db.prepare("SELECT status,outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first()).toEqual({ status: "paid", outstanding_minor: 0 });
-  expect((await db.prepare("SELECT id,invoice_id FROM commerce_fulfillments WHERE id IN (?,?) ORDER BY id").bind(...receipts.map(receipt=>receipt.fulfillmentId)).all()).results.every(receipt=>receipt.invoice_id===invoiceId)).toBe(true);
-  const journalTotals = (await db.prepare("SELECT j.id,SUM(l.debit_minor) debit,SUM(l.credit_minor) credit FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.company_id=? AND j.status='posted' GROUP BY j.id").bind(f.company).all<{ id: string; debit: number; credit: number }>()).results;
-  expect(journalTotals.length).toBeGreaterThanOrEqual(4);
-  expect(journalTotals.every(row => Number(row.debit) === Number(row.credit))).toBe(true);
- if(enforced){
-  expect((await readCompanyPackageGrants(db,f.company)).map(row=>[row.packageId,row.state])).toEqual([["supply","draining"]]);expect((await getPayment(f.reviewer,String(confirmed.paymentId))).payment.id).toBe(confirmed.paymentId);
-  const assignmentVersion=Number(await db.prepare("SELECT version FROM assignments WHERE id=?").bind(f.reviewer.assignmentId).first("version"));expect(await financeProductDocumentEntry(db,{companyId:f.company,branchId:null,departmentId:null,userId:f.reviewer.userId,assignmentId:f.reviewer.assignmentId,assignmentVersion,role:f.reviewer.role},{kind:"supplier-batch",id:batchId})).toEqual({capability:"finance.inventory-valuation",purchasePurpose:"history"});
-  expect(await financeProductDocumentEntry(db,{companyId:f.company,branchId:f.branch,departmentId:null,userId:f.reviewer.userId,assignmentId:f.reviewer.assignmentId,assignmentVersion,role:f.reviewer.role},{kind:"supplier-batch",id:batchId})).toBeNull();
-  await verifySupplierBillFiles(f,String(bill.id));await verifySupplierBankProjections(f,String(bill.id),batchId);
-  if(withdraw){
-   const {withOwnerPackageObligations,readOwnerPackageObligations,ownerPackageObligations}=await import("@erpx/commercial-server/public/owner-package-obligations"),{packageGrantRevision}=await import("@erpx/commercial-server/public/package-grants"),scope={companyId:f.company,packageId:"supply",packageVersion:1};
-   const raw=await withOwnerPackageObligations(db,scope,database=>readOwnerPackageObligations(db,database,{...scope,now:Date.now()}));expect(raw.observations.map(row=>[row.moduleId,row.outstanding])).toEqual([["procurement",0],["inventory",0],["quality",0],["finance",0]]);
-   const grants=await readCompanyPackageGrants(db,f.company),current=grants.find(row=>row.packageId==="supply")!,request={companyId:f.company,expectedRevision:packageGrantRevision(f.company,grants),idempotencyKey:key(),changes:[{expectedVersion:current.version,grant:{...current,state:"inactive" as const,version:current.version+1,reason:"Actual independent consolidated AP and supplier bank duties are settled",evidence:"test:supply-complete-ap-withdrawal"}}]},normal=packageGrantStore(db,{authorize:async()=>({userId:"isolated-original-Supply-provider"}),obligations:(database,companyId,packageId)=>ownerPackageObligations(db,database,companyId,packageId)});
-   const review=(apply=false)=>withOwnerPackageObligations(db,scope,database=>apply?normal.batch.applyIn(database,request,async()=>{}):normal.batch.previewIn(database,request));
-    const proof=await seedAttachmentSet(db,f.payer,{targetType:"finance_supplier_batch",targetId:batchId,purposeKey:"payment_batch_support",componentKind:"record",expectedTargetVersion:Number(workspace.batch!.version)});const objectKey=String(await db.prepare("SELECT object_key FROM attachments WHERE id=?").bind(proof.sourceId).first("object_key")),bytes="%PDF-1.7 actual independently confirmed Supply bank evidence";await env.H001_FILES.put(objectKey,bytes,{httpMetadata:{contentType:"application/pdf"}});
-    // A terminal label plus an unproven version jump is not a File receipt.
-    const originalVersion=Number(await db.prepare("SELECT version FROM procurement_bill_matches WHERE id=?").bind(bill.id).first("version"));await db.prepare("UPDATE procurement_bill_matches SET version=version+1 WHERE id=?").bind(bill.id).run();
-    try{await expect(review()).rejects.toThrow("PACKAGE_OBLIGATIONS_REMAIN");}finally{await db.prepare("UPDATE procurement_bill_matches SET version=? WHERE id=?").bind(originalVersion,bill.id).run();}
-    const preview=await review();expect(await review(true)).toEqual(preview);expect(await review(true)).toEqual(preview);expect((await readCompanyPackageGrants(db,f.company)).map(row=>[row.packageId,row.state])).toEqual([["supply","inactive"]]);
-    expect((await getPayment(f.reviewer,String(confirmed.paymentId))).payment.id).toBe(confirmed.paymentId);expect((await supplierBatchWorkspace(f.payer,batchId)).sourcePurchase).toMatchObject({settleExisting:false,history:true});
-    await expect(createAttachmentSet(db,f.payer,{targetType:"finance_supplier_batch",targetId:batchId,purposeKey:"payment_batch_support",componentKind:"record",expectedTargetVersion:Number((await supplierBatchWorkspace(f.payer,batchId)).batch!.version)},key())).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
-    await db.prepare("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?").bind(f.payer.assignmentId).run();expect(await (await env.H001_FILES.get(objectKey))!.text()).toBe(bytes);return;
-  }
-  // Actual target classification remains visible alongside an ordinary full
-  // Banking purchase. The pure presentation contract separately covers a
-  // retained-history-only Banking period without faking a withdrawal witness.
-  const retainedFinance={...grant,packageId:"finance",reason:"Banking visibility alongside actual Supply settlement",evidence:"test:supplier-source-fallback"};await store.apply({expectedVersion:0,idempotencyKey:key(),grant:retainedFinance});
-  expect((await financePurchaseControls(f.payer))?.["finance.banking"]).toMatchObject({history:true});expect((await supplierBatchWorkspace(f.payer,batchId)).sourcePurchase).toMatchObject({capability:"finance.inventory-valuation",settleExisting:true,history:true});expect((await supplierInvoiceBatchWorkspace(f.reviewer,invoiceId)).sourcePurchase).toMatchObject({settleExisting:true});expect((await supplierBatchWorkspace(f.reviewer)).sourcePurchase).toBeUndefined();
-  await db.prepare("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?").bind(f.payer.assignmentId).run();
- }
-}
-it("runs an approved ten-laptop request through RFQ, 6+4 receipts, one consolidated AP invoice, bank evidence and payment",()=>purchaseToPayment());
-it("runs Supply-only RFQ and 6+4 receipts through drained consolidated AP, independent posting, exact bank-batch source fences and retained receipt history",()=>purchaseToPayment(true));
-
-it("withdraws Supply only after actual consolidated AP and independent bank settlement, retaining source history, exact replay and Legal-held bytes without full Finance",()=>purchaseToPayment(true,true),60_000);
-
-it("retains actual normal supplier payment reversal and replacement history without inventing a perpetual Supply Finance obligation",()=>purchaseToPayment(true,false,true));
-
-it("blocks Supply withdrawal for an actual pending SupplierReturn after fully paid AP until independent normal rejection",()=>purchaseToPayment(true,false,false,true));
-
-async function privateBillFixture(){
- enableAttachmentV2ForTest();const warehouseMaster=await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Private payable source warehouse'},key()),product=await saveMaster(f.owner,'products',null,{sku:key(),name:'Private payable source product',price:'10'},key()),party=await saveMaster(f.owner,'parties',null,{kind:'supplier',code:key(),name:'Private payable original supplier'},key()),order=await saveOrder(buyer,null,orderSchema.parse({kind:'purchase',partyId:party.id,warehouseId:warehouseMaster.id,orderDate:'2026-09-02',dueDate:'2026-09-03',lines:[{productId:product.id,quantity:'1',price:'10',taxBps:0}]}),key()),orderId=String(order.id);
- await transitionOrder(buyer,orderId,{action:'submit',expectedVersion:1},key());await assign('order',orderId,'submitted',purchasingManager);await transitionOrder(purchasingManager,orderId,{action:'approve',expectedVersion:2},key());await assign('order',orderId,'confirmed',warehouse);await assign('order',orderId,'stock_gl',f.manager);const row=await getOrder(f.owner,orderId),received=await seedCommerceFulfillment(db, warehouse,orderId,{expectedVersion:3,date:'2026-09-02',lines:[{lineId:String(row.lines[0].id),quantity:'1'}]},key()),fulfillmentId=String(received.fulfillmentId),journalId=String(await db.prepare('SELECT journal_id FROM commerce_fulfillments WHERE id=?').bind(fulfillmentId).first('journal_id'));await markFinanceJournalPosted(db,journalId,f.manager.userId);await assign('order',orderId,'invoicing',f.reviewer);
- const lineId=String(await db.prepare('SELECT id FROM commerce_fulfillment_lines WHERE fulfillment_id=?').bind(fulfillmentId).first('id')),bill=await captureSupplierBill(f.reviewer,{fulfillmentId,expectedVersion:1,reference:key(),invoiceDate:'2026-09-02',dueDate:'2026-09-03',evidence:'Original actual supplier document agrees to received physical quantity',lines:[{fulfillmentLineId:lineId,quantity:'1',price:'10',taxBps:0}]},key());await decideSupplierBill(f.manager,String(bill.id),{action:'approve',expectedVersion:1,reason:'Original independent receiving and supplier price review'},key());const invoice=await invoiceFulfillment(f.reviewer,fulfillmentId,{expectedVersion:2,date:'2026-09-02',dueDate:'2026-09-03',matchId:String(bill.id),matchVersion:2},key()),id=String(invoice.invoiceId);await assign('invoice',id,'draft',f.manager);await postInvoice(f.manager,id,{expectedVersion:1,periodId:f.period,entryDate:'2026-09-02'},key());return {id,orderId,partyId:String(party.id)};
-}
-// Private Supplier Bill attachment reads use the mounted Rust owner tests. The
-// Purchase AP fixture above is also used for the settlement scenarios below.
+// OC738: purchaseToPayment() and its five cases were built on the deleted
+// supplier-bill-oracle capture/decide writers (consolidated AP capture at the
+// receipts step). The writers have no TS successor; the Rust
+// supplier_bill_command_http owns capture/decide and is covered by the Rust
+// supplier-bill suites. The flow is retired here rather than re-seeded
+// against the native command without a fixture transport.
 
 type PostingSetupInput = import("@erpx/commerce-server/public/posting-setup").CommercePostingSetupInput;
 const postingFields = ['receivableAccountId','payableAccountId','revenueAccountId','inventoryAccountId','clearingAccountId','cogsAccountId','inputTaxAccountId','outputTaxAccountId','cashAccountId'] as const;
@@ -446,61 +163,6 @@ async function supplyInitialPostingFixture(currency = 'THB') {
 async function postingCommandImage(command:string) {
   return Promise.all(['command_receipts','audit_events','outbox_events'].map(async table=>(await db.prepare(`SELECT to_jsonb(r)::text image FROM ${table} r WHERE command_id=? ORDER BY image`).bind(command).all()).results));
 }
-
-it('initial Supply posting setup creates all nine normal accounts then receives, values and independently posts AP without Finance, Sales or People purchases',async()=>{
-  const setup = await supplyInitialPostingFixture(),command=key(),result=await setup.initializeCommercePostingSetup(f.reviewer,setup.input,command);
-  expect(result).toEqual({id:f.company,status:'configured',version:1});
-  expect(await setup.initializeCommercePostingSetup(f.reviewer,setup.input,command)).toEqual(result);
-  await expect(setup.initializeCommercePostingSetup(f.reviewer,{...setup.input,reason:'Different reviewed body cannot reuse the committed key'},command)).rejects.toMatchObject({code:'IDEMPOTENCY_CONFLICT'});
-  const configured = await setup.commercePostingSetup(f.reviewer);
-  expect(configured).toMatchObject({available:true,configured:true,version:1,canConfigure:false,contextKey:setup.input.contextKey});
-  expect(configured.configuration).toEqual(Object.fromEntries(Object.entries(setup.input).filter(([field])=>!['expectedVersion','contextKey','reason'].includes(field))));
-  const accountRows = (await db.prepare('SELECT id,category,control_kind,currency FROM finance_accounts WHERE id IN (?,?,?,?,?,?,?,?,?) ORDER BY id').bind(...postingFields.map(field=>setup.input[field])).all()).results;
-  expect(accountRows).toHaveLength(9);
-  await expect(setup.initializeCommercePostingSetup(f.reviewer,{...setup.input,inventoryAccountId:setup.input.inputTaxAccountId},key())).rejects.toMatchObject({code:'COMMERCE_POSTING_ALREADY_CONFIGURED'});
-  const source=await privateBillFixture();
-  const valuation=await db.prepare('SELECT v.*,j.status journal_status,j.created_by,j.posted_by FROM commerce_goods_valuations v JOIN finance_journals j ON j.id=v.journal_id JOIN commerce_fulfillments ff ON ff.id=v.fulfillment_id WHERE ff.order_id=?').bind(source.orderId).first<{journal_id:string;document_currency:string;journal_currency:string;stock_currency:string;stock_value_minor:number;journal_status:string;created_by:string;posted_by:string}>();
-  expect(valuation).toMatchObject({document_currency:'THB',journal_currency:'THB',stock_currency:'THB',stock_value_minor:1000,journal_status:'posted',posted_by:f.manager.userId});
-  if(!valuation)throw Error('Actual receiving valuation required');
-  expect(valuation.created_by).not.toBe(valuation.posted_by);
-  expect((await db.prepare('SELECT account_id,debit_minor,credit_minor FROM finance_journal_lines WHERE journal_id=? ORDER BY ordinal').bind(valuation.journal_id).all()).results).toEqual(expect.arrayContaining([
-    expect.objectContaining({account_id:setup.input.inventoryAccountId,debit_minor:1000,credit_minor:0}),
-    expect.objectContaining({account_id:setup.input.clearingAccountId,debit_minor:0,credit_minor:1000}),
-  ]));
-  const payable=await getInvoice(f.reviewer,source.id);
-  expect(payable.invoice).toMatchObject({status:'posted',currency:'THB',outstanding_minor:1000,credit_account_id:setup.input.payableAccountId});
-  const invoiceJournal=String(payable.invoice.journal_id);
-  expect(await db.prepare('SELECT posted_by FROM finance_journals WHERE id=?').bind(invoiceJournal).first('posted_by')).toBe(f.manager.userId);
-  const assignmentVersion=Number(await db.prepare('SELECT version FROM assignments WHERE id=?').bind(f.reviewer.assignmentId).first('version'));
-  for(const target of [{kind:'invoice' as const,id:source.id},{kind:'journal' as const,id:valuation.journal_id},{kind:'journal' as const,id:invoiceJournal}]) expect(await financeProductDocumentEntry(db,{companyId:f.company,branchId:null,departmentId:null,userId:f.reviewer.userId,assignmentId:f.reviewer.assignmentId,assignmentVersion,role:f.reviewer.role},target)).toEqual({capability:'finance.inventory-valuation',purchasePurpose:'history'});
-  expect((await financePurchaseControls(f.reviewer))?.['finance.accounting']).toMatchObject({newWork:false,history:false});
-  expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['supply']);
-  // A later normal catalogue addition cannot invalidate the committed command.
-  const laterAccountId=`acct-${key()}`;await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Later unused normal Supply asset','asset','THB',0,'none',?,?)").bind(laterAccountId,f.chart,f.company,key(),Date.now(),Date.now()).run();
-  await setup.store.apply({expectedVersion:1,idempotencyKey:key(),grant:{...setup.grant,state:'draining',version:2}});
-  expect(await setup.initializeCommercePostingSetup(f.reviewer,setup.input,command)).toEqual(result);
-  expect(await setup.commercePostingSetup(f.reviewer)).toMatchObject({configured:true,canConfigure:false});
-  expect(await db.prepare("SELECT count(*) n FROM command_receipts WHERE command_id=? AND operation='commerce.posting-setup.initialize'").bind(command).first('n')).toBe(1);
-  await db.prepare('UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?').bind(f.reviewer.assignmentId).run();
-  await expect(setup.initializeCommercePostingSetup(f.reviewer,setup.input,command)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});
-});
-
-it('initial Supply posting setup preserves mixed document and functional account currencies and permits legitimate shared non-control accounts',async()=>{
-  const setup=await supplyInitialPostingFixture('USD'),input={...setup.input,inputTaxAccountId:setup.input.inventoryAccountId};
-  expect(await setup.initializeCommercePostingSetup(f.reviewer,input,key())).toMatchObject({status:'configured'});
-  const view=await setup.commercePostingSetup(f.reviewer);
-  expect(view.configuration).toMatchObject({currency:'USD',chartId:f.chart,inputTaxAccountId:input.inventoryAccountId});
-  expect(view.accounts.find(row=>row.id===input.payableAccountId)).toMatchObject({category:'liability',controlKind:'payable',currency:'USD'});
-  expect(view.accounts.find(row=>row.id===input.inventoryAccountId)).toMatchObject({category:'asset',controlKind:'none',currency:'THB'});
-  // The original order takes its document currency from the retained mapping.
-  await expect(privateBillFixture()).rejects.toMatchObject({code:'FX_GAIN_ACCOUNT_REQUIRED'});
-  const source=await db.prepare('SELECT i.id,ff.order_id FROM finance_invoices i JOIN commerce_fulfillments ff ON ff.invoice_id=i.id WHERE i.company_id=?').bind(f.company).first<{id:string;order_id:string}>();
-  if(!source)throw Error('Original independently reviewed foreign supplier invoice required');
-  const gainId=`acct-${key()}`,lossId=`acct-${key()}`;await db.batch([db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Original functional FX gain','other_income','THB',0,'none',?,?)").bind(gainId,f.chart,f.company,key(),Date.now(),Date.now()),db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Original functional FX loss','other_expense','THB',0,'none',?,?)").bind(lossId,f.chart,f.company,key(),Date.now(),Date.now())]);const gain={id:gainId},loss={id:lossId};
-  await postInvoice(f.manager,source.id,{expectedVersion:1,periodId:f.period,entryDate:'2026-09-02',fxGainAccountId:gain.id,fxLossAccountId:loss.id},key());
-  expect(await db.prepare('SELECT currency,status,outstanding_minor FROM finance_invoices WHERE id=?').bind(source.id).first()).toEqual({currency:'USD',status:'posted',outstanding_minor:1000});
-  expect(await db.prepare('SELECT v.document_currency,v.stock_currency,v.stock_value_minor FROM commerce_goods_valuations v JOIN commerce_fulfillments ff ON ff.id=v.fulfillment_id WHERE ff.order_id=?').bind(source.order_id).first()).toEqual({document_currency:'USD',stock_currency:'THB',stock_value_minor:36000});
-});
 
 it('initial Supply posting setup rejects every wrong native account meaning plus inactive, foreign-chart, foreign-Company and unrelated-currency references',async()=>{
   const setup=await supplyInitialPostingFixture();
@@ -617,20 +279,6 @@ it('initial Supply posting setup rolls back its entire receipt, mapping and evid
   expect(await setup.initializeCommercePostingSetup(f.reviewer,setup.input,key())).toMatchObject({status:'configured'});
 });
 
-it('initial Supply posting setup never repairs a deliberately missing legacy mapping by rebinding actual historical orders',async()=>{
-  const setup=await supplyInitialPostingFixture();
-  await setup.initializeCommercePostingSetup(f.reviewer,setup.input,key());
-  const source=await privateBillFixture(),before=(await db.prepare('SELECT to_jsonb(o)::text image FROM commerce_orders o WHERE id=?').bind(source.orderId).first('image'));
-  // Explicit corrupted-import diagnostic, not a normal owner mutation or a
-  // positive new-Company setup. The initializer must conservatively refuse it.
-  await db.prepare('DELETE FROM commerce_settings WHERE company_id=?').bind(f.company).run();
-  const view=await setup.commercePostingSetup(f.reviewer),command=key();
-  await expect(setup.initializeCommercePostingSetup(f.reviewer,{...setup.input,contextKey:view.contextKey},command)).rejects.toMatchObject({code:'COMMERCE_POSTING_HISTORY_REQUIRES_REVIEW'});
-  expect(await db.prepare('SELECT 1 FROM commerce_settings WHERE company_id=?').bind(f.company).first()).toBeNull();
-  expect(await db.prepare('SELECT to_jsonb(o)::text image FROM commerce_orders o WHERE id=?').bind(source.orderId).first('image')).toBe(before);
-  expect(await postingCommandImage(command)).toEqual([[],[],[]]);
-});
-
 async function zeroLedgerSupplyCompany() {
   // Seed organization and actual native worker/assignment authority only.
   // This Company has NEVER had a chart/account/period/quote/settings row.
@@ -678,78 +326,9 @@ async function zeroSupplyEnvelope(actor:WorkContext) {
   return {expectedVersion:0 as const,contextKey:view.contextKey};
 }
 
-async function zeroSupplyReceipt(z:Awaited<ReturnType<typeof zeroLedgerSupplyCompany>>,periodId:string,mapping:PostingSetupInput) {
-  async function assignSource(kind:'order'|'journal'|'invoice',id:string,stepKey:string,actor:WorkContext){
-    const flow=await resolveFlow(db,z.owner,kind,id);
-    await assignFlowPrimary(db,z.owner,kind,id,{stepKey,userId:actor.userId,reason:'Original independent zero-ledger owner',saveDefault:false,expectedVersion:flow.version,recordVersion:flow.recordVersion},key());
-  }
-  const warehouse=await saveMaster(z.owner,'warehouses',null,{branchId:z.branch,code:key(),name:'Normal first receiving warehouse'},key()),product=await saveMaster(z.owner,'products',null,{sku:key(),name:'Normal first received product',price:'10'},key()),supplier=await saveMaster(z.owner,'parties',null,{kind:'supplier',code:key(),name:'Normal first supplier'},key()),order=await saveOrder(z.buyer,null,orderSchema.parse({kind:'purchase',partyId:supplier.id,warehouseId:warehouse.id,orderDate:'2026-09-02',dueDate:'2026-09-03',lines:[{productId:product.id,quantity:'1',price:'10',taxBps:0}]}),key()),orderId=String(order.id);
-  await transitionOrder(z.buyer,orderId,{action:'submit',expectedVersion:1},key());await assignSource('order',orderId,'submitted',z.purchasingManager);await transitionOrder(z.purchasingManager,orderId,{action:'approve',expectedVersion:2},key());await assignSource('order',orderId,'confirmed',z.warehouse);await assignSource('order',orderId,'stock_gl',z.manager);
-  const detail=await getOrder(z.buyer,orderId),received=await seedCommerceFulfillment(db, z.warehouse,orderId,{expectedVersion:3,date:'2026-09-02',lines:[{lineId:String(detail.lines[0].id),quantity:'1'}]},key()),fulfillmentId=String(received.fulfillmentId),journalId=String(await db.prepare('SELECT journal_id FROM commerce_fulfillments WHERE id=?').bind(fulfillmentId).first('journal_id'));
-  await markFinanceJournalPosted(db,journalId,z.manager.userId);await assignSource('order',orderId,'invoicing',z.reviewer);
-  const lineId=String(await db.prepare('SELECT id FROM commerce_fulfillment_lines WHERE fulfillment_id=?').bind(fulfillmentId).first('id')),bill=await captureSupplierBill(z.reviewer,{fulfillmentId,expectedVersion:1,reference:key(),invoiceDate:'2026-09-02',dueDate:'2026-09-03',evidence:'First normal supplier document matches actual receiving',lines:[{fulfillmentLineId:lineId,quantity:'1',price:'10',taxBps:0}]},key());
-  await decideSupplierBill(z.manager,String(bill.id),{action:'approve',expectedVersion:1,reason:'Original separate supplier document reviewer'},key());
-  const invoice=await invoiceFulfillment(z.reviewer,fulfillmentId,{expectedVersion:2,date:'2026-09-02',dueDate:'2026-09-03',matchId:String(bill.id),matchVersion:2},key()),invoiceId=String(invoice.invoiceId);
-  await assignSource('invoice',invoiceId,'draft',z.manager);await postInvoice(z.manager,invoiceId,{expectedVersion:1,periodId,entryDate:'2026-09-02'},key());
-  expect(await db.prepare('SELECT v.stock_value_minor,v.stock_currency,j.posted_by,j.created_by FROM commerce_goods_valuations v JOIN finance_journals j ON j.id=v.journal_id WHERE v.fulfillment_id=?').bind(fulfillmentId).first()).toEqual({stock_value_minor:1000,stock_currency:'THB',posted_by:z.manager.userId,created_by:z.warehouse.userId});
-  expect((await getInvoice(z.reviewer,invoiceId)).invoice).toMatchObject({status:'posted',currency:'THB',outstanding_minor:1000,credit_account_id:mapping.payableAccountId});
-  expect(await db.prepare("SELECT count(*) n FROM money_transaction_snapshots s JOIN company_fx_rates r ON r.id=s.fx_rate_id WHERE s.company_id=? AND r.confirmed_by=?").bind(z.company,z.manager.userId).first<number>('n')).toBeGreaterThan(0);
-  const assignmentVersion=Number(await db.prepare('SELECT version FROM assignments WHERE id=?').bind(z.reviewer.assignmentId).first('version'));
-  expect(await financeProductDocumentEntry(db,{companyId:z.company,branchId:null,departmentId:null,userId:z.reviewer.userId,assignmentId:z.reviewer.assignmentId,assignmentVersion,role:z.reviewer.role},{kind:'invoice',id:invoiceId})).toEqual({capability:'finance.inventory-valuation',purchasePurpose:'history'});
-  return {orderId,fulfillmentId,journalId,invoiceId};
-}
-
-it('zero-ledger Supply creates chart nine accounts period and actual approved quote through normal owners before its first receiving and AP posting',async()=>{
-  const z=await zeroLedgerSupplyCompany();await z.purchase();
-  const api=await import('@erpx/finance-server/public/supply-posting-prerequisites'),initial=await api.supplyPostingPrerequisites(z.reviewer);
-  expect(initial).toMatchObject({available:true,configured:false,canCreateChart:true,canCreateAccount:true,canCreatePeriod:true,canConfirmRate:false,charts:[],accounts:[],periods:[],rates:[]});
-  const chartBody={...await zeroSupplyEnvelope(z.reviewer),input:{name:'Actual first Supply chart',baseCurrency:'THB',accountingBasis:'IFRS'}},chartKey=key(),chart=await api.createSupplyPostingChart(z.reviewer,chartBody,chartKey);
-  expect(await api.createSupplyPostingChart(z.reviewer,chartBody,chartKey)).toEqual(chart);
-  const mapping:Pick<PostingSetupInput,typeof postingFields[number]>={receivableAccountId:'',payableAccountId:'',revenueAccountId:'',inventoryAccountId:'',clearingAccountId:'',cogsAccountId:'',inputTaxAccountId:'',outputTaxAccountId:'',cashAccountId:''};
-  const definitions=[['receivableAccountId','asset','receivable'],['payableAccountId','liability','payable'],['revenueAccountId','revenue','none'],['inventoryAccountId','asset','none'],['clearingAccountId','liability','none'],['cogsAccountId','expense','none'],['inputTaxAccountId','asset','none'],['outputTaxAccountId','liability','none'],['cashAccountId','asset','bank']] as const;
-  for(const [field,category,controlKind] of definitions){
-    const body={...await zeroSupplyEnvelope(z.reviewer),input:{chartId:chart.id,code:key(),name:`Normal first ${field}`,category,currency:'THB',isControl:controlKind!=='none',controlKind}},command=key(),account=await api.createSupplyPostingAccount(z.reviewer,body,command);
-    mapping[field]=account.id;expect(await api.createSupplyPostingAccount(z.reviewer,body,command)).toEqual(account);
-  }
-  expect(await db.prepare('SELECT 1 FROM commerce_settings WHERE company_id=?').bind(z.company).first()).toBeNull();
-  const periodBody={...await zeroSupplyEnvelope(z.reviewer),input:{name:'Actual first receiving year',startDate:'2026-01-01',endDate:'2026-12-31'}},period=await api.createSupplyPostingPeriod(z.reviewer,periodBody,key());
-  expect(period).toMatchObject({companyId:z.company,state:'open',version:0});
-  const rateInput={currency:'THB',effectiveDate:'2026-09-01',currencyPerUsd:'36',note:'Fictional dated acceptance quote confirmed through the original normal Company approver'};
-  await expect(api.confirmSupplyPostingRate(z.reviewer,{...await zeroSupplyEnvelope(z.reviewer),input:rateInput},key())).rejects.toMatchObject({status:403});
-  const rateBody={...await zeroSupplyEnvelope(z.manager),input:rateInput},rate=await api.confirmSupplyPostingRate(z.manager,rateBody,key());
-  expect(rate).toMatchObject({currency:'THB',effectiveDate:'2026-09-01',currencyPerUsd:'36'});
-  expect(await db.prepare('SELECT confirmed_by FROM company_fx_rates WHERE id=?').bind(rate.id).first('confirmed_by')).toBe(z.manager.userId);
-  const {commercePostingSetup,initializeCommercePostingSetup}=await import('@erpx/commerce-server/public/posting-setup'),setup=await commercePostingSetup(z.reviewer);
-  if(!setup.contextKey)throw Error('Actual nine-account setup context required');
-  const input:PostingSetupInput={expectedVersion:0,contextKey:setup.contextKey,chartId:chart.id,currency:'THB',reason:'Original Company preparer deliberately selects all nine actual initial accounts',...mapping};
-  vi.stubEnv('NODE_ENV','production');
-  try{
-    const production=await Promise.allSettled([commercePostingSetup(z.reviewer),initializeCommercePostingSetup(z.reviewer,input,key())]);
-    expect(production).toMatchObject([{status:'rejected',reason:{code:'FEATURE_COMING_SOON'}},{status:'rejected',reason:{code:'FEATURE_COMING_SOON'}}]);
-    expect(await z.counts()).toEqual([1,9,1,1,0,0,0,0]);
-  }finally{vi.stubEnv('NODE_ENV','test');}
-  expect(await initializeCommercePostingSetup(z.reviewer,input,key())).toEqual({id:z.company,status:'configured',version:1});
-  await zeroSupplyReceipt(z,period.id,input);
-  expect(await z.counts()).toEqual([1,9,1,1,1,1,2,1]);
-  expect((await readCompanyPackageGrants(db,z.company)).map(row=>row.packageId)).toEqual(['supply']);
-  expect(await api.createSupplyPostingChart(z.reviewer,chartBody,chartKey)).toEqual(chart);
-  const retained=()=>Promise.all(['commerce_goods_valuations','money_transaction_snapshots','commerce_settings','finance_invoices','finance_journals'].map(async table=>(await db.prepare(`SELECT to_jsonb(r)::text image FROM ${table} r WHERE company_id=? ORDER BY image`).bind(z.company).all()).results)),before=await retained();
-  expect(await api.supplyPostingPrerequisites(z.reviewer)).toMatchObject({configured:true,canCreateChart:false,canCreateAccount:false,canCreatePeriod:true});
-  expect(await api.supplyPostingPrerequisites(z.manager)).toMatchObject({configured:true,canConfirmRate:true});
-  const next=await api.createSupplyPostingPeriod(z.reviewer,{...await zeroSupplyEnvelope(z.reviewer),input:{name:'Next non-overlap normal period',startDate:'2027-01-01',endDate:'2027-01-31'}},key());
-  expect(next).toMatchObject({state:'open',version:0});
-  const laterRate=await api.confirmSupplyPostingRate(z.manager,{...await zeroSupplyEnvelope(z.manager),input:{currency:'THB',effectiveDate:'2026-09-03',currencyPerUsd:'37',note:'Next fictional dated quote approved through the original Company owner'}},key());
-  expect(laterRate.id).not.toBe(rate.id);
-  expect(await retained()).toEqual(before);
-  expect(await z.counts()).toEqual([1,9,2,2,1,1,2,1]);
-  // Corrupted-import diagnostic AFTER the entire normal positive workflow.
-  // Retained actual history may never advertise or accept a new mapping.
-  await db.prepare('DELETE FROM commerce_settings WHERE company_id=?').bind(z.company).run();
-  const orphan=await commercePostingSetup(z.reviewer);
-  await expect(initializeCommercePostingSetup(z.reviewer,{...input,contextKey:orphan.contextKey},key())).rejects.toMatchObject({code:'COMMERCE_POSTING_HISTORY_REQUIRES_REVIEW'});
-  expect(orphan).toMatchObject({available:true,configured:false,canConfigure:false,configuration:null});
-  expect(await api.supplyPostingPrerequisites(z.reviewer)).toMatchObject({configured:false,canCreateChart:false,canCreateAccount:false,canCreatePeriod:true,unavailableReason:'history-requires-review'});
-});
+// OC738: zeroSupplyReceipt() and the zero-ledger receiving/AP case seeded
+// the first bill through the deleted oracle writers and are retired with
+// them (see purchaseToPayment note above); prerequisite-command cases stay.
 
 it('zero-ledger Supply prerequisite commands retain current Company authority purchase gates reference context and exact command bodies',async()=>{
   const z=await zeroLedgerSupplyCompany(),api=await import('@erpx/finance-server/public/supply-posting-prerequisites'),chartInput={name:'Initial guarded Supply chart',baseCurrency:'THB',accountingBasis:'IFRS'},emptyEnvelope={expectedVersion:0 as const,contextKey:'0'.repeat(64)};

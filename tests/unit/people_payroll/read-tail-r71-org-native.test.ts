@@ -28,8 +28,18 @@ const nodeTreeCte = (
   `WITH RECURSIVE ${cte} AS (\n    SELECT ${anchorColumns} FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT ${unionColumns} FROM organization_nodes n JOIN ${cte} ${parentAlias} ON ${joinOn} WHERE n.company_id=? AND n.status='active')`;
 const personEngagementJoin = (tail: string) =>
   `SELECT 1 FROM (${people.hr_people}) p JOIN (${people.hr_engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id ${tail}`;
-import { verifiedLifecycleAccountSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r39';
-import { iamMemberByCompanyPersonSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r41';
+/* Local oracles for the retired r39/r41 read-tail helpers (OC738): bodies
+ * byte-identical to the former adapter literals deleted in 58dac1c709; the
+ * native owners now own the statements and this suite pins them in Rust. */
+const verifiedLifecycleAccountSql = (shape: 'plain' | 'disable-probe'): string => {
+  const head = `SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active'`;
+  const tail = shape === 'plain'
+    ? ''
+    : " AND NOT EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=c.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'kind'='account.disable' AND o.definition->'action'->>'caseId'=c.id AND o.definition->'action'->>'objectId'=i.external_id)";
+  return `${head}${tail}`;
+};
+const iamMemberByCompanyPersonSql = (): string =>
+  'SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?';
 import { platformOwnerProjectionSources as people } from '../../../modules/people-payroll/server/src/adapters/platform-owner-projection-sources';
 import { platformOwnerProjectionSources as identity } from '../../../modules/identity-access/server/src/adapters/platform-owner-projection-sources';
 import { identitySnapshotSources } from '../../../modules/people-payroll/server/src/adapters/identity-snapshot-sources';
@@ -146,7 +156,7 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       const placeholders = sql.includes('$1') ? (sql.match(/\$\d/g) ?? []).length : (sql.match(/\?/g) ?? []).length;
       expect(placeholders, constant).toBe(binds.get(kind)!.length);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 702);');
+    expect(registry).toContain('assert_eq!(READS.len(), 707);');
   });
 
   test('every guard kind is allow-listed with its exact condition and bind arity', () => {
@@ -155,7 +165,7 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       expect(guardSql(registry, constant), constant).toBe(sql);
       expect(sql.match(/\?/g) ?? [], constant).toHaveLength(constant === 'PP_GUARD_ORG_FLOW_PUBLISHER' ? 4 : constant === 'PP_GUARD_ORG_HR_SEAT_PERSON' ? 3 : 1);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 208);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 211);');
   });
 
   test('public entries export every new wrapper', () => {
