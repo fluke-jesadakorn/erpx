@@ -7,12 +7,18 @@
 //! it does not duplicate that SQL. No TypeScript SQL or fallback is added.
 
 mod application;
+mod backend;
 mod domain;
 mod http;
 mod postgres;
+mod preview;
 
 pub use application::{
     LeaveActor, LeaveFuture, LeaveRequestsBackend, LeaveRequestsRead,
+};
+pub use backend::{
+    LeaveActorResolver, PgLeaveApprovalViewAdapter, PgLeaveRequestsBackend, PgLeaveRoutePort,
+    PgLeaveStaffPort, pg_leave_requests_backend,
 };
 pub use domain::{
     LeaveCommandKind, LeaveCursor, LeaveListEnvelope, LeaveListFilter, LeaveListRow,
