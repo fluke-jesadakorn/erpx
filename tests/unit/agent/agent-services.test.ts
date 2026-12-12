@@ -102,7 +102,8 @@ describe('Agent workspace-turns monthly usage fixed-SQL read family',()=>{
   expect(await read('collaboration-agent-sources.ts')).toContain("nativeAgentReadFirst<{ allowed: number }>('ag_rd_collaboration_agent_quota'");
   expect(await read('collaboration-agent-sources.ts')).toContain("nativeAgentGuard('ag_guard_collaboration_agent_quota'");
   await expect(read('collaboration-guided-intake-quota.ts')).rejects.toThrow();
-  expect(await read('executive-generation-quota.ts')).toContain("'ag_guard_executive_generation_quota'");
+  await expect(read('executive-generation-quota.ts')).rejects.toThrow();
+  expect(await read('native_read_sql.rs')).toContain('ag_guard_executive_generation_quota');
  });
 });
 describe('Agent assistant-rate fixed-SQL read family',()=>{

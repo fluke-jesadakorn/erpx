@@ -13,7 +13,6 @@
     "./adapters/ai-transport": "./src/adapters/ai-transport.ts",
     "./adapters/social-ai-source-locks": "./src/adapters/social-ai-source-locks.ts",
     "./adapters/hospitality-owner-projection-sources": "./src/adapters/hospitality-owner-projection-sources.ts",
-    "./adapters/executive-generation-quota": "./src/adapters/executive-generation-quota.ts",
     "./adapters/ai-quota": "./src/adapters/ai-quota.ts",
     "./adapters/collaboration-ai-sources": "./src/adapters/collaboration-ai-sources.ts",
     "./adapters/workspace-assistant": "./src/adapters/workspace-assistant.ts",

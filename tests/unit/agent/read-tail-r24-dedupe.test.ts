@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { nativeAgentGuard } from '../../../modules/agent/server/src/adapters/native-agent-read';
 import { collaborationAgentSources } from '@erpx/agent-server/adapters/collaboration-agent-sources';
-import { executiveGenerationQuota } from '@erpx/agent-server/adapters/executive-generation-quota';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
@@ -49,14 +48,15 @@ describe('Agent read-tail r24 dedupe (BEFORE=53)', () => {
   });
 
   it('f3: the retired turn-count guard SQL is gone; guards delegate to native kinds', async () => {
+    await expect(src('adapters/executive-generation-quota.ts')).rejects.toThrow();
     const db = {} as never;
-    expect((executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6') as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
     const guard = nativeAgentGuard('ag_guard_assistant_rate', 'id', 'assistant-rate', ['c', 42], db, 'c') as unknown as { __nativeWrite: boolean; values?: unknown[] };
     expect(guard.__nativeWrite).toBe(true);
     expect(guard.values).toBeUndefined();
     await expect(src('adapters/operations-guided-intake-facts.ts')).rejects.toThrow();
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('ag_guard_assistant_rate');
+    expect(registry).toContain('ag_guard_executive_generation_quota');
     expect(registry).toContain(oracle.f3Rate);
   });
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { collaborationAiSources } from '@erpx/agent-server/adapters/collaboration-ai-sources';
-import { executiveGenerationQuota } from '@erpx/agent-server/adapters/executive-generation-quota';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
@@ -41,14 +40,11 @@ describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
     expect((collaborationAiSources(db).guardQuota('id', 'quota', 'c', 'm', 'c2', 'm2', 'c3', 'c4', 1, 'u', 2, 3, 4) as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
   });
 
-  it('executive generation quota delegates the fixed guard to the native registry', async () => {
-    const adapter = await src('adapters/executive-generation-quota.ts');
+  it('executive generation quota TS adapter is retired; the native registry owns the fixed guard', async () => {
+    await expect(src('adapters/executive-generation-quota.ts')).rejects.toThrow();
     const registry = await src('adapters/native_read_sql.rs');
-    expect(adapter).not.toMatch(/SELECT /);
-    expect(adapter).toContain("'ag_guard_executive_generation_quota'");
+    expect(registry).toContain('ag_guard_executive_generation_quota');
     expect(registry).toContain(execOracle);
-    const db = {} as never;
-    expect((executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6') as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
   });
 
   it('pool-member pair is derived from the one authored head, preserving the p.id witness bytes', async () => {
