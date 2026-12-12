@@ -14,6 +14,7 @@ use crate::{
     domain::{
         command_metadata::CommandIamProjection,
         effective_authority::{AuthorizedWorkContext, WorkAuthorizationRequest},
+        work_context::WorkScopeKind,
     },
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
@@ -85,10 +86,8 @@ async fn inspect(
     if context.selected_unit.as_ref() != Some(&selected_unit(c).await?) {
         return Err(changed());
     }
-    let selection = context.selection();
-    let workspace = selection.workspace();
-    if workspace.branch_id.is_some() || workspace.department_id.is_some() {
-        return Err(changed());
+    if let Some(error) = company_finance_scope_error(context) {
+        return Err(error);
     }
     let permission = required_permission(context, purpose)?;
     let now = clock.now().get();
@@ -118,6 +117,28 @@ async fn inspect(
         &current,
         Some(current.selection().assignment().version),
     )?)
+}
+/// Company Finance scope retained from the original service-parts
+/// authority: a Holding-scope assignment in a Company-only workspace.
+/// A Branch or Department workspace, or a non-Holding assignment scope, is
+/// a scope failure, not a later change of the selected authority.
+fn company_finance_scope_error(context: &AuthorizedWorkContext) -> Option<Error> {
+    let selection = context.selection();
+    let workspace = selection.workspace();
+    if workspace.branch_id.is_some()
+        || workspace.department_id.is_some()
+        || !matches!(selection.assignment().scope_kind, WorkScopeKind::Holding)
+    {
+        return Some(
+            BusinessError::new(
+                FailureKind::Forbidden,
+                "COMPANY_FINANCE_REQUIRED",
+                "Use the original Company Finance assignment.",
+            )
+            .into(),
+        );
+    }
+    None
 }
 fn changed() -> Error {
     BusinessError::new(
@@ -258,4 +279,148 @@ pub async fn require_selected_actor_current(
         return Err(changed());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{
+        effective_authority::CommandIamMetadata,
+        work_context::{CurrentWorkSelection, WorkAssignmentFact, WorkspaceLineageFact},
+    };
+    use erpx_platform_shared_server::public::{
+        AssignmentId, CompanyId, HoldingId, RecordId, UserId,
+    };
+    use std::collections::BTreeSet;
+
+    const NOW: i64 = 1_800_000_000_000;
+
+    fn context(
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+        scope_kind: WorkScopeKind,
+    ) -> AuthorizedWorkContext {
+        let user = UserId::new("user-1").unwrap();
+        AuthorizedWorkContext {
+            prepared_holding_token: None,
+            admitted_access: WorkAuthorizationRequest {
+                permission: "finance.write".into(),
+                module: None,
+                destination: "services/field-service".into(),
+                api: true,
+            },
+            selected_unit: None,
+            selected_request: None,
+            #[cfg(feature = "directory-ldaps")]
+            directory_administration: None,
+            holding_id: HoldingId::new("holding-1").unwrap(),
+            user_id: user.clone(),
+            session_id: RecordId::new("session-1").unwrap(),
+            selection: CurrentWorkSelection {
+                workspace: WorkspaceLineageFact {
+                    company_id: CompanyId::new("company-1").unwrap(),
+                    branch_id: branch_id.map(|value| RecordId::new(value).unwrap()),
+                    department_id: department_id.map(|value| RecordId::new(value).unwrap()),
+                    branch_slug: None,
+                    department_slug: None,
+                },
+                assignment: WorkAssignmentFact {
+                    id: AssignmentId::new("assignment-1").unwrap(),
+                    user_id: user.clone(),
+                    company_id: CompanyId::new("company-1").unwrap(),
+                    role: "finance".into(),
+                    modules: vec!["finance".into()],
+                    scope_kind,
+                    scope_node_id: None,
+                    version: 2,
+                    valid_from: 0,
+                    valid_until: NOW + 3_600_000,
+                    revoked: false,
+                },
+                revision: 5,
+                role_revision: 2,
+                expires_at: NOW + 60_000,
+            },
+            beta: false,
+            permissions: BTreeSet::from(["finance.read".to_owned(), "finance.write".to_owned()]),
+            grantable_permissions: vec![],
+            modules: vec!["finance".to_owned()],
+            person_user_ids: BTreeSet::from([user]),
+            person_id: Some(RecordId::new("person-1").unwrap()),
+            principal_id: "principal-1".into(),
+            identity_version: 3,
+            hr_appointment_version: Some(2),
+            emergency_until: None,
+            expires_at: NOW + 60_000,
+            command_iam: CommandIamMetadata {
+                person_user_ids: vec![],
+                emergency_until: None,
+                role_revision: 2,
+                identity_version: 3,
+                permissions: vec!["finance.read".into(), "finance.write".into()],
+                hr_appointment_version: Some(2),
+                grantable_permissions: vec![],
+                principal_id: "principal-1".into(),
+                person_id: Some(RecordId::new("person-1").unwrap()),
+                fresh_until: None,
+            },
+        }
+    }
+
+    fn assert_company_finance_required(context: &AuthorizedWorkContext) {
+        let error = company_finance_scope_error(context)
+            .expect("non-Company Finance scope must be rejected before permission checks");
+        let PgTransactionError::Business(error) = error else {
+            panic!("scope failure must be a business error");
+        };
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "COMPANY_FINANCE_REQUIRED");
+        assert_eq!(
+            error.message,
+            "Use the original Company Finance assignment."
+        );
+    }
+
+    #[test]
+    fn company_finance_scope_rejects_branch_workspace() {
+        // Retained TS: scope.kind!=='holding' || branchId || departmentId
+        // throws 403 COMPANY_FINANCE_REQUIRED before finance permissions.
+        assert_company_finance_required(&context(Some("branch-1"), None, WorkScopeKind::Holding));
+    }
+
+    #[test]
+    fn company_finance_scope_rejects_department_workspace() {
+        assert_company_finance_required(&context(
+            None,
+            Some("department-1"),
+            WorkScopeKind::Holding,
+        ));
+    }
+
+    #[test]
+    fn company_finance_scope_rejects_non_holding_assignment_scope() {
+        for scope_kind in [WorkScopeKind::Branch, WorkScopeKind::Department] {
+            assert_company_finance_required(&context(None, None, scope_kind));
+        }
+    }
+
+    #[test]
+    fn company_finance_scope_accepts_holding_company_workspace() {
+        assert!(
+            company_finance_scope_error(&context(None, None, WorkScopeKind::Holding)).is_none()
+        );
+    }
+
+    #[test]
+    fn changed_authority_keeps_queued_code_distinct_from_company_scope() {
+        let PgTransactionError::Business(error) = changed() else {
+            panic!("changed authority must be a business error");
+        };
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "QUEUED_AUTHORITY_CHANGED");
+        assert_eq!(
+            error.message,
+            "The original selected Work authority changed."
+        );
+    }
 }
