@@ -364,6 +364,42 @@
     },
     {
       "method": "GET",
+      "path": "messaging"
+    },
+    {
+      "method": "GET",
+      "path": "messaging/rooms/{id}/messages"
+    },
+    {
+      "method": "GET",
+      "path": "messaging/rooms/{id}/members"
+    },
+    {
+      "method": "GET",
+      "path": "messaging/teams/{id}/members"
+    },
+    {
+      "method": "GET",
+      "path": "messaging/files/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/teams"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/rooms/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "messaging/teams/{id}"
+    },
+    {
+      "method": "PUT",
+      "path": "messaging/rooms/{roomId}/files/{fileId}"
+    },
+    {
+      "method": "GET",
       "path": "iam/assignments"
     },
     {
