@@ -9,8 +9,8 @@ use std::{future::Future, pin::Pin};
 use erpx_platform_shared_server::public::BusinessError;
 
 use super::domain::{
-    CreatePublicationInput, PublicationList, PublicationRow, is_publishable_purpose,
-    is_publishable_target, stable_id,
+    CreatePublicationInput, PublicationList, PublicationRow, is_known_nonpublishable_source,
+    is_publishable_source, is_publishable_target, stable_id,
 };
 
 pub type PublicationFuture<'a, T> =
@@ -27,6 +27,7 @@ pub struct SourceLink {
     pub target_type: String,
     pub target_id: String,
     pub purpose_key: String,
+    pub component_kind: String,
     pub source_state: String,
 }
 
@@ -137,10 +138,23 @@ pub async fn create_publication(
             "Choose an available image with a sanitized preview.",
         ));
     }
-    if !is_publishable_target(&request.input.target_type)
-        || !is_publishable_target(&source.target_type)
-        || !is_publishable_purpose(&source.purpose_key)
-    {
+    if !is_publishable_source(
+        &source.target_type,
+        &source.purpose_key,
+        &source.component_kind,
+    ) {
+        if is_publishable_target(&source.target_type)
+            && !is_known_nonpublishable_source(
+                &source.target_type,
+                &source.purpose_key,
+                &source.component_kind,
+            )
+        {
+            return Err(invalid(
+                "ATTACHMENT_POLICY_UNKNOWN",
+                "This file purpose is not registered for the selected record and context.",
+            ));
+        }
         return Err(invalid(
             "PUBLICATION_NOT_ALLOWED",
             "This file purpose cannot be published.",
@@ -217,6 +231,7 @@ mod tests {
             target_type: "holding_brand".into(),
             target_id: "acme".into(),
             purpose_key: "primary".into(),
+            component_kind: "publication".into(),
             source_state: "available".into(),
         }
     }
@@ -322,6 +337,63 @@ mod tests {
             .await
             .expect_err("mismatch fails");
         assert_eq!(error.code, "PUBLICATION_TARGET_MISMATCH");
+        assert_eq!(*created.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn cross_pair_source_fails_before_write() {
+        let created = std::sync::Arc::new(std::sync::Mutex::new(0));
+        let mut wrong = source();
+        wrong.purpose_key = "product_image".into();
+        let store = Probe {
+            source: Some(wrong),
+            publication: None,
+            created: created.clone(),
+        };
+        let error = create_publication(&store, std::sync::Arc::new(Files), inputs())
+            .await
+            .expect_err("cross-pair fails");
+        assert_eq!(error.code, "ATTACHMENT_POLICY_UNKNOWN");
+        assert_eq!(*created.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn wrong_component_kind_fails_before_write() {
+        let created = std::sync::Arc::new(std::sync::Mutex::new(0));
+        let mut wrong = source();
+        wrong.component_kind = "record".into();
+        let store = Probe {
+            source: Some(wrong),
+            publication: None,
+            created: created.clone(),
+        };
+        let error = create_publication(&store, std::sync::Arc::new(Files), inputs())
+            .await
+            .expect_err("wrong component fails");
+        assert_eq!(error.code, "ATTACHMENT_POLICY_UNKNOWN");
+        assert_eq!(*created.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn known_nonpublishable_source_fails_before_write() {
+        let created = std::sync::Arc::new(std::sync::Mutex::new(0));
+        let mut request = inputs();
+        request.input.target_type = "product".into();
+        request.input.target_id = "product-1".into();
+        let mut wrong = source();
+        wrong.target_type = "product".into();
+        wrong.target_id = "product-1".into();
+        wrong.purpose_key = "specification".into();
+        wrong.component_kind = "record".into();
+        let store = Probe {
+            source: Some(wrong),
+            publication: None,
+            created: created.clone(),
+        };
+        let error = create_publication(&store, std::sync::Arc::new(Files), request)
+            .await
+            .expect_err("nonpublishable fails");
+        assert_eq!(error.code, "PUBLICATION_NOT_ALLOWED");
         assert_eq!(*created.lock().unwrap(), 0);
     }
 

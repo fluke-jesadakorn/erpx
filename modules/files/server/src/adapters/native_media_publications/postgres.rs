@@ -38,7 +38,7 @@ pub const ORDER_VERSION_SQL: &str = "SELECT version FROM attachment_publication_
 
 pub const SOURCE_SQL: &str = "\
 SELECT l.id,l.attachment_id,COALESCE(a.preview_media_type,a.detected_media_type,a.media_type) media_type, \
-s.target_type source_target_type,s.target_id source_target_id,s.purpose_key, \
+s.target_type source_target_type,s.target_id source_target_id,s.purpose_key,s.component_kind, \
 COALESCE(a.preview_object_key,'') preview_object_key,COALESCE(a.source_state,'') source_state \
 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id \
 JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id \
@@ -90,9 +90,12 @@ fn project(
         source_link_id: row.try_get("source_link_id").map_err(|_| unavailable())?,
         target_type: row.try_get("target_type").map_err(|_| unavailable())?,
         target_id: row.try_get("target_id").map_err(|_| unavailable())?,
-        derivative_object_key: row
-            .try_get("derivative_object_key")
-            .map_err(|_| unavailable())?,
+        derivative_object_key: if with_company {
+            row.try_get("derivative_object_key")
+                .map_err(|_| unavailable())?
+        } else {
+            String::new()
+        },
         derivative_media_type: row
             .try_get("derivative_media_type")
             .map_err(|_| unavailable())?,
@@ -214,6 +217,9 @@ impl PublicationStore for PgPublicationStore {
                                 .try_get("source_target_id")
                                 .map_err(|_| unavailable())?,
                             purpose_key: row.try_get("purpose_key").map_err(|_| unavailable())?,
+                            component_kind: row
+                                .try_get("component_kind")
+                                .map_err(|_| unavailable())?,
                             source_state: row.try_get("source_state").map_err(|_| unavailable())?,
                         })
                     })
@@ -296,21 +302,25 @@ impl PublicationStore for PgPublicationStore {
                             "{}/published/{}/r{}",
                             request.holding_id, request.id, revision
                         );
-                        let object = files
-                            .get(&request.source.preview_object_key)
-                            .await?
-                            .filter(|object| {
-                                matches!(object.media_type.as_str(), "image/jpeg" | "image/webp")
+                        let object = match files.get(&request.source.preview_object_key).await? {
+                            None => Err(BusinessError::new(
+                                FailureKind::Unavailable,
+                                "FILE_UNAVAILABLE",
+                                "The sanitized media is temporarily unavailable.",
+                            )),
+                            Some(object)
+                                if matches!(object.media_type.as_str(), "image/jpeg" | "image/webp")
                                     && !object.bytes.is_empty()
-                                    && object.bytes.len() <= 2 * 1024 * 1024
-                            })
-                            .ok_or_else(|| {
-                                BusinessError::new(
-                                    FailureKind::NotFound,
-                                    "PUBLICATION_SOURCE_NOT_FOUND",
-                                    "Choose an available image with a sanitized preview.",
-                                )
-                            })?;
+                                    && object.bytes.len() <= 2 * 1024 * 1024 =>
+                            {
+                                Ok(object)
+                            }
+                            Some(_) => Err(BusinessError::new(
+                                FailureKind::NotFound,
+                                "PUBLICATION_SOURCE_NOT_FOUND",
+                                "Choose an available image with a sanitized preview.",
+                            )),
+                        }?;
                         let checksum = hex::encode(Sha256::digest(&object.bytes));
                         files
                             .put_once(&object_key, &object.bytes, &object.media_type, &checksum)

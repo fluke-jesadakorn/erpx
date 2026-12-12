@@ -21,7 +21,9 @@ use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind
 use super::application::{
     CreateRequest, PublicationFileStore, PublicationStore, create_publication,
 };
-use super::domain::CreatePublicationInput;
+use serde::Serialize;
+
+use super::domain::{CreatePublicationInput, is_publishable_target};
 use super::postgres::PgPublicationStore;
 
 const BODY_LIMIT: usize = 64 * 1024;
@@ -117,19 +119,47 @@ fn identity(headers: &HeaderMap, name: HeaderName) -> Result<String, BusinessErr
     Ok(value.to_owned())
 }
 
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(byte) => {
+                        out.push(byte);
+                        index += 3;
+                    }
+                    Err(_) => {
+                        out.push(b'%');
+                        index += 1;
+                    }
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn query_value(request: &Request, key: &str) -> Option<String> {
     request.uri().query().and_then(|raw| {
-        let mut found = None;
         for part in raw.split('&') {
             let mut pair = part.splitn(2, '=');
             if pair.next() == Some(key) {
-                if found.is_some() {
-                    return None;
-                }
-                found = pair.next().map(str::to_owned);
+                return pair.next().map(percent_decode);
             }
         }
-        found
+        None
     })
 }
 
@@ -152,7 +182,14 @@ fn error_response(error: BusinessError) -> Response {
         .into_response()
 }
 
-fn bounded(body: serde_json::Value) -> Response {
+/// Success envelope serialized through the payload structs themselves so key
+/// order stays the TS column order instead of `serde_json::Value` sorting.
+#[derive(Serialize)]
+struct DataEnvelope<T: Serialize> {
+    data: T,
+}
+
+fn bounded(body: DataEnvelope<impl Serialize>) -> Response {
     let mut response = (StatusCode::OK, Json(body)).into_response();
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
@@ -271,7 +308,7 @@ async fn list(
         let target = target_for(&state, request.headers(), &slug)?;
         let company = identity(request.headers(), CONTEXT_COMPANY)?;
         let target_type = query_value(&request, "targetType")
-            .filter(|value| !value.is_empty() && value.len() <= 80)
+            .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 invalid(
                     "PUBLICATION_TARGET_REQUIRED",
@@ -279,13 +316,19 @@ async fn list(
                 )
             })?;
         let target_id = query_value(&request, "targetId")
-            .filter(|value| !value.is_empty() && value.len() <= 180)
+            .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 invalid(
                     "PUBLICATION_TARGET_REQUIRED",
                     "Choose a public media owner.",
                 )
             })?;
+        if !is_publishable_target(&target_type) {
+            return Err(invalid(
+                "PUBLICATION_TARGET_UNSUPPORTED",
+                "This target does not publish media.",
+            ));
+        }
         let manage = matches!(
             unique_header(request.headers(), MANAGE_HEADER)?,
             Some("true")
@@ -294,17 +337,11 @@ async fn list(
             .store
             .list(&company, &target_type, &target_id, manage)
             .await?;
-        serde_json::to_value(payload).map_err(|_| {
-            BusinessError::new(
-                FailureKind::Unavailable,
-                "MEDIA_PUBLICATIONS_UNAVAILABLE",
-                "The native media publication service is unavailable.",
-            )
-        })
+        Ok(payload)
     }
     .await;
     match result {
-        Ok(payload) => bounded(serde_json::json!({"data": payload})),
+        Ok(payload) => bounded(DataEnvelope { data: payload }),
         Err(error) => error_response(error),
     }
 }
@@ -329,7 +366,14 @@ async fn create(
                     "A valid Idempotency-Key is required.",
                 )
             })
-            .and_then(CommandKey::new)?;
+            .and_then(|value| {
+                CommandKey::new(value).map_err(|_| {
+                    invalid(
+                        "COMMAND_KEY_REQUIRED",
+                        "A valid Idempotency-Key is required.",
+                    )
+                })
+            })?;
         let company = identity(&headers, CONTEXT_COMPANY)?;
         let user = identity(&headers, CONTEXT_USER)?;
         let holding_id = identity(&headers, CONTEXT_HOLDING)?;
@@ -352,17 +396,11 @@ async fn create(
             },
         )
         .await?;
-        serde_json::to_value(row).map_err(|_| {
-            BusinessError::new(
-                FailureKind::Unavailable,
-                "MEDIA_PUBLICATIONS_UNAVAILABLE",
-                "The native media publication service is unavailable.",
-            )
-        })
+        Ok(row)
     }
     .await;
     match result {
-        Ok(row) => (StatusCode::CREATED, Json(serde_json::json!({"data": row}))).into_response(),
+        Ok(row) => (StatusCode::CREATED, Json(DataEnvelope { data: row })).into_response(),
         Err(error) => error_response(error),
     }
 }
@@ -413,6 +451,7 @@ mod tests {
             target_type: "holding_brand".into(),
             target_id: "acme".into(),
             purpose_key: "primary".into(),
+            component_kind: "publication".into(),
             source_state: "available".into(),
         }
     }
@@ -421,6 +460,17 @@ mod tests {
     struct Probe {
         writes: Arc<Mutex<u32>>,
         stored: Arc<Mutex<Vec<String>>>,
+        link: SourceLink,
+    }
+
+    impl Probe {
+        fn new(writes: Arc<Mutex<u32>>, stored: Arc<Mutex<Vec<String>>>) -> Self {
+            Self {
+                writes,
+                stored,
+                link: source(),
+            }
+        }
     }
 
     impl PublicationStore for Probe {
@@ -433,16 +483,20 @@ mod tests {
         ) -> PublicationFuture<'_, PublicationList> {
             let (target_type, target_id) = (target_type.to_owned(), target_id.to_owned());
             Box::pin(async move {
+                let mut item = row();
+                item.company_id = None;
+                item.derivative_object_key.clear();
                 Ok(PublicationList {
                     target_type,
                     target_id,
                     order_version: 1,
-                    items: vec![row()],
+                    items: vec![item],
                 })
             })
         }
         fn source(&self, _: &str, _: &str) -> PublicationFuture<'_, Option<SourceLink>> {
-            Box::pin(async { Ok(Some(source())) })
+            let link = self.link.clone();
+            Box::pin(async move { Ok(Some(link)) })
         }
         fn publication(&self, _: &str, _: &str) -> PublicationFuture<'_, Option<PublicationRow>> {
             Box::pin(async { Ok(None) })
@@ -524,6 +578,10 @@ mod tests {
         (status, text, parsed)
     }
 
+    fn body_text(raw: &str) -> &str {
+        raw.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
     fn headers(host: &str) -> String {
         format!(
             "Host: {host}\r\n\
@@ -567,10 +625,7 @@ mod tests {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe {
-                writes,
-                stored: stored.clone(),
-            },
+            Probe::new(writes, stored.clone()),
             Files(stored),
         )
         .await;
@@ -587,6 +642,13 @@ mod tests {
         assert_eq!(body["data"]["targetType"], "holding_brand");
         assert_eq!(body["data"]["orderVersion"], 1);
         assert_eq!(body["data"]["items"][0]["source_link_id"], "link-1");
+        assert_eq!(
+            body_text(&raw),
+            format!(
+                "{{\"data\":{{\"targetType\":\"holding_brand\",\"targetId\":\"acme\",\"orderVersion\":1,\"items\":[{{\"id\":\"{}\",\"source_link_id\":\"link-1\",\"target_type\":\"holding_brand\",\"target_id\":\"acme\",\"derivative_media_type\":\"image/webp\",\"derivative_checksum_sha256\":\"abc123\",\"derivative_bytes\":8,\"alt_text\":\"Acme mark\",\"ordinal\":0,\"revision\":1,\"state\":\"draft\",\"created_by\":\"user-1\",\"created_at\":1760000000000,\"approved_by\":null,\"approved_at\":null,\"revoked_by\":null,\"revoked_at\":null,\"revocation_reason\":null}}]}}}}",
+                stable_id("company-1", "user-1", "key-00000001")
+            )
+        );
         assert!(
             raw.to_ascii_lowercase()
                 .contains("cache-control: private, no-store")
@@ -597,14 +659,11 @@ mod tests {
     async fn get_requires_target() {
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe {
-                writes: Arc::new(Mutex::new(0)),
-                stored: stored.clone(),
-            },
+            Probe::new(Arc::new(Mutex::new(0)), stored.clone()),
             Files(stored),
         )
         .await;
-        let (status, _, body) = http(
+        let (status, raw, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &get("acme.jesadakorn.com", "targetId=acme"),
         )
@@ -612,6 +671,10 @@ mod tests {
         server.abort();
         assert_eq!(status, 422);
         assert_eq!(body["error"]["code"], "PUBLICATION_TARGET_REQUIRED");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"PUBLICATION_TARGET_REQUIRED\",\"message\":\"Choose a public media owner.\"}}"
+        );
     }
 
     #[tokio::test]
@@ -619,14 +682,11 @@ mod tests {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe {
-                writes: writes.clone(),
-                stored: stored.clone(),
-            },
+            Probe::new(writes.clone(), stored.clone()),
             Files(stored.clone()),
         )
         .await;
-        let (status, _, body) = http(
+        let (status, raw, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &post(
                 "acme.jesadakorn.com",
@@ -638,6 +698,13 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 201);
+        assert_eq!(
+            body_text(&raw),
+            format!(
+                "{{\"data\":{{\"id\":\"{}\",\"company_id\":\"company-1\",\"source_link_id\":\"link-1\",\"target_type\":\"holding_brand\",\"target_id\":\"acme\",\"derivative_object_key\":\"holding-1/published/pub-1/r1\",\"derivative_media_type\":\"image/webp\",\"derivative_checksum_sha256\":\"abc123\",\"derivative_bytes\":8,\"alt_text\":\"Acme mark\",\"ordinal\":0,\"revision\":1,\"state\":\"draft\",\"created_by\":\"user-1\",\"created_at\":1760000000000,\"approved_by\":null,\"approved_at\":null,\"revoked_by\":null,\"revoked_at\":null,\"revocation_reason\":null}}}}",
+                stable_id("company-1", "user-1", "key-00000001")
+            )
+        );
         assert_eq!(
             body["data"]["id"],
             stable_id("company-1", "user-1", "key-00000001")
@@ -655,15 +722,12 @@ mod tests {
         let writes = Arc::new(Mutex::new(0));
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe {
-                writes: writes.clone(),
-                stored: stored.clone(),
-            },
+            Probe::new(writes.clone(), stored.clone()),
             Files(stored),
         )
         .await;
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-        let (status, _, response) = http(
+        let (status, raw, response) = http(
             addr,
             &post(
                 "acme.jesadakorn.com",
@@ -675,7 +739,11 @@ mod tests {
         .await;
         assert_eq!(status, 403);
         assert_eq!(response["error"]["code"], "ORIGIN_FORBIDDEN");
-        let (status, _, response) = http(
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the application origin.\"}}"
+        );
+        let (status, raw, response) = http(
             addr,
             &post(
                 "acme.jesadakorn.com",
@@ -688,6 +756,10 @@ mod tests {
         server.abort();
         assert_eq!(status, 422);
         assert_eq!(response["error"]["code"], "COMMAND_KEY_REQUIRED");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"A valid Idempotency-Key is required.\"}}"
+        );
         assert_eq!(*writes.lock().unwrap(), 0);
     }
 
@@ -695,14 +767,11 @@ mod tests {
     async fn unknown_host_fails_closed() {
         let stored = Arc::new(Mutex::new(Vec::new()));
         let (port, server) = serve_probe(
-            Probe {
-                writes: Arc::new(Mutex::new(0)),
-                stored: stored.clone(),
-            },
+            Probe::new(Arc::new(Mutex::new(0)), stored.clone()),
             Files(stored),
         )
         .await;
-        let (status, _, body) = http(
+        let (status, raw, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             &get(
                 "attacker.example.test",
@@ -713,15 +782,142 @@ mod tests {
         server.abort();
         assert_eq!(status, 404);
         assert_eq!(body["error"]["code"], "NOT_FOUND");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn get_rejects_unsupported_target_type_exactly() {
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let (port, server) = serve_probe(
+            Probe::new(Arc::new(Mutex::new(0)), stored.clone()),
+            Files(stored),
+        )
+        .await;
+        let (status, raw, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get(
+                "acme.jesadakorn.com",
+                "targetType=leave_request&targetId=acme",
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 422);
+        assert_eq!(body["error"]["code"], "PUBLICATION_TARGET_UNSUPPORTED");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"PUBLICATION_TARGET_UNSUPPORTED\",\"message\":\"This target does not publish media.\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn get_decodes_percent_encoded_target_type() {
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let (port, server) = serve_probe(
+            Probe::new(Arc::new(Mutex::new(0)), stored.clone()),
+            Files(stored),
+        )
+        .await;
+        let (status, _, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &get(
+                "acme.jesadakorn.com",
+                "targetType=holding%5Fbrand&targetId=acme",
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["targetType"], "holding_brand");
+    }
+
+    #[tokio::test]
+    async fn post_rejects_null_ordinal_and_malformed_json_exactly() {
+        let writes = Arc::new(Mutex::new(0));
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let (port, server) = serve_probe(
+            Probe::new(writes.clone(), stored.clone()),
+            Files(stored),
+        )
+        .await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let null_ordinal = serde_json::json!({
+            "sourceLinkId": "link-1",
+            "targetType": "holding_brand",
+            "targetId": "acme",
+            "altText": "Acme mark",
+            "ordinal": null,
+        })
+        .to_string();
+        let (status, raw, _) = http(
+            addr,
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &null_ordinal,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Provide a valid display order.\"}}"
+        );
+        let (status, raw, _) = http(
+            addr,
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                "{not json",
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 422);
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Invalid publication.\"}}"
+        );
+        assert_eq!(*writes.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn post_rejects_cross_pair_source_before_writing() {
+        let writes = Arc::new(Mutex::new(0));
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let mut probe = Probe::new(writes.clone(), stored.clone());
+        probe.link.purpose_key = "product_image".into();
+        let (port, server) = serve_probe(probe, Files(stored)).await;
+        let (status, raw, body) = http(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            &post(
+                "acme.jesadakorn.com",
+                "https://acme.jesadakorn.com",
+                "key-00000001",
+                &body(),
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 422);
+        assert_eq!(body["error"]["code"], "ATTACHMENT_POLICY_UNKNOWN");
+        assert_eq!(
+            body_text(&raw),
+            "{\"error\":{\"code\":\"ATTACHMENT_POLICY_UNKNOWN\",\"message\":\"This file purpose is not registered for the selected record and context.\"}}"
+        );
+        assert_eq!(*writes.lock().unwrap(), 0);
     }
 
     #[test]
     fn configuration_requires_exact_distinct_holdings() {
         let stored = Arc::new(Mutex::new(Vec::new()));
-        let store: Arc<dyn PublicationStore> = Arc::new(Probe {
-            writes: Arc::new(Mutex::new(0)),
-            stored: stored.clone(),
-        });
+        let store: Arc<dyn PublicationStore> =
+            Arc::new(Probe::new(Arc::new(Mutex::new(0)), stored.clone()));
         let files: Arc<dyn PublicationFileStore> = Arc::new(Files(stored));
         assert!(media_publications_router(store.clone(), files.clone(), vec![target()]).is_ok());
         assert!(

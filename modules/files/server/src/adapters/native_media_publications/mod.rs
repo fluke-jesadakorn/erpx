@@ -17,8 +17,8 @@ pub use application::{
     PublicationStore, SourceLink, create_publication,
 };
 pub use domain::{
-    CreatePublicationInput, PublicationList, PublicationRow, is_publishable_purpose,
-    is_publishable_target, stable_id,
+    CreatePublicationInput, PublicationList, PublicationRow, is_known_nonpublishable_source,
+    is_publishable_purpose, is_publishable_source, is_publishable_target, stable_id,
 };
 pub use file_store::{MinioPublicationConfig, MinioPublicationFileStore};
 pub use http::{
