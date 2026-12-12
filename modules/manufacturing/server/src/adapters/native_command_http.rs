@@ -526,8 +526,7 @@ async fn plan_write_handler(
         {
             return Err(invalid());
         }
-        let sql =
-            plan_write(&envelope.kind, envelope.values.len()).ok_or_else(invalid)?;
+        let sql = plan_write(&envelope.kind, envelope.values.len()).ok_or_else(invalid)?;
         Ok(serde_json::json!({
             "statements": [{"sql": sql, "values": envelope.values}]
         }))
@@ -596,7 +595,14 @@ mod tests {
             let statement = &value["statement"];
             let sql = statement["sql"].as_str().unwrap();
             if kind == kinds::RD_POSTING_SETUP_ENTRY_ENG {
-                assert_eq!(sql, kinds::plan(kind).unwrap().sql.replace("__ENG_SCHEDULED__", ENG_HTTP_SEGMENT), "{kind}");
+                assert_eq!(
+                    sql,
+                    kinds::plan(kind)
+                        .unwrap()
+                        .sql
+                        .replace("__ENG_SCHEDULED__", ENG_HTTP_SEGMENT),
+                    "{kind}"
+                );
             } else {
                 assert_eq!(sql, kinds::plan(kind).unwrap().sql, "{kind}");
             }
@@ -770,7 +776,9 @@ mod tests {
             ..scope()
         };
         assert_eq!(
-            plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &missing).unwrap_err().code,
+            plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &missing)
+                .unwrap_err()
+                .code,
             "MANUFACTURING_READ_SCOPE_REQUIRED"
         );
         let bad = NativeReadPlanScope {
@@ -778,9 +786,651 @@ mod tests {
             ..scope()
         };
         assert_eq!(
-            plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &bad).unwrap_err().code,
+            plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &bad)
+                .unwrap_err()
+                .code,
             "MANUFACTURING_READ_PLAN_INVALID"
         );
     }
 
+    fn header_value(response: &Response, name: &str) -> Option<String> {
+        response
+            .headers()
+            .get(name)
+            .map(|value| value.to_str().unwrap().to_owned())
+    }
+
+    #[test]
+    fn transport_failures_serialize_exact_ts_error_bytes() {
+        let not_found = missing();
+        assert_eq!(
+            (not_found.kind, not_found.code, not_found.message),
+            (FailureKind::NotFound, "NOT_FOUND", "Not found.")
+        );
+        let forbidden_error = forbidden();
+        assert_eq!(
+            (
+                forbidden_error.kind,
+                forbidden_error.code,
+                forbidden_error.message
+            ),
+            (
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the registered application origin."
+            )
+        );
+        let config = configuration_invalid();
+        assert_eq!(
+            (config.kind, config.code, config.message),
+            (
+                FailureKind::InvalidInput,
+                "MANUFACTURING_READ_ROUTE_CONFIG_INVALID",
+                "Use exact distinct registered Holding targets."
+            )
+        );
+        // The retained TS bridge pre-flights unknown kinds and invalid scope
+        // with this exact code and message; the owner wire error carries the
+        // same bytes under the 422 InvalidInput status the bridge forwards.
+        let invalid_error = invalid();
+        assert_eq!(
+            (
+                invalid_error.kind,
+                invalid_error.code,
+                invalid_error.message
+            ),
+            (
+                FailureKind::InvalidInput,
+                "MANUFACTURING_READ_PLAN_INVALID",
+                "Review the Manufacturing owner read plan."
+            )
+        );
+        for (kind, expected_status) in [
+            (FailureKind::InvalidInput, StatusCode::UNPROCESSABLE_ENTITY),
+            (FailureKind::Unauthenticated, StatusCode::UNAUTHORIZED),
+            (FailureKind::Forbidden, StatusCode::FORBIDDEN),
+            (FailureKind::NotFound, StatusCode::NOT_FOUND),
+            (FailureKind::Conflict, StatusCode::CONFLICT),
+            (FailureKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            assert_eq!(status(kind), expected_status);
+        }
+        let response = error_response(source_invalid_for_test());
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            header_value(&response, "content-type").as_deref(),
+            Some("application/json")
+        );
+        // Success-only no-store headers: errors carry the JSON type alone.
+        assert_eq!(header_value(&response, "cache-control"), None);
+        assert_eq!(header_value(&response, "referrer-policy"), None);
+        assert_eq!(header_value(&response, "x-content-type-options"), None);
+    }
+
+    fn source_invalid_for_test() -> BusinessError {
+        BusinessError::new(
+            FailureKind::Unavailable,
+            "MANUFACTURING_READ_PLAN_INVALID",
+            "Review the Manufacturing owner read plan.",
+        )
+    }
+
+    #[test]
+    fn success_response_carries_exact_bounded_headers() {
+        let response = bounded_response(serde_json::json!({"data": {}}));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(&response, "content-type").as_deref(),
+            Some("application/json")
+        );
+        assert_eq!(
+            header_value(&response, "cache-control").as_deref(),
+            Some("private, no-store")
+        );
+        assert_eq!(
+            header_value(&response, "referrer-policy").as_deref(),
+            Some("no-referrer")
+        );
+        assert_eq!(
+            header_value(&response, "x-content-type-options").as_deref(),
+            Some("nosniff")
+        );
+    }
+
+    #[test]
+    fn origin_validation_requires_exact_https_browser_origin() {
+        for valid in [
+            "https://acme.example.test",
+            "https://acme.example.test:8443",
+            "https://acme.example.test:1",
+            "https://acme.example.test:65535",
+        ] {
+            assert!(valid_origin(valid), "{valid}");
+        }
+        for invalid_origin in [
+            "http://acme.example.test",
+            "HTTPS://acme.example.test",
+            "https://",
+            "https://:8443",
+            "https://acme.example.test/",
+            "https://acme.example.test?view=all",
+            "https://acme.example.test#frag",
+            "https://user@acme.example.test",
+            "https://acme.example.test:0",
+            "https://acme.example.test:65536",
+            "https://acme.example.test:abc",
+            "https://acme.example.test:443:8443",
+            "https://acme.example.test:",
+            "acme.example.test",
+            "",
+        ] {
+            assert!(!valid_origin(invalid_origin), "{invalid_origin}");
+        }
+    }
+
+    #[test]
+    fn slug_validation_requires_bounded_lowercase_holding_slug() {
+        for valid in ["acme", "a", "acme-1_prod", &"a".repeat(128)] {
+            assert!(valid_slug(valid), "{valid}");
+        }
+        for invalid_slug in [
+            "",
+            "Bad Slug",
+            "ACME",
+            "acme.test",
+            "acme/test",
+            &"a".repeat(129),
+        ] {
+            assert!(!valid_slug(invalid_slug), "{invalid_slug}");
+        }
+    }
+
+    #[test]
+    fn unique_header_rejects_duplicates_and_non_text_values() {
+        fn outcome(headers: &HeaderMap) -> Result<Option<String>, (FailureKind, &'static str)> {
+            unique_header(headers, HeaderName::from_static("origin"))
+                .map(|value| value.map(str::to_owned))
+                .map_err(|error| (error.kind, error.code))
+        }
+        assert_eq!(outcome(&HeaderMap::new()).unwrap(), None);
+        let mut single = HeaderMap::new();
+        single.insert(
+            "origin",
+            HeaderValue::from_static("https://acme.example.test"),
+        );
+        assert_eq!(
+            outcome(&single).unwrap(),
+            Some("https://acme.example.test".to_owned())
+        );
+        let mut duplicate = HeaderMap::new();
+        duplicate.append(
+            "origin",
+            HeaderValue::from_static("https://acme.example.test"),
+        );
+        duplicate.append(
+            "origin",
+            HeaderValue::from_static("https://acme.example.test"),
+        );
+        assert_eq!(
+            outcome(&duplicate),
+            Err((FailureKind::InvalidInput, "MANUFACTURING_READ_PLAN_INVALID"))
+        );
+        let mut binary = HeaderMap::new();
+        binary.insert("origin", HeaderValue::from_bytes(&[0xff]).unwrap());
+        assert_eq!(
+            outcome(&binary),
+            Err((FailureKind::InvalidInput, "MANUFACTURING_READ_PLAN_INVALID"))
+        );
+    }
+
+    #[test]
+    fn router_configuration_errors_use_exact_code() {
+        struct Noop;
+        impl NativeReadPlanBackend for Noop {
+            fn plan<'a>(&'a self, request: NativeReadPlanRequest<'a>) -> NativeReadPlanFuture<'a> {
+                Box::pin(async move { plan(request.kind, request.scope) })
+            }
+        }
+        let target = |host: &str, slug: &str, origin: &str| NativeReadPlanTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: origin.into(),
+            backend: Arc::new(Noop),
+        };
+        for targets in [
+            vec![],
+            vec![target("", "acme", "https://acme.example.test")],
+            vec![target(
+                "acme.example.test",
+                "Bad Slug",
+                "https://acme.example.test",
+            )],
+            vec![target(
+                "acme.example.test",
+                "acme",
+                "http://acme.example.test",
+            )],
+            vec![
+                target("acme.example.test", "acme", "https://acme.example.test"),
+                target("acme.example.test", "acme", "https://acme.example.test"),
+            ],
+        ] {
+            let error = native_manufacturing_read_router(targets).unwrap_err();
+            assert_eq!(
+                (error.kind, error.code, error.message),
+                (
+                    FailureKind::InvalidInput,
+                    "MANUFACTURING_READ_ROUTE_CONFIG_INVALID",
+                    "Use exact distinct registered Holding targets."
+                )
+            );
+        }
+    }
+
+    struct ParityPlan;
+    impl NativeReadPlanBackend for ParityPlan {
+        fn plan<'a>(&'a self, request: NativeReadPlanRequest<'a>) -> NativeReadPlanFuture<'a> {
+            let value = plan(request.kind, request.scope);
+            Box::pin(async move { value })
+        }
+    }
+
+    struct ParityFail;
+    impl NativeReadPlanBackend for ParityFail {
+        fn plan<'a>(&'a self, _request: NativeReadPlanRequest<'a>) -> NativeReadPlanFuture<'a> {
+            Box::pin(async move {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "MANUFACTURING_READ_CONFLICT_SYNTHETIC",
+                    "Synthetic changed read.",
+                ))
+            })
+        }
+    }
+
+    fn parity_router() -> Router {
+        native_manufacturing_read_router(vec![
+            NativeReadPlanTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: Arc::new(ParityPlan),
+            },
+            NativeReadPlanTarget {
+                host: "fail.example.test".into(),
+                holding_slug: "fail".into(),
+                origin: "https://fail.example.test".into(),
+                backend: Arc::new(ParityFail),
+            },
+        ])
+        .unwrap()
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).to_string()
+    }
+
+    fn body_of(response: &str) -> &str {
+        response.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn post(path: &str, host: &str, origin: Option<&str>, body: &str) -> String {
+        let origin_line = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{origin_line}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    const INVALID_BODY: &str = r#"{"error":{"code":"MANUFACTURING_READ_PLAN_INVALID","message":"Review the Manufacturing owner read plan."}}"#;
+    const FORBIDDEN_BODY: &str = r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}"#;
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+
+    #[tokio::test]
+    async fn read_plan_socket_parity_exact_status_body_and_headers() {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, parity_router()).await;
+        });
+        let path = "/api/v1/holdings/acme/manufacturing/read-plan";
+        let origin = "https://acme.example.test";
+
+        // Success: exact envelope bytes the TS bridge reads back.
+        let scope = NativeReadPlanScope {
+            company_id: Some("company-1".into()),
+            ..NativeReadPlanScope::default()
+        };
+        let expected = serde_json::to_string(&serde_json::json!({
+            "data": plan(kinds::RD_ORDERS, &scope).unwrap()
+        }))
+        .unwrap();
+        let response = raw_http(
+            addr,
+            &post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"orders","scope":{"companyId":"company-1"}}"#,
+            ),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+        let lowered = response.to_ascii_lowercase();
+        for header in [
+            "content-type: application/json",
+            "cache-control: private, no-store",
+            "referrer-policy: no-referrer",
+            "x-content-type-options: nosniff",
+        ] {
+            assert!(lowered.contains(header), "{response}");
+        }
+        assert_eq!(body_of(&response), expected);
+
+        // Guard kind through the same route keeps its exact condition bytes.
+        let guard_scope = NativeReadPlanScope {
+            id: Some("record-1".into()),
+            company_id: Some("company-1".into()),
+            version: Some(3),
+            ..NativeReadPlanScope::default()
+        };
+        let expected_guard = serde_json::to_string(&serde_json::json!({
+            "data": plan(kinds::GUARD_APPROVED_SPECIFICATION, &guard_scope).unwrap()
+        }))
+        .unwrap();
+        let response = raw_http(
+            addr,
+            &post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"guard-approved-specification","scope":{"id":"record-1","companyId":"company-1","version":3}}"#,
+            ),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+        assert_eq!(body_of(&response), expected_guard);
+
+        // Missing and wrong Origin both fail closed as forbidden.
+        for origin_value in [None, Some("https://other.example.test")] {
+            let response = raw_http(
+                addr,
+                &post(
+                    path,
+                    "acme.example.test",
+                    origin_value,
+                    r#"{"kind":"orders","scope":{"companyId":"company-1"}}"#,
+                ),
+            )
+            .await;
+            assert!(response.starts_with("HTTP/1.1 403 "), "{response}");
+            assert_eq!(body_of(&response), FORBIDDEN_BODY);
+        }
+
+        // Unknown Holding slug is the exact not-found envelope.
+        let response = raw_http(
+            addr,
+            &post(
+                "/api/v1/holdings/missing/manufacturing/read-plan",
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"orders","scope":{"companyId":"company-1"}}"#,
+            ),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 404 "), "{response}");
+        assert_eq!(body_of(&response), NOT_FOUND_BODY);
+
+        // Query string, malformed JSON, unknown fields, unknown and empty
+        // kinds, and a missing required scope all surface the same bytes.
+        for raw in [
+            post(
+                &format!("{path}?view=all"),
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"orders","scope":{"companyId":"company-1"}}"#,
+            ),
+            post(path, "acme.example.test", Some(origin), "{"),
+            post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"orders","scope":{"bogus":1}}"#,
+            ),
+            post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"orders","scope":{},"extra":true}"#,
+            ),
+            post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"bogus.read","scope":{"companyId":"company-1"}}"#,
+            ),
+            post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"","scope":{"companyId":"company-1"}}"#,
+            ),
+        ] {
+            let response = raw_http(addr, &raw).await;
+            assert!(response.starts_with("HTTP/1.1 422 "), "{response}");
+            assert_eq!(body_of(&response), INVALID_BODY);
+        }
+
+        // A known kind with a missing required scope keeps its own exact
+        // scope-required code and message under the same 422 status.
+        let response = raw_http(
+            addr,
+            &post(
+                path,
+                "acme.example.test",
+                Some(origin),
+                r#"{"kind":"orders","scope":{}}"#,
+            ),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 422 "), "{response}");
+        assert_eq!(
+            body_of(&response),
+            r#"{"error":{"code":"MANUFACTURING_READ_SCOPE_REQUIRED","message":"The Manufacturing read needs the current Company."}}"#
+        );
+
+        // Duplicate Origin is rejected before the backend runs.
+        let body = r#"{"kind":"orders","scope":{"companyId":"company-1"}}"#;
+        let raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: {origin}\r\nOrigin: {origin}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let response = raw_http(addr, &raw).await;
+        assert!(response.starts_with("HTTP/1.1 422 "), "{response}");
+        assert_eq!(body_of(&response), INVALID_BODY);
+
+        // Backend failures map through the exact kind-to-status table and
+        // envelope bytes.
+        let response = raw_http(
+            addr,
+            &post(
+                "/api/v1/holdings/fail/manufacturing/read-plan",
+                "fail.example.test",
+                Some("https://fail.example.test"),
+                r#"{"kind":"orders","scope":{"companyId":"company-1"}}"#,
+            ),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 409 "), "{response}");
+        assert_eq!(
+            body_of(&response),
+            r#"{"error":{"code":"MANUFACTURING_READ_CONFLICT_SYNTHETIC","message":"Synthetic changed read."}}"#
+        );
+
+        // The route is POST-only; other methods never reach the backend.
+        let response = raw_http(
+            addr,
+            &format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: {origin}\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 405 "), "{response}");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn lock_and_write_plan_socket_parity_exact_status_body_and_headers() {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, parity_router()).await;
+        });
+        let host = "acme.example.test";
+        let origin = Some("https://acme.example.test");
+        let lock_path = "/api/v1/holdings/acme/manufacturing/lock-plan";
+        let write_path = "/api/v1/holdings/acme/manufacturing/write-plan";
+
+        // Lock success echoes the registered statement and values byte-exact,
+        // and the statement matches the retained TS lock contract entry.
+        let ts_locks: serde_json::Value =
+            serde_json::from_str(include_str!("manufacturing-lock-plan-sources.json")).unwrap();
+        for (kind, values) in [
+            ("manufacturing_lock_sources", serde_json::json!([])),
+            ("manufacturing_lock_order", serde_json::json!(["order-1"])),
+        ] {
+            let lock = kinds::lock_plan(kind).unwrap();
+            assert_eq!(lock.sql, ts_locks[kind].as_str().unwrap(), "{kind}");
+            let expected = serde_json::to_string(&serde_json::json!({
+                "data": {"statements": [{"sql": lock.sql, "values": values}]}
+            }))
+            .unwrap();
+            let wire = serde_json::json!({"kind": kind, "values": values}).to_string();
+            let response = raw_http(addr, &post(lock_path, host, origin, &wire)).await;
+            assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+            let lowered = response.to_ascii_lowercase();
+            for header in [
+                "content-type: application/json",
+                "cache-control: private, no-store",
+                "referrer-policy: no-referrer",
+                "x-content-type-options: nosniff",
+            ] {
+                assert!(lowered.contains(header), "{response}");
+            }
+            assert_eq!(body_of(&response), expected);
+        }
+
+        // Write success returns the exact owner statement and echoed values
+        // for both closed write kinds (TS WRITE_ARITY pins arity 3 each).
+        for (kind, sql) in [
+            (
+                "manufacturing_write_order_version_step",
+                "UPDATE manufacturing_orders SET version=version+1,updated_at=? WHERE id=? AND version=?",
+            ),
+            (
+                "manufacturing_write_specification_version_step",
+                "UPDATE manufacturing_specifications SET version=version+1,updated_at=? WHERE id=? AND version=?",
+            ),
+        ] {
+            let values = serde_json::json!([1798761600000_i64, "record-1", 3]);
+            let expected = serde_json::to_string(&serde_json::json!({
+                "data": {"statements": [{"sql": sql, "values": values}]}
+            }))
+            .unwrap();
+            let wire = serde_json::json!({"kind": kind, "values": values}).to_string();
+            let response = raw_http(addr, &post(write_path, host, origin, &wire)).await;
+            assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+            assert_eq!(body_of(&response), expected);
+        }
+
+        // Closed-kind, prefix, arity, value-type, and body-bound failures all
+        // surface the same exact invalid envelope on both plan routes.
+        let oversized_lock = serde_json::json!({
+            "kind": "manufacturing_lock_order",
+            "values": ["x".repeat(9000)]
+        })
+        .to_string();
+        for raw in [
+            post(
+                lock_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_lock_bogus","values":[]}"#,
+            ),
+            post(
+                lock_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_write_order_version_step","values":[1,2,3]}"#,
+            ),
+            post(
+                lock_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_lock_order","values":[]}"#,
+            ),
+            post(
+                lock_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_lock_order","values":[true]}"#,
+            ),
+            post(lock_path, host, origin, &oversized_lock),
+            post(lock_path, host, origin, "{"),
+            post(
+                write_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_write_bogus","values":[1,2,3]}"#,
+            ),
+            post(
+                write_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_write_","values":[1,2,3]}"#,
+            ),
+            post(
+                write_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_write_order_version_step","values":[1798761600000,"record-1"]}"#,
+            ),
+            post(
+                write_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_write_order_version_step","values":[1798761600000,"record-1",true]}"#,
+            ),
+            post(
+                write_path,
+                host,
+                origin,
+                r#"{"kind":"manufacturing_lock_order","values":["order-1"]}"#,
+            ),
+        ] {
+            let response = raw_http(addr, &raw).await;
+            assert!(response.starts_with("HTTP/1.1 422 "), "{response}");
+            assert_eq!(body_of(&response), INVALID_BODY);
+        }
+
+        // Query strings fail closed on the plan routes as on read-plan.
+        let response = raw_http(
+            addr,
+            &post(
+                &format!("{lock_path}?view=all"),
+                host,
+                origin,
+                r#"{"kind":"manufacturing_lock_sources","values":[]}"#,
+            ),
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 422 "), "{response}");
+        assert_eq!(body_of(&response), INVALID_BODY);
+        server.abort();
+    }
 }
