@@ -6,9 +6,8 @@
 //! TypeScript caller passes, on ONE freshly opened transaction over the same
 //! fixture rows, including an uncommitted write. The live statement and the
 //! owner-local native plan must return identical rows. The live statement text
-//! is the registered plan literal, bound to the TypeScript source at compile
-//! time. Nothing commits, no caller is switched and no TypeScript reader is
-//! deleted.
+//! is the registered plan literal, bound to the native Rust registry source
+//! at compile time. Nothing commits and no caller is switched here.
 #![allow(dead_code)]
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
@@ -17,21 +16,11 @@ use erpx_commerce_server::public::native_read as plans;
 use erpx_commerce_server::public::{ReadPlan, bind};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
-/// Retained TypeScript authority, read at compile time for source parity.
-const TS_GUARDS: &str =
-    include_str!("../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql.ts");
-const TS_SETTINGS: &str =
-    include_str!("../../../modules/commerce/server/src/adapters/settings-dedupe-sql.ts");
-const TS_PAGES: &str =
-    include_str!("../../../modules/commerce/server/src/adapters/commerce-pages.ts");
-const TS_UNIT: &str = include_str!("../../../modules/commerce/server/src/adapters/commerce.ts");
-const TS_ECOMMERCE: &str =
-    include_str!("../../../modules/commerce/server/src/adapters/ecommerce-sources.ts");
-const TS_RECORDS: &str = include_str!(
-    "../../../modules/commerce/server/src/adapters/records-record-details-owned-facts.ts"
-);
-const TS_POS: &str =
-    include_str!("../../../modules/commerce/server/src/adapters/pos-core-facts.ts");
+/// Native Rust plans registry, read at compile time for source parity. The
+/// TypeScript authorities formerly pinned here were retired; the settings
+/// stub (`settings-dedupe-sql.ts`) now points at this registry.
+const RUST_REGISTRY: &str =
+    include_str!("../../../modules/commerce/server/src/adapters/native_commerce_read_sql.rs");
 
 const DDL: &str = "\
 CREATE TABLE commerce_products(id text primary key,company_id text not null,sku text,name text,status text,item_type text,tracking_mode text,unit text,price_minor bigint,tax_bps bigint,description text,version bigint);\
@@ -41,32 +30,24 @@ INSERT INTO commerce_products VALUES ('p1','company','SKU-1','Widget One','activ
 INSERT INTO commerce_warehouses VALUES ('w1','company','branch','WH-1','Main Warehouse','active',2),('w2','company','branch-b','WH-2','Second Warehouse','active',1),('w3','company','branch','WH-3','Closed Warehouse','inactive',1),('wf','foreign','branch','WH-F','Foreign Warehouse','active',1);\
 INSERT INTO commerce_settings VALUES ('s1','company','THB','chart-1','rec','pay','rev','inv','clr','cogs','input','output','cash'),('sf','foreign','JPY',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);";
 
-/// The live statement literals must stay verbatim against the retained TS source.
+/// The live statement literals must stay verbatim against the native Rust registry.
 #[test]
-fn live_statements_match_typescript_authority() {
-    let sources = [
-        TS_GUARDS,
-        TS_SETTINGS,
-        TS_PAGES,
-        TS_UNIT,
-        TS_ECOMMERCE,
-        TS_RECORDS,
-        TS_POS,
-    ];
+fn live_statements_match_native_registry() {
+    // Rust string literals escape embedded double quotes; decode them so the
+    // norm containment compares statement values verbatim.
+    let registry = plans::norm(&RUST_REGISTRY.replace("\\\"", "\""));
     for entry in plans::PLANS {
         assert!(
-            sources
-                .iter()
-                .any(|source| plans::norm(source).contains(&plans::norm(entry.sql))),
-            "{}: plan SQL missing from retained TypeScript authority",
+            registry.contains(&plans::norm(entry.sql)),
+            "{}: plan SQL missing from native Rust registry",
             entry.kind
         );
     }
     // The two settings constants and the four guard constants are shared text.
-    assert!(plans::norm(TS_SETTINGS).contains(&plans::norm(
+    assert!(registry.contains(&plans::norm(
         "SELECT currency FROM commerce_settings WHERE company_id=?"
     )));
-    assert!(plans::norm(TS_GUARDS).contains(&plans::norm(
+    assert!(registry.contains(&plans::norm(
         "NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"
     )));
 }
