@@ -256,6 +256,281 @@ pub fn commerce_sales_documents_http_router_with_origin_policy(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+        bad_page: bool,
+    }
+
+    impl CommerceSalesDocumentsHttpBackend for Probe {
+        fn sales_documents<'a>(
+            &'a self,
+            request: CommerceSalesDocumentsHttpRequest<'a>,
+        ) -> CommerceSalesDocumentsHttpFuture<'a, Value> {
+            self.seen.lock().unwrap().push(format!(
+                "{}|{}|{}|{}|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                request.query.view,
+                request.query.q,
+                request.query.status,
+                request.query.start_date.as_deref().unwrap_or(""),
+                request.query.end_date.as_deref().unwrap_or(""),
+                request.query.cursor.as_deref().unwrap_or(""),
+            ));
+            let fail = self.fail.clone();
+            let bad_page = self.bad_page;
+            Box::pin(async move {
+                if let Some(error) = fail {
+                    return Err(error);
+                }
+                if bad_page {
+                    return Ok(serde_json::json!({"items": []}));
+                }
+                Ok(serde_json::json!({
+                    "items": [{
+                        "id": "order-1",
+                        "number": "QT-1",
+                        "party_name": "Acme",
+                        "page_key": "2026-01-01 00:00:00+00"
+                    }],
+                    "nextCursor": null,
+                    "previousCursor": null,
+                    "hasMore": false
+                }))
+            })
+        }
+    }
+
+    async fn server(probe: Probe) -> std::net::SocketAddr {
+        let router = commerce_sales_documents_http_router(vec![
+            CommerceSalesDocumentsHttpTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: Arc::new(probe),
+            },
+        ])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                    .await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        (status, serde_json::from_str(body).unwrap_or(Value::Null), text)
+    }
+
+    fn get(path: &str, host: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    const ROUTE: &str = "/api/v1/holdings/acme/commerce/sales-documents";
+
+    fn probe(seen: Arc<Mutex<Vec<String>>>) -> Probe {
+        Probe { seen, fail: None, bad_page: false }
+    }
+
+    #[test]
+    fn target_configuration_requires_distinct_exact_holdings() {
+        let backend: Arc<dyn CommerceSalesDocumentsHttpBackend> = Arc::new(probe(
+            Arc::new(Mutex::new(Vec::new())),
+        ));
+        let target = || CommerceSalesDocumentsHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: backend.clone(),
+        };
+        assert!(commerce_sales_documents_http_router(vec![target()]).is_ok());
+        assert!(commerce_sales_documents_http_router(vec![target(), target()]).is_err());
+        assert!(
+            commerce_sales_documents_http_router(vec![CommerceSalesDocumentsHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..target()
+            }])
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn success_page_exact_body_and_query_forwarding() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(probe(seen.clone())).await;
+        let path = format!(
+            "{ROUTE}?view=quote&q=acme&status=draft&startDate=2026-01-01&endDate=2026-01-31&cursor=a%2Bb%3Dc"
+        );
+        // Absent Origin is served; present Origin must be exact.
+        let (status, body, headers) = http(addr, get(&path, "acme.example.test", None)).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            serde_json::json!({"data":{
+                "items":[{
+                    "id":"order-1","number":"QT-1","party_name":"Acme",
+                    "page_key":"2026-01-01 00:00:00+00"
+                }],
+                "nextCursor":null,"previousCursor":null,"hasMore":false
+            }})
+        );
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+
+        let (status, _) = {
+            let (status, body, _) = http(
+                addr,
+                get(&path, "acme.example.test", Some("https://acme.example.test")),
+            )
+            .await;
+            assert_eq!(body["data"]["hasMore"], false);
+            (status, body)
+        };
+        assert_eq!(status, 200);
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "acme.example.test|acme|quote|acme|draft|2026-01-01|2026-01-31|a+b=c",
+                "acme.example.test|acme|quote|acme|draft|2026-01-01|2026-01-31|a+b=c",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_rejections_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(probe(seen.clone())).await;
+        let query = "?view=sales&q=acme";
+        let not_found =
+            serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}});
+        let request_invalid = serde_json::json!({"error":{
+            "code":"COMMERCE_ORDER_REQUEST_INVALID",
+            "message":"Use one bounded Commerce order request."
+        }});
+        for (raw, expected_status, expected_body) in [
+            (
+                get(&format!("{ROUTE}{query}"), "missing.example.test", None),
+                404,
+                not_found.clone(),
+            ),
+            (
+                get(
+                    "/api/v1/holdings/missing/commerce/sales-documents?view=sales",
+                    "acme.example.test",
+                    None,
+                ),
+                404,
+                not_found,
+            ),
+            (
+                get(
+                    &format!("{ROUTE}{query}"),
+                    "acme.example.test",
+                    Some("https://evil.example.test"),
+                ),
+                403,
+                serde_json::json!({"error":{
+                    "code":"ORIGIN_FORBIDDEN","message":"Use the application origin."
+                }}),
+            ),
+            (get(ROUTE, "acme.example.test", None), 422, request_invalid.clone()),
+            (
+                get(&format!("{ROUTE}?q=acme"), "acme.example.test", None),
+                422,
+                request_invalid.clone(),
+            ),
+            (
+                get(&format!("{ROUTE}?view=sales&view=quote"), "acme.example.test", None),
+                422,
+                request_invalid.clone(),
+            ),
+            (
+                get(&format!("{ROUTE}?view=sales&bogus=1"), "acme.example.test", None),
+                422,
+                request_invalid,
+            ),
+        ] {
+            let (status, body, _) = http(addr, raw).await;
+            assert_eq!(status, expected_status);
+            assert_eq!(body, expected_body);
+        }
+        assert!(seen.lock().unwrap().is_empty());
+
+        let post = format!(
+            "POST {ROUTE}{query} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, _) = http(addr, post).await;
+        assert_eq!(status, 405);
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn backend_error_and_malformed_page_exact_bodies() {
+        let failing = Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+            fail: Some(BusinessError::new(
+                FailureKind::Conflict,
+                "COMMERCE_SALES_DOCUMENTS_CHANGED",
+                "Synthetic changed sales document source.",
+            )),
+            bad_page: false,
+        };
+        let addr = server(failing).await;
+        let (status, body, _) = http(
+            addr,
+            get(&format!("{ROUTE}?view=sales"), "acme.example.test", None),
+        )
+        .await;
+        assert_eq!(status, 409);
+        assert_eq!(
+            body,
+            serde_json::json!({"error":{
+                "code":"COMMERCE_SALES_DOCUMENTS_CHANGED",
+                "message":"Synthetic changed sales document source."
+            }})
+        );
+
+        let malformed = Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+            fail: None,
+            bad_page: true,
+        };
+        let addr = server(malformed).await;
+        let (status, body, _) = http(
+            addr,
+            get(&format!("{ROUTE}?view=sales"), "acme.example.test", None),
+        )
+        .await;
+        assert_eq!(status, 503);
+        assert_eq!(
+            body,
+            serde_json::json!({"error":{
+                "code":"COMMERCE_ORDER_SOURCE_INVALID",
+                "message":"The current Commerce order source is invalid."
+            }})
+        );
+    }
 
     #[test]
     fn parse_query_requires_view_and_exact_keys() {
