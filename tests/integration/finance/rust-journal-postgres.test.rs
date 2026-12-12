@@ -72,6 +72,10 @@ async fn prepare_pg_plan(
 async fn prepared_journal_cannot_cross_owner_transactions_on_the_same_backend() {
     use erpx_finance_server::public::JournalError;
     use std::sync::Arc;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(1, |pool| async move {
         setup(&pool).await;
         let uow = PgUnitOfWork::new(pool.clone());
@@ -136,6 +140,10 @@ async fn real_journal_facts_use_company_rates_scales_and_mandatory_authority() {
         FinanceCollation, JournalError, PgJournalPreparation, embedded_currency_rules,
     };
     use std::sync::Arc;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         sqlx::raw_sql("INSERT INTO company_fx_rates(id,company_id,currency,effective_date,currency_per_usd,confirmed_by,confirmed_at) VALUES('rate-earlier','company','THB','2025-12-31',2,'user',1),('rate-future','company','THB','2027-01-01',4,'user',2);
@@ -200,6 +208,10 @@ async fn setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePo
 
 #[tokio::test]
 async fn journal_joins_owner_commit_and_rolls_back_with_source_and_receipt() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         sqlx::raw_sql("CREATE TABLE source_probe(id TEXT PRIMARY KEY); CREATE TABLE receipt_probe(id TEXT PRIMARY KEY)").execute(pool.raw()).await.unwrap();
@@ -229,6 +241,10 @@ async fn journal_joins_owner_commit_and_rolls_back_with_source_and_receipt() {
 
 #[tokio::test]
 async fn journal_rejects_unscoped_transactions_and_changed_posting_facts() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let plan = prepare_journal(&mut journal_fixture::JournalFacts::default(), &actor(), &draft(), &CommandKey::new("journal-guard-key").unwrap(), JournalStatus::Draft).await.unwrap();
@@ -358,6 +374,10 @@ fn revenue_error_code(
 
 #[tokio::test]
 async fn revenue_recognition_posts_a_balanced_journal_advances_obligation_and_replays() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         sqlx::query(
@@ -517,6 +537,10 @@ async fn revenue_recognition_posts_a_balanced_journal_advances_obligation_and_re
 
 #[tokio::test]
 async fn revenue_recognition_completes_bounds_and_company_isolation() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         sqlx::query(

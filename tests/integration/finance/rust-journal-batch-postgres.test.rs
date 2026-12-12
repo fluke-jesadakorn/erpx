@@ -54,6 +54,10 @@ async fn counts(pool: &DatabasePool, key: &str) -> (i64, i64, i64) {
 
 #[tokio::test]
 async fn posts_both_drafts_with_one_serializable_receipt_audit_outbox_and_retained_evidence() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_batch_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         facts::setup(&pool, false).await;
         facts::seed_journal(&pool, "journal2", false).await;
@@ -93,6 +97,10 @@ async fn posts_both_drafts_with_one_serializable_receipt_audit_outbox_and_retain
 
 #[tokio::test]
 async fn exact_batch_receipt_replays_without_any_new_post_effects() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_batch_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         facts::setup(&pool, false).await;
         facts::seed_journal(&pool, "journal2", false).await;
@@ -117,6 +125,10 @@ async fn exact_batch_receipt_replays_without_any_new_post_effects() {
 
 #[tokio::test]
 async fn duplicate_scope_and_version_failures_roll_back_the_entire_batch() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_batch_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         facts::setup(&pool, false).await;
         facts::seed_journal(&pool, "journal2", false).await;

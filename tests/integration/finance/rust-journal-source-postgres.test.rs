@@ -14,6 +14,10 @@ async fn field_history_finance_candidates_follow_selected_payment_and_journal_ro
     use erpx_finance_server::public::attachment_target_source::*;
     use erpx_finance_server::public::field_history_candidates::*;
     use erpx_finance_server::public::field_history_money_lines::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         review::setup(&pool,false).await;
         // Deliberately ordinary staged rows test Finance candidate enumeration,
@@ -71,6 +75,10 @@ async fn assets_purchase_finance_source_retains_full_row_and_scoped_absence() {
         lock_asset_purchase_finance_source, observe_asset_purchase_finance_source,
     };
     use sqlx::Connection;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         review::setup(&pool, false).await;
         sqlx::query("INSERT INTO public.finance_assets(id,company_id,asset_number,name,account_id,cost_minor,residual_minor,useful_life_months,in_service_date,status,version,currency) VALUES('linked','company','LINKED','Original','cash',10,0,12,'2026-01-01','in_service',1,'THB'),('foreign-linked','foreign','FOREIGN','Foreign','cash',10,0,12,'2026-01-01','in_service',1,'THB')").execute(pool.raw()).await.unwrap();
@@ -107,6 +115,10 @@ async fn assets_purchase_finance_source_retains_full_row_and_scoped_absence() {
 
 #[tokio::test]
 async fn real_creation_origin_survives_canonical_post_and_exact_history_replay() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         create(&pool, "genuine-source", false, false).await.unwrap();
@@ -166,6 +178,10 @@ async fn real_creation_origin_survives_canonical_post_and_exact_history_replay()
 #[tokio::test]
 async fn arbitrary_labels_missing_origin_and_mismatched_company_creator_or_source_do_not_prove_ownership()
  {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
         review::setup(&pool,false).await;
         denied(inspect(&pool,"journal").await,"FINANCE_JOURNAL_SOURCE_UNSUPPORTED");
@@ -191,6 +207,10 @@ async fn arbitrary_labels_missing_origin_and_mismatched_company_creator_or_sourc
 
 #[tokio::test]
 async fn forged_inventory_transit_loss_label_is_not_a_journal_source() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         create(&pool, "forged-label", false, false).await.unwrap();
@@ -224,6 +244,10 @@ async fn forged_inventory_transit_loss_label_is_not_a_journal_source() {
 
 #[tokio::test]
 async fn aggregate_origin_budget_rejects_a_real_chain_of_individually_bounded_receipts() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
         review::setup(&pool,false).await;create(&pool,"origin-budget-root",false,false).await.unwrap();
         let policy=Arc::new(Mutex::new(review::Policy::default()));
@@ -245,6 +269,10 @@ async fn aggregate_origin_budget_rejects_a_real_chain_of_individually_bounded_re
 
 #[tokio::test]
 async fn actual_opening_chart_source_is_supported_but_an_opening_label_without_it_is_not() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
         review::setup(&pool,false).await;create(&pool,"opening-source",true,false).await.unwrap();
         assert_eq!(inspect(&pool,"journal-opening-source").await.unwrap().root_kind(),JournalReviewRootKind::OpeningImport);
@@ -259,6 +287,10 @@ async fn actual_opening_chart_source_is_supported_but_an_opening_label_without_i
 
 #[tokio::test]
 async fn every_reversal_requires_its_actual_parent_bound_receipt_not_just_a_real_manual_root() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
         review::setup(&pool,false).await;create(&pool,"reversal-root",false,false).await.unwrap();let policy=Arc::new(Mutex::new(review::Policy::default()));
         run(&pool,policy.clone(),"journal-reversal-root","post-reversal-root",review::post()).await.unwrap();
@@ -272,6 +304,10 @@ async fn every_reversal_requires_its_actual_parent_bound_receipt_not_just_a_real
 
 #[tokio::test]
 async fn actual_secondary_chart_ownership_wins_over_a_genuine_manual_creation_label() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, true).await;
         create(&pool, "secondary-manual", false, true)
@@ -287,6 +323,10 @@ async fn actual_secondary_chart_ownership_wins_over_a_genuine_manual_creation_la
 
 #[tokio::test]
 async fn source_witness_rejects_same_transaction_content_changes_and_another_transaction() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(1, |pool| async move {
         review::setup(&pool, false).await;
         create(&pool, "witness-source", false, false).await.unwrap();
@@ -327,6 +367,10 @@ async fn source_witness_rejects_same_transaction_content_changes_and_another_tra
 
 #[tokio::test]
 async fn committed_source_withdrawal_while_utility_fence_waits_is_seen_before_first_snapshot() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3,|pool|async move{
         review::setup(&pool,false).await;create(&pool,"withdrawal",false,false).await.unwrap();
         let mut writer=pool.raw().begin().await.unwrap();
@@ -345,6 +389,10 @@ async fn global_raw_field_journal_marker_is_same_unit_and_retains_absence() {
         inspect_global_field_journal_finance_source, lock_field_attachment_finance_routing,
     };
     use erpx_finance_server::public::raw_field_journal_marker::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         let id=format!("field-journal-{}", "x".repeat(220));
@@ -387,6 +435,10 @@ async fn global_raw_field_journal_marker_is_same_unit_and_retains_absence() {
 #[tokio::test]
 async fn global_payment_allocation_marker_retains_presence_and_absence() {
     use erpx_finance_server::public::raw_field_payment_allocation_marker::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         let payment=format!("payment-{}","x".repeat(220));
@@ -416,6 +468,10 @@ async fn global_payment_allocation_marker_retains_presence_and_absence() {
 async fn payment_marker_fences_each_source_and_releases_on_conflict() {
     use erpx_finance_server::public::raw_field_payment_allocation_marker::*;
     use sqlx::Acquire;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         let mut blocker_conn=pool.raw().acquire().await.unwrap();let blocker_pid:i32=sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *blocker_conn).await.unwrap();
@@ -440,6 +496,10 @@ async fn payment_marker_fences_each_source_and_releases_on_conflict() {
 #[tokio::test]
 async fn global_raw_field_invoice_marker_retains_presence_and_absence() {
     use erpx_finance_server::public::raw_field_invoice_marker::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         let id=format!("invoice-{}","x".repeat(220));
@@ -459,6 +519,10 @@ async fn global_raw_field_invoice_marker_retains_presence_and_absence() {
 #[tokio::test]
 async fn finance_attachment_target_uses_actual_company_and_record_version() {
     use erpx_finance_server::public::attachment_target_source::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         let company=CompanyId::new("company").unwrap();let foreign=CompanyId::new("foreign").unwrap();
@@ -502,6 +566,10 @@ async fn finance_attachment_target_uses_actual_company_and_record_version() {
 #[tokio::test]
 async fn service_customer_sources_retain_finance_party_lock_across_the_unit() {
     use erpx_finance_server::public::field_service_workspace::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         sqlx::query("INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES('service-lock-customer','company','customer','SERVICE-LOCK','Synthetic customer','THB',0,0)").execute(pool.raw()).await.unwrap();
@@ -546,6 +614,10 @@ async fn payment_receipt_candidates_join_actual_field_invoice_and_revalidate() {
     use erpx_workflow_server::public::record_origin::{
         inspect_payment_origin_candidates, lock_payment_origin_candidate_sources,
     };
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool,false).await;
         let mut tx=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
@@ -621,6 +693,10 @@ async fn payment_receipt_candidates_join_actual_field_invoice_and_revalidate() {
 async fn raw_field_invoice_fence_returns_retryable_conflict_with_actual_writer() {
     use erpx_finance_server::public::raw_field_invoice_marker::lock_raw_field_invoice_marker_sources;
     use sqlx::Acquire;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool,false).await;
         let mut writer_conn=pool.raw().acquire().await.unwrap();let writer_pid:i32=sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *writer_conn).await.unwrap();
@@ -639,6 +715,10 @@ async fn raw_field_invoice_fence_returns_retryable_conflict_with_actual_writer()
 #[tokio::test]
 async fn finance_history_journal_roots_match_book_projection_and_revalidate() {
     use erpx_finance_server::public::attachment_target_source::*;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         // Staged rows exercise Finance's historical root query, not an owner
@@ -707,6 +787,10 @@ async fn initial_history_marker_roots_match_actual_legacy_book_company_rule() {
     use erpx_finance_server::public::attachment_target_source::*;
     use erpx_finance_server::public::initial_history_marker_roots::*;
     use sqlx::Acquire;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move {
         review::setup(&pool,false).await;
         // These mismatched Company examples are staged to prove SQL behavior;
@@ -747,6 +831,10 @@ async fn asset_finance_join_source_matches_actual_asset_ts_left_join() {
     use erpx_finance_server::public::asset_purchase_source::{
         inspect_asset_purchase_finance_join, lock_asset_purchase_finance_source,
     };
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move {
         review::setup(&pool,false).await;
         // The Asset owner image moved to the native Assets read registry. Pin the
@@ -881,6 +969,10 @@ async fn field_finance_history_phases_match_imported_typescript_sources_and_mone
     use erpx_finance_server::public::field_history_money_lines::*;
     use erpx_workflow_server::public::record_origin::lock_field_history_receipt_join_sources;
     use sqlx::Acquire;
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping journal_source_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
         review::setup(&pool,false).await;
         // Oracle is the owner's fixed Rust JSON contract; no TypeScript
