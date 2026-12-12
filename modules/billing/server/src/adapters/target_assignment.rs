@@ -106,58 +106,78 @@ pub async fn read_target_assignment(
 mod tests {
     use super::*;
 
+    // Retained TS owner SQL (adapters/billing_owner_write.rs):
+    // `billing_rd_target_assignment` =
+    //   SELECT * FROM billing_target_assignments WHERE holding_id=$1
+    //   AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1
+    // `selected_target_price` =
+    //   SELECT * FROM billing_target_prices WHERE id=$1 AND effective_month<=$2
+    // TS pg returns BIGINT as string and INTEGER as number, so the Rust
+    // ::text casts and bare INTEGER/TEXT/BOOLEAN selects keep each row field
+    // the same Rust type the TS AssignmentRow/PriceRow carries. The explicit
+    // lists are exactly the TS-mapped columns of each SELECT *.
     #[test]
-    fn target_assignment_sql_matches_ts_billing_rd_target_assignment() {
-        // TS: SELECT * FROM billing_target_assignments WHERE holding_id=$1
-        // AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1.
-        assert!(ASSIGNMENT_SQL.contains("FROM billing_target_assignments"));
-        assert!(ASSIGNMENT_SQL.contains("WHERE holding_id=$1 AND effective_month<=$2"));
-        assert!(ASSIGNMENT_SQL.contains("ORDER BY effective_month DESC LIMIT 1"));
-        // TS pg returns BIGINT as string; the ::text cast keeps the Rust
-        // row field the same String the TS AssignmentRow carries.
-        assert!(ASSIGNMENT_SQL.contains("service_started_at::text service_started_at"));
+    fn target_assignment_sql_is_exact_ts_billing_rd_target_assignment() {
+        assert_eq!(
+            ASSIGNMENT_SQL,
+            "SELECT holding_id,effective_month,price_id,mode,\
+             service_started_at::text service_started_at \
+             FROM billing_target_assignments WHERE holding_id=$1 AND effective_month<=$2 \
+             ORDER BY effective_month DESC LIMIT 1"
+        );
     }
 
     #[test]
-    fn target_assignment_price_sql_matches_ts_selected_target_price() {
-        // TS: SELECT * FROM billing_target_prices WHERE id=$1 AND
-        // effective_month<=$2 (rows[0]; id is the primary key).
-        assert!(ASSIGNED_PRICE_SQL.contains("FROM billing_target_prices"));
-        assert!(ASSIGNED_PRICE_SQL.contains("WHERE id=$1 AND effective_month<=$2"));
+    fn target_assignment_price_sql_is_exact_ts_selected_target_price() {
+        assert_eq!(
+            ASSIGNED_PRICE_SQL,
+            "SELECT id,effective_month,base_monthly_satang::text base_monthly_satang,\
+             included_original_bytes::text included_original_bytes,\
+             storage_satang_per_gb_month::text storage_satang_per_gb_month,\
+             ai_markup_percent,seat_terms_status,included_seats,\
+             seat_monthly_satang::text seat_monthly_satang,storage_allowance_mode,rating_enabled \
+             FROM billing_target_prices WHERE id=$1 AND effective_month<=$2"
+        );
+        // TS takes rows[0] with no ORDER BY/LIMIT; id is the primary key.
         assert!(!ASSIGNED_PRICE_SQL.contains("ORDER BY"));
-        for column in [
-            "base_monthly_satang::text base_monthly_satang",
-            "included_original_bytes::text included_original_bytes",
-            "storage_satang_per_gb_month::text storage_satang_per_gb_month",
-            "seat_monthly_satang::text seat_monthly_satang",
-        ] {
-            assert!(ASSIGNED_PRICE_SQL.contains(column), "{column}");
+        assert!(!ASSIGNED_PRICE_SQL.contains("LIMIT"));
+    }
+
+    #[test]
+    fn target_assignment_sql_select_list_is_exactly_the_mapped_columns() {
+        let assignment_list = ASSIGNMENT_SQL.split(" FROM ").next().expect("FROM");
+        assert_eq!(
+            assignment_list,
+            "SELECT holding_id,effective_month,price_id,mode,\
+             service_started_at::text service_started_at"
+        );
+        // Unmapped billing_target_assignments columns stay out of the read.
+        for column in ["assigned_by", "reason", "created_at"] {
+            assert!(!assignment_list.contains(column), "{column}");
+        }
+        let price_list = ASSIGNED_PRICE_SQL.split(" FROM ").next().expect("FROM");
+        assert_eq!(
+            price_list,
+            "SELECT id,effective_month,base_monthly_satang::text base_monthly_satang,\
+             included_original_bytes::text included_original_bytes,\
+             storage_satang_per_gb_month::text storage_satang_per_gb_month,\
+             ai_markup_percent,seat_terms_status,included_seats,\
+             seat_monthly_satang::text seat_monthly_satang,storage_allowance_mode,rating_enabled"
+        );
+        for column in ["created_at", "created_by"] {
+            assert!(!price_list.contains(column), "{column}");
         }
     }
 
     #[test]
-    fn target_assignment_sql_selects_every_mapped_column() {
-        for column in ["holding_id", "effective_month", "price_id", "mode"] {
-            assert!(ASSIGNMENT_SQL.contains(column), "{column}");
-        }
-        for column in [
-            "id",
-            "ai_markup_percent",
-            "seat_terms_status",
-            "included_seats",
-            "storage_allowance_mode",
-            "rating_enabled",
-        ] {
-            assert!(ASSIGNED_PRICE_SQL.contains(column), "{column}");
-        }
-    }
-
-    #[test]
-    fn target_assignment_sql_binds_key_then_month() {
+    fn target_assignment_sql_binds_key_then_month_exactly_once() {
         for sql in [ASSIGNMENT_SQL, ASSIGNED_PRICE_SQL] {
-            let first = sql.find("$1").expect("$1 bind");
-            let second = sql.find("$2").expect("$2 bind");
-            assert!(first < second, "{sql}");
+            assert_eq!(sql.matches("$1").count(), 1, "{sql}");
+            assert_eq!(sql.matches("$2").count(), 1, "{sql}");
+            assert!(
+                sql.find("$1").expect("$1 bind") < sql.find("$2").expect("$2 bind"),
+                "{sql}"
+            );
         }
     }
 }
