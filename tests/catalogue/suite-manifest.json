@@ -40531,6 +40531,7 @@
         "tests/unit/finance/native-catchall-aging.test.ts",
         "tests/unit/finance/native-catchall-invoices.test.ts",
         "tests/unit/finance/native-catchall-payables.test.ts",
+        "tests/unit/finance/native-catchall-payments.test.ts",
         "tests/unit/finance/native-finance-attachment-version-step.test.ts",
         "tests/unit/finance/native-lane-6-chart-list.test.ts"
       ],
