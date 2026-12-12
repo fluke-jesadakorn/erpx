@@ -149,16 +149,27 @@ fn safe_json(value: &serde_json::Value) -> bool {
 fn text<'a>(r: &'a FinanceInvoiceRow, k: &str) -> Result<&'a str, Error> {
     r.get(k).and_then(|v| v.as_str()).ok_or_else(denied)
 }
-async fn read(
-    c: &mut PgConnection,
-    actor: &FinanceActor,
-    id: &str,
-) -> Result<(FinanceServiceInvoiceWorkspace, String), Error> {
+fn invoice_key(id: &str) -> Result<String, Error> {
     let key = id
         .strip_prefix("field-invoice-")
         .filter(|x| !x.is_empty())
         .ok_or_else(denied)?;
     erpx_platform_shared_server::public::CommandKey::new(key.to_owned())?;
+    Ok(key.to_owned())
+}
+fn terminal_posting_preview(status: Option<&str>) -> Option<serde_json::Value> {
+    match status {
+        Some("voided") => Some(serde_json::json!({"state":"voided"})),
+        Some("no_charge_confirmed") => Some(serde_json::json!({"state":"no-charge-confirmed"})),
+        _ => None,
+    }
+}
+async fn read(
+    c: &mut PgConnection,
+    actor: &FinanceActor,
+    id: &str,
+) -> Result<(FinanceServiceInvoiceWorkspace, String), Error> {
+    let key = invoice_key(id)?;
     let company = actor.company_id.as_str();
     let mut budget = 0;
     let mut header=rows(c,"SELECT (to_jsonb(i)||jsonb_build_object('party_code',p.code,'party_name',p.name,'snapshot_usd_units',s.usd_units::text,'snapshot_source_units',s.amount_units::text,'snapshot_rate_id',s.fx_rate_id))::text FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id LEFT JOIN money_transaction_snapshots s ON s.company_id=i.company_id AND s.source_type='finance_invoice' AND s.source_id=i.id AND s.amount_kind='total' WHERE i.company_id=$1 AND i.id=$2 AND i.kind='receivable' AND i.source_type='field_service' FOR SHARE OF i,p",company,id,&mut budget).await?;
@@ -204,10 +215,9 @@ async fn read(
     let line_history=rows(c,"SELECT jsonb_build_object('source_version',l.source_version,'origin_kind',l.origin_kind,'line_count',count(*),'subtotal_minor',sum(l.subtotal_minor),'tax_minor',sum(l.tax_minor),'created_at',min(l.created_at))::text FROM finance_invoice_line_versions l WHERE l.company_id=$1 AND l.invoice_id=$2 GROUP BY l.source_version,l.origin_kind ORDER BY l.source_version LIMIT 10001",company,id,&mut budget).await?;
     let thai_documents=rows(c,"SELECT jsonb_build_object('id',d.id,'document_number',d.document_number,'document_kind',d.document_kind,'edition',d.edition,'issue_date',d.issue_date)::text FROM finance_issued_thai_documents d WHERE d.company_id=$1 AND d.invoice_id=$2 ORDER BY d.edition LIMIT 10001 FOR SHARE OF d",company,id,&mut budget).await?;
     let customer_receipts=rows(c,"SELECT jsonb_build_object('id',r.id,'document_number',r.document_number,'currency',r.currency,'amount_minor',a.amount_minor,'payment_status',p.status)::text FROM finance_customer_receipts r JOIN finance_payments p ON p.id=r.payment_id AND p.company_id=r.company_id JOIN finance_allocations a ON a.payment_id=p.id AND a.company_id=p.company_id JOIN finance_invoices i ON i.id=a.invoice_id AND i.company_id=a.company_id WHERE i.id=$2 AND i.company_id=$1 ORDER BY r.issued_at,r.id FOR SHARE OF r,p,a,i",company,id,&mut budget).await?;
-    let posting_preview = match invoice.get("status").and_then(|v| v.as_str()) {
-        Some("voided") => serde_json::json!({"state":"voided"}),
-        Some("no_charge_confirmed") => serde_json::json!({"state":"no-charge-confirmed"}),
-        _ => {
+    let posting_preview = match terminal_posting_preview(invoice.get("status").and_then(|v| v.as_str())) {
+        Some(preview) => preview,
+        None => {
             let posted = invoice.get("journal_id").and_then(|v| v.as_str());
             let preview_lines = if let Some(journal) = posted {
                 rows(c,"SELECT jsonb_build_object('id',l.account_id,'debit',l.debit_minor,'credit',l.credit_minor)::text FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=$1 AND l.journal_id=$2 ORDER BY l.ordinal,l.id FOR SHARE OF l,j",company,journal,&mut budget).await?
@@ -344,4 +354,172 @@ pub async fn service_invoice_flow_excluded(
         .into_iter()
         .flatten()
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_shared_server::public::{AssignmentId, CompanyId, HoldingId, UserId};
+
+    fn business(error: Error) -> BusinessError {
+        match error {
+            PgTransactionError::Business(e) => e,
+            PgTransactionError::Persistence(_) => panic!("expected business error"),
+        }
+    }
+    fn workspace(kind: &str) -> CurrentFinanceServiceInvoiceWorkspace {
+        let mut invoice = FinanceInvoiceRow::new();
+        invoice.insert("kind".into(), serde_json::json!(kind));
+        CurrentFinanceServiceInvoiceWorkspace {
+            actor: FinanceActor {
+                user_id: UserId::new("user-1").unwrap(),
+                holding_id: HoldingId::new("holding-1").unwrap(),
+                company_id: CompanyId::new("company").unwrap(),
+                assignment_id: AssignmentId::new("assignment-1").unwrap(),
+            },
+            id: "field-invoice-billing-key-1".into(),
+            unit: ("database".into(), 7, "42".into(), "start".into()),
+            data: FinanceServiceInvoiceWorkspace {
+                invoice,
+                allocations: Vec::new(),
+                lines: Vec::new(),
+                line_history: Vec::new(),
+                thai_documents: Vec::new(),
+                customer_receipts: Vec::new(),
+                options: FinanceInvoiceOptions {
+                    charts: Vec::new(),
+                    accounts: Vec::new(),
+                    periods: Vec::new(),
+                    parties: Vec::new(),
+                    invoices: Vec::new(),
+                },
+                source: FinanceServiceInvoiceSource {
+                    release_id: "field-billing-billing-key-1".into(),
+                    order_id: "order-1".into(),
+                    command_key: "billing-key-1".into(),
+                    actor_id: "author".into(),
+                    currency: "THB".into(),
+                    amount_units: "10000".into(),
+                    usd_units: "10000".into(),
+                    fx_rate_id: None,
+                    used_latest_fallback: false,
+                },
+                posting_preview: serde_json::Value::Null,
+            },
+            digest: "digest".into(),
+        }
+    }
+
+    #[test]
+    fn field_service_invoice_denied_and_limited_pin_wire_codes() {
+        // Foreign, unsupported and malformed sources share one hidden 404.
+        let denied = business(denied());
+        assert_eq!(denied.kind, FailureKind::NotFound);
+        assert_eq!(denied.code, "INVOICE_NOT_FOUND");
+        assert_eq!(denied.message, "Invoice not found in this company.");
+        let limited = business(limited());
+        assert_eq!(limited.kind, FailureKind::Unavailable);
+        assert_eq!(limited.code, "FINANCE_INVOICE_READ_LIMIT");
+        assert_eq!(
+            limited.message,
+            "The invoice workspace exceeds this bounded read."
+        );
+        assert_eq!(LIMIT, 2 * 1024 * 1024);
+    }
+
+    #[test]
+    fn field_service_invoice_key_requires_prefix_and_valid_command_key() {
+        assert_eq!(
+            invoice_key("field-invoice-billing-key-1").unwrap(),
+            "billing-key-1"
+        );
+        // Missing prefix or empty remainder is hidden as not found.
+        for id in ["field-invoice-", "invoice-billing-key-1", "billing-key-1"] {
+            let error = business(invoice_key(id).unwrap_err());
+            assert_eq!(error.code, "INVOICE_NOT_FOUND", "{id}");
+        }
+        // The retained CommandKey bounds (8..=180, restricted alphabet) apply.
+        for id in ["field-invoice-short", "field-invoice-bad key!!"] {
+            let error = business(invoice_key(id).unwrap_err());
+            assert_eq!(error.code, "COMMAND_KEY_REQUIRED", "{id}");
+        }
+    }
+
+    #[test]
+    fn field_service_invoice_safe_json_pins_max_safe_integer() {
+        // Retained TS transport bound: Number.MAX_SAFE_INTEGER, checked
+        // exactly for integers rather than through a rounding f64 cast.
+        let max = 9_007_199_254_740_991i64;
+        assert!(safe_json(&serde_json::json!(max)));
+        assert!(safe_json(&serde_json::json!(-max)));
+        assert!(safe_json(&serde_json::json!(0)));
+        assert!(!safe_json(&serde_json::json!(max + 1)));
+        assert!(!safe_json(&serde_json::json!(-max - 1)));
+        assert!(!safe_json(&serde_json::Value::Number(
+            serde_json::Number::from(9_007_199_254_740_992u64)
+        )));
+        assert!(!safe_json(&serde_json::Value::Number(
+            serde_json::Number::from(9_007_199_254_740_993u64)
+        )));
+        assert!(!safe_json(&serde_json::Value::Number(
+            serde_json::Number::from(u64::MAX)
+        )));
+        assert!(!safe_json(&serde_json::json!(i64::MIN)));
+        // Fractional owner facts inside the bound stay readable.
+        assert!(safe_json(&serde_json::json!(13.75)));
+        assert!(!safe_json(&serde_json::json!(1e20)));
+        // The bound applies recursively to every nested number.
+        assert!(safe_json(
+            &serde_json::json!({"a": [1, "x", true, null, {"b": max}]})
+        ));
+        assert!(!safe_json(&serde_json::json!({"a": [max + 1]})));
+        assert!(!safe_json(&serde_json::json!([{"b": -max - 1}])));
+        assert!(safe_json(&serde_json::json!("text")));
+        assert!(safe_json(&serde_json::Value::Null));
+    }
+
+    #[test]
+    fn field_service_invoice_terminal_preview_matches_ts_states() {
+        // Retained TS document preview: voided and no-charge-confirmed are
+        // terminal states decided before any posted or draft line reads.
+        assert_eq!(
+            terminal_posting_preview(Some("voided")),
+            Some(serde_json::json!({"state":"voided"}))
+        );
+        assert_eq!(
+            terminal_posting_preview(Some("no_charge_confirmed")),
+            Some(serde_json::json!({"state":"no-charge-confirmed"}))
+        );
+        for status in [None, Some("draft"), Some("posted"), Some("paid")] {
+            assert_eq!(terminal_posting_preview(status), None, "{status:?}");
+        }
+    }
+
+    #[test]
+    fn field_service_invoice_text_hides_missing_and_non_string_fields() {
+        let mut row = FinanceInvoiceRow::new();
+        row.insert("id".into(), serde_json::json!("chart-1"));
+        row.insert("version".into(), serde_json::json!(3));
+        assert_eq!(text(&row, "id").unwrap(), "chart-1");
+        for key in ["missing", "version"] {
+            let error = business(text(&row, key).unwrap_err());
+            assert_eq!(error.code, "INVOICE_NOT_FOUND", "{key}");
+        }
+    }
+
+    #[test]
+    fn field_service_invoice_payment_evidence_requires_payable_kind() {
+        // Field workspaces are owned receivables, so supplier payment
+        // evidence is refused with the retained 422 decision.
+        let error = workspace("receivable")
+            .require_payment_evidence()
+            .unwrap_err();
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "PAYABLE_REQUIRED");
+        assert_eq!(error.message, "Payment slips belong to supplier bills.");
+        assert!(workspace("payable").require_payment_evidence().is_ok());
+        assert!(workspace("Receivable")
+            .require_payment_evidence()
+            .is_err());
+    }
 }
