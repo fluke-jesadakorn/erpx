@@ -58,6 +58,42 @@ fn conflict() -> BusinessError {
     )
 }
 
+/// TS `finance_guard_asset_version` binds id, company, version AND status;
+/// the row lock alone is not the guard.
+pub(crate) fn asset_guard_matches(current: Option<&(i64, String)>, asset: &Asset) -> bool {
+    matches!(current, Some((version, status)) if *version == asset.version && *status == asset.status)
+}
+
+/// TS `finance_guard_asset_disposal_draft` binds id, company, the literal
+/// `status='draft'`, and version.
+pub(crate) fn disposal_guard_matches(current: Option<&(i64, String)>, disposal: &Disposal) -> bool {
+    matches!(current, Some((version, status)) if *version == disposal.version && status == "draft")
+}
+
+/// TS `commitDepreciation` re-asserts `finance_guard_asset_policy_absent`
+/// then `finance_guard_asset_draft_disposal_absent` in the commit batch,
+/// after the asset guard. Same codes the application raises pre-commit.
+pub(crate) fn depreciation_guard_error(
+    policy_exists: bool,
+    draft_disposal_exists: bool,
+) -> Option<BusinessError> {
+    if policy_exists {
+        return Some(BusinessError::new(
+            FailureKind::Conflict,
+            "ASSET_POLICY_OWNER_REQUIRED",
+            "Prepare and independently approve depreciation through the asset's reviewed book policies.",
+        ));
+    }
+    if draft_disposal_exists {
+        return Some(BusinessError::new(
+            FailureKind::Conflict,
+            "ASSET_DISPOSAL_PENDING",
+            "Decide the prepared disposal before changing depreciation.",
+        ));
+    }
+    None
+}
+
 /// Receipt fingerprint: sha256 of `{key,operation,recordId,input}` JSON,
 /// identical to the in-memory ports and to the `request_hash` written by
 /// the owner-write receipt ledger.
@@ -512,25 +548,27 @@ impl PgAssetAccountingPorts {
         Ok(())
     }
 
-    /// Row-version guard realized on the unit connection (the TS
-    /// `assetGuards` lock + version assertion): the row is locked
-    /// `FOR UPDATE` and its version must still equal the prepared fact.
+    /// Row guard realized on the unit connection (the TS `assetGuards`
+    /// lock + `finance_guard_asset_version`): the row is locked
+    /// `FOR UPDATE` and its version AND status must still equal the
+    /// prepared fact.
     async fn guard_asset(
         connection: &mut PgConnection,
         actor: &AssetAccountingActor,
         asset: &Asset,
     ) -> Result<(), BusinessError> {
-        let current: Option<i64> = sqlx::query_scalar(
-            "SELECT version FROM finance_assets WHERE id=$1 AND company_id=$2 FOR UPDATE",
+        let current: Option<(i64, String)> = sqlx::query_scalar(
+            "SELECT version,status FROM finance_assets WHERE id=$1 AND company_id=$2 FOR UPDATE",
         )
         .bind(&asset.id)
         .bind(&actor.company_id)
         .fetch_optional(&mut *connection)
         .await
         .map_err(|_| unavailable())?;
-        match current {
-            Some(version) if version == asset.version => Ok(()),
-            _ => Err(changed()),
+        if asset_guard_matches(current.as_ref(), asset) {
+            Ok(())
+        } else {
+            Err(changed())
         }
     }
 
@@ -539,17 +577,18 @@ impl PgAssetAccountingPorts {
         actor: &AssetAccountingActor,
         disposal: &Disposal,
     ) -> Result<(), BusinessError> {
-        let current: Option<i64> = sqlx::query_scalar(
-            "SELECT version FROM finance_asset_disposals WHERE id=$1 AND company_id=$2 FOR UPDATE",
+        let current: Option<(i64, String)> = sqlx::query_scalar(
+            "SELECT version,status FROM finance_asset_disposals WHERE id=$1 AND company_id=$2 FOR UPDATE",
         )
         .bind(&disposal.id)
         .bind(&actor.company_id)
         .fetch_optional(&mut *connection)
         .await
         .map_err(|_| unavailable())?;
-        match current {
-            Some(version) if version == disposal.version => Ok(()),
-            _ => Err(changed()),
+        if disposal_guard_matches(current.as_ref(), disposal) {
+            Ok(())
+        } else {
+            Err(changed())
         }
     }
 
@@ -663,7 +702,12 @@ impl AssetAccountingPorts for PgAssetAccountingPorts {
             if let Some(mut connection) = slot.take() {
                 match &outcome {
                     Ok(_) => {
-                        let _ = sqlx::query("COMMIT").execute(&mut *connection).await;
+                        // A failed COMMIT (e.g. a serializable abort) must
+                        // not report success for work that did not persist.
+                        sqlx::query("COMMIT")
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
                     }
                     Err(_) => {
                         let _ = sqlx::query("ROLLBACK").execute(&mut *connection).await;
@@ -1184,6 +1228,30 @@ impl AssetAccountingPorts for PgAssetAccountingPorts {
                     return Err(unavailable());
                 };
                 Self::guard_asset(&mut **connection, &facts.actor, &facts.asset).await?;
+                // TS commit batch re-asserts the policy-absent and
+                // draft-disposal-absent guards after the asset guard, so a
+                // policy edition or draft disposal landing after the
+                // application's pre-checks still blocks the commit.
+                let policy_exists: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM finance_asset_policy_editions \
+                     WHERE asset_id=$1 AND status IN ('active','superseded'))",
+                )
+                .bind(&facts.id)
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(|_| unavailable())?;
+                let draft_disposal_exists: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM finance_asset_disposals \
+                     WHERE asset_id=$1 AND status='draft')",
+                )
+                .bind(&facts.id)
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(|_| unavailable())?;
+                if let Some(error) = depreciation_guard_error(policy_exists, draft_disposal_exists)
+                {
+                    return Err(error);
+                }
             }
             let input = input_json(&facts.input);
             self.execute_plan(
@@ -1539,6 +1607,58 @@ mod tests {
         assert_eq!(err.code, "IDEMPOTENCY_CONFLICT");
         let other = preflight_hash("k", "finance.asset.create", "asset-k", &json!({"a": 2}));
         assert_ne!(other, hash);
+    }
+
+    #[test]
+    fn guards_require_status_as_well_as_version() {
+        let asset = asset();
+        let hit = (asset.version, asset.status.clone());
+        assert!(asset_guard_matches(Some(&hit), &asset));
+        assert!(!asset_guard_matches(
+            Some(&(asset.version, "in_service".to_owned())),
+            &asset
+        ));
+        assert!(!asset_guard_matches(
+            Some(&(asset.version + 1, asset.status.clone())),
+            &asset
+        ));
+        assert!(!asset_guard_matches(None, &asset));
+
+        let disposal = Disposal {
+            id: "asset-disposal-k6".to_owned(),
+            asset_id: "asset-1".to_owned(),
+            company_id: "company-1".to_owned(),
+            asset_version: 1,
+            period_id: "p1".to_owned(),
+            entry_date: "2026-03-01".to_owned(),
+            proceeds_minor: 1000,
+            proceeds_account_id: None,
+            gain_account_id: "acc-gain".to_owned(),
+            loss_account_id: "acc-loss".to_owned(),
+            status: "draft".to_owned(),
+            created_by: "user-1".to_owned(),
+            version: 1,
+        };
+        assert!(disposal_guard_matches(
+            Some(&(1, "draft".to_owned())),
+            &disposal
+        ));
+        assert!(!disposal_guard_matches(
+            Some(&(1, "posted".to_owned())),
+            &disposal
+        ));
+        assert!(!disposal_guard_matches(None, &disposal));
+    }
+
+    #[test]
+    fn depreciation_guards_match_ts_commit_order_and_codes() {
+        assert!(depreciation_guard_error(false, false).is_none());
+        let policy = depreciation_guard_error(true, true).unwrap();
+        assert_eq!(policy.code, "ASSET_POLICY_OWNER_REQUIRED");
+        assert_eq!(policy.kind, FailureKind::Conflict);
+        let pending = depreciation_guard_error(false, true).unwrap();
+        assert_eq!(pending.code, "ASSET_DISPOSAL_PENDING");
+        assert_eq!(pending.kind, FailureKind::Conflict);
     }
 
     struct AllowAll;
