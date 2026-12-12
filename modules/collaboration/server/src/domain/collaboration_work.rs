@@ -302,7 +302,14 @@ pub fn action_work(row: &ActionWorkInput, user: &str, can_review: bool) -> Actio
         kind: "collaboration_action",
         title: row.title.clone(),
         detail: format!("{} · {}", row.source_type, row.source_id),
-        href: "/field-service/collaboration",
+        // Native field cards link to the field surface, matching the native
+        // notification target; legacy cards keep the retained `/collaboration`
+        // href from `collaborationActionWork`.
+        href: if row.source_type == "field_service_order" {
+            "/field-service/collaboration"
+        } else {
+            "/collaboration"
+        },
         status: row.status.clone(),
         updated_at: row.updated_at,
         due_at: row.due_at,
@@ -625,5 +632,81 @@ mod export_tests {
             sha256_hex("abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+}
+
+#[cfg(test)]
+mod action_work_tests {
+    use super::*;
+
+    fn input(source_type: &str) -> ActionWorkInput {
+        ActionWorkInput {
+            id: "card-1".into(),
+            title: "Call the customer".into(),
+            source_type: source_type.into(),
+            source_id: "ticket-1".into(),
+            status: "open".into(),
+            owner_id: "user-1".into(),
+            created_by: "user-2".into(),
+            owner_eligible: 1,
+            due_at: 1730000000000,
+            updated_at: 1720000000000,
+        }
+    }
+
+    #[test]
+    fn legacy_action_work_keeps_the_retained_collaboration_href() {
+        // Retained `collaborationActionWork` always links legacy cards to
+        // `/collaboration`, whatever the (non-field) source type.
+        for source_type in ["support_ticket", "commerce_order"] {
+            let row = input(source_type);
+            assert_eq!(
+                serde_json::to_value(action_work(&row, "user-1", false)).unwrap(),
+                serde_json::json!({
+                    "id": "card-1",
+                    "type": "collaboration_action",
+                    "title": "Call the customer",
+                    "detail": format!("{source_type} · ticket-1"),
+                    "href": "/collaboration",
+                    "status": "open",
+                    "updatedAt": 1720000000000_i64,
+                    "dueAt": 1730000000000_i64,
+                    "queue": "todo",
+                    "canAct": true,
+                    "responsibleQueue": "Assigned action owner",
+                    "nextAction": "Complete with evidence",
+                    "blocker": null,
+                    "relationships": ["assigned"],
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn field_action_work_keeps_the_native_field_href() {
+        // Native field cards are owned by the field surface, whose retained
+        // notification target is `/field-service/collaboration`.
+        let work = action_work(&input("field_service_order"), "user-1", false);
+        assert_eq!(work.href, "/field-service/collaboration");
+        assert_eq!(work.detail, "field_service_order · ticket-1");
+        assert_eq!(work.queue, "todo");
+        assert!(work.can_act);
+    }
+
+    #[test]
+    fn ineligible_legacy_action_work_waits_with_the_retained_blocker() {
+        let mut row = input("support_ticket");
+        row.owner_eligible = 0;
+        row.created_by = "user-1".into();
+        let work = action_work(&row, "user-1", false);
+        assert_eq!(work.href, "/collaboration");
+        assert_eq!(work.queue, "waiting");
+        assert!(!work.can_act);
+        assert_eq!(work.next_action, "Review routing and source context");
+        assert_eq!(
+            work.blocker,
+            Some("Assigned owner is no longer eligible; reviewer reassignment is required")
+        );
+        assert_eq!(work.relationships, vec!["requested"]);
     }
 }
