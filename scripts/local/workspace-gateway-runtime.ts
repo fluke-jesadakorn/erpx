@@ -501,6 +501,7 @@ const server = createServer(async (req, res) => {
         else if (cutover === "assignment-selection") nativeApiError(res, 503, "NATIVE_ASSIGNMENTS_UNAVAILABLE", "The native assignment selection service is unavailable.");
         else if (cutover === "request-preview") nativeRequestPreviewUnavailable(res);
         else if (cutover === "member-profile") nativeMemberProfileUnavailable(res);
+        else if (cutover === "member-profile-view") nativeMemberProfileUnavailable(res);
         else if (cutover === "guided-intake") nativeGuidedIntakeUnavailable(res);
         else if (cutover === "handover-ack") nativeHandoverAckUnavailable(res);
         else if (cutover === "supplier-bill-policy") nativeSupplierBillPolicyUnavailable(res);
@@ -517,7 +518,7 @@ const server = createServer(async (req, res) => {
         else nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry is unavailable.");
       } else {
         await proxyNativeApi({ base: nativeBase, environment, req, res, url: nativeUrl, workspace: cutover && scoped ? scoped.workspace : undefined,
-          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "commerce-order-transition" || cutover === "commerce-order-reservations" || cutover === "commerce-sales-service-products" || cutover === "commerce-posting-setup" || cutover === "request-preview" || cutover === "handover-ack" || cutover === "supplier-bill-policy" || cutover === "guided-intake" || cutover === "member-profile" ? cutover : undefined,
+          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "commerce-order-transition" || cutover === "commerce-order-reservations" || cutover === "commerce-sales-service-products" || cutover === "commerce-posting-setup" || cutover === "request-preview" || cutover === "handover-ack" || cutover === "supplier-bill-policy" || cutover === "guided-intake" || cutover === "member-profile" || cutover === "member-profile-view" ? cutover : undefined,
           requiresSession: (cutover === "routine-templates" || cutover === "routine-schedules") && ["GET", "HEAD"].includes(req.method ?? ""),
           recordAction: cutover === "record-action", routineCommand: cutover === "routine-command", qualityRead: cutover === "quality-read", qualityCommand: cutover === "quality-command", qualityMissing: cutover === "quality-missing" });
       }

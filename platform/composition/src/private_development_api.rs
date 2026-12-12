@@ -5144,6 +5144,7 @@ async fn assemble_checked(
         let mut pos_startup_facts_targets = Vec::new();
         let mut pos_checkout_return_targets = Vec::new();
         let mut member_profile_targets = Vec::new();
+        let mut member_profile_view_targets = Vec::new();
         let mut wf1a7_targets: Vec<(String, String, String)> = Vec::new();
         let mut runtime_native_targets = Vec::new();
         let mut runtime_company_pools: std::collections::BTreeMap<
@@ -8596,6 +8597,25 @@ async fn assemble_checked(
                         )),
                     },
                 );
+                member_profile_view_targets.push(
+                    erpx_organization_server::public::member_profile_view::MemberProfileViewHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        backend: Arc::new(crate::member_profile_view_http::MemberProfileViewBackend::new(
+                            config.policy.clone(),
+                            Arc::new(FinanceJournalReadScopeHeaders),
+                            Arc::new(crate::member_profile_view_http::MemberProfileViewService::new(
+                                authorizer.clone(),
+                                crate::member_profile_view_http::MemberProfileViewConfiguration::new(
+                                    holding.registration.holding_id.clone(),
+                                    company.clone(),
+                                ),
+                                Arc::new(SharedClock(clock.clone())),
+                                pools[0].clone(),
+                            )),
+                        )),
+                    },
+                );
                 billing_evidence_targets.push(
                     erpx_billing_server::public::target_evidence_http::BillingTargetEvidenceHttpTarget {
                         host: holding.host.clone(),
@@ -9940,6 +9960,14 @@ async fn assemble_checked(
                     member_profile_targets,
                 )
                 .map_err(|_| "PRIVATE_API_MEMBER_PROFILE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !member_profile_view_targets.is_empty() {
+            router = router.merge(
+                erpx_organization_server::public::member_profile_view::member_profile_view_router(
+                    member_profile_view_targets,
+                )
+                .map_err(|_| "PRIVATE_API_MEMBER_PROFILE_VIEW_CONFIGURATION_INVALID")?,
             );
         }
         if !pos_targets.is_empty() {

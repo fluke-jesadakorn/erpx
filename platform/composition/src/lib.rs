@@ -255,6 +255,8 @@ pub mod marketing;
 pub mod marketing_read;
 #[cfg(feature = "existing-business")]
 pub mod member_profile_http;
+#[cfg(feature = "existing-business")]
+pub mod member_profile_view_http;
 pub mod operations;
 pub mod guided_intake;
 pub mod assistant;

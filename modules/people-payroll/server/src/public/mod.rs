@@ -116,3 +116,11 @@ pub mod native_r3_explorer_detail;
 pub mod native_r3_leave_admin;
 
 pub mod assistant_quota_sql;
+
+/// Caller-unit read plans shared with composition bindings
+/// (Organization member-profile view `work` port).
+pub mod native_read_sql {
+    pub use crate::adapters::native_read_sql::{
+        NativeReadStatement, RD_PROFILE_WORK_MEMBER, read_statement,
+    };
+}

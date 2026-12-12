@@ -347,6 +347,12 @@ pub mod inbox_post_http;
 
 pub mod beta_http;
 
+/// One-post view projection shared with composition bindings
+/// (Organization member-profile view `posts` port).
+pub mod beta_reads {
+    pub use crate::domain::beta_reads::assemble_post_view;
+}
+
 pub mod daily_plan_http;
 
 pub mod executive_report_http;

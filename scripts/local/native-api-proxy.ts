@@ -267,7 +267,7 @@ function provisionPreconditions(headers: IncomingHttpHeaders): IncomingHttpHeade
   };
 }
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; brandingBrowser?: boolean; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "commerce-order-transition" | "commerce-order-reservations" | "commerce-sales-service-products" | "commerce-posting-setup" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; brandingBrowser?: boolean; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "commerce-order-transition" | "commerce-order-reservations" | "commerce-sales-service-products" | "commerce-posting-setup" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile" | "member-profile-view"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const requestPath = (options.url ?? req.url ?? "/").split("?")[0];
   const leaveSummaryBase = (environment ?? process.env).ERPX_DEV_LEAVE_SUMMARY_API;
@@ -281,6 +281,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (contextGuard === "request-preview") return nativeRequestPreviewUnavailable(res);
     if (contextGuard === "handover-ack") return nativeHandoverAckUnavailable(res);
     if (contextGuard === "member-profile") return nativeMemberProfileUnavailable(res);
+    if (contextGuard === "member-profile-view") return nativeMemberProfileUnavailable(res);
     if (contextGuard === "guided-intake") return nativeGuidedIntakeUnavailable(res);
     if (contextGuard === "supplier-bill-policy") return nativeSupplierBillPolicyUnavailable(res);
     if (contextGuard === "quotation-summary") return nativeApiError(res, 503, "SALES_UNAVAILABLE", "The quotation count is unavailable.");

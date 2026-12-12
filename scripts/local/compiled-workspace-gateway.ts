@@ -7,7 +7,7 @@ import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { proxyOperatorReadiness, readinessPath } from './native-api-proxy';
 import { nativeApiError, nativeBrandingBrowserUnavailable, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingBrandingBrowserRoute, respondToBrandingBrowserMethod, holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { holdingBrandingBrowserRoute, respondToBrandingBrowserMethod, holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingMemberProfileViewPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -317,6 +317,16 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
         if (!config!.api) return nativeMemberProfileUnavailable(res);
         void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
           url: action.url, workspace: action.workspace, contextGuard: 'member-profile' })
+          .catch(() => unavailable(res));
+        return;
+      }
+      if (isHoldingMemberProfileViewPath(action.url, actionSlug) && (req.method === 'GET' || req.method === 'HEAD')) {
+        if (holdingHostForHost(req.headers.host)?.holdingSlug !== actionSlug) {
+          return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+        }
+        if (!config!.api) return nativeMemberProfileUnavailable(res);
+        void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
+          url: action.url, workspace: action.workspace, contextGuard: 'member-profile-view' })
           .catch(() => unavailable(res));
         return;
       }
