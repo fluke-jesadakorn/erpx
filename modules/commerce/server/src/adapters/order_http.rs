@@ -9,8 +9,9 @@
 use crate::adapters::receipt_http::{allowed, optional_date, optional_text, parse_milli};
 use crate::domain::fulfillment::ServiceCompletionLineInput;
 use crate::domain::order::{
-    LINES_LIMIT, OrderAction, OrderKind, SAVE_LINES_LIMIT, SaveOrderInput, SaveOrderLineInput,
-    request_invalid, source_invalid, valid_date,
+    LINES_LIMIT, OrderAction, OrderKind, ReservationInput, SAVE_LINES_LIMIT,
+    SaveOrderInput, SaveOrderLineInput, parse_stock_reservation, request_invalid, source_invalid,
+    valid_date,
 };
 use crate::domain::receipt::MAX_SAFE;
 use crate::domain::sales_delivery::{
@@ -140,6 +141,32 @@ pub trait CommerceOrderHttpBackend: Send + Sync {
     ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
         Box::pin(async { Err(missing()) })
     }
+
+    /// `commerce.stock.reserve` successor of TS `changeOrderReservation`.
+    /// The default fails closed so an existing backend without the
+    /// reservation mount cannot reserve or release stock; composition
+    /// overrides this with the session, `inventory.prepare` permission,
+    /// scope resolution and the crate reservation service in one unit.
+    fn change_reservation<'a>(
+        &'a self,
+        _request: CommerceOrderReservationHttpRequest<'a>,
+    ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+        Box::pin(async { Err(missing()) })
+    }
+}
+
+/// Exact decoded stock-reservation request for
+/// `POST …/commerce/orders/{order_id}/reservations` (`commerce.stock.reserve`).
+/// The command is built from the bounded body plus the request's
+/// Idempotency-Key and order path; composition resolves the session,
+/// `inventory.prepare` permission and scope in its override.
+pub struct CommerceOrderReservationHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub order_id: String,
+    pub idempotency_key: String,
+    pub input: ReservationInput,
 }
 
 pub struct CommerceOrderHttpTarget {
@@ -659,6 +686,63 @@ impl CommerceOrderHttpState {
                     idempotency_key: key.as_str().to_owned(),
                     input,
                 },
+            })
+            .await?;
+        if !valid_save_receipt(&response.data) || !response.context.is_object() {
+            return Err(source_invalid());
+        }
+        Ok(response.value())
+    }
+
+    /// Exact POST handler for `commerce.stock.reserve`, used by the Router
+    /// and owner tests.
+    pub async fn change_reservation(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        order_id: &str,
+        query: Option<&str>,
+        body: &[u8],
+    ) -> Response {
+        match self
+            .change_reservation_inner(headers, holding_slug, order_id, query, body)
+            .await
+        {
+            Ok(value) => bounded(value),
+            Err(error) => error_response(error),
+        }
+    }
+
+    async fn change_reservation_inner(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        order_id: &str,
+        query: Option<&str>,
+        body: &[u8],
+    ) -> Result<Value, BusinessError> {
+        if query.is_some_and(|value| !value.is_empty()) {
+            return Err(request_invalid());
+        }
+        let target = self.target(headers, holding_slug)?;
+        Self::content_type(headers)?;
+        let key = Self::command_key(headers)?;
+        let order_id = Self::order_id(order_id)?;
+        if body.len() > BODY_LIMIT {
+            return Err(request_invalid());
+        }
+        let value: Value = serde_json::from_slice(body).map_err(|_| request_invalid())?;
+        let input = parse_stock_reservation(&value)?;
+        let response = target
+            .target
+            .backend
+            .change_reservation(CommerceOrderReservationHttpRequest {
+                host: target.host,
+                holding_slug: &target.target.holding_slug,
+                headers,
+                order_id,
+                idempotency_key: key.as_str().to_owned(),
+                input,
             })
             .await?;
         if !valid_save_receipt(&response.data) || !response.context.is_object() {
@@ -1335,6 +1419,10 @@ pub fn commerce_order_http_router_with_origin_policy_and_sales_delivery(
             post(transition_handler),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/commerce/orders/{order_id}/reservations",
+            post(reservation_handler),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/commerce/orders/{order_id}/fulfill",
             post(fulfill_handler),
         )
@@ -1469,6 +1557,21 @@ async fn save_update_handler(
             parts.uri.query(),
             &body,
         )
+        .await
+}
+
+async fn reservation_handler(
+    State(state): State<Arc<CommerceOrderHttpState>>,
+    Path((slug, order_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let body = match to_bytes(body, BODY_LIMIT + 1).await {
+        Ok(body) => body,
+        Err(_) => return error_response(request_invalid()),
+    };
+    state
+        .change_reservation(&parts.headers, &slug, &order_id, parts.uri.query(), &body)
         .await
 }
 
@@ -1612,6 +1715,52 @@ mod tests {
                     context: serde_json::json!({"userId":"user"}),
                 })
             })
+        }
+
+        fn change_reservation<'a>(
+            &'a self,
+            request: CommerceOrderReservationHttpRequest<'a>,
+        ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push(format!(
+                    "reservation|{}|{}|{}|{}|{}|{}|{}|{}",
+                    request.host,
+                    request.holding_slug,
+                    request.order_id,
+                    request.idempotency_key,
+                    request.input.action.as_str(),
+                    request.input.expected_version,
+                    request.input.line_id,
+                    request.input.quantity_milli
+                ));
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                Ok(CommerceOrderHttpResponse {
+                    data: if self.bad {
+                        serde_json::json!({"id": request.order_id})
+                    } else {
+                        serde_json::json!({
+                            "id": request.order_id,
+                            "version": request.input.expected_version + 1
+                        })
+                    },
+                    context: serde_json::json!({"userId":"user"}),
+                })
+            })
+        }
+    }
+
+    /// Backend without the reservation override: the trait default must
+    /// fail closed on the reservations route.
+    struct Bare;
+
+    impl CommerceOrderHttpBackend for Bare {
+        fn execute<'a>(
+            &'a self,
+            _request: CommerceOrderHttpRequest<'a>,
+        ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+            Box::pin(async { Err(missing()) })
         }
     }
 
@@ -2253,5 +2402,117 @@ mod tests {
         .await;
         assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
         assert!(seen.lock().unwrap().is_empty());
+    }
+
+    const RESERVE_BODY: &str = r#"{"expectedVersion":2,"action":"reserve","lineId":"line-1","quantity":"1.5","expiresAt":1767225600000,"reason":"Hold for customer delivery"}"#;
+    const RELEASE_BODY: &str = r#"{"expectedVersion":3,"action":"release","lineId":"line-1","quantity":"0.5","reason":"Customer reduced the order"}"#;
+
+    #[tokio::test]
+    async fn reservation_success_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router(vec![target(
+            "acme.example.test",
+            "acme",
+            seen.clone(),
+            None,
+            false,
+        )])
+        .unwrap();
+        let addr = server(router).await;
+        let route = "/api/v1/holdings/acme/commerce/orders/order-1/reservations";
+
+        let (status, body, headers) = http(
+            addr,
+            post(route, "acme.example.test", None, Some("reserve-key-0001"), RESERVE_BODY),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"id":"order-1","version":3}}))
+        );
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+
+        let (status, body, _) = http(
+            addr,
+            post(route, "acme.example.test", Some("https://acme.example.test"), Some("release-key-0001"), RELEASE_BODY),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"id":"order-1","version":4}}))
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "reservation|acme.example.test|acme|order-1|reserve-key-0001|reserve|2|line-1|1500",
+                "reservation|acme.example.test|acme|order-1|release-key-0001|release|3|line-1|500",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn reservation_rejections_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router(vec![target(
+            "acme.example.test",
+            "acme",
+            seen.clone(),
+            None,
+            false,
+        )])
+        .unwrap();
+        let addr = server(router).await;
+        let route = "/api/v1/holdings/acme/commerce/orders/order-1/reservations";
+        const REQUEST_INVALID: &str = r#"{"error":{"code":"COMMERCE_ORDER_REQUEST_INVALID","message":"Use one bounded Commerce order request."}}"#;
+
+        // Bad milli precision, unknown action, short reason, extra key and
+        // a zero expected version all fail at the TS-schema transport parse.
+        for bad in [
+            r#"{"expectedVersion":2,"action":"reserve","lineId":"line-1","quantity":"1.0001","expiresAt":1767225600000,"reason":"Hold for customer delivery"}"#,
+            r#"{"expectedVersion":2,"action":"hold","lineId":"line-1","quantity":"1","reason":"Hold for customer delivery"}"#,
+            r#"{"expectedVersion":2,"action":"reserve","lineId":"line-1","quantity":"1","reason":"no"}"#,
+            r#"{"expectedVersion":2,"action":"reserve","lineId":"line-1","quantity":"1","reason":"Hold for customer delivery","extra":1}"#,
+            r#"{"expectedVersion":0,"action":"reserve","lineId":"line-1","quantity":"1","reason":"Hold for customer delivery"}"#,
+        ] {
+            let (status, body, _) = http(
+                addr,
+                post(route, "acme.example.test", None, Some("reserve-key-0002"), bad),
+            )
+            .await;
+            assert_eq!((status, body.as_str()), (422, REQUEST_INVALID), "{bad}");
+        }
+
+        // Missing Idempotency-Key is the command-key transport error.
+        let (status, body, _) = http(addr, post(route, "acme.example.test", None, None, RESERVE_BODY)).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}))
+        );
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn reservation_default_backend_fails_closed() {
+        let router = commerce_order_http_router(vec![CommerceOrderHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(Bare),
+        }])
+        .unwrap();
+        let addr = server(router).await;
+        let route = "/api/v1/holdings/acme/commerce/orders/order-1/reservations";
+        let (status, body, _) = http(
+            addr,
+            post(route, "acme.example.test", None, Some("reserve-key-0003"), RESERVE_BODY),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (404, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#)
+        );
     }
 }

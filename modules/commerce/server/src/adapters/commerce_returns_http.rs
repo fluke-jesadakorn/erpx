@@ -32,9 +32,19 @@ pub struct CommerceReturnsHttpRequest<'a> {
 }
 
 pub trait CommerceReturnsHttpBackend: Send + Sync {
-    fn request_return<'a>(&'a self, request: CommerceReturnsHttpRequest<'a>) -> CommerceReturnsHttpFuture<'a, Value>;
-    fn decide_return<'a>(&'a self, approve: bool, request: CommerceReturnsHttpRequest<'a>) -> CommerceReturnsHttpFuture<'a, Value>;
-    fn complete_return<'a>(&'a self, request: CommerceReturnsHttpRequest<'a>) -> CommerceReturnsHttpFuture<'a, Value>;
+    /// Every default fails closed so a mounted router without a returns
+    /// backend cannot request, decide or complete a return; composition
+    /// mounts `crate::adapters::commerce_returns_backend` (or an equivalent
+    /// session/journal/invoice-ported backend) per Holding target.
+    fn request_return<'a>(&'a self, _request: CommerceReturnsHttpRequest<'a>) -> CommerceReturnsHttpFuture<'a, Value> {
+        Box::pin(async { Err(missing()) })
+    }
+    fn decide_return<'a>(&'a self, _approve: bool, _request: CommerceReturnsHttpRequest<'a>) -> CommerceReturnsHttpFuture<'a, Value> {
+        Box::pin(async { Err(missing()) })
+    }
+    fn complete_return<'a>(&'a self, _request: CommerceReturnsHttpRequest<'a>) -> CommerceReturnsHttpFuture<'a, Value> {
+        Box::pin(async { Err(missing()) })
+    }
 }
 
 pub struct CommerceReturnsHttpTarget {

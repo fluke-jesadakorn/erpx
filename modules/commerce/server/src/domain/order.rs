@@ -1491,6 +1491,115 @@ impl SaveOrderReceipt {
     }
 }
 
+/// TS `commerce.stock.reserve` operation (`application/commerce.ts`
+/// `changeOrderReservation`).
+pub const RESERVE_OPERATION: &str = "commerce.stock.reserve";
+/// TS reserve expiry window: `now + 30 * 86400000` milliseconds.
+pub const RESERVATION_EXPIRY_WINDOW_MILLIS: i64 = 30 * 86_400_000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReservationAction {
+    Reserve,
+    Release,
+}
+
+impl ReservationAction {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "reserve" => Some(Self::Reserve),
+            "release" => Some(Self::Release),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Reserve => "reserve",
+            Self::Release => "release",
+        }
+    }
+}
+
+/// Strict successor of TS `stockReservationSchema` (`domain/commerce.ts`):
+/// positive `expectedVersion`, `reserve|release` action, non-empty lineId,
+/// TS `quantity` milli string, optional positive `expiresAt` epoch millis
+/// and a trimmed reason of 3..=500 chars. No other keys.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReservationInput {
+    pub expected_version: i64,
+    pub action: ReservationAction,
+    pub line_id: String,
+    pub quantity: String,
+    pub quantity_milli: i64,
+    pub expires_at: Option<i64>,
+    pub reason: String,
+}
+
+pub fn parse_stock_reservation(raw: &Value) -> Result<ReservationInput, BusinessError> {
+    let err = request_invalid();
+    let obj = raw.as_object().ok_or_else(|| err.clone())?;
+    const ALLOWED: &[&str] = &[
+        "expectedVersion",
+        "action",
+        "lineId",
+        "quantity",
+        "expiresAt",
+        "reason",
+    ];
+    if obj.keys().any(|k| !ALLOWED.contains(&k.as_str())) {
+        return Err(err.clone());
+    }
+    let expected_version = raw
+        .get("expectedVersion")
+        .and_then(Value::as_i64)
+        .filter(|v| *v >= 1)
+        .ok_or_else(|| err.clone())?;
+    let action = raw
+        .get("action")
+        .and_then(Value::as_str)
+        .and_then(ReservationAction::parse)
+        .ok_or_else(|| err.clone())?;
+    let line_id = raw
+        .get("lineId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| err.clone())?
+        .to_owned();
+    let quantity = raw
+        .get("quantity")
+        .and_then(Value::as_str)
+        .ok_or_else(|| err.clone())?
+        .to_owned();
+    let quantity_milli = crate::domain::commerce_returns::quantity_milli(&quantity, &err)?;
+    let expires_at = match raw.get("expiresAt") {
+        None => None,
+        Some(Value::Number(n)) => Some(
+            n.as_i64()
+                .filter(|v| *v >= 1)
+                .ok_or_else(|| err.clone())?,
+        ),
+        _ => return Err(err.clone()),
+    };
+    let reason = raw
+        .get("reason")
+        .and_then(Value::as_str)
+        .ok_or_else(|| err.clone())?
+        .trim()
+        .to_owned();
+    if !(3..=500).contains(&reason.len()) {
+        return Err(err);
+    }
+    Ok(ReservationInput {
+        expected_version,
+        action,
+        line_id,
+        quantity,
+        quantity_milli,
+        expires_at,
+        reason,
+    })
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SaveOrderProduct {
     pub id: String,
