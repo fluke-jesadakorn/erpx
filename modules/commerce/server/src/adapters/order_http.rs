@@ -1501,3 +1501,456 @@ async fn transition_handler(
         .transition(&parts.headers, &slug, &order_id, parts.uri.query(), &body)
         .await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+        bad: bool,
+    }
+
+    impl CommerceOrderHttpBackend for Probe {
+        fn execute<'a>(
+            &'a self,
+            request: CommerceOrderHttpRequest<'a>,
+        ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+            Box::pin(async move {
+                let seen = match &request.command {
+                    CommerceOrderHttpCommand::Detail { order_id } => {
+                        format!("detail|{}|{}", request.host, order_id)
+                    }
+                    CommerceOrderHttpCommand::Transition {
+                        order_id,
+                        idempotency_key,
+                        action,
+                        expected_version,
+                        ..
+                    } => format!(
+                        "transition|{}|{}|{}|{}|{}",
+                        request.host, order_id, idempotency_key, action.as_str(), expected_version
+                    ),
+                    CommerceOrderHttpCommand::Save {
+                        order_id,
+                        idempotency_key,
+                        input,
+                    } => format!(
+                        "save|{}|{}|{}|{}|{}",
+                        request.host,
+                        order_id.as_deref().unwrap_or(""),
+                        idempotency_key,
+                        input.kind.as_str(),
+                        input.lines.len()
+                    ),
+                    CommerceOrderHttpCommand::Fulfill {
+                        order_id,
+                        idempotency_key,
+                        input,
+                    } => format!(
+                        "fulfill|{}|{}|{}|{}|{}",
+                        request.host, order_id, idempotency_key, input.expected_version, input.lines.len()
+                    ),
+                };
+                self.seen.lock().unwrap().push(seen);
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                Ok(CommerceOrderHttpResponse {
+                    data: match &request.command {
+                        CommerceOrderHttpCommand::Detail { .. } => {
+                            if self.bad {
+                                serde_json::json!({"order":{},"lines":[]})
+                            } else {
+                                serde_json::json!({
+                                    "order":{"id":"order-1","company_id":"company","kind":"quote","state":"draft"},
+                                    "lines":[{"id":"line-1","order_id":"order-1"}]
+                                })
+                            }
+                        }
+                        CommerceOrderHttpCommand::Transition { .. } => {
+                            if self.bad {
+                                serde_json::json!({"id":"order-1","state":"submitted"})
+                            } else {
+                                serde_json::json!({"id":"order-1","state":"submitted","version":2,"salesId":null})
+                            }
+                        }
+                        CommerceOrderHttpCommand::Save { order_id, .. } => {
+                            if self.bad {
+                                serde_json::json!({"id":"order-1"})
+                            } else {
+                                serde_json::json!({"id":order_id.as_deref().unwrap_or("order-1"),"version":2})
+                            }
+                        }
+                        CommerceOrderHttpCommand::Fulfill { order_id, .. } => {
+                            serde_json::json!({"id":order_id,"fulfillmentId":"delivery-1","version":2,"state":"fulfilled"})
+                        }
+                    },
+                    context: serde_json::json!({"userId":"user"}),
+                })
+            })
+        }
+
+        fn pending_quotation_count<'a>(
+            &'a self,
+            _host: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> CommerceOrderHttpFuture<'a, i64> {
+            Box::pin(async move { Ok(7) })
+        }
+
+        fn editor_options<'a>(
+            &'a self,
+            _host: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+            Box::pin(async move {
+                Ok(CommerceOrderHttpResponse {
+                    data: serde_json::json!({"options":{"salespersons":[]}}),
+                    context: serde_json::json!({"userId":"user"}),
+                })
+            })
+        }
+    }
+
+    struct DeliveryProbe {
+        seen: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl CommerceSalesDeliveryHttpBackend for DeliveryProbe {
+        fn deliver<'a>(
+            &'a self,
+            request: CommerceSalesDeliveryHttpRequest<'a>,
+        ) -> CommerceOrderHttpFuture<'a, CommerceOrderHttpResponse> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push(format!(
+                    "deliver|{}|{}|{}|{}|{}|{}",
+                    request.host,
+                    request.holding_slug,
+                    request.order_id,
+                    request.idempotency_key,
+                    request.command.mode.as_str(),
+                    request.command.lines.len()
+                ));
+                Ok(CommerceOrderHttpResponse {
+                    data: serde_json::json!({"id":request.order_id,"fulfillmentId":"delivery-1","version":2,"state":"partially_fulfilled"}),
+                    context: serde_json::json!({"userId":"user"}),
+                })
+            })
+        }
+    }
+
+    fn target(
+        host: &str,
+        slug: &str,
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: Option<BusinessError>,
+        bad: bool,
+    ) -> CommerceOrderHttpTarget {
+        CommerceOrderHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: format!("https://{host}"),
+            backend: Arc::new(Probe { seen, fail, bad }),
+        }
+    }
+
+    fn delivery_target(host: &str, slug: &str, seen: Arc<Mutex<Vec<String>>>) -> CommerceSalesDeliveryHttpTarget {
+        CommerceSalesDeliveryHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: format!("https://{host}"),
+            backend: Arc::new(DeliveryProbe { seen }),
+        }
+    }
+
+    async fn server(router: Router) -> std::net::SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body, text)
+    }
+
+    fn get(path: &str, host: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    }
+
+    fn post(path: &str, host: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        let origin = origin.map_or_else(String::new, |v| format!("Origin: {v}\r\n"));
+        let key = key.map_or_else(String::new, |v| format!("Idempotency-Key: {v}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn exact(value: Value) -> String {
+        serde_json::to_string(&value).unwrap()
+    }
+
+    const SAVE_BODY: &str = r#"{"kind":"quote","partyId":"party-1","warehouseId":"","orderDate":"2026-11-10","dueDate":"2026-11-15","note":"","priceListId":"list-1","discountReason":"Reviewed","lines":[{"productId":"product-1","quantity":"1","price":"80","taxBps":700}]}"#;
+    const SERVICE_BODY: &str = r#"{"completionMode":"service","expectedVersion":3,"date":"2026-11-12","evidenceNote":"Customer accepted","lines":[{"lineId":"line-1","quantity":"1"}]}"#;
+    const GOODS_BODY: &str = r#"{"completionMode":"goods","expectedVersion":3,"date":"2026-11-12","lines":[{"lineId":"line-1","quantity":"1","allocations":[{"lotId":"lot-1","quantity":"1"}]}]}"#;
+
+    #[tokio::test]
+    async fn successes_exact_bodies_with_sales_delivery_mounted() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let delivered = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router_with_sales_delivery(
+            vec![target("acme.example.test", "acme", seen.clone(), None, false)],
+            vec![delivery_target("acme.example.test", "acme", delivered.clone())],
+        )
+        .unwrap();
+        let addr = server(router).await;
+        let base = "/api/v1/holdings/acme/commerce";
+
+        let (status, body, headers) = http(addr, get(&format!("{base}/orders/order-1"), "acme.example.test")).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"order":{"company_id":"company","id":"order-1","kind":"quote","state":"draft"},"lines":[{"id":"line-1","order_id":"order-1"}]}}))
+        );
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/transition"), "acme.example.test", None, Some("commerce-command-0001"), r#"{"action":"submit","expectedVersion":1}"#),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"id":"order-1","salesId":null,"state":"submitted","version":2}}))
+        );
+
+        for (path, key) in [(format!("{base}/orders"), "commerce-save-0001"), (format!("{base}/orders/order-1"), "commerce-save-0002")] {
+            let (status, body, _) = http(addr, post(&path, "acme.example.test", None, Some(key), SAVE_BODY)).await;
+            assert_eq!(status, 200);
+            assert_eq!(
+                body,
+                exact(serde_json::json!({"context":{"userId":"user"},"data":{"id":"order-1","version":2}}))
+            );
+        }
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/fulfill"), "acme.example.test", None, Some("commerce-fulfill-0001"), SERVICE_BODY),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"fulfillmentId":"delivery-1","id":"order-1","state":"fulfilled","version":2}}))
+        );
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/fulfill"), "acme.example.test", None, Some("commerce-deliver-0001"), GOODS_BODY),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"fulfillmentId":"delivery-1","id":"order-1","state":"partially_fulfilled","version":2}}))
+        );
+
+        let (status, body, _) = http(addr, get(&format!("{base}/pending-quotations"), "acme.example.test")).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, exact(serde_json::json!({"data":{"pending":7}})));
+
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                "detail|acme.example.test|order-1",
+                "transition|acme.example.test|order-1|commerce-command-0001|submit|1",
+                "save|acme.example.test||commerce-save-0001|quote|1",
+                "save|acme.example.test|order-1|commerce-save-0002|quote|1",
+                "fulfill|acme.example.test|order-1|commerce-fulfill-0001|3|1",
+            ]
+        );
+        assert_eq!(
+            delivered.lock().unwrap().as_slice(),
+            ["deliver|acme.example.test|acme|order-1|commerce-deliver-0001|goods|1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_errors_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router_with_sales_delivery(
+            vec![target("acme.example.test", "acme", seen.clone(), None, false)],
+            Vec::new(),
+        )
+        .unwrap();
+        let addr = server(router).await;
+        let base = "/api/v1/holdings/acme/commerce";
+        const NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        const REQUEST_INVALID: &str =
+            r#"{"error":{"code":"COMMERCE_ORDER_REQUEST_INVALID","message":"Use one bounded Commerce order request."}}"#;
+
+        // Goods fulfill without a mounted sales-delivery backend fails closed.
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/fulfill"), "acme.example.test", None, Some("commerce-deliver-0001"), GOODS_BODY),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (
+                503,
+                r#"{"error":{"code":"SALES_DELIVERY_NOT_ENABLED","message":"Native sales goods delivery is not mounted for this Holding."}}"#
+            )
+        );
+
+        let (status, body, _) = http(addr, get(&format!("{base}/orders/order-1"), "evil.example.test")).await;
+        assert_eq!((status, body.as_str()), (404, NOT_FOUND));
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/transition"), "acme.example.test", Some("https://evil.example.test"), Some("commerce-command-0001"), r#"{"action":"submit","expectedVersion":1}"#),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (403, r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#)
+        );
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/transition"), "acme.example.test", None, None, r#"{"action":"submit","expectedVersion":1}"#),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (422, r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key for this action."}}"#)
+        );
+
+        let mut no_json_ct = post(&format!("{base}/orders/order-1/transition"), "acme.example.test", None, Some("commerce-command-0001"), r#"{"action":"submit","expectedVersion":1}"#);
+        no_json_ct = no_json_ct.replacen("application/json", "text/plain", 1);
+        let (status, body, _) = http(addr, no_json_ct).await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+
+        let (status, body, _) = http(addr, get(&format!("{base}/orders/order-1?print=1"), "acme.example.test")).await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/transition"), "acme.example.test", None, Some("commerce-command-0001"), "{broken"),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders"), "acme.example.test", None, Some("commerce-save-0001"), r#"{"kind":"quote","partyId":"p","orderDate":"2026-11-10","dueDate":"2026-11-15","lines":[{"productId":"p","quantity":"1","price":"1","taxBps":0}],"unknown":true}"#),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+
+        let (status, body, _) = http(
+            addr,
+            post(&format!("{base}/orders/order-1/fulfill"), "acme.example.test", None, Some("commerce-fulfill-0001"), r#"{"completionMode":"service","expectedVersion":3,"date":"2026-11-12","evidenceNote":"x","evidenceIds":[],"lines":[{"lineId":"line-1","quantity":"1"}]}"#),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (422, REQUEST_INVALID));
+
+        // Editor options are gated to the oasis demo holding.
+        let (status, body, _) = http(addr, get(&format!("{base}/editor-options"), "acme.example.test")).await;
+        assert_eq!((status, body.as_str()), (404, NOT_FOUND));
+
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn backend_error_and_bad_receipt_exact_bodies() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router(vec![
+            target(
+                "fail.example.test",
+                "fail",
+                seen.clone(),
+                Some(BusinessError::new(
+                    FailureKind::Conflict,
+                    "COMMERCE_ORDER_CHANGED",
+                    "The order changed. Reload and try again.",
+                )),
+                false,
+            ),
+            target("bad.example.test", "bad", seen, None, true),
+        ])
+        .unwrap();
+        let addr = server(router).await;
+
+        let (status, body, _) = http(
+            addr,
+            post("/api/v1/holdings/fail/commerce/orders/order-1/transition", "fail.example.test", None, Some("commerce-command-0002"), r#"{"action":"submit","expectedVersion":1}"#),
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (409, r#"{"error":{"code":"COMMERCE_ORDER_CHANGED","message":"The order changed. Reload and try again."}}"#)
+        );
+
+        const SOURCE_INVALID: &str =
+            r#"{"error":{"code":"COMMERCE_ORDER_SOURCE_INVALID","message":"The current Commerce order source is invalid."}}"#;
+        let (status, body, _) = http(addr, get("/api/v1/holdings/bad/commerce/orders/order-1", "bad.example.test")).await;
+        assert_eq!((status, body.as_str()), (503, SOURCE_INVALID));
+
+        let (status, body, _) = http(
+            addr,
+            post("/api/v1/holdings/bad/commerce/orders/order-1/transition", "bad.example.test", None, Some("commerce-command-0003"), r#"{"action":"submit","expectedVersion":1}"#),
+        )
+        .await;
+        assert_eq!((status, body.as_str()), (503, SOURCE_INVALID));
+    }
+
+    #[tokio::test]
+    async fn editor_options_oasis_demo_exact_body() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = commerce_order_http_router(vec![target(
+            "oasisdreamhouse-demo.jesadakorn.com",
+            "oasis-demo",
+            seen,
+            None,
+            false,
+        )])
+        .unwrap();
+        let addr = server(router).await;
+        let (status, body, _) = http(
+            addr,
+            get(
+                "/api/v1/holdings/oasis-demo/commerce/editor-options",
+                "oasisdreamhouse-demo.jesadakorn.com",
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            exact(serde_json::json!({"context":{"userId":"user"},"data":{"options":{"salespersons":[]}}}))
+        );
+    }
+}
