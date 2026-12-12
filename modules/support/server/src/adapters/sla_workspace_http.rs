@@ -251,6 +251,24 @@ mod tests {
                 "SUPPORT_SLA_UNAVAILABLE",
                 "The Support SLA workspace is unavailable.",
             ),
+            (
+                FailureKind::InvalidInput,
+                422,
+                "SUPPORT_SLA_INPUT_INVALID",
+                "Provide a valid SLA action.",
+            ),
+            (
+                FailureKind::NotFound,
+                404,
+                "NOT_FOUND",
+                "Not found.",
+            ),
+            (
+                FailureKind::Conflict,
+                409,
+                "SUPPORT_SLA_CONFLICT",
+                "Reload the Support SLA workspace.",
+            ),
         ] {
             *backend.error.lock().unwrap() =
                 Some(BusinessError::new(kind, code, message));
@@ -262,7 +280,65 @@ mod tests {
             assert_eq!(response.status(), status, "{code}");
             assert_exact_body(response, error_body(code, message));
         }
-        assert_eq!(backend.calls.load(Ordering::SeqCst), 3);
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 6);
+    }
+
+    #[test]
+    fn missing_and_duplicate_host_bodies_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        let no_host = Request::builder()
+            .uri("/support/sla")
+            .body(Body::empty())
+            .unwrap();
+        let response = block_on(workspace(State(state.clone()), Path("acme".into()), no_host));
+        assert_eq!(response.status(), 404);
+        assert_exact_body(response, error_body("NOT_FOUND", "Not found."));
+        let duplicate_host = Request::builder()
+            .uri("/support/sla")
+            .header("host", "acme.example.test")
+            .header("host", "acme.example.test")
+            .body(Body::empty())
+            .unwrap();
+        let response = block_on(workspace(
+            State(state),
+            Path("acme".into()),
+            duplicate_host,
+        ));
+        assert_eq!(response.status(), 422);
+        assert_exact_body(
+            response,
+            error_body(
+                "SUPPORT_REQUEST_INVALID",
+                "Use one unambiguous request header value.",
+            ),
+        );
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn empty_query_and_unknown_target_with_query_are_exact() {
+        let backend = Arc::new(Backend::default());
+        let state = state(backend.clone());
+        let response = block_on(workspace(
+            State(state.clone()),
+            Path("acme".into()),
+            get("/support/sla?"),
+        ));
+        assert_eq!(response.status(), 200);
+        assert_exact_body(
+            response,
+            serde_json::json!({"data": {"alerts": [], "items": [], "canManage": true}}),
+        );
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
+        let response = block_on(workspace(
+            State(state),
+            Path("other".into()),
+            get("/support/sla?ticketId=ticket-1"),
+        ));
+        assert_eq!(response.status(), 404);
+        assert_exact_body(response, error_body("NOT_FOUND", "Not found."));
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]
