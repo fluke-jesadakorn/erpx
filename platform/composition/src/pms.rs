@@ -2,6 +2,18 @@
 //! authority remains with the selected coordinator; owner ports supply the PMS
 //! workspace, staff and package entitlement facts.
 use crate::business_http::BusinessScopeSlugs;
+use crate::pms_night_audit_guard::precompute_night_guard;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use erpx_finance_server::public::money_snapshot::{
+    MoneySnapshotInput, lock_money_snapshot_sources,
+};
+use erpx_finance_server::public::pms_money_capture::{
+    FinancePmsMoneyCaptureRepository, PgFinancePmsMoneyCapture,
+};
+use erpx_finance_server::public::{
+    FinanceActor, FinanceCollation, JournalAuthority, JournalDraft, JournalError, JournalLineInput,
+    JournalStatus, PgJournalPreparation, PgJournalStore, embedded_currency_rules, prepare_journal,
+};
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
     account_inbound_http::parse_inbound_account_request,
@@ -46,37 +58,32 @@ use erpx_pms_server::public::guest_account::{
     PmsGuestAccountHttpFuture, PmsGuestAccountHttpResponse, lock_guest_account_sources,
     pms_guest_account,
 };
+use erpx_pms_server::public::money_capture::PmsMoneyQuote;
+use erpx_pms_server::public::night_audit::{
+    PgPmsNightAuditRepository, PmsNightAuditActor, PmsNightAuditCommand, PmsNightAuditHttpBackend,
+    PmsNightAuditHttpCommandRequest, PmsNightAuditHttpContext, PmsNightAuditHttpFuture,
+    PmsNightAuditHttpResponse, lock_night_audit_sources, pms_night_audit,
+};
+use erpx_pms_server::public::payment_status::{
+    PgPmsPaymentStatusRead, PmsPaymentStatusFacts, PmsPaymentStatusFuture,
+    PmsPaymentStatusHttpBackend, PmsPaymentStatusRequest, PmsPaymentStatusView, pms_payment_status,
+};
 use erpx_pms_server::public::pms_http::{
     PmsHttpBackend, PmsHttpBookingDrainRequest, PmsHttpBookingPaymentStatusRequest,
-    PmsHttpBookingReconcileRequest,
-    PmsHttpCreateReservationRequest,
-    PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
-    PmsHttpPublicCatalogRequest, PmsHttpPublicChangeConfirmRequest, PmsHttpPublicDocumentRequest,
-    PmsHttpPublicManageRequest, PmsHttpPublicRecoverRequest,
-    PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
-    PmsHttpPublicQuoteRequest, PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest,
-    PmsHttpStaffBookingSearchRequest,
-    PmsHttpResponse, PmsRefundContextSelection,
-};
-use erpx_finance_server::public::{
-    FinanceActor, FinanceCollation, JournalAuthority, JournalDraft, JournalError, JournalLineInput,
-    JournalStatus, PgJournalPreparation, PgJournalStore, embedded_currency_rules, prepare_journal,
+    PmsHttpBookingReconcileRequest, PmsHttpCreateReservationRequest, PmsHttpFrontDeskRequest,
+    PmsHttpFuture, PmsHttpPublicCancelRequest, PmsHttpPublicCatalogRequest,
+    PmsHttpPublicChangeConfirmRequest, PmsHttpPublicChangeQuoteRequest,
+    PmsHttpPublicDocumentRequest, PmsHttpPublicManageRequest, PmsHttpPublicOffersRequest,
+    PmsHttpPublicQuoteRequest, PmsHttpPublicRecoverRequest, PmsHttpReadRequest,
+    PmsHttpRefundContextRequest, PmsHttpRefundRequest, PmsHttpResponse,
+    PmsHttpStaffBookingSearchRequest, PmsRefundContextSelection,
 };
 use erpx_pms_server::public::refund::{
     PgPmsRefundRepository, PmsBoardFuture, PmsPosting, PmsProviderReceipt, PmsProviderRefund,
-    PmsRefundEffects, PmsRefundEffectsOut, PmsRefundMail, PmsRefundPart,
-    PmsRefundPayment, PmsRefundProperty, PmsRefundProvider, PmsRefundPurchaseGuard,
-    PmsRefundRepository, PmsRefundRequest, PmsRefundResult, PmsRefundSelection, approve_refund,
-    parse_parts, recover_receipt, refunds_for_finance, request_refund, retry_refund, settle_refund,
-};
-use erpx_pms_server::public::stripe_refund::{
-    PgPmsStripeRefundPurchaseGuard, PgPmsStripeRefundRepository, PmsStripeRefundEffectsPoster,
-    PmsStripeRefundRepository, StripeRefundApproveFacts, approve_stripe_refund,
-};
-use erpx_pms_server::public::payment_status::{
-    PgPmsPaymentStatusRead, PmsPaymentStatusFacts, PmsPaymentStatusHttpBackend,
-    PmsPaymentStatusFuture, PmsPaymentStatusRequest, PmsPaymentStatusView,
-    pms_payment_status,
+    PmsRefundEffects, PmsRefundEffectsOut, PmsRefundMail, PmsRefundPart, PmsRefundPayment,
+    PmsRefundProperty, PmsRefundProvider, PmsRefundPurchaseGuard, PmsRefundRepository,
+    PmsRefundRequest, PmsRefundResult, PmsRefundSelection, approve_refund, parse_parts,
+    recover_receipt, refunds_for_finance, request_refund, retry_refund, settle_refund,
 };
 use erpx_pms_server::public::report::{
     PgPmsReportRead, PmsReportEntries, PmsReportEntriesRequest, PmsReportHttpBackend,
@@ -244,6 +251,15 @@ struct PmsRoomCommandSources;
 impl HoldingWorkSourcePreparation for PmsRoomCommandSources {
     fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
         Box::pin(async move { lock_room_command_sources(c).await })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PmsNightAuditSources;
+
+impl HoldingWorkSourcePreparation for PmsNightAuditSources {
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move { lock_night_audit_sources(c).await })
     }
 }
 
@@ -4176,6 +4192,104 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
             )
             .await
     }
+    /// Apply one native day-close command (`night.start`/`night.resume`).
+    /// Permission and assignment scope follow the retained PMS operation
+    /// table; the context selectors are compared with the retained Account
+    /// selection and never become authority. Guard facts are precomputed on
+    /// this connection before the repository borrows it (see
+    /// `pms_night_audit_guard`); a failed precompute fails closed.
+    pub async fn night_audit(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        selected_context: PmsNightAuditHttpContext,
+        key: CommandKey,
+        command: PmsNightAuditCommand,
+    ) -> Result<PmsNightAuditHttpResponse, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        let permission = command.operation().permission();
+        self.authorizer
+            .execute_with_sources(
+                host,
+                proof,
+                selection,
+                WorkAuthorizationRequest {
+                    permission: permission.into(),
+                    module: Some("pms".into()),
+                    destination: "pms".into(),
+                    api: true,
+                },
+                PmsNightAuditSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let selected_context = selected_context.clone();
+                    let key = key.clone();
+                    let command = command.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(Error::from(scope()));
+                        }
+                        current.require_permission(permission)?;
+                        let selected = current.selection();
+                        let workspace = selected.workspace();
+                        let assignment = selected.assignment();
+                        if selected_context.company_id != workspace.company_id.as_str()
+                            || selected_context.branch_slug.as_deref()
+                                != workspace.branch_slug.as_deref()
+                            || selected_context.department_slug.as_deref()
+                                != workspace.department_slug.as_deref()
+                            || selected_context.assignment_id != assignment.id.as_str()
+                            || selected_context.revision != selected.revision()
+                            || selected_context.assignment_version != assignment.version
+                        {
+                            return Err(Error::from(BusinessError::new(
+                                FailureKind::Conflict,
+                                "WORK_CONTEXT_CHANGED",
+                                "Your selected work context changed. Review the current workspace and role.",
+                            )));
+                        }
+                        let board = pms_actor(current)?;
+                        let now = clock.now().get();
+                        // Guard facts are read on this connection before the
+                        // repository borrows it and stay inside the same
+                        // serializable snapshot; a failed precompute leaves
+                        // an empty guard that fails closed at the port.
+                        let mut guard =
+                            precompute_night_guard(connection, &board, &command).await;
+                        let actor = PmsNightAuditActor {
+                            board,
+                            assignment_id: assignment.id.as_str().to_owned(),
+                            role: assignment.role.clone(),
+                            revision: selected.revision(),
+                            assignment_version: assignment.version,
+                        };
+                        let mut repository = PgPmsNightAuditRepository::new(connection);
+                        let result = pms_night_audit(
+                            &actor,
+                            &key,
+                            &command,
+                            &mut repository,
+                            &mut guard,
+                            now,
+                        )
+                        .await?;
+                        Ok(PmsNightAuditHttpResponse {
+                            data: serde_json::to_value(result)
+                                .map_err(|_| Error::from(unavailable()))?,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
     /// Native PMS range report (occupancy/ADR/RevPAR/flow/balances) over the
     /// caller's owner connection. Read-only; no unit, lock or write.
     pub async fn report_range<Input>(
@@ -4548,6 +4662,41 @@ impl<C: Clock + Send + Sync + 'static> PmsRoomCommandHttpBackend for PmsBackend<
             });
             self.service
                 .room_command(
+                    request.host,
+                    proof,
+                    selection,
+                    request.context,
+                    request.key,
+                    request.command,
+                )
+                .await
+                .map_err(business)
+        })
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> PmsNightAuditHttpBackend for PmsBackend<C> {
+    fn command<'a>(
+        &'a self,
+        request: PmsNightAuditHttpCommandRequest<'a>,
+    ) -> PmsNightAuditHttpFuture<'a, PmsNightAuditHttpResponse> {
+        Box::pin(async move {
+            let (proof, mut selection) = self.context(request.headers)?;
+            selection.mutation = true;
+            selection.expected = Some(ExpectedWorkSelection {
+                revision: request.context.revision,
+                assignment_id: AssignmentId::new(request.context.assignment_id.clone())
+                    .map_err(|_| {
+                        BusinessError::new(
+                            FailureKind::Conflict,
+                            "WORK_CONTEXT_CHANGED",
+                            "Your selected work context changed. Review the current workspace and role.",
+                        )
+                    })?,
+                assignment_version: request.context.assignment_version,
+            });
+            self.service
+                .night_audit(
                     request.host,
                     proof,
                     selection,

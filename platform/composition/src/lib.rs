@@ -261,6 +261,7 @@ pub mod people_workforce_ports;
 pub mod platform_administration;
 pub mod platform_iam;
 pub mod pms;
+pub mod pms_night_audit_guard;
 #[cfg(feature = "existing-business")]
 pub mod pms_import_http;
 #[cfg(feature = "existing-business")]
