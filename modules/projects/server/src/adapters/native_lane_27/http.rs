@@ -4,7 +4,7 @@
 
 use super::application::{
     ProjectActualsRead, read_cost_allocations, read_handoff_project, read_handoff_work,
-    read_handoffs, read_visible_project, read_visible_projects, read_work_logs,
+    read_handoffs, read_visible_project_purchased, read_visible_projects_purchased, read_work_logs,
 };
 use super::domain::{
     HandoffScope, LaneTarget, company_scope, handoff_scope, invalid, scope, valid_slug,
@@ -15,9 +15,11 @@ use erpx_platform_runtime_server::public::http_support::{
     StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
+use erpx_commercial_server::public::purchases::{CommercialCatalogue, PackageEnforcementMode};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId, TimestampMillis};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "../native_read_plan.rs"]
 mod native_read_plan;
@@ -251,10 +253,41 @@ async fn plan_read(
     }
 }
 
-/// Build the native read router with one shared pool. The lead mounts it; no
-/// composition or shared module is edited here.
-pub fn router(pool: DatabasePool, targets: Vec<LaneTarget>) -> Result<Router, BusinessError> {
-    router_with_reader(Arc::new(PgProjectActualsRead::new(pool)), targets)
+fn now() -> TimestampMillis {
+    TimestampMillis::new(
+        i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis(),
+        )
+        .unwrap_or(i64::MAX),
+    )
+}
+
+/// Build the native read router with one shared pool. Each target binds its
+/// own Holding id for the retained-history check; the catalogue and purchase
+/// mode are supplied by the mounting composition. No composition or shared
+/// module is edited here.
+pub fn router(
+    pool: DatabasePool,
+    targets: Vec<LaneTarget>,
+    catalogue: Arc<CommercialCatalogue>,
+    purchase_mode: PackageEnforcementMode,
+) -> Result<Router, BusinessError> {
+    let readers = targets
+        .into_iter()
+        .map(|target| {
+            let reader: Arc<dyn ProjectActualsRead> = Arc::new(PgProjectActualsRead::new_with_purchase(
+                pool.clone(),
+                target.holding_id.clone(),
+                catalogue.clone(),
+                purchase_mode,
+            ));
+            (target, reader)
+        })
+        .collect();
+    router_with_readers(readers)
 }
 
 /// Per-Holding constructor: one `PgProjectActualsRead`, and therefore one
@@ -262,11 +295,18 @@ pub fn router(pool: DatabasePool, targets: Vec<LaneTarget>) -> Result<Router, Bu
 /// Holding with `pools[i + 1].clone()`; no Holding can observe another's pool.
 pub fn router_for_holdings(
     targets: Vec<(LaneTarget, DatabasePool)>,
+    catalogue: Arc<CommercialCatalogue>,
+    purchase_mode: PackageEnforcementMode,
 ) -> Result<Router, BusinessError> {
     let readers = targets
         .into_iter()
         .map(|(target, pool)| {
-            let reader: Arc<dyn ProjectActualsRead> = Arc::new(PgProjectActualsRead::new(pool));
+            let reader: Arc<dyn ProjectActualsRead> = Arc::new(PgProjectActualsRead::new_with_purchase(
+                pool,
+                target.holding_id.clone(),
+                catalogue.clone(),
+                purchase_mode,
+            ));
             (target, reader)
         })
         .collect();
@@ -475,7 +515,7 @@ async fn visible_project(
 ) -> Response {
     let result = async move {
         let (reader, scope) = request_scope(&state, &request, &slug)?;
-        let row = read_visible_project(reader.as_ref(), &scope).await?;
+        let row = read_visible_project_purchased(reader.as_ref(), &scope, now()).await?;
         Ok::<_, BusinessError>(serde_json::json!({"project": row}))
     }
     .await;
@@ -492,7 +532,7 @@ async fn visible_projects(
 ) -> Response {
     let result = async move {
         let (reader, scope) = request_company_scope(&state, &request, &slug)?;
-        let rows = read_visible_projects(reader.as_ref(), &scope).await?;
+        let rows = read_visible_projects_purchased(reader.as_ref(), &scope, now()).await?;
         Ok::<_, BusinessError>(serde_json::json!({"projects": rows}))
     }
     .await;
@@ -511,6 +551,7 @@ mod tests {
         ProjectRow, WorkLogRow,
     };
     use erpx_platform_runtime_server::public::http_support::Body;
+    use erpx_platform_shared_server::public::HoldingId;
 
     struct Empty;
     impl ProjectActualsRead for Empty {
@@ -553,6 +594,13 @@ mod tests {
         ) -> ActualsFuture<'a, Vec<ProjectRow>> {
             Box::pin(async { Ok(vec![]) })
         }
+        fn wbs_history_allowed<'a>(
+            &'a self,
+            _: &'a ActualsScope,
+            _: TimestampMillis,
+        ) -> ActualsFuture<'a, bool> {
+            Box::pin(async { Ok(true) })
+        }
     }
 
     #[test]
@@ -587,8 +635,8 @@ mod tests {
     fn duplicate_targets_are_refused() {
         let reader: Arc<dyn ProjectActualsRead> = Arc::new(Empty);
         let targets = vec![
-            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into() },
-            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into() },
+            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into(), holding_id: HoldingId::new("holding-acme").unwrap() },
+            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into(), holding_id: HoldingId::new("holding-acme").unwrap() },
         ];
         assert_eq!(
             router_with_reader(reader, targets).err().unwrap().code,
@@ -617,11 +665,11 @@ mod tests {
         assert!(!Arc::ptr_eq(&acme, &northstar));
         let pairs = vec![
             (
-                LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into() },
+                LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into(), holding_id: HoldingId::new("holding-acme").unwrap() },
                 acme.clone(),
             ),
             (
-                LaneTarget { host: "northstar.jesadakorn.com".into(), holding_slug: "northstar".into() },
+                LaneTarget { host: "northstar.jesadakorn.com".into(), holding_slug: "northstar".into(), holding_id: HoldingId::new("holding-northstar").unwrap() },
                 northstar.clone(),
             ),
         ];
@@ -659,7 +707,7 @@ mod tests {
     fn handoff_routes_require_their_own_bounded_identity() {
         let reader: Arc<dyn ProjectActualsRead> = Arc::new(Empty);
         let state = state_from_readers(vec![(
-            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into() },
+            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into(), holding_id: HoldingId::new("holding-acme").unwrap() },
             reader,
         )])
         .unwrap();
@@ -687,7 +735,7 @@ mod tests {
     fn visible_project_scopes_are_bounded_per_route() {
         let reader: Arc<dyn ProjectActualsRead> = Arc::new(Empty);
         let state = state_from_readers(vec![(
-            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into() },
+            LaneTarget { host: "acme.jesadakorn.com".into(), holding_slug: "acme".into(), holding_id: HoldingId::new("holding-acme").unwrap() },
             reader,
         )])
         .unwrap();

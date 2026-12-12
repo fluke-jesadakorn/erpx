@@ -9,9 +9,16 @@ use super::domain::{
     ProjectRow, RoutineProjectOption, WorkLogRow, check_cost_allocation, check_handoff_work,
     check_project, check_work_log, invalid, minor_to_decimal, unavailable,
 };
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_commercial_server::public::purchases::{
+    CapabilityPurpose, CommercialCatalogue, PackageEnforcementMode, PgCompanyPurchaseReader,
+    PurchaseRequest,
+};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgUnitOfWork, TransactionOptions,
+};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, HoldingId, TimestampMillis};
 use sqlx::{PgConnection, PgExecutor, Row};
+use std::sync::Arc;
 
 /// The exact work-log statement. Bind order stays user,user,user,company,
 /// project,user,user as in the replaced TypeScript reader.
@@ -75,11 +82,37 @@ const ROUTINE_PROJECT_OPTIONS: &str = "SELECT p.id,p.title \
 
 pub struct PgProjectActualsRead {
     pool: DatabasePool,
+    holding_id: Option<HoldingId>,
+    catalogue: Option<Arc<CommercialCatalogue>>,
+    purchase_mode: PackageEnforcementMode,
 }
 
 impl PgProjectActualsRead {
+    /// Pool-only reader kept for the handoff-view adapter, which never calls
+    /// the purchased wrappers. Retained-history checks fail closed here
+    /// because no Holding or catalogue is bound.
     pub fn new(pool: DatabasePool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            holding_id: None,
+            catalogue: None,
+            purchase_mode: PackageEnforcementMode::Enforced,
+        }
+    }
+
+    /// Pool reader bound to one Holding for the retained-history check.
+    pub fn new_with_purchase(
+        pool: DatabasePool,
+        holding_id: HoldingId,
+        catalogue: Arc<CommercialCatalogue>,
+        purchase_mode: PackageEnforcementMode,
+    ) -> Self {
+        Self {
+            pool,
+            holding_id: Some(holding_id),
+            catalogue: Some(catalogue),
+            purchase_mode,
+        }
     }
 
     pub(crate) async fn selected_work_logs(
@@ -386,6 +419,61 @@ impl ProjectActualsRead for PgProjectActualsRead {
         scope: &'a ActualsScope,
     ) -> ActualsFuture<'a, Option<ProjectRow>> {
         Box::pin(fetch_visible_project(self.pool.raw(), scope))
+    }
+
+    fn wbs_history_allowed<'a>(
+        &'a self,
+        scope: &'a ActualsScope,
+        now: TimestampMillis,
+    ) -> ActualsFuture<'a, bool> {
+        Box::pin(async move {
+            // Disabled enforcement permits without touching purchase facts,
+            // mirroring `PackageEnforcementMode::permits`.
+            if self.purchase_mode == PackageEnforcementMode::Disabled {
+                return Ok(true);
+            }
+            let (Some(holding_id), Some(catalogue)) =
+                (self.holding_id.clone(), self.catalogue.clone())
+            else {
+                return Ok(false);
+            };
+            let Ok(company_id) = CompanyId::new(scope.company.clone()) else {
+                return Ok(false);
+            };
+            let mode = self.purchase_mode;
+            let unit = PgUnitOfWork::new(self.pool.clone());
+            let allowed = unit
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let holding_id = holding_id.clone();
+                    let company_id = company_id.clone();
+                    let catalogue = catalogue.clone();
+                    Box::pin(async move {
+                        let mut reader = PgCompanyPurchaseReader::new(
+                            holding_id,
+                            company_id,
+                            connection,
+                            &catalogue,
+                        );
+                        let inspection = reader
+                            .inspect(
+                                &PurchaseRequest {
+                                    capabilities: vec!["projects.wbs".to_owned()],
+                                    purpose: CapabilityPurpose::History,
+                                    mode,
+                                },
+                                now,
+                            )
+                            .await?;
+                        Ok(inspection
+                            .access
+                            .iter()
+                            .any(|entry| entry.capability == "projects.wbs" && entry.allowed_by_mode))
+                    })
+                })
+                .await;
+            // Fail closed: any inspection or transaction failure refuses.
+            Ok(allowed.unwrap_or(false))
+        })
     }
 
     fn visible_projects<'a>(

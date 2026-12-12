@@ -1,7 +1,7 @@
 //! Pure response types, validation and invariants for the lane 27 Projects
 //! actuals read. Nothing in this module touches SQL, HTTP or a database.
 
-use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, HoldingId, RecordId};
 use serde::Serialize;
 
 /// A registered Holding target. The host is the exact public origin host and
@@ -10,6 +10,7 @@ use serde::Serialize;
 pub struct LaneTarget {
     pub host: String,
     pub holding_slug: String,
+    pub holding_id: HoldingId,
 }
 
 /// Company/user/project identity captured from the request headers. All three
@@ -150,6 +151,16 @@ pub fn check_project(row: &ProjectRow) -> Result<(), BusinessError> {
 pub struct RoutineProjectOption {
     pub id: String,
     pub title: String,
+}
+
+/// Retained-history refusal for the visible Project reads. Code, kind and
+/// message match the TS `requireProjectPurchasedRead` gate exactly.
+pub fn package_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "PACKAGE_REQUIRED",
+        "This Project work requires its purchased capability or retained history.",
+    )
 }
 
 pub fn invalid() -> BusinessError {
@@ -386,6 +397,17 @@ mod tests {
         let mut bad = row;
         bad.lifecycle_status = "unknown".into();
         assert!(check_project(&bad).is_err());
+    }
+
+    #[test]
+    fn package_required_pins_ts_gate_shape() {
+        let error = package_required();
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "PACKAGE_REQUIRED");
+        assert_eq!(
+            error.message,
+            "This Project work requires its purchased capability or retained history."
+        );
     }
 
     #[test]

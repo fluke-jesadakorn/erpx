@@ -5,7 +5,7 @@ use super::domain::{
     ActualsScope, CostAllocationRow, HandoffProject, HandoffRow, HandoffScope, HandoffWorkRow,
     ProjectRow, WorkLogRow,
 };
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
 use std::{future::Future, pin::Pin};
 
 pub type ActualsFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -43,6 +43,16 @@ pub trait ProjectActualsRead: Send + Sync {
         &'a self,
         scope: &'a ActualsScope,
     ) -> ActualsFuture<'a, Vec<ProjectRow>>;
+
+    /// Retained-history fact for `projects.wbs` in `scope.company`. The
+    /// purchased visible wrappers refuse before any row is read when this
+    /// is false; the unwrapped reads and the connection-based `selected_*`
+    /// reads stay ungated (composition inspects purchase for those).
+    fn wbs_history_allowed<'a>(
+        &'a self,
+        scope: &'a ActualsScope,
+        now: TimestampMillis,
+    ) -> ActualsFuture<'a, bool>;
 }
 
 pub async fn read_work_logs<R: ProjectActualsRead + ?Sized>(
@@ -133,6 +143,40 @@ pub async fn read_visible_projects<R: ProjectActualsRead + ?Sized>(
     Ok(rows)
 }
 
+/// Refuse with the exact TS gate refusal when retained `projects.wbs`
+/// history is not allowed for the scope Company.
+pub async fn require_wbs_history<R: ProjectActualsRead + ?Sized>(
+    reader: &R,
+    scope: &ActualsScope,
+    now: TimestampMillis,
+) -> Result<(), BusinessError> {
+    if reader.wbs_history_allowed(scope, now).await? {
+        Ok(())
+    } else {
+        Err(super::domain::package_required())
+    }
+}
+
+/// Purchased point read: retained-history refusal precedes any row read.
+pub async fn read_visible_project_purchased<R: ProjectActualsRead + ?Sized>(
+    reader: &R,
+    scope: &ActualsScope,
+    now: TimestampMillis,
+) -> Result<Option<ProjectRow>, BusinessError> {
+    require_wbs_history(reader, scope, now).await?;
+    read_visible_project(reader, scope).await
+}
+
+/// Purchased list read: retained-history refusal precedes any row read.
+pub async fn read_visible_projects_purchased<R: ProjectActualsRead + ?Sized>(
+    reader: &R,
+    scope: &ActualsScope,
+    now: TimestampMillis,
+) -> Result<Vec<ProjectRow>, BusinessError> {
+    require_wbs_history(reader, scope, now).await?;
+    read_visible_projects(reader, scope).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,6 +185,24 @@ mod tests {
     struct Fixed {
         logs: Vec<WorkLogRow>,
         costs: Vec<CostAllocationRow>,
+        history: bool,
+        project: Option<ProjectRow>,
+        projects: Vec<ProjectRow>,
+    }
+
+    fn visible_row() -> ProjectRow {
+        ProjectRow {
+            id: "project-1".into(),
+            company_id: "company-1".into(),
+            branch_id: None,
+            department_id: None,
+            title: "Project 1".into(),
+            description: String::new(),
+            owner_user_id: "user-1".into(),
+            lifecycle_status: "active".into(),
+            version: 1,
+            updated_at: 1,
+        }
     }
 
     impl ProjectActualsRead for Fixed {
@@ -175,13 +237,20 @@ mod tests {
             &'a self,
             _: &'a ActualsScope,
         ) -> ActualsFuture<'a, Option<ProjectRow>> {
-            Box::pin(async { Ok(None) })
+            Box::pin(async { Ok(self.project.clone()) })
         }
         fn visible_projects<'a>(
             &'a self,
             _: &'a ActualsScope,
         ) -> ActualsFuture<'a, Vec<ProjectRow>> {
-            Box::pin(async { Ok(vec![]) })
+            Box::pin(async { Ok(self.projects.clone()) })
+        }
+        fn wbs_history_allowed<'a>(
+            &'a self,
+            _: &'a ActualsScope,
+            _: TimestampMillis,
+        ) -> ActualsFuture<'a, bool> {
+            Box::pin(async move { Ok(self.history) })
         }
     }
 
@@ -227,6 +296,9 @@ mod tests {
                 can_review: true,
                 is_creator: true,
             }],
+            history: true,
+            project: None,
+            projects: vec![],
         };
         assert_eq!(read_work_logs(&reader, &scope).await.unwrap().len(), 1);
         let costs = read_cost_allocations(&reader, &scope).await.unwrap();
@@ -245,5 +317,57 @@ mod tests {
         let list = domain::company_scope("company-1", "user-1").unwrap();
         assert!(read_visible_projects(&reader, &list).await.unwrap().is_empty());
         assert!(read_visible_project(&reader, &list).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn purchased_visible_reads_refuse_before_rows_without_history() {
+        let scope = domain::scope("company-1", "user-1", "project-1").unwrap();
+        let list = domain::company_scope("company-1", "user-1").unwrap();
+        let now = TimestampMillis::new(1_700_000_000_000);
+        let denied = Fixed {
+            logs: vec![],
+            costs: vec![],
+            history: false,
+            project: Some(visible_row()),
+            projects: vec![visible_row()],
+        };
+        // The unwrapped reads stay ungated; only the purchased wrappers refuse.
+        assert!(read_visible_project(&denied, &scope).await.unwrap().is_some());
+        assert_eq!(read_visible_projects(&denied, &list).await.unwrap().len(), 1);
+        let point = read_visible_project_purchased(&denied, &scope, now)
+            .await
+            .unwrap_err();
+        assert_eq!(point.kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
+        assert_eq!(point.code, "PACKAGE_REQUIRED");
+        assert_eq!(
+            point.message,
+            "This Project work requires its purchased capability or retained history."
+        );
+        let rows = read_visible_projects_purchased(&denied, &list, now)
+            .await
+            .unwrap_err();
+        assert_eq!(rows.code, "PACKAGE_REQUIRED");
+
+        let allowed = Fixed {
+            history: true,
+            ..Fixed {
+                logs: vec![],
+                costs: vec![],
+                history: false,
+                project: Some(visible_row()),
+                projects: vec![visible_row()],
+            }
+        };
+        assert!(read_visible_project_purchased(&allowed, &scope, now)
+            .await
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            read_visible_projects_purchased(&allowed, &list, now)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }
