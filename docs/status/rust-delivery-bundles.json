@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36970,
+    "revision": 36976,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T15:55:54.377Z",
-      "expiresAt": "2026-12-12T16:25:54.377Z",
+      "heartbeatAt": "2026-12-12T15:59:56.065Z",
+      "expiresAt": "2026-12-12T16:29:56.065Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -363469,7 +363469,7 @@
         "owner": "support",
         "title": "Support ticket-portal transport cutover + retire portal adapters",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -363488,12 +363488,12 @@
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261212-muse-lead-r3",
+          "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
-          "at": "2026-12-12T11:21:19.246Z",
-          "previousStatus": "ready_for_integration",
+          "at": "2026-12-12T16:00:01.797Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Ticket-portal transport cutover at d3989c1a83. Next: integrating claim with fresh retirement delta."
+          "nextAction": "Checkpoint recorded (N170/N190). Claim released by lead."
         },
         "scopeRefinementRequired": false,
         "allowedPaths": [
@@ -363505,7 +363505,7 @@
         "resources": [
           "owner:support"
         ],
-        "nextAction": "Ticket-portal transport cutover at d3989c1a83. Next: integrating claim with fresh retirement delta."
+        "nextAction": "Checkpoint recorded (N170/N190). Claim released by lead."
       },
       {
         "id": "migrate.files.media-g3-freeze-gates",
@@ -363579,16 +363579,16 @@
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 15,
+        "ready_for_integration": 14,
         "integrating": 0,
         "migrated": 2863,
-        "blocked": 467,
+        "blocked": 468,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T15:55:54.386Z",
+    "updatedAt": "2026-12-12T16:00:01.805Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
