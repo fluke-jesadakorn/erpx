@@ -23,7 +23,7 @@ import {approvalView,closeApprovals,taskRoute} from '@erpx/workflow-server/publi
 import { activeStaff, staffGuard, notification, type StaffActor } from "@erpx/operations-server/public/staff-policy";
 import { holdingResources as nativeHoldingResources } from '../../../platform/runtime/server/src/public/runtime';
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
-import { replayCommand as nativeReplayCommand, executeCommand as nativeExecuteCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand as nativeReplayCommand, nativeWorkflowCommit } from '@erpx/workflow-server/public/commands';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { taskFieldsSchema, taskSchema, type TaskRow, type TaskDetail, canConfigureTask as purecanConfigureTask, type TaskWorkState } from '@erpx/operations-server/domain/staff-tasks';
 import { createStaffTasksApplication, type StaffTasksRepository } from '@erpx/operations-server/application/staff-tasks';
@@ -82,7 +82,7 @@ function application(provided?: SqlDatabase, projectReadWhere='TRUE',workReadArg
         },
         readTaskDetailDelegationHistory(...args) { return StaffTasksPeoplePayrollFacts(database).readTaskDetailDelegationHistory(...args); },
         };
-    return createStaffTasksApplication({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeExecuteCommand(database, ...args) }, prepare: async (holding) => {
+    return createStaffTasksApplication({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: async (...args) => { try { return await nativeWorkflowCommit(database, ...args); } catch (error) { const code = (error as { code?: unknown })?.code; if (code === '23514' || /constraint|UNIQUE/i.test(String(error))) { const conflict = new BusinessRuleError(409, 'CONFLICT', 'The record changed, a reference is unavailable, or this value already exists. Refresh and review again.'); conflict.cause = error; throw conflict; } throw error; } } }, prepare: async (holding) => {
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;
         }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, getProject: (...args) => fromNative(() => getProject(database, ...args)), readablePost: (...args) => fromNative(() => readablePost(database, ...args)), taskSourceStatements: (...args) => fromNative(() => taskSourceStatements(database, ...args)), approvalView: (...args) => fromNative(() => approvalView(database, ...args)), closeApprovals: (...args) => closeApprovals(database, ...args), taskRoute: (...args) => fromNative(() => taskRoute(database, ...args)), activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), staffGuard: (...args) => staffGuard(database, ...args), notification: (...args) => notification(database, ...args) });

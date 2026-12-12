@@ -8,7 +8,9 @@ import {seedServiceTeam} from "./service-team-seed";
 import {createLeave,submitLeave,approveLeave,newLeaveSchema,leaveDraftSchema} from '@erpx/people-payroll-server/public/leave';
 import {taskSchema} from '@erpx/operations-server/public/staff-tasks';
 import {saveTask} from '../../support/operations/staff-tasks-fixture';
-import {executeCommand} from '@erpx/workflow-server/public/commands';
+import {nativeWorkflowCommit} from '@erpx/workflow-server/public/commands';
+import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {prepareAttachmentBinding} from '@erpx/files-server/public/attachments/service';
 import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import {postExpense} from '@erpx/people-payroll-server/public/expenses';
@@ -25,6 +27,7 @@ import {pmsCommand,loadPms} from "../../../modules/pms/server/src/public/pms";
 import {pmsAccountKeys,records,record,type Config} from "@erpx/pms-server/public/rules/pms";
 
 const reason="Independent review of declared synthetic engineering evidence.";
+async function commitNative<Result>(run:()=>Promise<Result>){try{return await run();}catch(error){const code=(error as {code?:unknown})?.code;if(code==='23514'||/constraint|UNIQUE/i.test(String(error))){const conflict=new ApiError(409,'CONFLICT','The record changed, a reference is unavailable, or this value already exists. Refresh and review again.');conflict.cause=error;throw conflict;}if(error instanceof BusinessRuleError){const native=new ApiError(error.status,error.code,error.message);native.cause=error.cause;throw native;}throw error;}}
 type ServiceHospitalityOwner=AttachmentOwnerFixture&{pendingTargetId?:string};
 type Fixture=Awaited<ReturnType<typeof expenseFixture>>;
 export async function serviceHospitalityAttachmentOwner(tuple:AttachmentOwnerTuple):Promise<ServiceHospitalityOwner>{
@@ -57,11 +60,11 @@ export async function serviceHospitalityAttachmentOwner(tuple:AttachmentOwnerTup
   return {...standard(id,"staff_tasks",f.claimant,2),componentRef:"task:in_progress",bindingType:"task_action",bindAction:async(set,command)=>{
    if(bound)return bound;
    const prepared=await prepareAttachmentBinding(db,f.claimant,{attachmentSetIds:[set],bindingContract:{targetType:"staff_task",bindingType:"task_action",contexts:[{purposeKey:"task_evidence",componentKind:"action",componentRef:"task:in_progress"}]},targetId:id,expectedTargetVersion:2,commandId:command,bindingId:`${id}:complete:3`});
-   bound=await executeCommand(db,f.claimant,command,"task.complete",{action:"complete",expectedVersion:2,attachmentSetIds:[set]},id,3,{id,state:"completed",version:3,manifest:prepared.manifest},[
+   bound=await commitNative(()=>nativeWorkflowCommit(db,f.claimant,command,"task.complete",{action:"complete",expectedVersion:2,attachmentSetIds:[set]},id,3,{id,state:"completed",version:3,manifest:prepared.manifest},[
     ...prepared.guards,
     db.prepare("UPDATE staff_tasks SET state='completed',completion_note=?,blocked_reason=NULL,version=version+1,updated_at=? WHERE id=? AND version=2").bind(reason,Date.now(),id),
     ...prepared.steps,
-   ]);
+   ]));
    return bound;
   }};
  }
@@ -81,21 +84,21 @@ export async function serviceHospitalityAttachmentOwner(tuple:AttachmentOwnerTup
    const row=await getEmployeeRequest(db,f.it,requestId),base=standard(requestId,"employee_requests",f.it,row.version);
    return tuple.componentKind==="record"?base:{...base,componentRef:"request:resolve",bindingType:"request_fulfillment",bindAction:async(set,command)=>{
     const prepared=await prepareAttachmentBinding(db,f.it,{attachmentSetIds:[set],bindingContract:{targetType:"employee_request",bindingType:"request_fulfillment",contexts:[{purposeKey:"fulfillment",componentKind:"action",componentRef:"request:resolve"}]},targetId:requestId,expectedTargetVersion:row.version,commandId:command,bindingId:`${requestId}:resolve:${row.version+1}`});
-    return executeCommand(db,f.it,command,"employee.request.resolve",{action:"resolve",expectedVersion:row.version,attachmentSetIds:[set]},requestId,row.version+1,{id:requestId,version:row.version+1,state:"resolved"},[
+    return commitNative(()=>nativeWorkflowCommit(db,f.it,command,"employee.request.resolve",{action:"resolve",expectedVersion:row.version,attachmentSetIds:[set]},requestId,row.version+1,{id:requestId,version:row.version+1,state:"resolved"},[
      ...prepared.guards,
      db.prepare("UPDATE employee_requests SET state='resolved',resolution=?,version=version+1,updated_at=? WHERE id=? AND version=?").bind(reason,Date.now(),requestId,row.version),
      ...prepared.steps,
-    ]);
+    ]));
    }};
   }
   const base=standard(requestId,"employee_requests",f.claimant);
   return tuple.componentKind==="record"?base:{...base,componentRef:"request:submit",bindingType:"request_submission",bindAction:async(set,command)=>{
    const prepared=await prepareAttachmentBinding(db,f.claimant,{attachmentSetIds:[set],bindingContract:{targetType:"employee_request",bindingType:"request_submission",contexts:[{purposeKey:"request_evidence",componentKind:"action",componentRef:"request:submit"},{purposeKey:"it_request_evidence",componentKind:"action",componentRef:"request:submit"}]},targetId:requestId,expectedTargetVersion:1,commandId:command,bindingId:`${requestId}:submit:2`});
-   return executeCommand(db,f.claimant,command,"employee.request.submit",{action:"submit",expectedVersion:1,attachmentSetIds:[set]},requestId,2,{id:requestId,version:2,state:"queued"},[
+   return commitNative(()=>nativeWorkflowCommit(db,f.claimant,command,"employee.request.submit",{action:"submit",expectedVersion:1,attachmentSetIds:[set]},requestId,2,{id:requestId,version:2,state:"queued"},[
     ...prepared.guards,
     db.prepare("UPDATE employee_requests SET state='queued',approval_json=?,version=version+1,updated_at=? WHERE id=? AND version=1").bind(JSON.stringify({pool:[],route:{steps:[]},currentStep:0,decisions:[],decision:"pending"}),Date.now(),requestId),
     ...prepared.steps,
-   ]);
+   ]));
   }};
  }
  if(tuple.targetType.startsWith("pos_"))return posOwner(f,tuple);

@@ -6,7 +6,9 @@ import {createLease,createLoan,createParty,createRevenueContract,importBankState
 import { createAsset,assetSchema } from "@erpx/finance-server/public/finance-assets";
 import { createAccrualSchedule,accrualScheduleSchema } from "@erpx/finance-server/public/finance-accruals";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
-import {executeCommand} from '@erpx/workflow-server/public/commands';
+import {nativeWorkflowCommit} from '@erpx/workflow-server/public/commands';
+import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {prepareAttachmentBinding} from '@erpx/files-server/public/attachments/service';
 import {changeLearningAssignment} from "@erpx/learning-server/public/learning";
 import { requestPayrollCorrection,payrollCorrectionRequestSchema,updateTimeEntry,timeEntryUpdateSchema } from "@erpx/people-payroll-server/public/people-payroll";
@@ -20,6 +22,7 @@ import {thaiFinanceTaxPack} from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 export type AttachmentOwnerTuple={id:string;targetType:string;purposeKey:string;componentKind:"record"|"action"};
 export type AttachmentOwnerFixture={fixture:Awaited<ReturnType<typeof expenseFixture>>;actor:WorkContext;targetId:string;version:number;table:string;versionColumn:string;componentRef?:string;bindingType:string;bindAction?:(setId:string,commandId:string)=>Promise<unknown>};
 const reason="Independently reviewed synthetic owner evidence for the engineering File Sources intake test.";
+async function commitNative<Result>(run:()=>Promise<Result>){try{return await run();}catch(error){const code=(error as {code?:unknown})?.code;if(code==='23514'||/constraint|UNIQUE/i.test(String(error))){const conflict=new ApiError(409,'CONFLICT','The record changed, a reference is unavailable, or this value already exists. Refresh and review again.');conflict.cause=error;throw conflict;}if(error instanceof BusinessRuleError){const native=new ApiError(error.status,error.code,error.message);native.cause=error.cause;throw native;}throw error;}}
 
 /** Owner prerequisites are explicit isolated fixtures. File Sources rows, bytes,
  * upload intents, scans and owner bindings are always made by real services. */
@@ -49,10 +52,10 @@ export async function financePeopleAttachmentOwner(tuple:AttachmentOwnerTuple):P
   return {...standard(f.period,"finance_periods",1),actor:f.manager,versionColumn:"close_version",componentRef:"close-approval",bindingType:"finance_period_close",bindAction:async(setId,command)=>{
    if(bound)return bound;
    const write=db,prepared=await prepareAttachmentBinding(write,f.manager,{attachmentSetIds:[setId],bindingContract:{targetType:"finance_period",bindingType:"finance_period_close",contexts:[{purposeKey:"close_workpaper",componentKind:"action",componentRef:"close-approval"}]},targetId:f.period,expectedTargetVersion:1,commandId:command,bindingId:`${f.period}:2`});
-   bound=await executeCommand(write,f.manager,command,"finance.period.close",{attachmentSetIds:[setId]},f.period,2,{id:f.period,state:"closed",version:2},[
+   bound=await commitNative(()=>nativeWorkflowCommit(write,f.manager,command,"finance.period.close",{attachmentSetIds:[setId]},f.period,2,{id:f.period,state:"closed",version:2},[
     ...prepared.guards,...prepared.steps,
     write.prepare("UPDATE finance_periods SET state='closed',closed_by=?,closed_at=?,close_version=2 WHERE id=? AND company_id=? AND state='closing' AND close_version=1").bind(f.manager.userId,Date.now(),f.period,f.company),
-   ]);
+   ]));
    return bound;
   }};
  }
@@ -84,7 +87,7 @@ export async function financePeopleAttachmentOwner(tuple:AttachmentOwnerTuple):P
    if(bound)return bound;
    const prepared=await prepareAttachmentBinding(db,f.payer,{attachmentSetIds:[setId],bindingContract:{targetType:"finance_supplier_batch",bindingType:"finance_supplier_payment_confirmation",contexts:[{purposeKey:"payment_proof",componentKind:"action",componentRef:`supplier-instruction:${instructionId}`}]},targetId:batchId,expectedTargetVersion:3,commandId:bindingCommand,bindingId:instructionId});
    const paymentId=`supplier-payment-${bindingCommand}`,journalId=`journal-${bindingCommand}`,at=Date.now();
-   bound=await executeCommand(db,f.payer,bindingCommand,"finance.supplier_batch.confirm",{attachmentSetIds:[setId]},instructionId,3,{id:instructionId,status:"confirmed",version:3,paymentId,journalId},[
+   bound=await commitNative(()=>nativeWorkflowCommit(db,f.payer,bindingCommand,"finance.supplier_batch.confirm",{attachmentSetIds:[setId]},instructionId,3,{id:instructionId,status:"confirmed",version:3,paymentId,journalId},[
     ...prepared.guards,...prepared.steps,
     db.prepare("INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,fx_rate_micros,source_type,source_id,memo,status,created_by,posted_by,posted_at,created_at,updated_at) SELECT ?,i.company_id,j.chart_id,?,'SB-'||?,?, ?,1000000,'supplier_batch',?,?,'posted',?,?,?,?,? FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.id=?").bind(journalId,f.period,bindingCommand,'2026-09-05','THB',instructionId,'Synthetic supplier settlement',f.payer.userId,f.payer.userId,at,at,at,invoice.id),
     db.prepare("INSERT INTO finance_journal_lines(id,journal_id,account_id,description,debit_minor,credit_minor,base_debit_minor,base_credit_minor,dimension_json,ordinal) VALUES(?,?,?,'',10000,0,10000,0,'{}',0)").bind(`${journalId}-0`,journalId,f.accounts.payable),
@@ -95,7 +98,7 @@ export async function financePeopleAttachmentOwner(tuple:AttachmentOwnerTuple):P
     db.prepare("UPDATE finance_bank_transactions SET match_status='matched',matched_type='payment',matched_id=?,version=version+1 WHERE id=?").bind(paymentId,bank.transactionId),
     db.prepare("UPDATE finance_supplier_instructions SET status='confirmed',evidence=?,resolved_by=?,bank_reference=?,payment_id=?,bank_transaction_id=?,version=version+1,updated_at=? WHERE id=?").bind(reason,f.payer.userId,'FIXTURE-001',paymentId,bank.transactionId,at,instructionId),
     db.prepare("UPDATE finance_supplier_batches SET version=version+1,updated_at=? WHERE id=?").bind(at,batchId),
-   ]);
+   ]));
    return bound;
   }};
  }

@@ -5,7 +5,8 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
-import { executeCommand, replayCommand } from '@erpx/workflow-server/public/commands';
+import { nativeWorkflowCommit, replayCommand } from '@erpx/workflow-server/public/commands';
+import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { fulfillmentSchema, roles } from '@erpx/commerce-server/domain/commerce';
 import { commerceFinanceJoinedFacts } from '@erpx/finance-server/public/commerce-joined-facts';
 import { CommerceFinanceFacts } from '@erpx/finance-server/public/commerce-facts';
@@ -69,6 +70,25 @@ function retiredInventoryFacts(db: SqlDatabase) {
 type Statement = ReturnType<SqlDatabase['prepare']>;
 
 const error = (status: number, code: string, message: string) => new ApiError(status, code, message);
+
+async function commitNative<Result>(run: () => Promise<Result>): Promise<Result> {
+  try {
+    return await run();
+  } catch (failure) {
+    const code = (failure as { code?: unknown })?.code;
+    if (code === '23514' || /constraint|UNIQUE/i.test(String(failure))) {
+      const conflict = error(409, 'CONFLICT', 'The record changed, a reference is unavailable, or this value already exists. Refresh and review again.');
+      conflict.cause = failure;
+      throw conflict;
+    }
+    if (failure instanceof BusinessRuleError) {
+      const native = error(failure.status, failure.code, failure.message);
+      native.cause = failure.cause;
+      throw native;
+    }
+    throw failure;
+  }
+}
 
 function allowed(actor: WorkContext, kind: keyof typeof roles) {
   return requirePermission(actor, roles[kind]);
@@ -317,7 +337,7 @@ async function fulfill(
       steps.push(db.prepare('INSERT INTO commerce_fulfillment_evidence(fulfillment_id,attachment_id,linked_by,linked_at) VALUES(?,?,?,?)').bind(fulfillment, attachmentId, actor.userId, Date.now()));
   if (attachmentBinding) steps.push(...attachmentBinding.steps);
   steps.push(db.prepare("UPDATE commerce_orders SET state=CASE WHEN EXISTS(SELECT 1 FROM commerce_order_lines WHERE order_id=? AND fulfilled_milli<quantity_milli) THEN 'partially_fulfilled' ELSE 'fulfilled' END,version=version+1,updated_at=? WHERE id=?").bind(id, Date.now(), id));
-  return executeCommand(db, actor, key, 'commerce.order.fulfill', input, id, input.expectedVersion + 1, { id, fulfillmentId: fulfillment, version: input.expectedVersion + 1 }, steps);
+  return commitNative(() => nativeWorkflowCommit(db, actor, key, 'commerce.order.fulfill', input, id, input.expectedVersion + 1, { id, fulfillmentId: fulfillment, version: input.expectedVersion + 1 }, steps));
 }
 
 async function fulfillmentLines(db: SqlDatabase, orderLineId: string | number | null) {

@@ -3,7 +3,9 @@ import type {expenseFixture} from "./expense-fixture";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/adapters/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeWorkflowCommit,replayCommand} from "@erpx/workflow-server/public/commands";
+import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import type {AttachmentPolicy,AttachmentComponentKind} from "@erpx/files-server/public/attachments/types";
 import {expect} from 'vitest';
 import {actRfq} from "@erpx/procurement-server/public/procurement-rfqs";
@@ -19,6 +21,7 @@ export const businessFileOwners=[
  'procurement_rfq','purchase_order','purchase_receipt','supplier_bill','supplier_bill_match','landed_cost','stock_count','inventory_stock_count','stock_transfer','inventory_transfer','inventory_transit','product','inventory_lot','quality_hold','inventory_quality_hold','inventory_quality_spec','commerce_order','commerce_order_delivery','commerce_fulfillment','commerce_return','crm_account','crm_opportunity','marketing_campaign','marketing_asset','asset','maintenance_work','field_service_visit','production_run','planning_scenario','manufacturing_spec','project','ecommerce_listing',
 ] as const;
 const modules=['sales','procurement','inventory','quality','assets','maintenance','field_service','manufacturing','planning','projects','crm','marketing','ecommerce'];
+async function commitNative<Result>(run:()=>Promise<Result>){try{return await run();}catch(error){const code=(error as {code?:unknown})?.code;if(code==='23514'||/constraint|UNIQUE/i.test(String(error))){const conflict=new ApiError(409,'CONFLICT','The record changed, a reference is unavailable, or this value already exists. Refresh and review again.');conflict.cause=error;throw conflict;}if(error instanceof BusinessRuleError){const native=new ApiError(error.status,error.code,error.message);native.cause=error.cause;throw native;}throw error;}}
 type Fixture=Awaited<ReturnType<typeof expenseFixture>>;
 type SupplierPromiseSeedReceipt={id:string;promiseId:string;version:number};
 /**
@@ -42,13 +45,13 @@ async function seedSupplierPromise(db:SqlDatabase,actor:WorkContext,input:{order
   const line=await tx.prepare('SELECT fulfilled_milli FROM commerce_order_lines WHERE id=? AND order_id=?').bind(input.orderLineId,input.orderId).first<{fulfilled_milli:number}>();
   if(!line)throw new Error('SUPPLIER_PROMISE_SEED_LINE_NOT_FOUND');
   const result:SupplierPromiseSeedReceipt={id:input.orderId,promiseId,version:input.expectedVersion+1};
-  return executeCommand(tx,actor,input.commandId,'procurement.promise.record',command,input.orderId,input.expectedVersion+1,result,[
+  return commitNative(()=>nativeWorkflowCommit(tx,actor,input.commandId,'procurement.promise.record',command,input.orderId,input.expectedVersion+1,result,[
    ...(binding?.guards??[]),
    tx.prepare("INSERT INTO procurement_delivery_promises(id,order_id,company_id,order_version,supplier_id,currency,required_date,kind,confirmation_date,supplier_reference,evidence,recorded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(promiseId,input.orderId,actor.companyId,input.expectedVersion,input.supplierId,order.currency,order.due_date,'confirmed','2026-09-12','FIXTURE-SUPPLIER-PROMISE','Actual scanned supplier confirmation',actor.userId,Date.now()),
    tx.prepare("INSERT INTO procurement_delivery_promise_lines(id,promise_id,order_line_id,ordinal,quantity_milli,fulfilled_snapshot_milli,promised_date) VALUES(?,?,?,?,?,?,?)").bind(`${promiseId}-0`,promiseId,input.orderLineId,0,1000,Number(line.fulfilled_milli),'2026-09-20'),
    tx.prepare('UPDATE commerce_orders SET version=version+1,updated_at=? WHERE id=? AND version=?').bind(Date.now(),input.orderId,input.expectedVersion),
    ...(binding?.steps??[]),
-  ]);
+  ]));
  });
 }
 /** Fictional native owner rows; every file operation uses the real File Sources service. */
