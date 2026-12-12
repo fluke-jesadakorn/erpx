@@ -115,3 +115,4 @@ pub mod rfq_evidence_binding;
 pub mod supplier_promise_binding;
 pub mod support_ticket_policy;
 pub mod expense_payment_policy;
+pub mod attachment_legacy_policy;

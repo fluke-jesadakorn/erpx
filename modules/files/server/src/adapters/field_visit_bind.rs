@@ -383,9 +383,15 @@ impl CurrentGenericBindSet {
     }
 
     fn require_binding_type(&self, binding_type: &str) -> Result<(), Error> {
+        // The compatibility dialect binds record and action components
+        // under `legacy_upload_adapter` (TS `bindCompatibilityAttachmentSet`);
+        // publication sources keep `publication_source` in both dialects.
         if matches!(
             (self.data().component_kind.as_str(), binding_type),
-            ("record", "record_document") | ("publication", "publication_source")
+            ("record", "record_document")
+                | ("record", "legacy_upload_adapter")
+                | ("action", "legacy_upload_adapter")
+                | ("publication", "publication_source")
         ) {
             return Ok(());
         }

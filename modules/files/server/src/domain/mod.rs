@@ -7,6 +7,7 @@ pub mod attachment_features;
 pub mod attachment_command;
 pub mod attachment_content;
 pub mod attachment_read;
+pub mod attachment_legacy_policy;
 pub mod attachment_create_set;
 pub mod attachment_link;
 pub mod attachment_policy;
