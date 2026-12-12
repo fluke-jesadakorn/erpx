@@ -538,7 +538,7 @@ mod tests {
         );
         assert_eq!(
             body_text(response).await,
-            "{\"context\":{\"companyId\":\"company-1\",\"system\":true,\"userId\":\"system:pms\"},\"data\":{\"id\":\"entry-1\"}}"
+            "{\"data\":{\"id\":\"entry-1\"},\"context\":{\"companyId\":\"company-1\",\"userId\":\"system:pms\",\"system\":true}}"
         );
         assert_eq!(*probe.seen.lock().unwrap(), vec!["pms.charge.reverse"]);
     }
@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             body_text(response).await,
-            "{\"context\":{\"companyId\":\"company-1\",\"system\":true,\"userId\":\"worker-1\"},\"data\":{\"id\":\"entry-1\"}}"
+            "{\"data\":{\"id\":\"entry-1\"},\"context\":{\"companyId\":\"company-1\",\"userId\":\"worker-1\",\"system\":true}}"
         );
     }
 
@@ -736,7 +736,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             body_text(response).await,
-            "{\"context\":{\"assignmentId\":\"assignment-1\",\"companyId\":\"company-1\",\"userId\":\"user-1\"},\"data\":{\"id\":\"entry-1\"}}"
+            "{\"data\":{\"id\":\"entry-1\"},\"context\":{\"companyId\":\"company-1\",\"userId\":\"user-1\",\"assignmentId\":\"assignment-1\"}}"
         );
         let response = commit(
             State(state(probe)),

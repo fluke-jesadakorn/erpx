@@ -801,7 +801,7 @@ mod tests {
         resp.lines().next().unwrap_or("")
     }
 
-    const DOC_200: &str = r#"{"document":{"created_at":99,"finance_id":"finance-1","guest_account_id":"guest-1","id":"doc-1","kind":"receipt","property_id":"property-1","snapshot_json":"{\"amount\":100}"}}"#;
+    const DOC_200: &str = r#"{"document":{"id":"doc-1","property_id":"property-1","guest_account_id":"guest-1","kind":"receipt","finance_id":"finance-1","snapshot_json":"{\"amount\":100}","created_at":99}}"#;
     const ERR_404: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
     const ERR_422: &str = r#"{"error":{"code":"PMS_NATIVE_DOCUMENTS_REQUEST_INVALID","message":"Use one bounded document read."}}"#;
     const ERR_503: &str = r#"{"error":{"code":"PMS_NATIVE_DOCUMENTS_UNAVAILABLE","message":"The native PMS document read is unavailable."}}"#;

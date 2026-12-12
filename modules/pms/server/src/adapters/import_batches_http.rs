@@ -632,7 +632,7 @@ mod tests {
         );
         assert_eq!(
             body_text(response).await,
-            r#"{"data":[{"id":"batch-2","cutover_date":"2026-11-01","state":"preview","version":1,"created_by":"manager","approved_by":null,"opening_journal_id":null,"created_at":2,"report":{"counts":{"rooms":2}}},{"id":"batch-1","cutover_date":"2026-10-01","state":"applied","version":3,"created_by":"preparer","approved_by":"finance-1","opening_journal_id":"journal-1","created_at":1,"report":{"canApprove":true,"errors":[]}}]}"#
+            r#"{"data":[{"id":"batch-2","cutover_date":"2026-11-01","state":"preview","version":1,"created_by":"manager","approved_by":null,"opening_journal_id":null,"created_at":2,"report":{"counts":{"rooms":2}}},{"id":"batch-1","cutover_date":"2026-10-01","state":"applied","version":3,"created_by":"preparer","approved_by":"finance-1","opening_journal_id":"journal-1","created_at":1,"report":{"errors":[],"canApprove":true}}]}"#
         );
     }
 

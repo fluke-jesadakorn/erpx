@@ -542,7 +542,7 @@ mod tests {
         .to_string();
         assert_eq!(
             sha(&result),
-            "85548943b71e719b597de9b106cdecf2f0e0ee451251d17e72dc55984e4ac61d"
+            "8eff70df78be9b776d431d55e481e40b2b0a25a711279ed36cf897d0e56a9938"
         );
     }
 }

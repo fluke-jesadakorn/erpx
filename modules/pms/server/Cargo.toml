@@ -13,7 +13,7 @@ erpx-platform-runtime-server.workspace = true
 erpx-platform-administration-server.workspace = true
 sqlx.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
 hex.workspace = true
 jiff = { version = "=0.2.35", default-features = false, features = ["std", "tzdb-bundle-always"] }

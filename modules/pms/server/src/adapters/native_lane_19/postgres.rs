@@ -216,11 +216,11 @@ mod tests {
         let rendered = serde_json::to_string(&evidence).expect("json");
         assert_eq!(
             rendered,
-            r#"{"id":"acct-1","propertyId":"prop-1","hotel":"Riverside","businessDate":"2026-11-25","currency":"THB","account":{"guestAccountId":"old-1","id":"acct-1","kind":"guest_account","state":"open"},"entries":[{"id":"entry-1","journalId":"journal-1","data":{"id":"entry-1","kind":"charge","toGuestAccountId":"old-2","total":117}}]}"#
+            r#"{"id":"acct-1","propertyId":"prop-1","hotel":"Riverside","businessDate":"2026-11-25","currency":"THB","account":{"id":"acct-1","guestAccountId":"old-1","kind":"guest_account","state":"open"},"entries":[{"id":"entry-1","journalId":"journal-1","data":{"id":"entry-1","kind":"charge","total":117,"toGuestAccountId":"old-2"}}]}"#
         );
         assert_eq!(
             sha256(&rendered),
-            "9f5e00d2e082305bbc3c8ec14a5ddee3affcdc7078a06ab5cdfe5910b4690fec"
+            "b8e4aefc1497f9601d17413c9a09614a5dca5e20e72e37f78073f303fa4a648d"
         );
     }
 }

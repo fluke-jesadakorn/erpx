@@ -659,7 +659,7 @@ mod room_summary_tests {
         .to_string();
         assert_eq!(
             sha(&result),
-            "a73433d444f53f1d87215bfceed8efb5429c8e87f5f02dc5000c199d9120d859"
+            "128247db9292ea8db976c83f246d56adc932389977132f3ad659da745a9e821a"
         );
     }
 }
@@ -835,7 +835,7 @@ mod import_batch_tests {
         .to_string();
         assert_eq!(
             sha(&result),
-            "bb9e21645dd88dc468bd9822b1121839afcbc29ff62d5b8bfaa5e915a50a2e1e"
+            "26a37a5e137087616e1bfa167d686c4bead81b8363b66d56183bfce61b705e36"
         );
     }
 }
