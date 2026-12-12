@@ -380,6 +380,304 @@ mod tests {
         assert!(no_query(Some("ticketId=a")).is_err());
     }
 
+    fn body_bytes(response: Response) -> Vec<u8> {
+        block_on(to_bytes(response.into_body(), 65_536)).unwrap().to_vec()
+    }
+
+    fn error_triple(error: &BusinessError) -> (FailureKind, &'static str, &'static str) {
+        (error.kind, error.code, error.message)
+    }
+
+    #[test]
+    fn error_response_pins_exact_status_and_bytes_for_every_kind() {
+        use FailureKind::*;
+        let cases = [
+            (InvalidInput, "VALIDATION_FAILED", "Provide a valid Support request.", StatusCode::UNPROCESSABLE_ENTITY),
+            (Unauthenticated, "AUTH_REQUIRED", "Sign in.", StatusCode::UNAUTHORIZED),
+            (Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.", StatusCode::FORBIDDEN),
+            (NotFound, "NOT_FOUND", "Not found.", StatusCode::NOT_FOUND),
+            (Conflict, "VERSION_CONFLICT", "Stale version.", StatusCode::CONFLICT),
+            (Unavailable, "TARGET_UNAVAILABLE", "Unavailable.", StatusCode::SERVICE_UNAVAILABLE),
+        ];
+        for (kind, code, message, expected_status) in cases {
+            let response = error_response(BusinessError::new(kind, code, message));
+            assert_eq!(response.status(), expected_status, "{code}");
+            assert_eq!(
+                body_bytes(response),
+                format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#).as_bytes(),
+                "{code}"
+            );
+        }
+        // BODY_TOO_LARGE is the one code with a dedicated status, from either limit message.
+        for message in ["Use a smaller Support command.", "Shorten the content before saving."] {
+            let response = error_response(BusinessError::invalid("BODY_TOO_LARGE", message));
+            assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE, "{message}");
+            assert_eq!(
+                body_bytes(response),
+                format!(r#"{{"error":{{"code":"BODY_TOO_LARGE","message":"{message}"}}}}"#).as_bytes(),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn data_responses_pin_exact_bytes_and_security_headers() {
+        let response = ok(json!({"ready": true}));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "private, no-store");
+        assert_eq!(response.headers().get(header::REFERRER_POLICY).unwrap(), "no-referrer");
+        assert_eq!(response.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+        assert_eq!(body_bytes(response), br#"{"data":{"ready":true}}"#.as_slice());
+
+        let response = created(json!({"id": "ticket-1"}));
+        assert_eq!(response.status(), StatusCode::CREATED);
+        assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "private, no-store");
+        assert_eq!(body_bytes(response), br#"{"data":{"id":"ticket-1"}}"#.as_slice());
+    }
+
+    #[test]
+    fn shared_errors_pin_exact_code_message_and_kind() {
+        assert_eq!(
+            error_triple(&missing()),
+            (FailureKind::NotFound, "NOT_FOUND", "Not found.")
+        );
+        assert_eq!(
+            error_triple(&validation_failed()),
+            (FailureKind::InvalidInput, "VALIDATION_FAILED", "Provide a valid Support request.")
+        );
+        assert_eq!(
+            error_triple(&not_found_source()),
+            (FailureKind::NotFound, "RECORD_NOT_FOUND", "The notification source is not available.")
+        );
+        assert_eq!(
+            error_triple(&configuration_invalid("SUPPORT_READ_CONFIGURATION_INVALID")),
+            (FailureKind::InvalidInput, "SUPPORT_READ_CONFIGURATION_INVALID", "Use exact distinct registered Holding targets.")
+        );
+        // The same pairs survive the wire mapping unchanged.
+        let response = error_response(not_found_source());
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            body_bytes(response),
+            br#"{"error":{"code":"RECORD_NOT_FOUND","message":"The notification source is not available."}}"#.as_slice()
+        );
+    }
+
+    #[test]
+    fn selection_errors_distinguish_not_found_from_validation() {
+        for raw in ["ticketId", "bindingId=binding-1", "ticketId=a&ticketId=b", "ticketId=a&other=b"] {
+            assert_eq!(
+                error_triple(&ticket_selection_query(Some(raw)).err().unwrap()),
+                (FailureKind::NotFound, "NOT_FOUND", "Not found."),
+                "{raw}"
+            );
+        }
+        for raw in ["ticketId=", "ticketId=a%20b", "ticketId=a+b", "ticketId=a b"] {
+            assert_eq!(
+                error_triple(&ticket_selection_query(Some(raw)).err().unwrap()),
+                (FailureKind::InvalidInput, "VALIDATION_FAILED", "Provide a valid Support request."),
+                "{raw}"
+            );
+        }
+        let too_long = format!("ticketId={}", "a".repeat(201));
+        assert_eq!(ticket_selection_query(Some(&too_long)).err().unwrap().code, "VALIDATION_FAILED");
+        let at_limit = format!("ticketId={}", "a".repeat(200));
+        assert_eq!(ticket_selection_query(Some(&at_limit)).unwrap(), Some("a".repeat(200)));
+        assert_eq!(
+            error_triple(&no_query(Some("ticketId=a")).err().unwrap()),
+            (FailureKind::InvalidInput, "VALIDATION_FAILED", "Provide a valid Support request.")
+        );
+        assert!(no_query(Some("")).is_ok());
+    }
+
+    #[test]
+    fn origin_validation_pins_port_and_host_boundaries() {
+        assert!(valid_origin("https://acme.example.test:65535"));
+        for invalid in [
+            "https://acme.example.test:655350",
+            "https://user@acme.example.test",
+            "https://acme.example.test?x=1",
+            "https://acme.example.test#frag",
+            "https://acme.example.test:443:8443",
+            "https://:443",
+        ] {
+            assert!(!valid_origin(invalid), "{invalid}");
+        }
+    }
+
+    #[derive(Clone)]
+    struct RawTarget {
+        host: &'static str,
+        slug: &'static str,
+        origin: &'static str,
+    }
+
+    impl SupportHttpTargetSpec for RawTarget {
+        fn host(&self) -> &str {
+            self.host
+        }
+        fn holding_slug(&self) -> &str {
+            self.slug
+        }
+        fn origin(&self) -> &str {
+            self.origin
+        }
+    }
+
+    fn raw_target() -> RawTarget {
+        RawTarget {
+            host: "acme.example.test",
+            slug: "acme",
+            origin: "https://acme.example.test",
+        }
+    }
+
+    #[test]
+    fn configure_targets_rejects_duplicates_empty_and_bad_origin() {
+        let configured = configure_targets(vec![raw_target()], "SUPPORT_TEST_CONFIGURATION_INVALID").unwrap();
+        assert_eq!(configured.len(), 1);
+        let expected = (
+            FailureKind::InvalidInput,
+            "SUPPORT_TEST_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        );
+        for targets in [
+            vec![raw_target(), raw_target()],
+            vec![RawTarget { host: "", ..raw_target() }],
+            vec![RawTarget { slug: "", ..raw_target() }],
+            vec![RawTarget { origin: "http://acme.example.test", ..raw_target() }],
+        ] {
+            assert_eq!(
+                error_triple(&configure_targets(targets, "SUPPORT_TEST_CONFIGURATION_INVALID").err().unwrap()),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn selected_target_requires_registered_host_and_slug() {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+        let targets = configure_targets(vec![raw_target()], "SUPPORT_TEST_CONFIGURATION_INVALID").unwrap();
+        let with_host = |host: Option<&str>| {
+            let mut builder = Request::builder().uri("/support");
+            if let Some(host) = host {
+                builder = builder.header("host", host);
+            }
+            builder.body(Body::empty()).unwrap()
+        };
+        assert_eq!(selected_target(&targets, with_host(Some("acme.example.test")).headers(), "acme").unwrap().origin, "https://acme.example.test");
+        for (host, slug) in [(None, "acme"), (Some("other.example.test"), "acme"), (Some("acme.example.test"), "other")] {
+            assert_eq!(
+                error_triple(&selected_target(&targets, with_host(host).headers(), slug).err().unwrap()),
+                (FailureKind::NotFound, "NOT_FOUND", "Not found."),
+                "{host:?}/{slug}"
+            );
+        }
+    }
+
+    fn request(headers: &[(&str, &str)], body: &str) -> Request {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+        let mut builder = Request::builder().uri("/support").method("POST");
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    #[test]
+    fn parse_json_body_pins_origin_json_and_size_errors() {
+        let origin = "https://acme.example.test";
+        let forbidden = (FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.");
+        // Required: missing or foreign origin is forbidden before the body is read.
+        for headers in [&[][..], &[("origin", "https://evil.example.test")][..]] {
+            assert_eq!(
+                error_triple(&block_on(parse_json_body(request(headers, "{}"), origin, OriginPolicy::Required, 1024)).err().unwrap()),
+                forbidden
+            );
+        }
+        // Optional: absent origin passes, a foreign one does not, the registered one does.
+        assert!(block_on(parse_json_body(request(&[], "{}"), origin, OriginPolicy::Optional, 1024)).is_ok());
+        assert_eq!(
+            error_triple(&block_on(parse_json_body(request(&[("origin", "https://evil.example.test")], "{}"), origin, OriginPolicy::Optional, 1024)).err().unwrap()),
+            forbidden
+        );
+        let parsed = block_on(parse_json_body(
+            request(&[("origin", origin)], r#"{"ticketId":"ticket-1"}"#),
+            origin,
+            OriginPolicy::Required,
+            1024,
+        ))
+        .unwrap();
+        assert_eq!(parsed.body, json!({"ticketId": "ticket-1"}));
+        // Invalid JSON and both size messages keep their exact pair.
+        assert_eq!(
+            error_triple(&block_on(parse_json_body(request(&[("origin", origin)], "{"), origin, OriginPolicy::Required, 1024)).err().unwrap()),
+            (FailureKind::InvalidInput, "INVALID_JSON", "Use valid JSON.")
+        );
+        assert_eq!(
+            error_triple(&block_on(parse_json_body(request(&[("origin", origin), ("content-length", "2048")], "{}"), origin, OriginPolicy::Required, 1024)).err().unwrap()),
+            (FailureKind::InvalidInput, "BODY_TOO_LARGE", "Use a smaller Support command.")
+        );
+        assert_eq!(
+            error_triple(&block_on(parse_json_body(request(&[("origin", origin), ("content-length", "200000")], "{}"), origin, OriginPolicy::Required, 100_000)).err().unwrap()),
+            (FailureKind::InvalidInput, "BODY_TOO_LARGE", "Shorten the content before saving.")
+        );
+        // A streamed body past the limit is too large even without Content-Length.
+        assert!(block_on(parse_json_body(
+            request(&[("origin", origin)], &" ".repeat(2048)),
+            origin,
+            OriginPolicy::Required,
+            1024,
+        ))
+        .is_err());
+    }
+
+    #[test]
+    fn parse_command_pins_key_origin_and_duplicate_header_errors() {
+        let origin = "https://acme.example.test";
+        let key_required = (
+            FailureKind::InvalidInput,
+            "COMMAND_KEY_REQUIRED",
+            "Use a valid Idempotency-Key for this action.",
+        );
+        // Missing and malformed keys share the exact pair the TS native command raises.
+        for headers in [&[][..], &[("idempotency-key", "short")][..], &[("idempotency-key", "bad key!")][..]] {
+            assert_eq!(
+                error_triple(&block_on(parse_command(request(headers, "{}"), origin, OriginPolicy::Optional, 1024)).err().unwrap()),
+                key_required
+            );
+        }
+        let parsed = block_on(parse_command(
+            request(&[("idempotency-key", "command-key-0001")], r#"{"ok":true}"#),
+            origin,
+            OriginPolicy::Optional,
+            1024,
+        ))
+        .unwrap();
+        assert_eq!(parsed.key.as_str(), "command-key-0001");
+        assert_eq!(parsed.body, json!({"ok": true}));
+        // Duplicate single-value headers are ambiguous, on either guarded header.
+        assert_eq!(
+            error_triple(&block_on(parse_command(
+                request(&[("idempotency-key", "command-key-0001"), ("idempotency-key", "command-key-0002")], "{}"),
+                origin,
+                OriginPolicy::Optional,
+                1024,
+            ))
+            .err().unwrap()),
+            (FailureKind::InvalidInput, "SUPPORT_REQUEST_INVALID", "Use one unambiguous request header value.")
+        );
+        assert_eq!(
+            error_triple(&block_on(parse_json_body(
+                request(&[("origin", origin), ("origin", origin)], "{}"),
+                origin,
+                OriginPolicy::Required,
+                1024,
+            ))
+            .err().unwrap()),
+            (FailureKind::InvalidInput, "SUPPORT_REQUEST_INVALID", "Use one unambiguous request header value.")
+        );
+    }
+
     #[test]
     fn errors_map_to_the_expected_status_and_shape() {
         let response = error_response(BusinessError::new(
