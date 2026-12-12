@@ -232,6 +232,56 @@ pub(crate) fn context(
         expires_at: safe(current.expires_at())?,
     })
 }
+/// Wrap an applied Project/Generic bind result in the field bind reply
+/// shape. The TS dispatcher returned the same `{setId,version,manifest}`.
+#[cfg(feature = "existing-business")]
+fn applied_bind_response(
+    current: &AuthorizedWorkContext,
+    result: crate::generic_attachment_bind::GenericBindResult,
+) -> Result<crate::field_attachment::FieldAttachmentBindResponse, BusinessError> {
+    Ok(crate::field_attachment::FieldAttachmentBindResponse {
+        data: crate::field_attachment::FieldAttachmentBindResult {
+            set_id: result.set_id,
+            version: result.version,
+            manifest: crate::field_attachment_bind::manifest(&result.manifest),
+        },
+        context: context(current)?,
+    })
+}
+#[cfg(feature = "existing-business")]
+struct BindIdentifiers;
+#[cfg(feature = "existing-business")]
+impl erpx_platform_shared_server::public::IdentifierSource for BindIdentifiers {
+    fn next(&mut self) -> erpx_platform_shared_server::public::RecordId {
+        erpx_platform_shared_server::public::RecordId::new(uuid::Uuid::new_v4().to_string())
+            .expect("UUID is a valid record identifier")
+    }
+}
+/// Mirror of the private `files.rs` PMS purchase-mode env gate.
+#[cfg(feature = "existing-business")]
+fn pms_bind_purchase_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    use PackageEnforcementMode::{Disabled, Enforced, Shadow};
+    let mode = match std::env::var("ERPX_PMS_PACKAGE_ENFORCEMENT").as_deref() {
+        Ok("disabled") | Err(std::env::VarError::NotPresent) => Disabled,
+        Ok("shadow") => Shadow,
+        Ok("enforced") => Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
+        }
+    };
+    if mode != Disabled && std::env::var("ERPX_ENVIRONMENT").as_deref() != Ok("local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
 #[derive(Clone)]
 struct ReadSources {
     issues: bool,
@@ -298,6 +348,7 @@ pub struct FieldServiceReservationReadConfiguration {
     attachment: Option<bool>,
     attachment_bind: Option<bool>,
     attachment_journal_binds: bool,
+    project_bind: Option<(CompanyId, Arc<CommercialCatalogue>)>,
     attachment_companies: Option<std::collections::BTreeSet<CompanyId>>,
     work: bool,
     source_record: Option<crate::field_service_source_record::SourceRecordMode>,
@@ -343,6 +394,7 @@ impl FieldServiceReservationReadConfiguration {
             attachment: None,
             attachment_bind: None,
             attachment_journal_binds: false,
+            project_bind: None,
             attachment_companies: None,
             work: false,
             source_record: None,
@@ -416,6 +468,16 @@ impl FieldServiceReservationReadConfiguration {
     /// dispatcher's unconfigured native finance writer.
     pub fn with_attachment_journal_binds(mut self, enabled: bool) -> Self {
         self.attachment_journal_binds = enabled;
+        self
+    }
+    /// Native Projects bind port for the Project arm of the bind
+    /// dispatcher, mirroring `FilesService::with_project_bind`.
+    pub fn with_project_bind(
+        mut self,
+        company: CompanyId,
+        catalogue: Arc<CommercialCatalogue>,
+    ) -> Self {
+        self.project_bind = Some((company, catalogue));
         self
     }
     pub fn with_attachments(mut self, read_only: bool) -> Self {
@@ -1962,7 +2024,45 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
                  Ok(Ok(result))
                }
                crate::field_attachment_link_routing::BindSetRoute::FinancePayment=>Err(BusinessError::new(FailureKind::Unavailable,"NATIVE_SERVICE_PAYMENT_REQUIRED","Bind this evidence through the current payment confirmation.").into()),
-               crate::field_attachment_link_routing::BindSetRoute::Project|crate::field_attachment_link_routing::BindSetRoute::Generic=>Err(BusinessError::new(FailureKind::Conflict,"ATTACHMENT_SET_CHANGED","The attachment set routing source changed.").into()),
+               crate::field_attachment_link_routing::BindSetRoute::Project=>{
+                 // Applied arm, mirroring shared-bind in files.rs: the
+                 // Project owner binds in this unit when its port is
+                 // configured; unconfigured fails closed 503.
+                 let unavailable=||BusinessError::new(FailureKind::Unavailable,"NATIVE_PROJECTS_UNAVAILABLE","The native Projects service is unavailable.");
+                 let (configured_company,catalogue)=config.project_bind.as_ref().ok_or_else(unavailable)?;
+                 if current.beta()&&!erpx_identity_access_server::public::work_admission::beta_destination_allowed("projects",true){
+                   return Err(BusinessError::new(FailureKind::Forbidden,"BETA_CAPABILITY_UNAVAILABLE","This capability is not part of the public beta.").into());
+                 }
+                 if !current.modules().iter().any(|module|module=="projects"){
+                   return Err(BusinessError::new(FailureKind::Forbidden,"MODULE_UNAVAILABLE","This module is unavailable for the current role.").into());
+                 }
+                 let response=crate::projects::ProjectsService::<C>::bind_project_attachment_in_unit(c,current,&config.holding,configured_company,catalogue,clock.as_ref(),&id,expected,&key).await.map_err(|error|->Error{match error{PgTransactionError::Business(error)if error.kind==FailureKind::NotFound=>BusinessError::new(FailureKind::NotFound,"NOT_FOUND","Project not found in this scope.").into(),PgTransactionError::Business(error)if error.kind!=FailureKind::Unavailable=>error.into(),_=>unavailable().into()}})?;
+                 routing.require_current(c).await?;
+                 let result:crate::generic_attachment_bind::GenericBindResult=serde_json::from_value(response.data).map_err(|_|unavailable())?;
+                 if result.set_id!=id||expected.checked_add(1)!=Some(result.version)||result.manifest.is_empty()||result.manifest.len()>100{
+                   return Err(unavailable().into());
+                 }
+                 Ok(Ok(applied_bind_response(current,result)?))
+               }
+               crate::field_attachment_link_routing::BindSetRoute::Generic=>{
+                 // Native-generic owners (Brand/Pms) apply in this unit;
+                 // retained generic and missing sets keep the TS 409.
+                 if routing.native_generic_owner().is_none(){
+                   return Err(BusinessError::new(FailureKind::Conflict,"ATTACHMENT_SET_CHANGED","The attachment set routing source changed.").into());
+                 }
+                 erpx_files_server::public::attachment_features::require_attachments_v2()?;
+                 let mode=if routing.native_generic_owner()==Some(crate::field_attachment_link_routing::NativeGenericBindOwner::BrandPublication){PackageEnforcementMode::Disabled}else{pms_bind_purchase_mode()?};
+                 let purchases=crate::generic_attachment_bind::PmsAttachmentPurchases{catalogue:&config.catalogue,mode};
+                 let mut identifiers=BindIdentifiers;
+                 let outcome=crate::generic_attachment_bind::bind_ready_shared_generic_in_unit(c,current,clock.as_ref(),&mut identifiers,purchases,&id,&key,expected).await?;
+                 match outcome{
+                   crate::generic_attachment_bind::SharedGenericBindOutcome::Applied(result)=>{
+                     routing.require_current(c).await?;
+                     Ok(Ok(applied_bind_response(current,result)?))
+                   }
+                   crate::generic_attachment_bind::SharedGenericBindOutcome::Retained{..}=>Err(BusinessError::new(FailureKind::Conflict,"FILES_BIND_SET_ROUTE_CHANGED","The attachment set routing source changed.").into()),
+                 }
+               }
              }
              }
              #[cfg(not(feature="existing-business"))]
