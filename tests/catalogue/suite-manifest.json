@@ -82580,7 +82580,8 @@
       ],
       "id": "manufacturing.native-manufacturing-read-transport.unit",
       "files": [
-        "tests/unit/manufacturing/native-manufacturing-read-transport.test.ts"
+        "tests/unit/manufacturing/native-manufacturing-read-transport.test.ts",
+        "tests/unit/manufacturing/production-posting-prerequisites-route-branches.test.ts"
       ],
       "framework": "vitest"
     },
