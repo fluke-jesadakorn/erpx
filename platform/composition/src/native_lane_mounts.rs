@@ -38,6 +38,55 @@ impl erpx_operations_server::public::native_routines_detail_read::TemplateScope
     }
 }
 
+/// People-payroll roster engine adapted to the collaboration
+/// [`RosterShiftRescheduler`] port: converts the calendar
+/// actor/shift 1:1 into the engine mirrors and delegates to
+/// `reschedule_roster_shift_on` on the caller's connection.
+/// Business errors pass through.
+struct PeoplePayrollRosterShiftRescheduler;
+
+impl erpx_collaboration_server::public::calendar_http::RosterShiftRescheduler
+    for PeoplePayrollRosterShiftRescheduler
+{
+    fn reschedule_roster_shift<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a erpx_collaboration_server::public::calendar_http::CalendarActor,
+        shift: &'a erpx_collaboration_server::public::calendar_http::CalendarShiftReschedule,
+        now: i64,
+    ) -> erpx_collaboration_server::public::calendar_http::CalendarTaskPortFuture<
+        'a,
+        erpx_collaboration_server::public::calendar_post_http::CalendarCommandReceipt,
+    > {
+        Box::pin(async move {
+            let engine_actor = erpx_people_payroll_server::public::calendar_shift_reschedule::RosterRescheduleActor {
+                company_id: actor.company_id.clone(),
+                user_id: actor.user_id.clone(),
+                role: actor.role.clone(),
+                branch_id: actor.branch_id.clone(),
+                department_id: actor.department_id.clone(),
+                beta: actor.beta,
+                permissions: actor.permissions.clone(),
+            };
+            let input = erpx_people_payroll_server::public::calendar_shift_reschedule::RosterShiftRescheduleInput {
+                id: shift.id.clone(),
+                expected_version: shift.expected_version,
+                date: shift.date.clone(),
+                start_time: shift.start_time.clone(),
+                end_time: shift.end_time.clone(),
+                reason: shift.reason.clone(),
+            };
+            let receipt = erpx_people_payroll_server::public::calendar_shift_reschedule::reschedule_roster_shift_on(connection, &engine_actor, &input, now).await?;
+            Ok(erpx_collaboration_server::public::calendar_post_http::CalendarCommandReceipt {
+                id: receipt.id,
+                version: receipt.version,
+                status: receipt.status,
+                warnings: receipt.warnings,
+            })
+        })
+    }
+}
+
 /// Merge every ready native lane router into the private API router.
 ///
 /// `pools[0]` is the control plane; `pools[i + 1]` is the pool for
@@ -1302,6 +1351,9 @@ pub fn mount(
                     erpx_collaboration_server::public::calendar_http::CollaborationTaskPorts::default()
                         .with_clearance_attachment_binder(Arc::new(
                             erpx_files_server::public::clearance_evidence::FilesClearanceAttachmentBinder,
+                        ))
+                        .with_roster_shift_rescheduler(Arc::new(
+                            PeoplePayrollRosterShiftRescheduler,
                         )),
                 )),
             );
