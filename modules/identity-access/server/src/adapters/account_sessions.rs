@@ -231,6 +231,25 @@ pub(crate) async fn device_snapshot(
     })
 }
 
+/// Holding child read. Device selection mirrors the retained oracle
+/// (`deviceSessionSelected(..., false)`): a parent with no device-account
+/// row still resolves; a present device row must select this exact parent.
+const HOLDING_SESSION_SQL: &str = r#"SELECT child.id session_id,child."userId" user_id,u.name,u.email,u."emailVerified" email_verified,u.image,
+              cb.authenticated_at,LEAST(cb.absolute_expires_at,pb.absolute_expires_at,(EXTRACT(EPOCH FROM child."expiresAt"::timestamptz)*1000)::bigint,(EXTRACT(EPOCH FROM parent."expiresAt"::timestamptz)*1000)::bigint) expires_at
+              FROM session child JOIN sso_session_bindings cb ON cb.session_id=child.id
+              JOIN session parent ON parent.id=cb.parent_session_id AND parent."userId"=child."userId"
+              JOIN sso_session_bindings pb ON pb.session_id=parent.id
+              LEFT JOIN account_device_accounts a ON a.session_id=parent.id
+              LEFT JOIN account_device_browsers device ON device.id=a.browser_id
+              JOIN "user" u ON u.id=child."userId" LEFT JOIN principals p ON p.user_id=u.id
+              WHERE child.token=$1 AND cb.audience=$2 AND cb.environment=$3 AND pb.environment=$3
+              AND pb.audience='account' AND pb.parent_session_id IS NULL AND COALESCE(p.status,'active')='active'
+              AND (device.id IS NULL OR device.active_session_id=parent.id)
+              AND child."expiresAt"::timestamptz>to_timestamp($4::double precision/1000) AND parent."expiresAt"::timestamptz>to_timestamp($4::double precision/1000)
+              AND pb.authenticated_at<=$4 AND pb.absolute_expires_at>$4 AND pb.absolute_expires_at<=pb.authenticated_at+43200000
+              AND cb.authenticated_at<=$4 AND cb.authenticated_at=pb.authenticated_at AND cb.absolute_expires_at>$4
+              AND cb.absolute_expires_at<=cb.authenticated_at+43200000 AND cb.absolute_expires_at<=pb.absolute_expires_at"#;
+
 pub(crate) async fn read_session(
     connection: &mut PgConnection,
     proof: &DeviceProof,
@@ -275,20 +294,7 @@ pub(crate) async fn read_session(
             .map(|account| account.session))
         }
         RequestAudience::Holding { audience } => {
-            let row = sqlx::query(r#"SELECT child.id session_id,child."userId" user_id,u.name,u.email,u."emailVerified" email_verified,u.image,
-              cb.authenticated_at,LEAST(cb.absolute_expires_at,pb.absolute_expires_at,(EXTRACT(EPOCH FROM child."expiresAt"::timestamptz)*1000)::bigint,(EXTRACT(EPOCH FROM parent."expiresAt"::timestamptz)*1000)::bigint) expires_at
-              FROM session child JOIN sso_session_bindings cb ON cb.session_id=child.id
-              JOIN session parent ON parent.id=cb.parent_session_id AND parent."userId"=child."userId"
-              JOIN sso_session_bindings pb ON pb.session_id=parent.id
-              JOIN account_device_accounts a ON a.session_id=parent.id
-              JOIN account_device_browsers device ON device.id=a.browser_id AND device.active_session_id=parent.id
-              JOIN "user" u ON u.id=child."userId" LEFT JOIN principals p ON p.user_id=u.id
-              WHERE child.token=$1 AND cb.audience=$2 AND cb.environment=$3 AND pb.environment=$3
-              AND pb.audience='account' AND pb.parent_session_id IS NULL AND COALESCE(p.status,'active')='active'
-              AND child."expiresAt"::timestamptz>to_timestamp($4::double precision/1000) AND parent."expiresAt"::timestamptz>to_timestamp($4::double precision/1000)
-              AND pb.authenticated_at<=$4 AND pb.absolute_expires_at>$4 AND pb.absolute_expires_at<=pb.authenticated_at+43200000
-              AND cb.authenticated_at<=$4 AND cb.authenticated_at=pb.authenticated_at AND cb.absolute_expires_at>$4
-              AND cb.absolute_expires_at<=cb.authenticated_at+43200000 AND cb.absolute_expires_at<=pb.absolute_expires_at"#)
+            let row = sqlx::query(HOLDING_SESSION_SQL)
                 .bind(active.as_str()).bind(audience).bind(environment).bind(now).fetch_optional(&mut *connection).await?;
             row.as_ref()
                 .map(session_row)
@@ -374,15 +380,20 @@ pub async fn require_platform_destination(
 
 #[cfg(test)]
 mod tests {
-    use super::{persistence, renew_central_session_expiry};
+    use super::super::account_holding_bindings::{
+        ConfiguredAccountHolding, ConfiguredHoldingRegistry,
+    };
+    use super::{HOLDING_SESSION_SQL, persistence, read_session, renew_central_session_expiry};
+    use crate::application::account_ports::DeviceProof;
     use crate::domain::account_auth::{
-        SESSION_LIFETIME_MS, SESSION_UPDATE_AGE_MS, renewed_session_expiry,
+        AccountPolicy, AccountSession, HoldingOrigin, RequestAudience, SESSION_LIFETIME_MS,
+        SESSION_UPDATE_AGE_MS, SecretDigest, renewed_session_expiry,
     };
     use crate::people_fixture as fixture;
-    use erpx_platform_shared_server::public::FailureKind;
     use erpx_platform_runtime_server::public::postgres::{
-        DatabasePool, MigrationTrack, load_migrations, migrate_database,
+        DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
     };
+    use erpx_platform_shared_server::public::{BusinessError, FailureKind, HoldingId};
     use sqlx::Acquire as _;
 
     const NOW: i64 = 1_700_000_000_000;
@@ -416,6 +427,98 @@ mod tests {
             renewed_session_expiry(NOW, NOW + SESSION_LIFETIME_MS + 3_600_000),
             Some(NOW + SESSION_LIFETIME_MS)
         );
+    }
+
+    // Retained oracle (product-sso-store `session`): the device check is
+    // `deviceSessionSelected(parent, false)`, so a parent with no
+    // device-account row resolves, while a present device row must select
+    // this exact parent. Pin the SQL to that tolerance shape.
+    #[test]
+    fn holding_session_sql_tolerates_absent_device_row() {
+        assert!(
+            HOLDING_SESSION_SQL
+                .contains("LEFT JOIN account_device_accounts a ON a.session_id=parent.id")
+        );
+        assert!(
+            HOLDING_SESSION_SQL
+                .contains("LEFT JOIN account_device_browsers device ON device.id=a.browser_id")
+        );
+        assert!(
+            HOLDING_SESSION_SQL
+                .contains("AND (device.id IS NULL OR device.active_session_id=parent.id)")
+        );
+        assert!(!HOLDING_SESSION_SQL.contains("AND device.active_session_id=parent.id"));
+    }
+
+    fn holding_entry(id: &str, slug: &str, suffix: &str) -> ConfiguredAccountHolding {
+        ConfiguredAccountHolding {
+            holding_id: HoldingId::new(id).unwrap(),
+            slug: slug.into(),
+            write_binding: format!("HOLDING_{suffix}_DB"),
+            read_binding: format!("HOLDING_{suffix}_READ_DB"),
+            files_binding: format!("HOLDING_{suffix}_FILES"),
+        }
+    }
+
+    fn holding_registry() -> ConfiguredHoldingRegistry {
+        let policy = AccountPolicy {
+            account_origin: "https://account.example.test".into(),
+            account_host: "account.example.test".into(),
+            environment: "development".into(),
+            require_email_verification: true,
+            holdings: vec![
+                HoldingOrigin {
+                    origin: "https://acme.example.test".into(),
+                    host: "acme.example.test".into(),
+                    audience: "holding:development:h001:acme.example.test".into(),
+                },
+                HoldingOrigin {
+                    origin: "https://northstar.example.test".into(),
+                    host: "northstar.example.test".into(),
+                    audience: "holding:development:h002:northstar.example.test".into(),
+                },
+            ],
+            products: vec![],
+        };
+        ConfiguredHoldingRegistry::new(
+            &policy,
+            vec![
+                holding_entry("h001", "acme", "H001"),
+                holding_entry("h002", "northstar", "H002"),
+            ],
+        )
+        .unwrap()
+    }
+
+    fn holding_read_ok(
+        result: Result<Option<AccountSession>, PgTransactionError<BusinessError>>,
+    ) -> Option<AccountSession> {
+        match result {
+            Ok(value) => value,
+            Err(_) => panic!("holding session read failed"),
+        }
+    }
+
+    async fn seed_token_session(
+        pool: &DatabasePool,
+        id: &str,
+        token: &str,
+        created: i64,
+        updated: i64,
+        expires: i64,
+    ) {
+        sqlx::query(
+            "INSERT INTO session(id,token,\"userId\",\"createdAt\",\"updatedAt\",\"expiresAt\") \
+             VALUES($1,$2,'user-1',to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($5::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))",
+        )
+        .bind(id)
+        .bind(token)
+        .bind(created)
+        .bind(updated)
+        .bind(expires)
+        .execute(pool.raw())
+        .await
+        .unwrap();
     }
 
     async fn seed_session(pool: &DatabasePool, id: &str, created: i64, updated: i64, expires: i64) {
@@ -485,6 +588,128 @@ mod tests {
             assert_eq!(expiry(&pool, "sess-fresh").await.1, NOW - UPDATE_AGE + 1_000);
             assert_eq!(expiry(&pool, "sess-expired").await, (NOW - 1_000, NOW - UPDATE_AGE));
             assert_eq!(expiry(&pool, "sess-deferred").await, (NOW + 3_600_000, NOW - UPDATE_AGE));
+        })
+        .await;
+    }
+
+    // Oracle parity (product-sso-store `session` +
+    // `deviceSessionSelected(parent, false)`): a Holding child whose parent
+    // has no device-account row resolves with the exact min-capped expiry;
+    // a device row selecting another session rejects to `None`; selecting
+    // this parent resolves again.
+    #[tokio::test]
+    async fn holding_session_read_device_tolerance_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = load_migrations(root, MigrationTrack::Control).await.unwrap();
+            migrate_database(&pool, MigrationTrack::Control, &files).await.unwrap();
+            const AUDIENCE: &str = "holding:development:h001:acme.example.test";
+            const AUTHENTICATED: i64 = NOW - 60_000;
+            let parent_token = "a".repeat(64);
+            let child_token = "b".repeat(64);
+            sqlx::raw_sql(
+                "INSERT INTO \"user\"(id,name,email,\"emailVerified\",image,\"createdAt\",\"updatedAt\") \
+                 VALUES('user-1','Worker','user@example.test',1,'https://example.test/worker.png',0,0)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            seed_token_session(&pool, "parent-1", &parent_token, AUTHENTICATED, AUTHENTICATED, NOW + 5_000_000).await;
+            seed_token_session(&pool, "child-1", &child_token, AUTHENTICATED, AUTHENTICATED, NOW + 7_200_000).await;
+            for (session_id, audience, parent, absolute) in [
+                ("parent-1", "account", None, NOW + 6_000_000),
+                ("child-1", AUDIENCE, Some("parent-1"), NOW + 4_000_000),
+            ] {
+                sqlx::query(
+                    "INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES($1,$2,'development',$3,$4,$5)",
+                )
+                .bind(session_id)
+                .bind(audience)
+                .bind(parent)
+                .bind(AUTHENTICATED)
+                .bind(absolute)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+            }
+            sqlx::raw_sql(
+                "INSERT INTO holding_bindings(holding_id,slug,display_name,write_binding,read_binding,files_binding,status) \
+                 VALUES('h001','acme','Acme','HOLDING_H001_DB','HOLDING_H001_READ_DB','HOLDING_H001_FILES','active')",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            let registry = holding_registry();
+            let audience = RequestAudience::Holding {
+                audience: AUDIENCE.into(),
+            };
+            let proof = DeviceProof {
+                browser: None,
+                active: Some(SecretDigest::new(child_token).unwrap()),
+                saved: Vec::new(),
+            };
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+
+            // No device-account row for the parent: resolves, exact body.
+            // Expiry is the least of child absolute (NOW+4m), parent
+            // absolute (NOW+6m), child row (NOW+7.2m) and parent row (NOW+5m).
+            let session = holding_read_ok(
+                read_session(&mut tx, &proof, &audience, "development", NOW, &registry).await,
+            )
+            .expect("child without device row must resolve");
+            assert_eq!(session.id, "child-1");
+            assert_eq!(session.user.id, "user-1");
+            assert_eq!(session.user.name, "Worker");
+            assert_eq!(session.user.email, "user@example.test");
+            assert!(session.user.email_verified);
+            assert_eq!(
+                session.user.image.as_deref(),
+                Some("https://example.test/worker.png")
+            );
+            assert_eq!(session.authenticated_at, AUTHENTICATED);
+            assert_eq!(session.expires_at, NOW + 4_000_000);
+
+            // Device row present but selecting another session: rejected.
+            sqlx::query(
+                "INSERT INTO account_device_browsers(id,active_session_id,revision,updated_at) VALUES('browser-1','other-session',1,$1)",
+            )
+            .bind(NOW)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO account_device_accounts(session_id,browser_id,handle) VALUES('parent-1','browser-1','worker-1')",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            assert_eq!(
+                holding_read_ok(
+                    read_session(&mut tx, &proof, &audience, "development", NOW, &registry).await
+                ),
+                None
+            );
+
+            // Device row now selecting this parent: resolves again.
+            sqlx::query(
+                "UPDATE account_device_browsers SET active_session_id='parent-1' WHERE id='browser-1'",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            let session = holding_read_ok(
+                read_session(&mut tx, &proof, &audience, "development", NOW, &registry).await,
+            )
+            .expect("child with selecting device row must resolve");
+            assert_eq!(session.id, "child-1");
+            assert_eq!(session.expires_at, NOW + 4_000_000);
+            tx.commit().await.unwrap();
         })
         .await;
     }
