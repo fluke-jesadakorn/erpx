@@ -14144,34 +14144,42 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 && path.ends_with("/collaboration/notification-statement-by-holding")
             || path.starts_with("/api/v1/holdings/")
                 && path.ends_with("/legal/wave3-command-by-holding")
-            || path.starts_with("/api/v1/holdings/")
-                && path.ends_with("/workflow/wave3-execute")
-            || path.starts_with("/api/v1/holdings/")
-                && path.ends_with("/commercial/owner-write")
+            || path.starts_with("/api/v1/holdings/") && path.ends_with("/workflow/wave3-execute")
+            || path.starts_with("/api/v1/holdings/") && path.ends_with("/commercial/owner-write")
             || path.starts_with("/api/v1/holdings/")
                 && path.ends_with("/commercial/owner-write-plan")
-            || path.starts_with("/api/v1/holdings/")
-                && path.ends_with("/commercial/owner-read")
-            || path.starts_with("/api/v1/holdings/")
-                && path.ends_with("/manufacturing/read-plan")
+            || path.starts_with("/api/v1/holdings/") && path.ends_with("/commercial/owner-read")
+            || path.starts_with("/api/v1/holdings/") && path.ends_with("/manufacturing/read-plan")
             || path.starts_with("/api/v1/holdings/")
                 && path.ends_with("/manufacturing/write-plan")
-            || path.starts_with("/api/v1/holdings/")
-                && path.ends_with("/marketing/read-plan")
-            || path.starts_with("/api/v1/holdings/")
-                && path.ends_with("/assets/read-plan")
+            || path.starts_with("/api/v1/holdings/") && path.ends_with("/marketing/read-plan")
+            || path.starts_with("/api/v1/holdings/") && path.ends_with("/assets/read-plan")
             || path.ends_with("/pos/owner-write")
             || path.ends_with("/organization/owner-write")
             || path.ends_with("/organization/owner-write-plan")
             || path.ends_with("/system/collaboration/owner-write"));
+    let health_probe_host = *request.method() == axum::http::Method::GET
+        && request.uri().path() == "/api/health"
+        && matches!(
+            host,
+            "127.0.0.1:3100"
+                | "localhost:3100"
+                | "[::1]:3100"
+                | "console-dev-erpx.jesadakorn.com"
+        );
     if state.policy.audience(host).is_none()
+        && !health_probe_host
         && !(host == state.loopback
-            && (matches!(request.uri().path(), "/api/health" | "/api/ready") || loopback_system_command))
+            && (matches!(request.uri().path(), "/api/health" | "/api/ready")
+                || loopback_system_command))
     {
         return Err(BoundaryDenial::NotFound);
     }
     if path == "/api/auth/get-session"
-        && !matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+        && !matches!(
+            *request.method(),
+            axum::http::Method::GET | axum::http::Method::HEAD
+        )
     {
         return Err(BoundaryDenial::NotFound);
     }
