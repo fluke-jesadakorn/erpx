@@ -1,6 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import {fieldOutboxQuarantine as financeCustomerOutbox} from '@erpx/finance-server/public/field-outbox-predicate';
-import {fieldOutboxQuarantine as filesOutbox} from '@erpx/files-server/public/field-outbox-predicate';
+// Files predicate retired to its native owner
+// (modules/files/server/src/public/field_outbox_quarantine.sql);
+// keep this verbatim copy in lockstep with that .sql.
+const filesOutbox="e.event_type IN ('attachment.set.create','attachment.record.bind')\nAND EXISTS(SELECT 1 FROM attachment_sets s WHERE erpx_files_native_target_owned(s.target_type,s.target_id)\n AND (s.bound_command_id=e.command_id\n  OR EXISTS(SELECT 1 FROM attachment_events origin WHERE origin.set_id=s.id AND origin.action='set.native-origin' AND origin.details_json::jsonb->>'commandId'=e.command_id)\n  OR EXISTS(SELECT 1 FROM command_receipts r WHERE r.command_id=e.command_id AND (CASE WHEN r.result_json IS JSON OBJECT THEN r.result_json::jsonb ELSE '{}'::jsonb END)->>'setId'=s.id)))\n";
 // Field-service predicate retired to its native owner
 // (modules/field-service/server/src/public/field_outbox.rs QUARANTINE =
 // field_outbox_quarantine.sql); keep this verbatim copy in lockstep with that .sql.

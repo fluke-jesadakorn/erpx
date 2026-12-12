@@ -103,7 +103,6 @@
     "./domain/finance-review-contract": "./src/domain/finance-review-contract.ts",
     "./domain/streamed-file": "./src/domain/streamed-file.ts",
     "./domain/upload-validation": "./src/domain/upload-validation.ts",
-    "./public/field-outbox-predicate": "./src/public/field-outbox-predicate.generated.ts",
     "./public/app-attachment-sources": "./src/public/app-attachment-sources.ts",
     "./public/attachment-denied-read-audits": "./src/public/attachment-denied-read-audits.ts",
     "./public/attachment-purpose-facts": "./src/public/attachment-purpose-facts.ts",

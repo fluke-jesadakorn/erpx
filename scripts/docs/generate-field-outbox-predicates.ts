@@ -1,6 +1,8 @@
 import {readFile,writeFile} from 'node:fs/promises';
 const d={field_service:'field-service',operations:'operations',collaboration:'collaboration',files:'files',finance:'finance'} as const;
+const retired=new Set(['files']);
 for(const dir of Object.values(d)){
+ if(retired.has(dir))continue;
  const root=`modules/${dir}/server/src/public/`;
  const source=await readFile(root+'field_outbox_quarantine.sql','utf8');
  const output=`// Generated from owner field_outbox_quarantine.sql; scripts/docs/generate-field-outbox-predicates.ts\nexport const fieldOutboxQuarantine = ${JSON.stringify(source)};\n`;
