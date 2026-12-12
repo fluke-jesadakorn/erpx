@@ -22,6 +22,7 @@ use erpx_files_server::public::attachment_http::{
 #[cfg(feature = "existing-business")]
 use erpx_files_server::public::attachment_content::{
     AttachmentContentAuthority, ContentFacts, ContentVariant, PgContentPorts,
+    read_private_attachment_source,
 };
 #[cfg(feature = "existing-business")]
 use erpx_files_server::public::{
@@ -204,6 +205,37 @@ impl HoldingWorkSourcePreparation for SupportTicketContentSources {
             crate::support_ticket_attachment_sources::lock_support_ticket_attachment_sources(
                 connection, self.scheduled_release,
             ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+/// Source leases for the canonical by-attachment read. Each support owner
+/// is locked only when its content configuration is mounted, so a partially
+/// mounted backend still serves the mounted owner and fails closed for the
+/// other instead of refusing the whole read. The withdraw-routing leases
+/// always follow, for the support readers and the generic fence alike.
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct ContentByAttachmentSources {
+    ticket_scheduled_release: Option<bool>,
+    incident_scheduled_release: Option<bool>,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for ContentByAttachmentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            if let Some(scheduled_release) = self.ticket_scheduled_release {
+                crate::support_ticket_attachment_sources::lock_support_ticket_attachment_sources(
+                    connection, scheduled_release,
+                ).await?;
+            }
+            if let Some(scheduled_release) = self.incident_scheduled_release {
+                crate::incident_attachment_sources::lock_incident_attachment_sources(
+                    connection, scheduled_release,
+                ).await?;
+            }
             crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
         })
     }
@@ -2040,46 +2072,138 @@ async fn read_generic_link_content(
     }
 }
 
-/// Generic canonical attachment read. Every resolved candidate link passes
-/// the same routing and target fence inside the use case authority.
 #[cfg(feature = "existing-business")]
-async fn read_generic_attachment_content(
+fn support_attachment_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Attachment not found through an authorized file link.",
+    )
+}
+
+/// Company-scoped canonical links for one attachment, bound first. Mirrors
+/// `CANONICAL_LINKS_SQL` in the Files Postgres content adapter.
+#[cfg(feature = "existing-business")]
+const CONTENT_BY_ATTACHMENT_LINKS_SQL: &str = r#"
+SELECT l.id
+FROM attachment_links l
+JOIN attachment_sets s ON s.id=l.set_id
+WHERE l.attachment_id=$1 AND s.company_id=$2 AND l.state IN ('draft','bound')
+ORDER BY CASE l.state WHEN 'bound' THEN 0 ELSE 1 END,l.created_at
+"#;
+
+/// Canonical attachment read for every owner this dispatch claims. Company
+/// scope comes from the authorized selection (the generic arm additionally
+/// requires the configured Company, like the bare generic path); each
+/// candidate link routes by its witness target type: the support readers
+/// first, then the generic fence for the remaining Files descriptor
+/// targets, then the terminal not-found for every other owner. An owner
+/// whose reader is not mounted records the unavailable denial instead of
+/// bytes, so a partially mounted backend still serves its mounted owners.
+/// A committed reader denial falls through to the next candidate exactly
+/// like the generic canonical use case; `ATTACHMENT_NOT_AVAILABLE` is
+/// terminal; persistence and changed-source failures roll the unit back.
+#[cfg(feature = "existing-business")]
+async fn read_attachment_content_by_attachment(
     connection: &mut PgConnection,
     current: &AuthorizedWorkContext,
     company: &CompanyId,
-    store: &crate::files_object_store::HoldingOriginalStore,
+    configured_company: &CompanyId,
+    ticket_config: Option<
+        &crate::support_ticket_attachment_content::SupportTicketAttachmentContentConfiguration,
+    >,
+    incident_config: Option<
+        &crate::incident_attachment_content::IncidentAttachmentContentConfiguration,
+    >,
+    generic_store: Option<&crate::files_object_store::HoldingOriginalStore>,
     clock: &impl Clock,
     attachment_id: &str,
     variant: ContentVariant,
 ) -> Result<Result<AttachmentContentHttpReply, BusinessError>, Error> {
-    use erpx_files_server::public::attachment_content::read_canonical_attachment_content;
-
-    let ports = PgContentPorts::new(GenericContentAuthority {
-        current,
-        company: company.clone(),
-    });
-    let result = read_canonical_attachment_content(
-        connection,
-        &ports,
-        store,
-        company.as_str(),
-        current.user_id().as_str(),
-        attachment_id,
-        variant,
-        clock.now().get(),
-    )
-    .await;
-    require_selected_actor_current(connection, current, clock.now().get())
-        .await
-        .map_err(|error| match error {
-            PgTransactionError::Business(_) => attachment_read_changed().into(),
-            error => error,
-        })?;
-    match result {
-        Ok(read) => Ok(Ok(content_http_reply(read))),
-        Err(PgTransactionError::Business(error)) => Ok(Err(error)),
-        Err(error) => Err(error),
+    let expected = RecordId::new(attachment_id)?;
+    let links: Vec<String> = sqlx::query_scalar(CONTENT_BY_ATTACHMENT_LINKS_SQL)
+        .bind(attachment_id)
+        .bind(company.as_str())
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut denial = None;
+    for link_id in links {
+        let Some(witness) =
+            read_private_attachment_source(&mut *connection, company, &RecordId::new(&link_id)?).await?
+        else {
+            continue;
+        };
+        match witness.target_type.as_str() {
+            "support_ticket" => match ticket_config {
+                Some(config) => {
+                    match crate::support_ticket_attachment_content::read_support_ticket_link_content(
+                        &mut *connection,
+                        current,
+                        company,
+                        config,
+                        clock,
+                        &link_id,
+                        variant,
+                        Some(&expected),
+                    )
+                    .await?
+                    {
+                        Ok(Some(reply)) => return Ok(Ok(reply)),
+                        Ok(None) => {}
+                        Err(error) if error.code == "ATTACHMENT_NOT_AVAILABLE" => {
+                            return Ok(Err(error));
+                        }
+                        Err(error) => denial = Some(error),
+                    }
+                }
+                None => denial = Some(unavailable()),
+            },
+            "support_incident" => match incident_config {
+                Some(config) => {
+                    match crate::incident_attachment_content::read_incident_link_content(
+                        &mut *connection,
+                        current,
+                        company,
+                        config,
+                        clock,
+                        &link_id,
+                        variant,
+                        Some(&expected),
+                    )
+                    .await?
+                    {
+                        Ok(Some(reply)) => return Ok(Ok(reply)),
+                        Ok(None) => {}
+                        Err(error) if error.code == "ATTACHMENT_NOT_AVAILABLE" => {
+                            return Ok(Err(error));
+                        }
+                        Err(error) => denial = Some(error),
+                    }
+                }
+                None => denial = Some(unavailable()),
+            },
+            other if generic_content_target(other) => match generic_store {
+                Some(_) if company != configured_company => denial = Some(scope()),
+                Some(store) => {
+                    match read_generic_link_content(
+                        &mut *connection, current, company, store, clock, &link_id, variant, true,
+                    )
+                    .await?
+                    {
+                        Ok(Some(reply)) => return Ok(Ok(reply)),
+                        Ok(None) => {}
+                        Err(error) if error.code == "ATTACHMENT_NOT_AVAILABLE" => {
+                            return Ok(Err(error));
+                        }
+                        Err(error) => denial = Some(error),
+                    }
+                }
+                None => denial = Some(unavailable()),
+            },
+            _ => denial = Some(support_attachment_not_found()),
+        }
     }
+    Ok(Err(denial.unwrap_or_else(support_attachment_not_found)))
 }
 
 pub struct FilesBackend<C> {
@@ -2786,6 +2910,13 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
         })
     }
 
+    /// Canonical attachment read. Resolves the company-scoped canonical
+    /// links for the attachment and routes each by witness target type:
+    /// support ticket/incident readers first, then the generic fence for
+    /// the remaining Files descriptor targets, fail-closed for every other
+    /// owner. The preview `page` selector has no owner meaning here: the
+    /// readers serve the single selected variant, exactly as on the
+    /// shared-ticket wire.
     #[cfg(feature = "existing-business")]
     fn content_by_attachment<'a>(
         &'a self,
@@ -2802,11 +2933,24 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
             }
             let (branch, department) = self.scopes.slugs(request.headers)?;
             let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
-            let store = self.service.generic_content_store.clone().ok_or_else(unavailable)?;
+            let ticket_config = self.service.support_ticket_content.clone();
+            let incident_config = self.service.incident_content.clone();
+            let generic_store = self.service.generic_content_store.clone();
+            if ticket_config.is_none() && incident_config.is_none() && generic_store.is_none() {
+                return Err(unavailable());
+            }
             let holding = self.service.configuration.holding.clone();
             let configured_company = self.service.configuration.company.clone();
             let clock = self.service.clock.clone();
             let attachment_id = request.attachment_id.to_owned();
+            let preparation = ContentByAttachmentSources {
+                ticket_scheduled_release: ticket_config
+                    .as_ref()
+                    .map(|config| config.scheduled_release),
+                incident_scheduled_release: incident_config
+                    .as_ref()
+                    .map(|config| config.scheduled_release),
+            };
             let variant = ContentVariant::parse(request.variant)?;
             let inner = self.service.authorizer.execute_with_sources_deferred(
                 request.host,
@@ -2818,11 +2962,13 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                     destination: "files".into(),
                     api: true,
                 },
-                LinkContentOwnerSources,
+                preparation,
                 move |connection, current| {
                     let holding = holding.clone();
                     let configured_company = configured_company.clone();
-                    let store = store.clone();
+                    let ticket_config = ticket_config.clone();
+                    let incident_config = incident_config.clone();
+                    let generic_store = generic_store.clone();
                     let clock = clock.clone();
                     let attachment_id = attachment_id.clone();
                     Box::pin(async move {
@@ -2830,13 +2976,19 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                             return Err(scope().into());
                         }
                         let company = &current.selection().workspace().company_id;
-                        if company != &configured_company {
-                            return Err(scope().into());
-                        }
-                        read_generic_attachment_content(
-                            connection, current, company, &store, clock.as_ref(), &attachment_id,
+                        read_attachment_content_by_attachment(
+                            connection,
+                            current,
+                            company,
+                            &configured_company,
+                            ticket_config.as_ref(),
+                            incident_config.as_ref(),
+                            generic_store.as_deref(),
+                            clock.as_ref(),
+                            &attachment_id,
                             variant,
-                        ).await
+                        )
+                        .await
                     })
                 },
             ).await.map_err(business)?;
