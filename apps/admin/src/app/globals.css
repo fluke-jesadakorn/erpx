@@ -73,7 +73,6 @@
 @source "../../../../modules/benefits/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/benefits/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/benefits/server/src/adapters/attachments-sensitive-facts.ts";
-@source "../../../../modules/benefits/server/src/adapters/benefits-native-read.ts";
 @source "../../../../modules/benefits/server/src/adapters/benefits-read-sql.ts";
 @source "../../../../modules/benefits/server/src/adapters/executive-metric-projections.ts";
 @source "../../../../modules/benefits/server/src/adapters/native-benefit-read.ts";
@@ -82,7 +81,6 @@
 @source "../../../../modules/benefits/server/src/adapters/payroll-source-facts.ts";
 @source "../../../../modules/benefits/server/src/adapters/purchases.ts";
 @source "../../../../modules/benefits/server/src/adapters/record-purchases.ts";
-@source "../../../../modules/benefits/server/src/domain/benefits.ts";
 @source "../../../../modules/benefits/server/src/public/attachment-purchases.ts";
 @source "../../../../modules/benefits/server/src/public/attachment-read.ts";
 @source "../../../../modules/benefits/server/src/public/attachments-sensitive-facts.ts";
