@@ -203,24 +203,40 @@ impl Default for FinanceInboxTargets {
 }
 
 /// Retained `financePackageEnforcementMode`, mirrored from the TypeScript
-/// oracle: disabled opens the read, a non-local environment fails with the
-/// environment code, and an unknown value fails closed with the
-/// configuration code.
+/// oracle (`developmentPackageEnforcementMode`): disabled opens the read,
+/// every other known mode requires the local environment, and an unknown
+/// value fails closed with the configuration code.
 fn enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
-    match std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT")
-        .unwrap_or_else(|_| "disabled".to_owned())
-        .as_str()
-    {
+    let mode =
+        std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT").unwrap_or_else(|_| "disabled".to_owned());
+    let environment = std::env::var("ERPX_ENVIRONMENT").ok();
+    enforcement_mode_for(&mode, environment.as_deref())
+}
+
+/// Environment-free core of [`enforcement_mode`], kept separate so the
+/// retained table can be pinned without mutating the process environment.
+fn enforcement_mode_for(
+    mode: &str,
+    environment: Option<&str>,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    let require_local = || -> Result<(), BusinessError> {
+        if environment != Some("local") {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+                "Package enforcement is unavailable in this environment.",
+            ));
+        }
+        Ok(())
+    };
+    match mode {
         "disabled" => Ok(PackageEnforcementMode::Disabled),
-        "shadow" => Ok(PackageEnforcementMode::Shadow),
+        "shadow" => {
+            require_local()?;
+            Ok(PackageEnforcementMode::Shadow)
+        }
         "enforced" => {
-            if std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local") {
-                return Err(BusinessError::new(
-                    FailureKind::Unavailable,
-                    "PACKAGE_ENFORCEMENT_ENVIRONMENT",
-                    "Package enforcement is unavailable in this environment.",
-                ));
-            }
+            require_local()?;
             Ok(PackageEnforcementMode::Enforced)
         }
         _ => Err(BusinessError::new(
@@ -375,19 +391,23 @@ impl InboxTargetPort for FinanceInboxTargets {
         _source_version: i64,
     ) -> InboxTargetFuture<'a> {
         Box::pin(async move {
-            let company = CompanyId::new(company_id).map_err(|_| storage())?;
-            let mode = match self.enforcement {
-                Some(mode) => mode,
-                None => enforcement_mode()?,
-            };
-            let now: i64 = sqlx::query_scalar(
-                "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-            )
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(|_| storage())?;
+            // Deferral is decided on the source type alone, before every
+            // Finance gate: a non-Finance source must never surface this
+            // delegate's enforcement or storage failures, because the
+            // composition chain only continues past the deferral codes.
             match source_type {
                 "invoice" | "journal" | "refund" => {
+                    let company = CompanyId::new(company_id).map_err(|_| storage())?;
+                    let mode = match self.enforcement {
+                        Some(mode) => mode,
+                        None => enforcement_mode()?,
+                    };
+                    let now: i64 = sqlx::query_scalar(
+                        "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
+                    )
+                    .fetch_one(&mut *connection)
+                    .await
+                    .map_err(|_| storage())?;
                     // The retained document-history gate runs authority before
                     // purchase, then the identity read proves the row.
                     current_authority(
@@ -579,5 +599,156 @@ mod tests {
         assert_eq!(changed.kind, FailureKind::Forbidden);
         assert_eq!(changed.code, "FINANCE_ACCESS_CHANGED");
         assert_eq!(changed.message, "Choose a current Finance assignment.");
+    }
+
+    #[test]
+    fn enforcement_mode_table_matches_the_retained_oracle() {
+        // Disabled opens the read in every environment.
+        for environment in [None, Some("local"), Some("production")] {
+            assert_eq!(
+                enforcement_mode_for("disabled", environment).unwrap(),
+                PackageEnforcementMode::Disabled
+            );
+        }
+        // Shadow and enforced both require the local environment; the
+        // retained oracle rejects either mode anywhere else.
+        assert_eq!(
+            enforcement_mode_for("shadow", Some("local")).unwrap(),
+            PackageEnforcementMode::Shadow
+        );
+        assert_eq!(
+            enforcement_mode_for("enforced", Some("local")).unwrap(),
+            PackageEnforcementMode::Enforced
+        );
+        for mode in ["shadow", "enforced"] {
+            for environment in [None, Some("production"), Some("staging")] {
+                let error = enforcement_mode_for(mode, environment).unwrap_err();
+                assert_eq!(error.kind, FailureKind::Unavailable, "{mode}");
+                assert_eq!(error.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "{mode}");
+                assert_eq!(
+                    error.message, "Package enforcement is unavailable in this environment.",
+                    "{mode}"
+                );
+            }
+        }
+        // Unknown values fail closed with the configuration code, checked
+        // before the environment, exactly like the retained oracle.
+        for mode in ["", "bogus", "ENFORCED", "Shadow", " shadow"] {
+            for environment in [None, Some("local"), Some("production")] {
+                let error = enforcement_mode_for(mode, environment).unwrap_err();
+                assert_eq!(error.kind, FailureKind::Unavailable, "{mode}");
+                assert_eq!(error.code, "PACKAGE_ENFORCEMENT_CONFIGURATION", "{mode}");
+                assert_eq!(
+                    error.message, "Package enforcement is unavailable.",
+                    "{mode}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fail_closed_deferrals_keep_their_exact_codes_kinds_and_messages() {
+        // These two codes are the composition chain's deferral signal, so
+        // their spelling is load-bearing outside this delegate.
+        let unsupported = unsupported();
+        assert_eq!(unsupported.kind, FailureKind::Unavailable);
+        assert_eq!(unsupported.code, "INBOX_TARGET_SOURCE_UNSUPPORTED");
+        assert_eq!(
+            unsupported.message,
+            "This Inbox source is not part of the retained projection."
+        );
+        let owner = owner_unavailable();
+        assert_eq!(owner.kind, FailureKind::Unavailable);
+        assert_eq!(owner.code, "INBOX_TARGET_PORT_UNAVAILABLE");
+        assert_eq!(
+            owner.message,
+            "This Inbox destination requires its owning workspace."
+        );
+        let storage = storage();
+        assert_eq!(storage.kind, FailureKind::Unavailable);
+        assert_eq!(storage.code, "INBOX_TARGET_QUERY_FAILED");
+        assert_eq!(storage.message, "The Inbox destination is unavailable.");
+    }
+
+    #[test]
+    fn routing_and_capability_are_exact_case_sensitive_and_in_agreement() {
+        for kind in ["invoice", "journal", "refund"] {
+            assert!(is_finance_inbox_target(kind), "{kind}");
+            assert!(finance_document_capability(kind).is_some(), "{kind}");
+        }
+        for other in [
+            "Invoice", "INVOICE", "invoices", "invoice ", " invoice", "Journal", "JOURNAL",
+            "Refund", "REFUND", "refunds", " refund",
+        ] {
+            assert!(!is_finance_inbox_target(other), "{other}");
+            assert_eq!(finance_document_capability(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn hrefs_preserve_encode_uri_component_unreserved_marks() {
+        // JavaScript `encodeURIComponent` leaves these bytes untouched.
+        assert_eq!(
+            finance_invoice_href("a!'~*()b-c_d.e09AZ"),
+            "/finance/invoices/a!'~*()b-c_d.e09AZ"
+        );
+        assert_eq!(finance_invoice_href(""), "/finance/invoices/");
+        assert_eq!(finance_journal_href(""), "/finance/journals/");
+        assert_eq!(finance_refund_href(""), "/finance/refunds/");
+        // Reserved bytes are percent-encoded with uppercase hex.
+        assert_eq!(
+            finance_refund_href("a?b#c&d=e%f+g"),
+            "/finance/refunds/a%3Fb%23c%26d%3De%25f%2Bg"
+        );
+        assert_eq!(finance_journal_href("a/b?c"), "/finance/journals/a%2Fb%3Fc");
+    }
+
+    #[test]
+    fn builders_pin_frame_assignment_and_enforcement_selection() {
+        let default = FinanceInboxTargets::default();
+        assert_eq!(default.branch_id, None);
+        assert_eq!(default.department_id, None);
+        assert_eq!(default.assignment_id, None);
+        assert_eq!(default.enforcement, None);
+
+        let framed = FinanceInboxTargets::new(Some("branch"), Some("department"));
+        assert_eq!(framed.branch_id.as_deref(), Some("branch"));
+        assert_eq!(framed.department_id.as_deref(), Some("department"));
+        assert_eq!(framed.assignment_id, None);
+        assert_eq!(framed.enforcement, None);
+
+        // An empty assignment pin binds nothing, like an absent one; the
+        // unit then resolves the highest current assignment itself.
+        assert_eq!(
+            FinanceInboxTargets::new(Some("branch"), Some("department"))
+                .assignment(Some("grant"))
+                .assignment_id
+                .as_deref(),
+            Some("grant")
+        );
+        assert_eq!(
+            FinanceInboxTargets::new(Some("branch"), Some("department"))
+                .assignment(Some(""))
+                .assignment_id,
+            None
+        );
+        assert_eq!(
+            FinanceInboxTargets::new(Some("branch"), Some("department"))
+                .assignment(None)
+                .assignment_id,
+            None
+        );
+        // Re-pinning replaces the previous assignment, including clearing it.
+        assert_eq!(
+            FinanceInboxTargets::new(None, None)
+                .assignment(Some("grant"))
+                .assignment(Some(""))
+                .assignment_id,
+            None
+        );
+
+        let enforced =
+            FinanceInboxTargets::new(None, None).enforcement_mode(PackageEnforcementMode::Shadow);
+        assert_eq!(enforced.enforcement, Some(PackageEnforcementMode::Shadow));
     }
 }
