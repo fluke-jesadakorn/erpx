@@ -1105,6 +1105,22 @@
     },
     {
       "method": "POST",
+      "path": "support-attachments/attachment-sets"
+    },
+    {
+      "method": "POST",
+      "path": "support-attachments/attachment-sets/{setId}/files"
+    },
+    {
+      "method": "PUT",
+      "path": "support-attachments/uploads/{uploadId}/content"
+    },
+    {
+      "method": "POST",
+      "path": "support-attachments/uploads/{uploadId}/scan"
+    },
+    {
+      "method": "POST",
       "path": "calendar/announcements"
     },
     {

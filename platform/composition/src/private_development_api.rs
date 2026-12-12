@@ -16026,6 +16026,79 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 .contains(&(host.to_owned(), (*slug).to_owned())),
             _ => false,
         };
+    let support_attachment = match (
+        request.method(),
+        request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ) {
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "support-attachments",
+                "attachment-sets",
+            ],
+        ) => state
+            .support_evidence_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "support-attachments",
+                "attachment-sets",
+                set_id,
+                "files",
+            ],
+        ) if !set_id.is_empty() => state
+            .support_evidence_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        (
+            &axum::http::Method::PUT,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "support-attachments",
+                "uploads",
+                upload_id,
+                "content",
+            ],
+        ) if !upload_id.is_empty() => state
+            .support_evidence_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "support-attachments",
+                "uploads",
+                upload_id,
+                "scan",
+            ],
+        ) if !upload_id.is_empty() => state
+            .support_evidence_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        _ => false,
+    };
     let finance_opening_balances = request.method() == axum::http::Method::POST
         && match request
             .uri()
@@ -18258,6 +18331,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || support_sla
         || support_evidence
         || support_ticket_portal
+        || support_attachment
         || inventory_availability
         || inventory_stock
         || organization_nodes
@@ -18328,6 +18402,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || support_evidence
             || authority_flow_preview
             || support_ticket_portal
+            || support_attachment
             || organization_setup
             || workflow_approvals
             || handbook
