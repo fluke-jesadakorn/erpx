@@ -37,6 +37,41 @@ const CLOSED_STATES: &str = "('closed','completed','expired','terminated','archi
 const INSPECTION_SOURCE_SQL: &str = "SELECT i.id,i.version::int version FROM legal_items i JOIN legal_documents d \
      ON d.item_id=i.id WHERE d.id=$1 AND i.company_id=$2";
 
+/// Fixed active-unit probe for the people picker; the unit id, Company and
+/// kind stay binds and no request value selects a relation.
+const PEOPLE_ACTIVE_UNIT_SQL: &str = "SELECT 1 FROM organization_nodes \
+     WHERE id=$1 AND company_id=$2 AND kind=$3 AND status='active'";
+
+/// Fixed department-in-branch probe. Like the retained organization read it
+/// carries no kind predicate; it only binds the department, Company and
+/// branch.
+const PEOPLE_DEPARTMENT_IN_BRANCH_SQL: &str = "SELECT 1 FROM organization_nodes \
+     WHERE id=$1 AND company_id=$2 AND branch_id=$3 AND status='active'";
+
+/// Current display name for the actor's own picker row, derived in this same
+/// transaction. The auxiliary actor carries no session display name, so the
+/// owner reads the current HR preferred/legal name instead of trusting any
+/// request value.
+const PEOPLE_SELF_NAME_SQL: &str = "SELECT coalesce(p.preferred_name,p.legal_name,p.user_id) \
+     FROM (SELECT \"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"merged_into_id\" FROM hr_people) p \
+     WHERE p.user_id=$1 AND p.company_id=$2 AND p.merged_into_id IS NULL";
+
+/// Owner people-picker replacement for the retired `pc_legal_people_source`
+/// statement. Binds stay in picker order: Company, branch, department,
+/// permission, role, search, item and purpose. Eligibility, assignment
+/// activity, scope-node coverage, the reviewer member gate and the 100-row
+/// presentation bound are exactly the retained predicates.
+const PEOPLE_SQL: &str = "SELECT DISTINCT a.user_id id,coalesce(p.legal_name,a.user_id) name,a.role \
+     FROM assignments a LEFT JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL \
+     WHERE a.company_id=$1 AND legal_person_eligible(a.company_id,a.user_id,$2,$3,$4) \
+     AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+     AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=$2 OR a.scope_kind='department' AND a.scope_node_id=$3) \
+     AND ($4::text IS NULL OR iam_role_allows(a.role,a.company_id,$4)) \
+     AND ($5::text IS NULL OR a.role=$5) \
+     AND ($6='' OR strpos(lower(coalesce(p.legal_name,a.user_id)),lower($6))>0) \
+     AND ($7::text IS NULL OR $8!='reviewer' OR EXISTS(SELECT 1 FROM (SELECT \"item_id\", \"user_id\", \"access\" FROM legal_members) m WHERE m.item_id=$7 AND m.user_id=a.user_id)) \
+     ORDER BY name,id,a.role LIMIT 100";
+
 /// Enforced-mode AI-history purchase admission, derived in the owner's own
 /// transaction. Every Legal kind maps to a `legal.*` capability of the base
 /// `legal` package v1 (no dependencies), so the history purpose is the
@@ -257,6 +292,33 @@ impl<'c> PgLegalAuxiliaryReads<'c> {
         }
         Ok(())
     }
+}
+
+/// Keep the first row per person in presentation order and present the
+/// actor's own row under the current owner-derived display name, mirroring
+/// the retained picker short-circuit without trusting a request value.
+fn dedupe_people(rows: Vec<Value>, self_id: &str, self_name: Option<&str>) -> Vec<Value> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut people = Vec::with_capacity(rows.len());
+    for mut row in rows {
+        let Some(id) = row
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if id == self_id {
+            if let (Some(name), Some(object)) = (self_name, row.as_object_mut()) {
+                object.insert("name".to_owned(), Value::String(name.to_owned()));
+            }
+        }
+        people.push(row);
+    }
+    people
 }
 
 fn not_found() -> LegalAuxiliaryError {
@@ -1027,6 +1089,115 @@ impl LegalAuxiliaryReadPorts for PgLegalAuxiliaryReads<'_> {
         })
     }
 
+    fn people<'a>(
+        &'a mut self,
+        actor: &'a LegalAuxiliaryActor,
+        query: &'a LegalPeopleQuery,
+    ) -> LegalAuxiliaryFuture<'a, Value> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The item lookup re-applies the retained visibility predicate
+            // and supplies both scope dimensions. Purchase admission stays
+            // with composition, as for every auxiliary read.
+            let item = match &query.item_id {
+                Some(id) => {
+                    let sql = format!(
+                        "SELECT i.branch_id,i.department_id FROM legal_items i \
+                         WHERE i.id=$5 AND {}",
+                        self.visibility(actor)
+                    );
+                    let row = sqlx::query(AssertSqlSafe(sql.as_str()))
+                        .bind(actor.company_id.as_str())
+                        .bind(actor.branch_id.as_ref().map(|value| value.as_str()))
+                        .bind(actor.department_id.as_ref().map(|value| value.as_str()))
+                        .bind(actor.user_id.as_str())
+                        .bind(id.as_str())
+                        .fetch_optional(&mut *self.connection)
+                        .await?
+                        .ok_or_else(|| {
+                            BusinessError::new(
+                                FailureKind::NotFound,
+                                "LEGAL_NOT_FOUND",
+                                "Legal record is unavailable in your current scope.",
+                            )
+                        })?;
+                    Some((
+                        row.try_get::<Option<String>, _>("branch_id")?,
+                        row.try_get::<Option<String>, _>("department_id")?,
+                    ))
+                }
+                None => None,
+            };
+            let (branch, department) = people_scope(actor, query, item)?;
+            for (unit, kind) in [
+                (query.branch_id.as_deref(), "branch"),
+                (query.department_id.as_deref(), "department"),
+            ] {
+                if let Some(unit) = unit {
+                    let found = sqlx::query_scalar::<_, i32>(PEOPLE_ACTIVE_UNIT_SQL)
+                        .bind(unit)
+                        .bind(actor.company_id.as_str())
+                        .bind(kind)
+                        .fetch_optional(&mut *self.connection)
+                        .await?;
+                    if found.is_none() {
+                        return Err(BusinessError::new(
+                            FailureKind::Forbidden,
+                            "LEGAL_SCOPE",
+                            "Choose an active unit in this Company.",
+                        )
+                        .into());
+                    }
+                }
+            }
+            if let (Some(branch), Some(department)) = (&branch, &department) {
+                let found = sqlx::query_scalar::<_, i32>(PEOPLE_DEPARTMENT_IN_BRANCH_SQL)
+                    .bind(department.as_str())
+                    .bind(actor.company_id.as_str())
+                    .bind(branch.as_str())
+                    .fetch_optional(&mut *self.connection)
+                    .await?;
+                if found.is_none() {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "LEGAL_SCOPE",
+                        "Choose a Department in this Branch.",
+                    )
+                    .into());
+                }
+            }
+            let rows = sqlx::query(PEOPLE_SQL)
+                .bind(actor.company_id.as_str())
+                .bind(branch.as_deref())
+                .bind(department.as_deref())
+                .bind(query.purpose.permission())
+                .bind(query.role.as_deref())
+                .bind(query.search.as_str())
+                .bind(query.item_id.as_deref())
+                .bind(query.purpose.as_str())
+                .fetch_all(&mut *self.connection)
+                .await?;
+            let mut people = Vec::with_capacity(rows.len());
+            for row in rows {
+                people.push(json!({
+                    "id": row.try_get::<String, _>("id")?,
+                    "name": row.try_get::<String, _>("name")?,
+                    "role": row.try_get::<String, _>("role")?,
+                }));
+            }
+            let self_name = sqlx::query_scalar::<_, String>(PEOPLE_SELF_NAME_SQL)
+                .bind(actor.user_id.as_str())
+                .bind(actor.company_id.as_str())
+                .fetch_optional(&mut *self.connection)
+                .await?;
+            Ok(Value::Array(dedupe_people(
+                people,
+                actor.user_id.as_str(),
+                self_name.as_deref(),
+            )))
+        })
+    }
+
     fn saved_views<'a>(
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
@@ -1199,7 +1370,11 @@ pub async fn require_auxiliary_transaction(
 
 #[cfg(test)]
 mod inspection_source_tests {
-    use super::{AI_HISTORY_PURCHASE_SQL, INSPECTION_SOURCE_SQL};
+    use super::{
+        AI_HISTORY_PURCHASE_SQL, INSPECTION_SOURCE_SQL, PEOPLE_ACTIVE_UNIT_SQL,
+        PEOPLE_DEPARTMENT_IN_BRANCH_SQL, PEOPLE_SQL, dedupe_people,
+    };
+    use serde_json::json;
 
     /// The native SQL is the exact parameterized replacement of the removed
     /// TypeScript read: same projection, same join, same two binds (as $1/$2).
@@ -1237,5 +1412,56 @@ mod inspection_source_tests {
         assert!(!AI_HISTORY_PURCHASE_SQL.contains('?'));
         assert!(!AI_HISTORY_PURCHASE_SQL.to_uppercase().contains("UPDATE"));
         assert!(!AI_HISTORY_PURCHASE_SQL.to_uppercase().contains("DELETE"));
+    }
+
+    /// The people picker keeps every retained predicate with eight numbered
+    /// binds and stays read-only; the unit probes bind id, Company and kind.
+    #[test]
+    fn people_sql_is_the_retained_picker_predicate() {
+        for numbered in ["$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8"] {
+            assert!(PEOPLE_SQL.contains(numbered), "{numbered}");
+        }
+        assert!(!PEOPLE_SQL.contains('?'));
+        assert!(PEOPLE_SQL.contains("legal_person_eligible(a.company_id,a.user_id,$2,$3,$4)"));
+        assert!(PEOPLE_SQL.contains("iam_assignment_active(a.id,"));
+        assert!(PEOPLE_SQL.contains("a.scope_node_id=$2"));
+        assert!(PEOPLE_SQL.contains("a.scope_node_id=$3"));
+        assert!(PEOPLE_SQL.contains("iam_role_allows(a.role,a.company_id,$4)"));
+        assert!(PEOPLE_SQL.contains("a.role=$5"));
+        assert!(PEOPLE_SQL.contains("$8!='reviewer'"));
+        assert!(PEOPLE_SQL.contains("legal_members"));
+        assert!(PEOPLE_SQL.contains("ORDER BY name,id,a.role LIMIT 100"));
+        for write in ["INSERT INTO", "DELETE ", "FOR UPDATE", "FOR SHARE"] {
+            assert!(!PEOPLE_SQL.to_uppercase().contains(write), "{write}");
+        }
+        assert_eq!(
+            PEOPLE_ACTIVE_UNIT_SQL,
+            "SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$2 AND kind=$3 AND status='active'"
+        );
+        assert_eq!(
+            PEOPLE_DEPARTMENT_IN_BRANCH_SQL,
+            "SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$2 AND branch_id=$3 AND status='active'"
+        );
+    }
+
+    #[test]
+    fn people_rows_dedupe_by_person_and_rename_only_self() {
+        let rows = vec![
+            json!({"id":"user-two","name":"Beta","role":"legal_manager"}),
+            json!({"id":"user-one","name":"Legal Name","role":"legal_manager"}),
+            json!({"id":"user-one","name":"Legal Name","role":"legal_requester"}),
+            json!({"name":"No identity","role":"legal_manager"}),
+        ];
+        assert_eq!(
+            dedupe_people(rows.clone(), "user-one", Some("Display Name")),
+            vec![
+                json!({"id":"user-two","name":"Beta","role":"legal_manager"}),
+                json!({"id":"user-one","name":"Display Name","role":"legal_manager"}),
+            ]
+        );
+        assert_eq!(
+            dedupe_people(rows, "user-one", None)[1]["name"],
+            json!("Legal Name")
+        );
     }
 }

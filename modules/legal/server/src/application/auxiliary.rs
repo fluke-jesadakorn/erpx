@@ -5,8 +5,9 @@
 //! Account session, selected Company/branch/department and the serializable
 //! Holding transaction; this module never opens its own.
 use crate::domain::auxiliary::{
-    AiHistoryAuthority, LegalAuxiliaryActor, LegalAuxiliaryRead, authorize_ai_history,
-    authorize_read, bangkok_date, parse_as_of, parse_identifier,
+    AiHistoryAuthority, LegalAuxiliaryActor, LegalAuxiliaryRead, LegalPeopleQuery,
+    authorize_ai_history, authorize_read, bangkok_date, parse_as_of, parse_identifier,
+    parse_people_query,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, Clock};
@@ -76,6 +77,11 @@ pub trait LegalAuxiliaryReadPorts {
         document_id: &'a str,
     ) -> LegalAuxiliaryFuture<'a, Value>;
     fn trust<'a>(&'a mut self, actor: &'a LegalAuxiliaryActor) -> LegalAuxiliaryFuture<'a, Value>;
+    fn people<'a>(
+        &'a mut self,
+        actor: &'a LegalAuxiliaryActor,
+        query: &'a LegalPeopleQuery,
+    ) -> LegalAuxiliaryFuture<'a, Value>;
     fn saved_views<'a>(
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
@@ -157,6 +163,24 @@ pub async fn read_auxiliary<P: LegalAuxiliaryReadPorts>(
             ports.inspection_source(actor, &document_id).await
         }
         LegalAuxiliaryRead::Trust => ports.trust(actor).await,
+        LegalAuxiliaryRead::People {
+            purpose,
+            item_id,
+            search,
+            role,
+            branch_id,
+            department_id,
+        } => {
+            let query = parse_people_query(
+                purpose.as_deref(),
+                item_id.as_deref(),
+                &search,
+                role.as_deref(),
+                branch_id.as_deref(),
+                department_id.as_deref(),
+            )?;
+            ports.people(actor, &query).await
+        }
         LegalAuxiliaryRead::SavedViews => ports.saved_views(actor).await,
         LegalAuxiliaryRead::AiHistory { item_id, authority } => {
             let item_id = parse_identifier(&item_id)?;
@@ -239,6 +263,14 @@ pub fn parse_auxiliary_path(
         [one] if one == "workspace" => LegalAuxiliaryRead::Workspace,
         [one] if one == "reports" => LegalAuxiliaryRead::Reports,
         [one] if one == "trust" => LegalAuxiliaryRead::Trust,
+        [one] if one == "people" => LegalAuxiliaryRead::People {
+            purpose: get("purpose"),
+            item_id: get("itemId"),
+            search: get("search").unwrap_or_default(),
+            role: get("role"),
+            branch_id: get("branchId"),
+            department_id: get("departmentId"),
+        },
         [one] if one == "views" => LegalAuxiliaryRead::SavedViews,
         [one] if one == "laws" => LegalAuxiliaryRead::LawCorpus {
             rule_id: get("ruleId"),
@@ -394,6 +426,23 @@ mod tests {
         }
         fn trust<'a>(&'a mut self, _: &'a LegalAuxiliaryActor) -> LegalAuxiliaryFuture<'a, Value> {
             self.calls.push("trust");
+            Box::pin(async { Ok(serde_json::json!([])) })
+        }
+        fn people<'a>(
+            &'a mut self,
+            _: &'a LegalAuxiliaryActor,
+            query: &'a LegalPeopleQuery,
+        ) -> LegalAuxiliaryFuture<'a, Value> {
+            self.calls.push("people");
+            self.seen.push(format!(
+                "{}|{}|{}|{}|{}|{}",
+                query.purpose.as_str(),
+                query.item_id.as_deref().unwrap_or(""),
+                query.search,
+                query.role.as_deref().unwrap_or(""),
+                query.branch_id.as_deref().unwrap_or(""),
+                query.department_id.as_deref().unwrap_or(""),
+            ));
             Box::pin(async { Ok(serde_json::json!([])) })
         }
         fn saved_views<'a>(
@@ -756,5 +805,88 @@ mod tests {
             .unwrap();
         assert_eq!(ports.calls, vec!["ai_history"]);
         assert_eq!(ports.seen, vec!["matter-one".to_owned()]);
+    }
+
+    #[test]
+    fn people_path_carries_the_picker_query() {
+        let query = vec![
+            ("purpose".into(), "reviewer".into()),
+            ("itemId".into(), "matter-one".into()),
+            ("search".into(), "ann".into()),
+            ("role".into(), "legal_manager".into()),
+            ("branchId".into(), "branch-one".into()),
+            ("departmentId".into(), "dept-one".into()),
+        ];
+        assert_eq!(
+            parse_auxiliary_path(&["people".into()], &query),
+            Some(LegalAuxiliaryRead::People {
+                purpose: Some("reviewer".into()),
+                item_id: Some("matter-one".into()),
+                search: "ann".into(),
+                role: Some("legal_manager".into()),
+                branch_id: Some("branch-one".into()),
+                department_id: Some("dept-one".into()),
+            })
+        );
+        assert_eq!(
+            parse_auxiliary_path(&["people".into()], &[]),
+            Some(LegalAuxiliaryRead::People {
+                purpose: None,
+                item_id: None,
+                search: String::new(),
+                role: None,
+                branch_id: None,
+                department_id: None,
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn people_dispatch_validates_then_reaches_the_port() {
+        let mut first = ports();
+        let reader = actor(&["legal.read"]);
+        let path = parse_auxiliary_path(&["people".into()], &[]).unwrap();
+        read_auxiliary(&mut first, &reader, path, &Fixed(0))
+            .await
+            .unwrap();
+        assert_eq!(first.calls, vec!["people"]);
+        assert_eq!(first.seen, vec!["owner|||||".to_owned()]);
+        let manager = actor(&["legal.manage"]);
+        let mut denied = ports();
+        let failure = read_auxiliary(
+            &mut denied,
+            &manager,
+            LegalAuxiliaryRead::People {
+                purpose: Some("boss".into()),
+                item_id: None,
+                search: String::new(),
+                role: None,
+                branch_id: None,
+                department_id: None,
+            },
+            &Fixed(0),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(business_code(&failure), Some("PERMISSION_REQUIRED"));
+        assert!(denied.calls.is_empty());
+        let mut invalid = ports();
+        let failure = read_auxiliary(
+            &mut invalid,
+            &reader,
+            LegalAuxiliaryRead::People {
+                purpose: Some("boss".into()),
+                item_id: None,
+                search: String::new(),
+                role: None,
+                branch_id: None,
+                department_id: None,
+            },
+            &Fixed(0),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(business_code(&failure), Some("LEGAL_REQUEST_INVALID"));
+        assert!(invalid.calls.is_empty());
     }
 }

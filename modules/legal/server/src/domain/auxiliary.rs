@@ -14,6 +14,8 @@ pub const SEARCH_MIN: usize = 2;
 pub const SEARCH_MAX: usize = 200;
 /// Maximum accepted opaque record/chunk identifier length.
 pub const AUXILIARY_ID_MAX: usize = 200;
+/// Maximum accepted people-picker search term, as in the retained route.
+pub const PEOPLE_SEARCH_MAX: usize = 100;
 /// Bounded Retention report row limits that match the retained route.
 pub const AUXILIARY_ROW_LIMIT: i64 = 200;
 pub const AUXILIARY_JOB_LIMIT: i64 = 100;
@@ -89,6 +91,17 @@ pub enum LegalAuxiliaryRead {
     },
     Trust,
     SavedViews,
+    /// Bounded people-picker read. The raw transport values stay unvalidated
+    /// here; `parse_people_query` applies the retained query bounds before
+    /// the owner port sees them and no SQL text crosses this boundary.
+    People {
+        purpose: Option<String>,
+        item_id: Option<String>,
+        search: String,
+        role: Option<String>,
+        branch_id: Option<String>,
+        department_id: Option<String>,
+    },
     AiHistory {
         item_id: String,
         /// Current purchase/Company-enabled witness. `Some` is a
@@ -151,6 +164,131 @@ pub struct AiHistoryAuthority {
     pub item_purchased_history: bool,
 }
 
+/// Why the caller is picking people. Only the reviewer purpose narrows the
+/// eligible set, to holders of `legal.approve`, exactly as the retained route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LegalPeoplePurpose {
+    Owner,
+    Reviewer,
+    Member,
+    Signer,
+}
+
+impl LegalPeoplePurpose {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Reviewer => "reviewer",
+            Self::Member => "member",
+            Self::Signer => "signer",
+        }
+    }
+
+    pub const fn permission(self) -> Option<&'static str> {
+        match self {
+            Self::Reviewer => Some("legal.approve"),
+            _ => None,
+        }
+    }
+}
+
+/// One validated people-picker query. Bounds mirror the retained zod schema:
+/// the purpose defaults to `owner`, the search term is trimmed to at most
+/// 100 characters, and every identifier is a bounded current id.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LegalPeopleQuery {
+    pub purpose: LegalPeoplePurpose,
+    pub item_id: Option<String>,
+    pub search: String,
+    pub role: Option<String>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+}
+
+pub fn parse_people_query(
+    purpose: Option<&str>,
+    item_id: Option<&str>,
+    search: &str,
+    role: Option<&str>,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+) -> Result<LegalPeopleQuery, BusinessError> {
+    let purpose = match purpose.unwrap_or("owner") {
+        "owner" => LegalPeoplePurpose::Owner,
+        "reviewer" => LegalPeoplePurpose::Reviewer,
+        "member" => LegalPeoplePurpose::Member,
+        "signer" => LegalPeoplePurpose::Signer,
+        _ => {
+            return Err(invalid(
+                "LEGAL_REQUEST_INVALID",
+                "Choose a current Legal people purpose.",
+            ));
+        }
+    };
+    let search = search.trim();
+    if search.len() > PEOPLE_SEARCH_MAX {
+        return Err(invalid(
+            "LEGAL_REQUEST_INVALID",
+            "Use a search term of at most 100 characters.",
+        ));
+    }
+    if role.is_some_and(|value| value.len() > PEOPLE_SEARCH_MAX) {
+        return Err(invalid(
+            "LEGAL_REQUEST_INVALID",
+            "Use a role filter of at most 100 characters.",
+        ));
+    }
+    Ok(LegalPeopleQuery {
+        purpose,
+        item_id: item_id.map(parse_identifier).transpose()?,
+        search: search.to_owned(),
+        role: role.map(str::to_owned),
+        branch_id: branch_id.map(parse_identifier).transpose()?,
+        department_id: department_id.map(parse_identifier).transpose()?,
+    })
+}
+
+/// Resolve the effective branch/department scope for one people read. A
+/// visible item supplies both dimensions exactly (including nulls); otherwise
+/// the requested unit falls back to the actor's selected unit. A scoped actor
+/// may only pick people inside that exact scope.
+pub fn people_scope(
+    actor: &LegalAuxiliaryActor,
+    query: &LegalPeopleQuery,
+    item: Option<(Option<String>, Option<String>)>,
+) -> Result<(Option<String>, Option<String>), BusinessError> {
+    let (branch, department) = match item {
+        Some((branch, department)) => (branch, department),
+        None => (
+            query
+                .branch_id
+                .clone()
+                .or_else(|| actor.branch_id.as_ref().map(|value| value.as_str().to_owned())),
+            query.department_id.clone().or_else(|| {
+                actor
+                    .department_id
+                    .as_ref()
+                    .map(|value| value.as_str().to_owned())
+            }),
+        ),
+    };
+    let outside_branch = actor
+        .branch_id
+        .as_ref()
+        .is_some_and(|value| branch.as_deref() != Some(value.as_str()));
+    let outside_department = actor
+        .department_id
+        .as_ref()
+        .is_some_and(|value| department.as_deref() != Some(value.as_str()));
+    if outside_branch || outside_department {
+        return Err(forbidden(
+            "LEGAL_SCOPE",
+            "Choose people in your current organization scope.",
+        ));
+    }
+    Ok((branch, department))
+}
+
 impl LegalAuxiliaryRead {
     /// Authoritative constructor for the AI history read. Composition binds
     /// the purchase/enabled witness; callers that only hold a request path use
@@ -176,6 +314,7 @@ impl LegalAuxiliaryRead {
             Self::InspectionSource { .. } => "legal.inspection-source.read",
             Self::Trust => "legal.trust.read",
             Self::SavedViews => "legal.views.read",
+            Self::People { .. } => "legal.people.read",
             Self::AiHistory { .. } => "legal.ai-history.read",
         }
     }
@@ -767,5 +906,60 @@ mod tests {
         assert!(positive_version(None).is_err());
         assert!(validate_reason("  ok ").is_err());
         assert_eq!(validate_reason("  justified ").unwrap(), "justified");
+    }
+
+    fn people_query(
+        purpose: Option<&str>,
+        item_id: Option<&str>,
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+    ) -> LegalPeopleQuery {
+        parse_people_query(purpose, item_id, "  ann ", None, branch_id, department_id).unwrap()
+    }
+
+    #[test]
+    fn people_query_defaults_to_owner_and_trims_the_search() {
+        let query = people_query(None, None, None, None);
+        assert_eq!(query.purpose, LegalPeoplePurpose::Owner);
+        assert_eq!(query.purpose.permission(), None);
+        assert_eq!(query.search, "ann");
+        let reviewer = people_query(Some("reviewer"), Some("matter-1"), None, None);
+        assert_eq!(reviewer.purpose.permission(), Some("legal.approve"));
+        assert_eq!(reviewer.item_id.as_deref(), Some("matter-1"));
+        assert!(parse_people_query(Some("boss"), None, "", None, None, None).is_err());
+        assert!(parse_people_query(None, None, &"x".repeat(101), None, None, None).is_err());
+        assert!(parse_people_query(None, None, "", Some(&"x".repeat(101)), None, None).is_err());
+        assert!(parse_people_query(None, None, "", None, Some("  "), None).is_err());
+        assert!(parse_people_query(None, Some(""), "", None, None, None).is_err());
+    }
+
+    #[test]
+    fn people_scope_prefers_the_item_then_the_query_then_the_actor() {
+        let mut scoped = actor("legal_manager", &["legal.read"]);
+        scoped.branch_id = Some(RecordId::new("branch-actor").unwrap());
+        scoped.department_id = Some(RecordId::new("dept-actor").unwrap());
+        let requested = people_query(None, None, Some("branch-actor"), Some("dept-actor"));
+        assert_eq!(
+            people_scope(&scoped, &requested, None).unwrap(),
+            (Some("branch-actor".into()), Some("dept-actor".into()))
+        );
+        // A visible item supplies both dimensions exactly, even nulls.
+        let other = people_query(None, Some("matter-1"), Some("branch-x"), Some("dept-x"));
+        assert_eq!(
+            people_scope(
+                &actor("legal_manager", &["legal.read"]),
+                &other,
+                Some((Some("branch-item".into()), None)),
+            )
+            .unwrap(),
+            (Some("branch-item".into()), None)
+        );
+        // A scoped actor cannot widen or switch scope.
+        let wrong = people_query(None, None, Some("branch-other"), Some("dept-actor"));
+        let failure = people_scope(&scoped, &wrong, None).unwrap_err();
+        assert_eq!(failure.code, "LEGAL_SCOPE");
+        assert_eq!(failure.kind, FailureKind::Forbidden);
+        let narrowed = people_query(None, Some("matter-1"), None, None);
+        assert!(people_scope(&scoped, &narrowed, Some((None, None))).is_err());
     }
 }

@@ -63,6 +63,12 @@ pub struct LegalAuxiliaryQueryWire {
     pub format: Option<String>,
     pub category: Option<String>,
     pub search: Option<String>,
+    pub purpose: Option<String>,
+    #[serde(rename = "branchId")]
+    pub branch_id: Option<String>,
+    #[serde(rename = "departmentId")]
+    pub department_id: Option<String>,
+    pub role: Option<String>,
 }
 
 impl LegalAuxiliaryQueryWire {
@@ -81,6 +87,10 @@ impl LegalAuxiliaryQueryWire {
             ("format", &self.format),
             ("category", &self.category),
             ("search", &self.search),
+            ("purpose", &self.purpose),
+            ("branchId", &self.branch_id),
+            ("departmentId", &self.department_id),
+            ("role", &self.role),
         ] {
             if let Some(value) = value {
                 pairs.push((key.to_owned(), value.clone()));
@@ -351,8 +361,7 @@ pub fn legal_auxiliary_router(
 
 /// The exact action set this router does not serve. Kept next to the router so
 /// a mount cannot accidentally select an unported read.
-pub const UNPORTED_READS: [&str; 7] = [
-    "people",
+pub const UNPORTED_READS: [&str; 6] = [
     "runtime-health",
     "release-acceptance",
     "features",
@@ -534,5 +543,32 @@ mod tests {
                 })
             );
         }
+    }
+
+    #[tokio::test]
+    async fn people_read_reaches_the_backend_and_is_ported() {
+        assert!(!UNPORTED_READS.contains(&"people"));
+        assert_eq!(UNPORTED_READS.len(), 6);
+        let (service, backend) = service();
+        let wire = LegalAuxiliaryQueryWire {
+            purpose: Some("reviewer".into()),
+            branch_id: Some("branch-one".into()),
+            department_id: Some("dept-one".into()),
+            role: Some("legal_manager".into()),
+            search: Some("ann".into()),
+            item_id: Some("matter-one".into()),
+            ..LegalAuxiliaryQueryWire::default()
+        };
+        let response = service
+            .read("", "acme", &headers("acme.example"), "people", wire)
+            .await;
+        let (parts, body) = response.into_parts();
+        assert_eq!(parts.status, StatusCode::OK);
+        let value: Value = serde_json::from_slice(&to_bytes(body, 4096).await.unwrap()).unwrap();
+        assert_eq!(value["read"], "legal.people.read");
+        assert_eq!(
+            backend.0.lock().unwrap().as_slice(),
+            ["legal.people.read"]
+        );
     }
 }
