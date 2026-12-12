@@ -233,11 +233,11 @@ fn denied(error: &BusinessError) -> bool {
 }
 
 /// First header value, like TS `Headers.get` (composition Hosts are exact).
+/// An undecodable value reads as absent: TS compares the garbled string,
+/// which never equals a registered Host/origin, never starts with
+/// `application/json` and never matches the idempotency-key shape.
 fn header_first<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, BusinessError> {
-    headers
-        .get(name)
-        .map(|value| value.to_str().map_err(|_| validation()))
-        .transpose()
+    Ok(headers.get(name).and_then(|value| value.to_str().ok()))
 }
 
 fn valid_origin(origin: &str) -> bool {
@@ -359,14 +359,15 @@ fn provider_json(provider: &ProviderContext) -> Value {
     })
 }
 
-/// Percent-decodes one query/path component (`+` is a space in queries).
-fn percent_decode(input: &str) -> String {
+/// Percent-decodes one query/path component (`+` is a space only in
+/// queries; TS path decoding uses `decodeURIComponent`, which keeps `+`).
+fn percent_decode(input: &str, plus_as_space: bool) -> String {
     let bytes = input.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
         match bytes[index] {
-            b'+' => {
+            b'+' if plus_as_space => {
                 decoded.push(b' ');
                 index += 1;
             }
@@ -399,8 +400,8 @@ pub fn query_param(query: &str, key: &str) -> Option<String> {
             continue;
         }
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if percent_decode(name) == key {
-            return Some(percent_decode(value));
+        if percent_decode(name, true) == key {
+            return Some(percent_decode(value, true));
         }
     }
     None
@@ -425,7 +426,7 @@ pub fn front_parts(workspace: &SwitcherWorkspace) -> Result<FrontRoleScope, Busi
     let parts: Vec<String> = pathname
         .split('/')
         .filter(|part| !part.is_empty())
-        .map(percent_decode)
+        .map(|part| percent_decode(part, false))
         .collect();
     if parts.len() < 3 {
         return Err(invalid());
@@ -454,7 +455,8 @@ fn json_int(value: &Value) -> Option<i64> {
 
 fn bounded_text(value: &Value, min: usize, max: usize) -> Result<String, BusinessError> {
     let text = value.as_str().ok_or_else(validation)?;
-    let length = text.chars().count();
+    // Zod string bounds count UTF-16 code units (`account-switcher.ts:23`).
+    let length = text.encode_utf16().count();
     if !(min..=max).contains(&length) {
         return Err(validation());
     }
@@ -902,5 +904,517 @@ mod tests {
         assert!(!valid_idempotency_key("short"));
         assert!(!valid_idempotency_key("has space in key"));
         assert!(!valid_idempotency_key(&"x".repeat(129)));
+    }
+
+    const PIN_HOST: &str = "sales.erpxbrowser.test:3102";
+    const PIN_ORIGIN: &str = "http://127.0.0.1:3102";
+    const PIN_ADMIN_HOST: &str = "admin.erpxbrowser.test:3102";
+    const PIN_ADMIN_ORIGIN: &str = "http://127.0.0.1:3103";
+
+    fn pin_work_workspace() -> SwitcherWorkspace {
+        SwitcherWorkspace {
+            key: "https://sales.example.test/launch?app=sales".into(),
+            label: "Acme · Acme Co · Sales".into(),
+            kind: SwitcherWorkspaceKind::Work,
+            product_id: "sales".into(),
+            company_id: "company-1".into(),
+            target: "/holdings/acme/sales/orders".into(),
+        }
+    }
+
+    fn pin_front_workspace() -> SwitcherWorkspace {
+        SwitcherWorkspace {
+            key: "https://pos.example.test/launch?app=pos".into(),
+            label: "Acme · Acme Co · POS".into(),
+            kind: SwitcherWorkspaceKind::Front,
+            product_id: "pos".into(),
+            company_id: "company-1".into(),
+            target: "/acme/pos/counter-1/orders".into(),
+        }
+    }
+
+    struct PinFake {
+        provider_denied: bool,
+        handoff_none: bool,
+    }
+
+    impl AccountSwitcherBackend for PinFake {
+        fn session_user<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+        ) -> AccountSwitcherFuture<'a, SwitcherUser> {
+            Box::pin(async move {
+                Ok(SwitcherUser {
+                    id: "user-1".into(),
+                    name: "Ada".into(),
+                    email: "ada@example.test".into(),
+                })
+            })
+        }
+        fn workspaces<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+        ) -> AccountSwitcherFuture<'a, Vec<SwitcherWorkspace>> {
+            Box::pin(async move { Ok(vec![pin_work_workspace(), pin_front_workspace()]) })
+        }
+        fn front_role_state<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a FrontRoleScope,
+        ) -> AccountSwitcherFuture<'a, SwitcherRoles> {
+            Box::pin(async move {
+                Ok(SwitcherRoles {
+                    roles: vec![SwitcherRole {
+                        id: "assignment-front".into(),
+                        label: "Cashier".into(),
+                        version: SwitcherRoleVersion::Number(4),
+                        selected: false,
+                    }],
+                    revision: 2,
+                })
+            })
+        }
+        fn work_role_choices<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a SwitcherWorkspace,
+        ) -> AccountSwitcherFuture<'a, SwitcherRoles> {
+            Box::pin(async move {
+                Ok(SwitcherRoles {
+                    roles: vec![SwitcherRole {
+                        id: "assignment-work".into(),
+                        label: "Seller".into(),
+                        version: SwitcherRoleVersion::Number(7),
+                        selected: true,
+                    }],
+                    revision: 9,
+                })
+            })
+        }
+        fn provider_read<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+        ) -> AccountSwitcherFuture<'a, ProviderContext> {
+            Box::pin(async move {
+                if self.provider_denied {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "PROVIDER_FORBIDDEN",
+                        "No Platform roles.",
+                    ));
+                }
+                Ok(ProviderContext {
+                    account_key: "account-key".into(),
+                    context_key: "context-key".into(),
+                    selected_id: "assignment-provider".into(),
+                    revision: 5,
+                    choices: vec![ProviderChoice {
+                        id: "assignment-provider".into(),
+                        label: "Platform owner".into(),
+                        version: "a".repeat(64),
+                    }],
+                })
+            })
+        }
+        fn select_provider<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a str,
+            _: &'a str,
+        ) -> AccountSwitcherFuture<'a, ()> {
+            Box::pin(async move { Ok(()) })
+        }
+        fn select_front_role<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a FrontRoleScope,
+            _: &'a str,
+            _: i64,
+            _: i64,
+        ) -> AccountSwitcherFuture<'a, ()> {
+            Box::pin(async move { Ok(()) })
+        }
+        fn select_admin_role<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a SwitcherWorkspace,
+            _: &'a str,
+            _: i64,
+            _: i64,
+        ) -> AccountSwitcherFuture<'a, ()> {
+            Box::pin(async move { Ok(()) })
+        }
+        fn select_product_role<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a SwitcherWorkspace,
+            _: &'a str,
+            _: i64,
+            _: i64,
+        ) -> AccountSwitcherFuture<'a, ()> {
+            Box::pin(async move { Ok(()) })
+        }
+        fn product_handoff(&self, product_id: &str, path: &str) -> Option<String> {
+            if self.handoff_none {
+                None
+            } else {
+                Some(format!("https://{product_id}.example.test/sso/start?next={path}"))
+            }
+        }
+    }
+
+    fn pin_state(backend: Arc<PinFake>) -> AccountSwitcherHttpState {
+        AccountSwitcherHttpState::new(vec![
+            AccountSwitcherTarget {
+                host: PIN_HOST.into(),
+                audience: "sales".into(),
+                origin: PIN_ORIGIN.into(),
+                backend: backend.clone(),
+            },
+            AccountSwitcherTarget {
+                host: PIN_ADMIN_HOST.into(),
+                audience: "admin".into(),
+                origin: PIN_ADMIN_ORIGIN.into(),
+                backend,
+            },
+        ])
+        .unwrap()
+    }
+
+    fn pin_headers(
+        host: &str,
+        origin: Option<&str>,
+        content_type: Option<&str>,
+        key: Option<&str>,
+    ) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("host", host.parse().unwrap());
+        if let Some(origin) = origin {
+            headers.insert("origin", origin.parse().unwrap());
+        }
+        if let Some(content_type) = content_type {
+            headers.insert("content-type", content_type.parse().unwrap());
+        }
+        if let Some(key) = key {
+            headers.insert("idempotency-key", key.parse().unwrap());
+        }
+        headers
+    }
+
+    fn pin_block_on<F: Future>(future: F) -> F::Output {
+        tokio::runtime::Runtime::new().unwrap().block_on(future)
+    }
+
+    async fn pin_body_text(response: Response) -> String {
+        let bytes = body::to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    async fn pin_body_value(response: Response) -> Value {
+        let bytes = body::to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    fn pin_selection(
+        workspace_key: &str,
+        assignment_id: &str,
+        revision: i64,
+        version: Value,
+    ) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "workspaceKey": workspace_key,
+            "assignmentId": assignment_id,
+            "revision": revision,
+            "version": version,
+            "accountKey": "user-1",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn pins_context_exact_bodies() {
+        let state = pin_state(Arc::new(PinFake {
+            provider_denied: true,
+            handoff_none: false,
+        }));
+        let response = pin_block_on(state.context(&pin_headers("unknown.test", None, None, None), Some("check=1")));
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let response = pin_block_on(state.context(&pin_headers(PIN_HOST, None, None, None), Some("check=1")));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"user": {"id": "user-1", "name": "Ada", "email": "ada@example.test"}}})
+        );
+
+        let work = json!({
+            "key": "https://sales.example.test/launch?app=sales", "label": "Acme · Acme Co · Sales",
+            "kind": "work", "productId": "sales", "companyId": "company-1",
+            "target": "/holdings/acme/sales/orders"
+        });
+        let front = json!({
+            "key": "https://pos.example.test/launch?app=pos", "label": "Acme · Acme Co · POS",
+            "kind": "front", "productId": "pos", "companyId": "company-1",
+            "target": "/acme/pos/counter-1/orders"
+        });
+        let user = json!({"id": "user-1", "name": "Ada", "email": "ada@example.test"});
+        let response = pin_block_on(state.context(&pin_headers(PIN_HOST, None, None, None), None));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"user": user.clone(), "workspaces": [work.clone(), front.clone()],
+                "workspace": null, "roles": [], "revision": 0, "provider": null}})
+        );
+
+        let query = format!(
+            "workspace={}",
+            pin_front_workspace()
+                .key
+                .replace(':', "%3A")
+                .replace('/', "%2F")
+                .replace('?', "%3F")
+                .replace('=', "%3D")
+        );
+        let response = pin_block_on(state.context(&pin_headers(PIN_HOST, None, None, None), Some(&query)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"user": user, "workspaces": [work, front.clone()],
+                "workspace": front,
+                "roles": [{"id": "assignment-front", "label": "Cashier", "version": 4, "selected": false}],
+                "revision": 2, "provider": null}})
+        );
+    }
+
+    #[test]
+    fn pins_role_selection_exact_error_bodies() {
+        let state = pin_state(Arc::new(PinFake {
+            provider_denied: false,
+            handoff_none: false,
+        }));
+        let hex = json!("a".repeat(64));
+        let provider = pin_selection("provider", "assignment-provider", 5, hex.clone());
+        let post = |origin: Option<&str>, ct: Option<&str>, key: Option<&str>| {
+            pin_headers(PIN_HOST, origin, ct, key)
+        };
+
+        let response = pin_block_on(state.select_role(
+            &post(Some("https://evil.test"), Some("application/json"), Some("role-key-123")),
+            Some(&provider),
+        ));
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Select a role in this application."}}"#
+        );
+
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("text/plain"), None),
+            Some(&provider),
+        ));
+        assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"JSON_REQUIRED","message":"Submit the displayed role choice."}}"#
+        );
+
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), None),
+            None,
+        ));
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"REQUEST_TOO_LARGE","message":"This request is too large."}}"#
+        );
+
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), None),
+            Some(b"not json"),
+        ));
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"VALIDATION_FAILED","message":"Select a current assigned role."}}"#
+        );
+
+        let changed = serde_json::to_vec(&json!({
+            "workspaceKey": "provider", "assignmentId": "assignment-provider",
+            "revision": 5, "version": hex.clone(), "accountKey": "someone-else"
+        }))
+        .unwrap();
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123")),
+            Some(&changed),
+        ));
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"ACCOUNT_CHANGED","message":"Your account changed. Review the current roles."}}"#
+        );
+
+        let stale = pin_selection("provider", "assignment-provider", 4, hex.clone());
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), None),
+            Some(&stale),
+        ));
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"PROVIDER_CONTEXT_CHANGED","message":"Review the current Platform roles."}}"#
+        );
+
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), None),
+            Some(&provider),
+        ));
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"IDEMPOTENCY_KEY_REQUIRED","message":"Use a captured role request key."}}"#
+        );
+
+        let unknown = pin_selection("https://unknown.test/launch", "assignment-work", 9, json!(7));
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123")),
+            Some(&unknown),
+        ));
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"WORK_CONTEXT_CHANGED","message":"Your workspace access changed. Review the current choices."}}"#
+        );
+
+        let stale_front = pin_selection(&pin_front_workspace().key, "assignment-front", 2, json!(3));
+        let response = pin_block_on(state.select_role(
+            &post(Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123")),
+            Some(&stale_front),
+        ));
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"WORK_CONTEXT_CHANGED","message":"Review the current daily roles."}}"#
+        );
+    }
+
+    #[test]
+    fn pins_role_selection_success_hrefs() {
+        let state = pin_state(Arc::new(PinFake {
+            provider_denied: false,
+            handoff_none: false,
+        }));
+        let hex = json!("a".repeat(64));
+
+        let body = pin_selection("provider", "assignment-provider", 5, hex);
+        let headers = pin_headers(PIN_HOST, Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123"));
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"href": "https://admin.example.test/sso/start?next=/provider"}})
+        );
+
+        let headers = pin_headers(
+            PIN_ADMIN_HOST,
+            Some(PIN_ADMIN_ORIGIN),
+            Some("application/json"),
+            Some("role-key-123"),
+        );
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"href": "/provider"}})
+        );
+
+        let body = pin_selection(&pin_work_workspace().key, "assignment-work", 9, json!(7));
+        let headers = pin_headers(PIN_HOST, Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123"));
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"href": "/holdings/acme/sales/orders"}})
+        );
+
+        let body = pin_selection(&pin_front_workspace().key, "assignment-front", 2, json!(4));
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"href": "https://pos.example.test/sso/start?next=/acme/pos/counter-1/orders"}})
+        );
+
+        let no_handoff = pin_state(Arc::new(PinFake {
+            provider_denied: false,
+            handoff_none: true,
+        }));
+        let body = pin_selection("provider", "assignment-provider", 5, json!("a".repeat(64)));
+        let headers = pin_headers(PIN_HOST, Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123"));
+        let response = pin_block_on(no_handoff.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            pin_block_on(pin_body_value(response)),
+            json!({"data": {"href": null}})
+        );
+    }
+
+    #[test]
+    fn pins_undecodable_headers_and_decoding_bounds() {
+        let state = pin_state(Arc::new(PinFake {
+            provider_denied: false,
+            handoff_none: false,
+        }));
+        let body = pin_selection("provider", "assignment-provider", 5, json!("a".repeat(64)));
+
+        let mut headers = pin_headers(PIN_HOST, Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123"));
+        headers.insert("host", HeaderValue::from_bytes(&[0xff]).unwrap());
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let mut headers = pin_headers(PIN_HOST, Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123"));
+        headers.insert("origin", HeaderValue::from_bytes(&[0xff]).unwrap());
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Select a role in this application."}}"#
+        );
+
+        let mut headers = pin_headers(PIN_HOST, Some(PIN_ORIGIN), Some("application/json"), Some("role-key-123"));
+        headers.insert("content-type", HeaderValue::from_bytes(&[0xff]).unwrap());
+        let response = pin_block_on(state.select_role(&headers, Some(&body)));
+        assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(
+            pin_block_on(pin_body_text(response)),
+            r#"{"error":{"code":"JSON_REQUIRED","message":"Submit the displayed role choice."}}"#
+        );
+
+        // Zod bounds count UTF-16 units: 65 astral chars = 130 > 128.
+        let mut value = json!({
+            "workspaceKey": "provider", "assignmentId": "\u{1F600}".repeat(65),
+            "revision": 1, "version": "a".repeat(64), "accountKey": "user-1"
+        });
+        assert_eq!(parse_role_selection(&value).unwrap_err().code, "VALIDATION_FAILED");
+        value["assignmentId"] = json!("a1");
+        value["workspaceKey"] = json!("\u{1F600}".repeat(2048));
+        assert!(parse_role_selection(&value).is_ok());
+        value["workspaceKey"] = json!("\u{1F600}".repeat(2049));
+        assert!(parse_role_selection(&value).is_err());
+
+        // Path decoding keeps `+`; query decoding maps it to a space.
+        let plus = SwitcherWorkspace {
+            target: "/acme/pos/a+b/orders".into(),
+            ..pin_front_workspace()
+        };
+        assert_eq!(front_parts(&plus).unwrap().location, "a+b/orders");
+        assert_eq!(query_param("check=a+b", "check").as_deref(), Some("a b"));
     }
 }
