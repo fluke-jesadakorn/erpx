@@ -80,6 +80,12 @@ fn configuration_invalid() -> BusinessError {
 fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
 }
+fn malformed() -> BusinessError {
+    BusinessError::invalid(
+        "CUSTOMER_PORTAL_QUICK_ACCESS_REQUEST_INVALID",
+        "Review the portal quick-access request.",
+    )
+}
 fn origin_forbidden() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
@@ -147,10 +153,10 @@ fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, 
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
-        return Err(missing());
+        return Err(malformed());
     }
     first
-        .map(|value| value.to_str().map_err(|_| missing()))
+        .map(|value| value.to_str().map_err(|_| malformed()))
         .transpose()
 }
 fn target<'a>(
@@ -530,6 +536,150 @@ mod tests {
                 r#"{"error":{"code":"BODY_TOO_LARGE","message":"Request exceeds 4 KB."}}"#
             );
         }
+
+        // Exactly at the 4096-byte bound the retired `boundedBody` admitted
+        // the bytes (excess is strictly greater), and JSON trailing
+        // whitespace does not change the parsed shape.
+        let padded = format!("{}{}", payload, " ".repeat(BODY_LIMIT - payload.len()));
+        assert_eq!(padded.len(), BODY_LIMIT);
+        let at_limit = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: cmd-1\r\ncontent-type: application/json\r\ncontent-length: {}\r\nConnection: close\r\n\r\n{padded}",
+                padded.len()
+            ),
+        )
+        .await;
+        assert!(at_limit.starts_with("HTTP/1.1 200"), "{at_limit}");
+        assert_eq!(
+            body_of(&at_limit),
+            r#"{"data":{"pinnedIds":["order:b-9"],"version":1}}"#
+        );
+
+        // The retired GET ignored the request headers entirely: a foreign
+        // Origin on GET is not classified, unlike POST.
+        let get_foreign_origin = raw(
+            addr,
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: https://evil.example.test\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(
+            get_foreign_origin.starts_with("HTTP/1.1 200"),
+            "{get_foreign_origin}"
+        );
+        assert_eq!(
+            body_of(&get_foreign_origin),
+            r#"{"data":{"pinnedIds":null,"version":0}}"#
+        );
+
+        // Registered host with an unregistered slug is the same target miss
+        // as an unknown host.
+        let unknown_slug = raw(
+            addr,
+            format!(
+                "GET /api/customer-portal/unknown/quick-access HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(unknown_slug.starts_with("HTTP/1.1 404"), "{unknown_slug}");
+        assert_eq!(
+            body_of(&unknown_slug),
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        // POST without an Origin header never equals the registered origin.
+        let no_origin = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nIdempotency-Key: cmd-1\r\ncontent-length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            ),
+        )
+        .await;
+        assert!(no_origin.starts_with("HTTP/1.1 403"), "{no_origin}");
+        assert_eq!(
+            body_of(&no_origin),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+
+        // An empty Idempotency-Key is no key, exactly as the retired
+        // falsy header check classified it.
+        let empty_key = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key:\r\ncontent-length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            ),
+        )
+        .await;
+        assert!(empty_key.starts_with("HTTP/1.1 422"), "{empty_key}");
+        assert_eq!(
+            body_of(&empty_key),
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"A command key is required."}}"#
+        );
+
+        // Unparseable JSON is the retired route's SyntaxError classification.
+        let invalid_json = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: cmd-1\r\ncontent-type: application/json\r\ncontent-length: 1\r\nConnection: close\r\n\r\n{{"
+            ),
+        )
+        .await;
+        assert!(invalid_json.starts_with("HTTP/1.1 422"), "{invalid_json}");
+        assert_eq!(
+            body_of(&invalid_json),
+            r#"{"error":{"code":"INVALID_JSON","message":"Invalid JSON."}}"#
+        );
+
+        // Duplicate pins fail the strict body shape before the store runs.
+        let duplicates = r#"{"pinnedIds":["order:a","order:a"],"expectedVersion":0}"#;
+        let duplicate_pins = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: cmd-1\r\ncontent-type: application/json\r\ncontent-length: {}\r\nConnection: close\r\n\r\n{duplicates}",
+                duplicates.len()
+            ),
+        )
+        .await;
+        assert!(
+            duplicate_pins.starts_with("HTTP/1.1 422"),
+            "{duplicate_pins}"
+        );
+        assert_eq!(
+            body_of(&duplicate_pins),
+            r#"{"error":{"code":"INVALID_SHORTCUTS","message":"Choose up to six unique shortcuts."}}"#
+        );
+
+        // Ambiguous duplicated transport headers are malformed requests, as
+        // in the sibling portal routers, never a silent first value.
+        let malformed_body = r#"{"error":{"code":"CUSTOMER_PORTAL_QUICK_ACCESS_REQUEST_INVALID","message":"Review the portal quick-access request."}}"#;
+        let duplicate_origin = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: cmd-1\r\ncontent-length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            ),
+        )
+        .await;
+        assert!(
+            duplicate_origin.starts_with("HTTP/1.1 422"),
+            "{duplicate_origin}"
+        );
+        assert_eq!(body_of(&duplicate_origin), malformed_body);
+
+        let duplicate_key = raw(
+            addr,
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: cmd-1\r\nIdempotency-Key: cmd-2\r\ncontent-length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            ),
+        )
+        .await;
+        assert!(duplicate_key.starts_with("HTTP/1.1 422"), "{duplicate_key}");
+        assert_eq!(body_of(&duplicate_key), malformed_body);
     }
 
     fn body_of(response: &str) -> &str {
@@ -591,6 +741,62 @@ mod tests {
         assert_eq!(
             body_of(&response),
             r#"{"error":{"code":"CUSTOMER_PORTAL_QUICK_ACCESS_CONFIGURATION_INVALID","message":"Use exact distinct registered portal targets."}}"#
+        );
+    }
+
+    struct UnauthenticatedAuthority;
+    impl PortalQuickAccessAuthority for UnauthenticatedAuthority {
+        fn verify<'a>(
+            &'a self,
+            _: PortalQuickAccessVerifyRequest<'a>,
+        ) -> PortalQuickAccessFuture<'a, PortalQuickAccessVerified> {
+            Box::pin(async move {
+                Err(BusinessError::new(
+                    FailureKind::Unauthenticated,
+                    "UNAUTHENTICATED",
+                    "Sign in to continue.",
+                ))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn authority_unauthenticated_error_passes_through_with_its_status() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let addr = listener.local_addr().expect("addr");
+        let unauthenticated = customer_portal_quick_access_http_router(
+            vec![target()],
+            Arc::new(UnauthenticatedAuthority),
+            Arc::new(Source),
+            Arc::new(Preferences),
+        )
+        .expect("router");
+        let _server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(
+                listener,
+                unauthenticated,
+            )
+            .await;
+        });
+        let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stream
+            .write_all(
+                format!(
+                    "GET /api/customer-portal/{SLUG}/quick-access HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .expect("write");
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.expect("read");
+        let response = String::from_utf8_lossy(&bytes).into_owned();
+        assert!(response.starts_with("HTTP/1.1 401"), "{response}");
+        assert_eq!(
+            body_of(&response),
+            r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}"#
         );
     }
 }
