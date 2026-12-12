@@ -195,6 +195,35 @@ impl CurrentJournalDetail {
         Ok(())
     }
 }
+
+/// Company-scoped journal existence check: the retained TS
+/// `journalDetail` row-or-404 outcome without its payload. The
+/// `finance_rd_ledger_journal` plan binds `[id, companyId]` with no
+/// source-type restriction, so any journal in the actor's Company
+/// exists here — manual, payroll-posted, system, secondary-book or
+/// reversal. Unlike [`read_journal_detail`] this applies no
+/// ancestry/provenance fence and reads no lines, charts or history.
+/// Purchase/authority admission stays the caller's, as with
+/// `read_journal_detail`; missing or foreign journals fail with the
+/// same `JOURNAL_NOT_FOUND` business error as the detail read.
+pub async fn require_journal_exists_on(
+    connection: &mut PgConnection,
+    actor: &FinanceActor,
+    id: &RecordId,
+) -> Result<(), Error> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM finance_journals j WHERE j.company_id=$1 AND j.id=$2)",
+    )
+    .bind(actor.company_id.as_str())
+    .bind(id.as_str())
+    .fetch_one(&mut *connection)
+    .await?;
+    if exists {
+        Ok(())
+    } else {
+        Err(denied())
+    }
+}
 pub async fn read_journal_detail(
     c: &mut PgConnection,
     actor: &FinanceActor,
@@ -483,4 +512,94 @@ pub async fn read_field_service_invoice_journal_detail(
     };
     result.require_current(c).await?;
     Ok(Some((source.0, result)))
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
+mod tests {
+    use super::fixture;
+    use super::*;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::{AssignmentId, CompanyId, HoldingId};
+    use sqlx::Connection;
+
+    async fn setup(pool: &DatabasePool) {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES \
+             ('chart-1','company','Main chart','THB','system',0,0),\
+             ('chart-foreign','other-company','Foreign chart','THB','system',0,0);\
+             INSERT INTO finance_periods(id,company_id,name,start_date,end_date,created_at,updated_at) VALUES \
+             ('period-1','company','2026-01','2026-01-01','2026-01-31',1,1),\
+             ('period-foreign','other-company','2026-01','2026-01-01','2026-01-31',1,1);\
+             INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,status,created_by,created_at,updated_at) VALUES \
+             ('journal-manual','company','chart-1','period-1','J1','2026-01-15','THB','manual','draft','creator-user',1,1),\
+             ('journal-nonmanual','company','chart-1','period-1','J2','2026-01-15','THB','field_service_parts','draft','creator-user',1,1),\
+             ('journal-foreign','other-company','chart-foreign','period-foreign','J3','2026-01-15','THB','manual','draft','creator-user',1,1);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn journal_exists_scope() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let actor = FinanceActor {
+                user_id: UserId::new("user-1").unwrap(),
+                holding_id: HoldingId::new("holding-1").unwrap(),
+                company_id: CompanyId::new("company").unwrap(),
+                assignment_id: AssignmentId::new("assignment-1").unwrap(),
+            };
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+
+            // Manual and non-manual roots both exist: the detail
+            // ancestry fence denies the latter, existence must not.
+            for id in ["journal-manual", "journal-nonmanual"] {
+                require_journal_exists_on(
+                    &mut transaction,
+                    &actor,
+                    &RecordId::new(id).unwrap(),
+                )
+                .await
+                .unwrap();
+            }
+            for id in ["journal-missing", "journal-foreign"] {
+                let error = require_journal_exists_on(
+                    &mut transaction,
+                    &actor,
+                    &RecordId::new(id).unwrap(),
+                )
+                .await
+                .unwrap_err();
+                match error {
+                    PgTransactionError::Business(error) => {
+                        assert_eq!(error.kind, FailureKind::NotFound);
+                        assert_eq!(error.code, "JOURNAL_NOT_FOUND");
+                        assert_eq!(error.message, "Journal not found.");
+                    }
+                    PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+                }
+            }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
 }
