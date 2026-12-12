@@ -5,7 +5,7 @@
 //! caller-owned Holding unit. Consumers never import adapter internals.
 pub use crate::adapters::native_r3_supplier_bill_workspace_http::{
     supplier_bill_workspace_router, PgSupplierBillWorkspaceHttpBackend,
-    SupplierBillWorkspaceActorOf, SupplierBillWorkspaceHttpBackend,
+    SupplierBillWorkspaceActorPort, SupplierBillWorkspaceHttpBackend,
     SupplierBillWorkspaceHttpFuture, SupplierBillWorkspaceHttpRequest,
     SupplierBillWorkspaceHttpResponse, SupplierBillWorkspaceHttpTarget,
 };

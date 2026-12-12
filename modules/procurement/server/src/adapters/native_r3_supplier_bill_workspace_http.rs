@@ -209,16 +209,21 @@ async fn read_workspace(
     }
 }
 
-/// Composition-owned actor resolution: builds the proof-derived
-/// [`WorkspaceActor`] from the Account session and selected work context for
-/// the registered target. The backend never mints a session, actor or
-/// Company; purchased-package admission and Company scope are composition
-/// facts enforced while resolving this actor.
-pub type SupplierBillWorkspaceActorOf = Arc<
-    dyn Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
-        + Send
-        + Sync,
->;
+/// Composition-owned actor resolution port, mirroring
+/// `PostingPrereqSessionPort` in finance: builds the proof-derived
+/// [`WorkspaceActor`] from the Account session and selected work context
+/// for the registered target proved by the router. Resolution needs
+/// Account-session and permission lookups, so it is async and an
+/// unresolvable session is an error, never a default actor. The backend
+/// never mints a session, actor or Company; purchased-package admission
+/// and Company scope are composition facts enforced while resolving
+/// this actor.
+pub trait SupplierBillWorkspaceActorPort: Send + Sync {
+    fn resolve<'a>(
+        &'a self,
+        request: SupplierBillWorkspaceHttpRequest<'a>,
+    ) -> SupplierBillWorkspaceHttpFuture<'a, WorkspaceActor>;
+}
 
 fn now_millis() -> TimestampMillis {
     let millis = SystemTime::now()
@@ -245,46 +250,31 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
 
 /// Concrete in-crate Pg backend for [`SupplierBillWorkspaceHttpBackend`],
 /// following the sibling `PgRfqHttpBackend` pattern. Composition binds the
-/// session by supplying `actor_of`; the retained read then runs through the
-/// platform serializable unit over the existing
-/// [`PgSupplierBillWorkspaceRead`] port, which retries the whole read on
-/// serialization failures exactly like the retained TS boundary. The
-/// backend never opens a second transaction of its own and never grants
-/// authority: the `finance.read` and work-context gates stay in the
-/// application layer.
-pub struct PgSupplierBillWorkspaceHttpBackend<A>
-where
-    A: Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
-        + Send
-        + Sync,
-{
+/// session by supplying an [`SupplierBillWorkspaceActorPort`]; the
+/// retained read then runs through the platform serializable unit over
+/// the existing [`PgSupplierBillWorkspaceRead`] port, which retries the
+/// whole read on serialization failures exactly like the retained TS
+/// boundary. The backend never opens a second transaction of its own
+/// and never grants authority: the `finance.read` and work-context
+/// gates stay in the application layer.
+pub struct PgSupplierBillWorkspaceHttpBackend {
     unit: PgUnitOfWork,
-    actor_of: A,
+    actor_port: Arc<dyn SupplierBillWorkspaceActorPort>,
 }
 
-impl<A> PgSupplierBillWorkspaceHttpBackend<A>
-where
-    A: Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
-        + Send
-        + Sync,
-{
-    pub fn new(unit: PgUnitOfWork, actor_of: A) -> Self {
-        Self { unit, actor_of }
+impl PgSupplierBillWorkspaceHttpBackend {
+    pub fn new(unit: PgUnitOfWork, actor_port: Arc<dyn SupplierBillWorkspaceActorPort>) -> Self {
+        Self { unit, actor_port }
     }
 }
 
-impl<A> SupplierBillWorkspaceHttpBackend for PgSupplierBillWorkspaceHttpBackend<A>
-where
-    A: Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
-        + Send
-        + Sync,
-{
+impl SupplierBillWorkspaceHttpBackend for PgSupplierBillWorkspaceHttpBackend {
     fn read<'a>(
         &'a self,
         request: SupplierBillWorkspaceHttpRequest<'a>,
     ) -> SupplierBillWorkspaceHttpFuture<'a, SupplierBillWorkspaceHttpResponse> {
         Box::pin(async move {
-            let mut actor = (self.actor_of)(&request)?;
+            let mut actor = self.actor_port.resolve(request).await?;
             let now = now_millis();
             let rows = self
                 .unit
@@ -328,15 +318,29 @@ mod tests {
         );
     }
 
+    struct StubActorPort;
+
+    impl SupplierBillWorkspaceActorPort for StubActorPort {
+        fn resolve<'a>(
+            &'a self,
+            request: SupplierBillWorkspaceHttpRequest<'a>,
+        ) -> SupplierBillWorkspaceHttpFuture<'a, WorkspaceActor> {
+            Box::pin(async move {
+                let _ = (request.host, request.holding_slug, request.headers);
+                Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "SUPPLIER_BILL_WORKSPACE_UNAVAILABLE",
+                    "stub actor port",
+                ))
+            })
+        }
+    }
+
     #[test]
     fn pg_backend_type_implements_the_trait() {
         fn assert_backend<T: SupplierBillWorkspaceHttpBackend>() {}
-        assert_backend::<
-            PgSupplierBillWorkspaceHttpBackend<
-                fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>,
-            >,
-        >();
-        assert_backend::<PgSupplierBillWorkspaceHttpBackend<SupplierBillWorkspaceActorOf>>();
+        assert_backend::<PgSupplierBillWorkspaceHttpBackend>();
+        let _port: Arc<dyn SupplierBillWorkspaceActorPort> = Arc::new(StubActorPort);
     }
 
     #[test]
