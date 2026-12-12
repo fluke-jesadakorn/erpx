@@ -13,16 +13,20 @@ const compat = 'apps/compat/src/app/api/v1/holdings/[holdingSlug]/pms/stripe-pay
 const pms = 'apps/pms/src/app/api/v1/holdings/[holdingSlug]/pms/stripe-payments/route.ts';
 
 describe('PromptPay payment-status Next route retirement', () => {
-  it('removes only the status GET from the shared handler and both app re-exports', () => {
+  it('removes only the status GET from the shared handler and both app stubs', () => {
     const source = read(route);
     expect(source).not.toContain('export async function GET');
     expect(source).not.toContain('nativePaymentStatus');
     expect(source).toContain('export async function POST');
     expect(source).toContain('createPmsStripePayment');
     expect(exists(compat), compat).toBe(false);
-    const reexport = read(pms);
-    expect(reexport).toContain('export { POST }');
-    expect(reexport).not.toContain('GET');
+    expect(exists(pms), pms).toBe(false);
+    expect(read('platform/composition/src/private_development_api.rs')).toContain(
+      'erpx_pms_server::public::payment_status::pms_payment_status_router(',
+    );
+    expect(read('modules/pms/server/src/adapters/payment_status_http.rs')).toContain(
+      '"/api/v1/holdings/{holding_slug}/pms/stripe-payments"',
+    );
   });
 
   it('executes PMS SQL in the native owner and owns the exact camelCase payload', () => {
