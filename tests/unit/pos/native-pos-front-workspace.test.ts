@@ -31,7 +31,7 @@ describe('complete native POS front workspace',()=>{
     expect(server.requests[0]!.headers['x-erpx-context-company']).toBe('company');
     expect(server.requests[0]!.headers.cookie).toBe('__Host-erpx-product=synthetic-session');
   });
-  it('fails closed without a configured native service or for unsupported pagination',async()=>{
+  it('fails closed without a configured native service',async()=>{
     delete process.env.ERPX_NATIVE_POS_CASH_CONFIG;
     await expect(nativePosFrontWorkspace(actor as never,incoming,new URLSearchParams())).rejects.toMatchObject({code:'NATIVE_POS_FRONT_WORKSPACE_UNAVAILABLE',status:503});
     expect(server.requests).toHaveLength(0);
@@ -53,8 +53,13 @@ describe('complete native POS front workspace',()=>{
     await expect(nativePosFrontWorkspace(actor as never,incoming,new URLSearchParams())).rejects.toMatchObject({code:'POS_HOTEL_WORKSPACE_UNAVAILABLE',status:503});
     expect(server.requests).toHaveLength(2);
   });
-  it('keeps a nonempty cursor or Finance source request explicit and unsupported',async()=>{
-    for(const query of ['cursor=next-page','finance=1'])await expect(nativePosFrontWorkspace(actor as never,incoming,new URLSearchParams(query))).rejects.toMatchObject({code:'NATIVE_POS_WORKSPACE_UNSUPPORTED_QUERY',status:422});
-    expect(server.requests).toHaveLength(0);
+  it('forwards a nonempty cursor and Finance source request to the native front endpoint',async()=>{
+    const payload=data();
+    server.enqueueJson({data:payload,context});
+    await expect(nativePosFrontWorkspace(actor as never,incoming,new URLSearchParams('tab=history&cursor=next-page'))).resolves.toEqual(payload);
+    expect(server.requests[0]!.url).toContain('cursor=next-page');
+    server.enqueueJson({data:payload,context});
+    await expect(nativePosFrontWorkspace(actor as never,incoming,new URLSearchParams('finance=1'))).resolves.toEqual(payload);
+    expect(server.requests[1]!.url).toContain('finance=1');
   });
 });

@@ -1,4 +1,4 @@
-import {describe,it,expect,vi,afterEach} from 'vitest';
+import {describe,it,expect,vi,afterEach,beforeEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {
   createNativePosCashClient,
@@ -10,8 +10,8 @@ import {
 } from '../../../modules/pos/ui/src/adapters/server/native-pos-cash';
 import {
   nativePosWorkspace,
-  nativePosWorkspaceEligible,
 } from '../../../modules/pos/ui/src/adapters/server/native-pos-workspace';
+import {startNativeTransport,type NativeTransport} from '../../support/native-transport/server';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44994',
@@ -291,30 +291,30 @@ describe('native POS cash command transport',()=>{
 
 describe('native POS workspace cutover boundary',()=>{
  const previous=process.env.ERPX_NATIVE_POS_CASH_CONFIG;
- afterEach(()=>{
+ let server:NativeTransport;
+ beforeEach(async()=>{server=await startNativeTransport();});
+ afterEach(async()=>{
+  await server.close();
   if(previous===undefined)delete process.env.ERPX_NATIVE_POS_CASH_CONFIG;
   else process.env.ERPX_NATIVE_POS_CASH_CONFIG=previous;
  });
 
- it('selects native only for the workspace query shape it can serve',()=>{
-  process.env.ERPX_NATIVE_POS_CASH_CONFIG=config();
-  expect(nativePosWorkspaceEligible(new URLSearchParams('tab=sale&q=tea'))).toBe(true);
-  expect(nativePosWorkspaceEligible(new URLSearchParams('sale=sale-1'))).toBe(true);
-  expect(nativePosWorkspaceEligible(new URLSearchParams('tab=history&cursor=next'))).toBe(false);
-  expect(nativePosWorkspaceEligible(new URLSearchParams('tab=reports&finance=1'))).toBe(false);
+ it('forwards cursor and finance workspace queries to the native transport',async()=>{
+  process.env.ERPX_NATIVE_POS_CASH_CONFIG=JSON.stringify({privateBaseUrl:server.baseUrl,timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'}]});
+  const responseContext={userId:'user',holdingId:'h001',companyId:'company',assignmentId:'assignment',revision:7,assignmentVersion:3};
+  server.enqueueJson({data:{sales:[]},context:responseContext});
+  await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('tab=history&cursor=next'))).resolves.toEqual({sales:[]});
+  expect(server.requests[0]!.url).toContain('cursor=next');
+  server.enqueueJson({data:{sales:[]},context:responseContext});
+  await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('tab=sale&finance=1'))).resolves.toEqual({sales:[]});
+  expect(server.requests[1]!.url).toContain('finance=1');
  });
 
- it('never selects native when the transport is unconfigured',()=>{
+ it('returns undefined for the retained fallback when the transport is unconfigured, even with cursor or finance',async()=>{
   delete process.env.ERPX_NATIVE_POS_CASH_CONFIG;
-  expect(nativePosWorkspaceEligible(new URLSearchParams('tab=sale'))).toBe(false);
- });
-
- it('fails closed if an unsupported pagination query reaches the native transport',async()=>{
-  process.env.ERPX_NATIVE_POS_CASH_CONFIG=config();
-  await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('cursor=next')))
-   .rejects.toMatchObject({code:'NATIVE_POS_WORKSPACE_UNSUPPORTED_QUERY',status:422});
-  await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('finance=1')))
-   .rejects.toMatchObject({code:'NATIVE_POS_WORKSPACE_UNSUPPORTED_QUERY',status:422});
+  await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('tab=history&cursor=next'))).resolves.toBeUndefined();
+  await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('tab=reports&finance=1'))).resolves.toBeUndefined();
+  expect(server.requests).toHaveLength(0);
  });
 });
 

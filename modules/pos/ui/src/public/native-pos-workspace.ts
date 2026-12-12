@@ -3,7 +3,6 @@ export {
   nativePosFrontWorkspace,
   nativePosWorkspace,
   nativePosWorkspaceConfigured,
-  nativePosWorkspaceEligible,
   type PosFrontWorkspace,
 } from '../adapters/server/native-pos-workspace';
 

@@ -15,18 +15,9 @@ export function nativePosWorkspaceConfigured(): boolean {
   return process.env.ERPX_NATIVE_POS_CASH_CONFIG !== undefined;
 }
 
-/** Query parameters the bounded native workspace read cannot serve. History
- * pagination (`cursor`) and finance-source mode (`finance`) stay on the
- * retained work-projection read until their own native ports exist. The native
- * cutover must never silently drop them and present a different payload. */
-const WORKSPACE_UNSUPPORTED_QUERY = ['cursor', 'finance'] as const;
-
-export function nativePosWorkspaceEligible(query: URLSearchParams): boolean {
-  return (
-    nativePosWorkspaceConfigured() &&
-    WORKSPACE_UNSUPPORTED_QUERY.every((key) => query.get(key) === null)
-  );
-}
+/** The bounded native workspace read serves the full retained query shape,
+ * including history pagination (`cursor`) and finance-source mode
+ * (`finance`); both are forwarded verbatim below. */
 
 /** Bounded native POS workspace read. Returns `undefined` only when the native
  * transport is not configured; a configured failure never falls back. */
@@ -42,8 +33,6 @@ async function readNativePosWorkspace(
     if (front !== false) throw new NativePosCashError(front==='day-report'?'NATIVE_POS_DAY_REPORT_UNAVAILABLE':front==='backoffice-workspace'?'NATIVE_POS_BACKOFFICE_WORKSPACE_UNAVAILABLE':'NATIVE_POS_FRONT_WORKSPACE_UNAVAILABLE',503,'The POS workspace is unavailable.');
     return undefined;
   }
-  if (typeof front==='boolean' && WORKSPACE_UNSUPPORTED_QUERY.some((key) => query.get(key) !== null))
-    throw new NativePosCashError('NATIVE_POS_WORKSPACE_UNSUPPORTED_QUERY', 422);
   const config = resolveNativePosCashConfiguration(nativePosCashConfiguration(raw));
   const host = incoming.get('host');
   const target = host ? config.holdings.get(host) : undefined;
@@ -60,9 +49,9 @@ async function readNativePosWorkspace(
     `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/pos/${typeof front==='string'?front:front?'front-workspace':'workspace'}`,
     config.base,
   );
-  for (const key of front==='day-report'?['branch','date']:front==='backoffice-workspace'?['tab','finance','sale','q','cursor','movement']:['sale', 'q', 'tab', 'limit']) {
+  for (const key of front==='day-report'?['branch','date']:front==='backoffice-workspace'?['tab','finance','sale','q','cursor','movement']:['sale', 'q', 'tab', 'limit', 'cursor', 'finance']) {
     const value = query.get(key);
-    if (value !== null) url.searchParams.set(key, value);
+    if (value !== null && !((key==='cursor'||key==='finance') && value==='')) url.searchParams.set(key, value);
   }
   const headers = new Headers({
     host: host!,
