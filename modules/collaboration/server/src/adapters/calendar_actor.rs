@@ -192,6 +192,8 @@ pub struct CalendarIdentityFacts {
     pub hr_appointment_version: Option<i64>,
     /// Registered Holding id proven by the authorizer context.
     pub holding_id: Option<String>,
+    /// Verified selected-context expiry (epoch ms).
+    pub expires_at: Option<i64>,
     /// Holding slug. The sealed context carries no slug getter, so
     /// this is stamped by the session port from its registered slug.
     pub holding_slug: Option<String>,
@@ -239,6 +241,7 @@ fn facts_from_context(actor: &AuthorizedWorkContext) -> CalendarIdentityFacts {
         beta: actor.beta(),
         hr_appointment_version: actor.hr_appointment_version(),
         holding_id: Some(actor.holding_id().as_str().to_owned()),
+        expires_at: Some(actor.expires_at()),
         holding_slug: None,
         holding_name: None,
         snapshot_name: None,
@@ -290,6 +293,7 @@ pub fn calendar_actor_from_facts(
         authority: true,
         hr_appointment_version: facts.hr_appointment_version,
         holding_id: facts.holding_id.clone(),
+        expires_at: facts.expires_at,
         holding_slug: facts.holding_slug.clone(),
         holding_name: facts.holding_name.clone(),
         snapshot_name: facts.snapshot_name.clone(),
@@ -646,6 +650,7 @@ mod tests {
             beta: false,
             hr_appointment_version: Some(7),
             holding_id: Some("holding-1".into()),
+            expires_at: Some(1_800_000_000_000),
             holding_slug: None,
             holding_name: None,
             snapshot_name: None,
@@ -705,6 +710,7 @@ mod tests {
                 authority: true,
                 hr_appointment_version: Some(7),
                 holding_id: Some("holding-1".into()),
+                expires_at: Some(1_800_000_000_000),
                 // Stamped by the session port from its registered slug.
                 holding_slug: Some("acme".into()),
                 holding_name: None,

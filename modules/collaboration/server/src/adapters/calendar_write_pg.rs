@@ -207,6 +207,30 @@ pub(crate) async fn calendar_receipt_exists(
     Ok(found.is_some())
 }
 
+/// The retained roster-boundary replay probe
+/// (`people_payroll_rd_command_receipt_prior`): same literal and
+/// `[command_id, operation, actor_id, company_id]` binds the TS
+/// roster purchase transaction uses to pick the `history` purpose.
+/// Unlike [`calendar_receipt_exists`] it carries no record id.
+pub(crate) async fn command_receipt_prior(
+    connection: &mut PgConnection,
+    key: &str,
+    operation: &str,
+    actor_id: &str,
+    company_id: &str,
+) -> Result<bool, WriteError> {
+    let found: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM command_receipts WHERE command_id=$1 AND operation=$2 AND actor_id=$3 AND authority_json::jsonb->>'companyId'=$4",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(actor_id)
+    .bind(company_id)
+    .fetch_optional(&mut *connection)
+    .await?;
+    Ok(found.is_some())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn write_command_receipt(
     connection: &mut PgConnection,
@@ -295,6 +319,7 @@ const LOCK_SCHEDULED_RELEASE_SQL: &str = "LOCK TABLE company_release_acceptances
 const ORG_NODES_SQL: &str = "SELECT id,parent_id \"parentId\",display_name name,kind,branch_id \"branchId\" FROM organization_nodes WHERE company_id=$1 ORDER BY id LIMIT 5001";
 const ROLE_ALLOWS_SQL: &str = "SELECT 1 WHERE iam_role_allows($1,$2,$3)";
 
+const ROSTER_ASSIGNMENT_AUTHORITY_SQL: &str = "SELECT id FROM assignments WHERE id=$1 AND user_id=$2 AND role=$3 AND company_id=$4 AND valid_from<=$5 AND valid_until>$6 AND revoked_at IS NULL AND ($7::text IS NULL OR branch_id IS NULL OR branch_id=$8) FOR SHARE";
 const ACTOR_SCOPE_SQL: &str = "SELECT 1 FROM (SELECT $1::text company_id,$2::text branch_id,$3::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=$4 AND g.user_id=$5 AND g.role=$6 AND g.company_id=workforce_actor_scope.company_id AND ($7::integer IS NULL OR g.version=$8) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND ($9::integer IS NULL OR role.published_revision=$10))) AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=$11 AND company_id=$12 AND user_id=$13) AND ($14::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=$15 AND user_id=$16),0)=$17) AND ($18::bigint IS NULL OR $19::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
 const ACTOR_SCOPE_CONTEXT_SQL: &str = "SELECT 1 FROM (SELECT $1::text company_id,$2::text branch_id,$3::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=$4 AND g.user_id=$5 AND g.role=$6 AND g.company_id=workforce_actor_scope.company_id AND ($7::integer IS NULL OR g.version=$8) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND ($9::integer IS NULL OR role.published_revision=$10))) AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=$11 AND company_id=$12 AND user_id=$13) AND ($14::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=$15 AND user_id=$16),0)=$17) AND ($18::bigint IS NULL OR $19::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=$20 AND c.company_id=$21 AND c.user_id=$22 AND c.assignment_id=$23 AND c.revision=$24 AND c.assignment_version=$25 AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
 
@@ -447,6 +472,55 @@ pub(crate) async fn require_manual_release(
         )
         .into());
     }
+    Ok(())
+}
+
+/// The retained roster current-authority lock-read
+/// (`pp_lock_roster_assignment_authority`, native_lock_sql.rs
+/// verbatim, `?`->$n): the selected assignment must still be valid
+/// for the actor's user, role, Company and Branch frame at `now`;
+/// the `FOR SHARE` lock pins the row for the unit. The retained
+/// guard batch that follows the lock-read in TS
+/// (`workContextGuards`, `iamMutationGuards`,
+/// `clearWorkflowCommandAssertions`) has no native writer; the
+/// lock-read executes verbatim, exactly as the manual boundary
+/// runs its scope plan (see `run_manual_boundary`).
+pub(crate) async fn require_roster_assignment_authority(
+    connection: &mut PgConnection,
+    actor: &CalendarActor,
+    company_id: &str,
+    now: i64,
+) -> Result<(), WriteError> {
+    let found = sqlx::query(ROSTER_ASSIGNMENT_AUTHORITY_SQL)
+        .bind(actor.assignment_id.as_deref())
+        .bind(&actor.user_id)
+        .bind(actor.role.as_deref())
+        .bind(company_id)
+        .bind(now)
+        .bind(now)
+        .bind(actor.branch_id.as_deref())
+        .bind(actor.branch_id.as_deref())
+        .fetch_optional(&mut *connection)
+        .await?;
+    if found.is_none() {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ROSTER_ACCESS_CHANGED",
+            "Choose a current roster assignment.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// The retained post-dispatch `pp_tx_constraints_immediate` step:
+/// deferred constraints settle before the authority recheck.
+pub(crate) async fn set_constraints_immediate(
+    connection: &mut PgConnection,
+) -> Result<(), WriteError> {
+    sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+        .execute(&mut *connection)
+        .await?;
     Ok(())
 }
 

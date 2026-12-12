@@ -104,6 +104,9 @@ pub struct CalendarActor {
     pub hr_appointment_version: Option<i64>,
     /// Registered Holding id, when the actor port proves one.
     pub holding_id: Option<String>,
+    /// Verified selected-context expiry (epoch ms) when the actor
+    /// port proves one; never synthesized (header port leaves `None`).
+    pub expires_at: Option<i64>,
     /// Holding slug stamped by the session port (its own registered
     /// slug); omitted by ports that cannot prove one.
     pub holding_slug: Option<String>,

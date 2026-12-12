@@ -1,5 +1,7 @@
 //! Native payroll run commands, calculation kernel and Finance journal port.
-pub use crate::adapters::payroll_run::{PgPayrollCommand, payroll_run_detail_on};
+pub use crate::adapters::payroll_run::{
+    PgPayrollCommand, payroll_run_detail_on, require_payroll_run_access_on,
+};
 pub use crate::application::payroll_run::{
     ApproveRunCommand, CancelRunCommand, CommitPostCommand, CreateRunCommand,
     NoPayrollJournalPort, PayrollCommandFuture, PayrollCommandRepository, PayrollJournalPort,

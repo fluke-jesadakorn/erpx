@@ -21,7 +21,7 @@ use erpx_benefits_server::public::payroll_source::{
     BenefitsPayrollQuery, BenefitsPayrollScope, PgBenefitsPayrollSource, payroll_benefit_inputs,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use serde_json::{Value, json};
 use sqlx::{Column, Connection, PgConnection, Row};
 
@@ -1538,6 +1538,30 @@ pub async fn payroll_run_detail_on(
                 "The current payroll run detail is unavailable.",
             ),
         })
+}
+
+/// Clearance-reference existence check: the actor must pass the
+/// payroll-runs read gate (payroll.read or payroll.payment.read,
+/// company scope, selected-context current) and the company-scoped
+/// run header must exist. Owner errors pass through unchanged.
+pub async fn require_payroll_run_access_on(
+    connection: &mut PgConnection,
+    actor: &crate::domain::payroll_summary::PayrollReadActor,
+    run_id: &str,
+    now: TimestampMillis,
+) -> Result<(), BusinessError> {
+    actor.require_runs(now)?;
+    select_run_detail(connection, &actor.company_id, run_id)
+        .await
+        .map_err(|_| {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "PAYROLL_RUN_ACCESS_UNAVAILABLE",
+                "The current payroll run is unavailable.",
+            )
+        })?
+        .ok_or_else(not_found)?;
+    Ok(())
 }
 
 async fn payment_batch(

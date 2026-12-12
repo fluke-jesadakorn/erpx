@@ -8,11 +8,11 @@
 //! fails closed `CALENDAR_COMMAND_UNAVAILABLE` while unbound.
 //! `reschedule_roster_shift` (§1.5) delegates to the bound
 //! [`RosterShiftRescheduler`] and fails closed while unbound.
-//! Clearance
-//! references of kind payroll/journal/invoice also fail closed: the
-//! payroll detail recheck requires an expiry fact `CalendarActor`
-//! does not carry, and the journal/invoice owners live in the
-//! finance crate, which this crate must not depend on (packet §0/§1.6).
+//! Clearance references of kind payroll/journal/invoice delegate to
+//! the bound [`ClearancePayrollAccess`], [`ClearanceJournalAccess`]
+//! and [`ClearanceInvoiceAccess`] ports (their owners live in the
+//! people-payroll/finance crates, which this crate must not depend
+//! on) and fail closed `CALENDAR_COMMAND_UNAVAILABLE` while unbound.
 use crate::adapters::notification_statement::{NotificationStatementInput, notification_statement};
 use crate::application::calendar::{
     CalendarActor, CalendarShiftReschedule, CalendarTaskPortFuture, CalendarTaskPorts,
@@ -337,14 +337,61 @@ pub trait RosterShiftRescheduler: Send + Sync {
     ) -> CalendarTaskPortFuture<'a, CalendarCommandReceipt>;
 }
 
+/// Narrow payroll-run access port owned by this crate (the
+/// people-payroll detail read must not be depended on here:
+/// composition binds its implementation via
+/// [`CollaborationTaskPorts::with_clearance_payroll_access`]);
+/// `now` is the on-connection clock the caller reads before
+/// delegating.
+pub trait ClearancePayrollAccess: Send + Sync {
+    fn require_payroll_run_access<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        run_id: &'a str,
+        now: i64,
+    ) -> CalendarTaskPortFuture<'a, ()>;
+}
+
+/// Narrow journal access port owned by this crate (the finance
+/// journal read must not be depended on here: composition binds its
+/// implementation via
+/// [`CollaborationTaskPorts::with_clearance_journal_access`]).
+pub trait ClearanceJournalAccess: Send + Sync {
+    fn require_journal_access<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        journal_id: &'a str,
+        now: i64,
+    ) -> CalendarTaskPortFuture<'a, ()>;
+}
+
+/// Narrow invoice access port owned by this crate (the finance
+/// invoice flow read must not be depended on here: composition binds
+/// its implementation via
+/// [`CollaborationTaskPorts::with_clearance_invoice_access`]).
+pub trait ClearanceInvoiceAccess: Send + Sync {
+    fn require_invoice_access<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a CalendarActor,
+        invoice_id: &'a str,
+        now: i64,
+    ) -> CalendarTaskPortFuture<'a, ()>;
+}
+
 /// Production Slice 4 ports owned by this crate. Attachment
-/// binding and roster reschedule delegate to their bound ports
-/// when composition binds them and fail closed while unbound
-/// (packet §2).
+/// binding, roster reschedule and payroll/journal/invoice
+/// clearance access delegate to their bound ports when composition
+/// binds them and fail closed while unbound (packet §2).
 #[derive(Clone, Default)]
 pub struct CollaborationTaskPorts {
     clearance_attachment_binder: Option<Arc<dyn ClearanceAttachmentBinder>>,
     roster_shift_rescheduler: Option<Arc<dyn RosterShiftRescheduler>>,
+    clearance_payroll_access: Option<Arc<dyn ClearancePayrollAccess>>,
+    clearance_journal_access: Option<Arc<dyn ClearanceJournalAccess>>,
+    clearance_invoice_access: Option<Arc<dyn ClearanceInvoiceAccess>>,
 }
 
 impl CollaborationTaskPorts {
@@ -366,6 +413,39 @@ impl CollaborationTaskPorts {
         rescheduler: Arc<dyn RosterShiftRescheduler>,
     ) -> Self {
         self.roster_shift_rescheduler = Some(rescheduler);
+        self
+    }
+
+    /// Bind the people-payroll run access checker (composition
+    /// only; the default unbound ports keep payroll clearance
+    /// references fail-closed).
+    pub fn with_clearance_payroll_access(
+        mut self,
+        checker: Arc<dyn ClearancePayrollAccess>,
+    ) -> Self {
+        self.clearance_payroll_access = Some(checker);
+        self
+    }
+
+    /// Bind the finance journal access checker (composition only;
+    /// the default unbound ports keep journal clearance references
+    /// fail-closed).
+    pub fn with_clearance_journal_access(
+        mut self,
+        checker: Arc<dyn ClearanceJournalAccess>,
+    ) -> Self {
+        self.clearance_journal_access = Some(checker);
+        self
+    }
+
+    /// Bind the finance invoice access checker (composition only;
+    /// the default unbound ports keep invoice clearance references
+    /// fail-closed).
+    pub fn with_clearance_invoice_access(
+        mut self,
+        checker: Arc<dyn ClearanceInvoiceAccess>,
+    ) -> Self {
+        self.clearance_invoice_access = Some(checker);
         self
     }
 }
@@ -427,13 +507,32 @@ impl CalendarTaskPorts for CollaborationTaskPorts {
                     ClearanceReferenceKind::Expense => {
                         expense_flow_access(connection, actor, &reference.id).await?
                     }
-                    // Payroll needs an expiry fact this actor cannot
-                    // prove; journal/invoice owners are finance-crate
-                    // reads. Fail closed, never invent facts (§1.6).
-                    ClearanceReferenceKind::Payroll
-                    | ClearanceReferenceKind::Journal
-                    | ClearanceReferenceKind::Invoice => {
-                        return Err(command_unavailable());
+                    ClearanceReferenceKind::Payroll => {
+                        let checker = self
+                            .clearance_payroll_access
+                            .as_ref()
+                            .ok_or_else(command_unavailable)?;
+                        checker
+                            .require_payroll_run_access(connection, actor, &reference.id, now)
+                            .await?
+                    }
+                    ClearanceReferenceKind::Journal => {
+                        let checker = self
+                            .clearance_journal_access
+                            .as_ref()
+                            .ok_or_else(command_unavailable)?;
+                        checker
+                            .require_journal_access(connection, actor, &reference.id, now)
+                            .await?
+                    }
+                    ClearanceReferenceKind::Invoice => {
+                        let checker = self
+                            .clearance_invoice_access
+                            .as_ref()
+                            .ok_or_else(command_unavailable)?;
+                        checker
+                            .require_invoice_access(connection, actor, &reference.id, now)
+                            .await?
                     }
                 }
             }
@@ -508,6 +607,7 @@ mod fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqlx::Connection as _;
 
     fn actor(permissions: &[&str]) -> CalendarActor {
         CalendarActor {
@@ -671,6 +771,66 @@ mod tests {
     }
 
     #[test]
+    fn payroll_access_defaults_unbound_and_builder_binds() {
+        struct StubChecker;
+        impl ClearancePayrollAccess for StubChecker {
+            fn require_payroll_run_access<'a>(
+                &'a self,
+                _connection: &'a mut PgConnection,
+                _actor: &'a CalendarActor,
+                _run_id: &'a str,
+                _now: i64,
+            ) -> CalendarTaskPortFuture<'a, ()> {
+                Box::pin(async move { Ok(()) })
+            }
+        }
+        let unbound = CollaborationTaskPorts::default();
+        assert!(unbound.clearance_payroll_access.is_none());
+        let bound = unbound.with_clearance_payroll_access(Arc::new(StubChecker));
+        assert!(bound.clearance_payroll_access.is_some());
+    }
+
+    #[test]
+    fn journal_access_defaults_unbound_and_builder_binds() {
+        struct StubChecker;
+        impl ClearanceJournalAccess for StubChecker {
+            fn require_journal_access<'a>(
+                &'a self,
+                _connection: &'a mut PgConnection,
+                _actor: &'a CalendarActor,
+                _journal_id: &'a str,
+                _now: i64,
+            ) -> CalendarTaskPortFuture<'a, ()> {
+                Box::pin(async move { Ok(()) })
+            }
+        }
+        let unbound = CollaborationTaskPorts::default();
+        assert!(unbound.clearance_journal_access.is_none());
+        let bound = unbound.with_clearance_journal_access(Arc::new(StubChecker));
+        assert!(bound.clearance_journal_access.is_some());
+    }
+
+    #[test]
+    fn invoice_access_defaults_unbound_and_builder_binds() {
+        struct StubChecker;
+        impl ClearanceInvoiceAccess for StubChecker {
+            fn require_invoice_access<'a>(
+                &'a self,
+                _connection: &'a mut PgConnection,
+                _actor: &'a CalendarActor,
+                _invoice_id: &'a str,
+                _now: i64,
+            ) -> CalendarTaskPortFuture<'a, ()> {
+                Box::pin(async move { Ok(()) })
+            }
+        }
+        let unbound = CollaborationTaskPorts::default();
+        assert!(unbound.clearance_invoice_access.is_none());
+        let bound = unbound.with_clearance_invoice_access(Arc::new(StubChecker));
+        assert!(bound.clearance_invoice_access.is_some());
+    }
+
+    #[test]
     fn numbered_placeholders_are_sequential() {
         assert_eq!(numbered("a=? AND b=?::text AND c=?"), "a=$1 AND b=$2::text AND c=$3");
         assert_eq!(numbered("plain"), "plain");
@@ -732,15 +892,15 @@ mod tests {
 
             // Notice executes the notification planner in a
             // serializable unit.
-            sqlx::query("BEGIN ISOLATION LEVEL SERIALIZABLE")
-                .execute(&mut *connection)
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
                 .await
                 .unwrap();
             ports
-                .retirement_notice(&mut *connection, &hr_actor, &view, "owner-1", 4, 1_700_000_000_000)
+                .retirement_notice(&mut *tx, &hr_actor, &view, "owner-1", 4, 1_700_000_000_000)
                 .await
                 .unwrap();
-            sqlx::query("COMMIT").execute(&mut *connection).await.unwrap();
+            tx.commit().await.unwrap();
             let notice_id: String = sqlx::query_scalar(
                 "SELECT id FROM staff_notifications WHERE record_id='task-1'",
             )

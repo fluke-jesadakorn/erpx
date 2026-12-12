@@ -2,9 +2,10 @@
 //! `CalendarPostBackend` for the announcement (Slice 1),
 //! appointment-invitation (Slice 2), appointment-lifecycle
 //! (Slice 3) and preparation-task / roster-shift (Slice 4) POST
-//! routers. Slice 4 kinds dispatch direct in disabled mode and
-//! fail closed unavailable in enforced modes until the
-//! people-preparation and roster purchase boundaries bind.
+//! routers. Slice 4 task kinds dispatch direct in disabled mode
+//! and fail closed unavailable in enforced modes until the
+//! people-preparation purchase boundary binds; `shift.reschedule`
+//! runs the roster purchase boundary in non-disabled people modes.
 //!
 //! Composition supplies the actor port and the Holding pool; this adapter
 //! owns only the sequencing, mirroring the push-session backend
@@ -49,10 +50,11 @@ use crate::adapters::calendar_read_pg::{
 use crate::adapters::calendar_write_pg::{
     CalendarNode, announcement_authority, announcement_image, announcement_version,
     appointment_authority, appointment_exists, appointment_image, appointment_version,
-    calendar_receipt_exists, invited_attendee_exists, lock_calendar_manual_sources,
-    organizer_person_exists, reminder_authorization_insert, reminder_recipient,
-    reminder_recipients, require_actor_scope, require_manual_release, role_manage_allowed,
-    role_publish_allowed,
+    calendar_receipt_exists, command_receipt_prior, invited_attendee_exists,
+    lock_calendar_manual_sources, organizer_person_exists, reminder_authorization_insert,
+    reminder_recipient, reminder_recipients, require_actor_scope, require_manual_release,
+    require_roster_assignment_authority, role_manage_allowed, role_publish_allowed,
+    set_constraints_immediate,
 };
 use crate::adapters::push_session_backend::SystemPushClock;
 use crate::application::calendar::{
@@ -158,6 +160,16 @@ fn transaction_required() -> BusinessError {
     )
 }
 
+/// Retained `ROSTER_TRANSACTION_REQUIRED` from the TS roster purchase
+/// transaction guard.
+fn roster_transaction_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ROSTER_TRANSACTION_REQUIRED",
+        "Roster changes require PostgreSQL transactions.",
+    )
+}
+
 /// Retained `appsPackageEnforcementMode` resolution
 /// (`development-package-enforcement.ts`): an unset value defaults to
 /// disabled, an unknown value fails closed with the configuration
@@ -208,6 +220,12 @@ fn env_mode(key: &str) -> Result<PackageEnforcementMode, BusinessError> {
 
 fn apps_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
     env_mode("ERPX_APPS_PACKAGE_ENFORCEMENT")
+}
+
+/// Retained `peoplePackageEnforcementMode` resolution: the TS roster
+/// purchase transaction reads people mode independently of apps mode.
+fn people_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    env_mode("ERPX_PEOPLE_PACKAGE_ENFORCEMENT")
 }
 
 /// Owner-local calendar backend. Compose with [`Self::new`] and real ports,
@@ -274,7 +292,8 @@ impl CalendarBackend {
     }
 
     /// Pin the enforcement mode instead of resolving
-    /// `ERPX_APPS_PACKAGE_ENFORCEMENT` per write.
+    /// `ERPX_APPS_PACKAGE_ENFORCEMENT` (and, for roster writes,
+    /// `ERPX_PEOPLE_PACKAGE_ENFORCEMENT`) per write.
     pub fn with_enforcement_mode(mut self, mode: PackageEnforcementMode) -> Self {
         self.enforcement = Some(mode);
         self
@@ -287,6 +306,16 @@ impl CalendarBackend {
         match self.enforcement {
             Some(mode) => Ok(mode),
             None => apps_enforcement_mode(),
+        }
+    }
+
+    /// Roster writes resolve people mode, mirroring the TS roster
+    /// purchase transaction; a pinned mode is the binder's explicit
+    /// choice for both resolutions.
+    fn resolve_roster_mode(&self) -> Result<PackageEnforcementMode, BusinessError> {
+        match self.enforcement {
+            Some(mode) => Ok(mode),
+            None => people_enforcement_mode(),
         }
     }
 
@@ -4101,6 +4130,88 @@ async fn run_manual_boundary(
     Ok(result)
 }
 
+/// The retained roster purchase transaction
+/// (`withRosterPurchasedTransaction` for `calendar.shift.reschedule`,
+/// purpose `settle-existing`): Company purchase fence, replay probe
+/// for the `history` purpose, the purchased-capability check for
+/// `people.workforce` through the Commercial capability reader, the
+/// Company purchase-command boundary, the roster assignment
+/// authority lock-read, the dispatch, deferred constraints settled,
+/// the authority recheck, then boundary completion. The retained
+/// guard-write batch inside the authority check has no native
+/// writer and is read-equivalent here, exactly as in
+/// [`run_manual_boundary`].
+#[allow(clippy::too_many_arguments)]
+async fn run_roster_boundary(
+    connection: &mut PgConnection,
+    actor: &CalendarActor,
+    kind: &CalendarCommandKind,
+    key: &str,
+    holding: &HoldingId,
+    mode: PackageEnforcementMode,
+    clock: Arc<dyn Clock + Send + Sync>,
+    task_ports: Option<&Arc<dyn CalendarTaskPorts>>,
+) -> Result<CalendarCommandReceipt, TxError> {
+    let company = CompanyId::new(actor.company_id.clone())
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
+    erpx_commercial_server::public::purchase_command_boundary::lock_company_purchase_read_sources(
+        connection, &company,
+    )
+    .await?;
+    let replay = command_receipt_prior(
+        connection,
+        key,
+        &kind.operation(),
+        &actor.user_id,
+        company.as_str(),
+    )
+    .await?;
+    let purpose = if replay {
+        CapabilityPurpose::History
+    } else {
+        CapabilityPurpose::SettleExisting
+    };
+    let catalogue = current_package_catalogue().map_err(TxError::from)?;
+    {
+        let mut reader =
+            PgCapabilityDecisionReader::new(company.clone(), &mut *connection, &catalogue);
+        reader
+            .require(
+                "people.workforce",
+                purpose,
+                mode,
+                TimestampMillis::new(clock.now().get()),
+            )
+            .await?;
+    }
+    let mut boundary = PurchaseCommandBoundary::new(
+        mode,
+        format!("roster-purchase:{key}"),
+        PurchaseCommandScope {
+            company_id: company.clone(),
+            capability: "people.workforce".into(),
+            purpose,
+        },
+    )
+    .map_err(TxError::from)?
+    .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+    boundary.begin(connection, holding, &catalogue).await?;
+    require_roster_assignment_authority(connection, actor, company.as_str(), clock.now().get())
+        .await?;
+    let result = {
+        let mut service = CalendarService::new(connection, actor.clone(), clock.clone());
+        if let Some(ports) = task_ports {
+            service = service.with_task_ports(ports.clone());
+        }
+        service.write_shift_reschedule(kind, key).await?
+    };
+    set_constraints_immediate(connection).await?;
+    require_roster_assignment_authority(connection, actor, company.as_str(), clock.now().get())
+        .await?;
+    boundary.complete(connection, holding, &catalogue).await?;
+    Ok(result)
+}
+
 impl CalendarPostBackend for CalendarBackend {
     fn write<'a>(
         &'a self,
@@ -4110,10 +4221,25 @@ impl CalendarPostBackend for CalendarBackend {
             let actor = self
                 .resolve_actor(request.headers, request.host, request.holding_slug)
                 .await?;
-            let mode = self.resolve_purchase_mode()?;
+            // Roster writes resolve people mode (the TS roster
+            // purchase transaction reads it independently of apps
+            // mode); every other kind resolves apps mode.
+            let roster_kind = matches!(
+                &request.kind,
+                CalendarCommandKind::ShiftReschedule { .. }
+            );
+            let mode = if roster_kind {
+                self.resolve_roster_mode()?
+            } else {
+                self.resolve_purchase_mode()?
+            };
             let holding = self.holding_id.clone();
             if mode != PackageEnforcementMode::Disabled && holding.is_none() {
-                return Err(transaction_required());
+                return Err(if roster_kind {
+                    roster_transaction_required()
+                } else {
+                    transaction_required()
+                });
             }
             let pool = self.require_pool()?;
             let clock = self.clock.clone();
@@ -4129,23 +4255,25 @@ impl CalendarPostBackend for CalendarBackend {
                     let holding = holding.clone();
                     let task_ports = task_ports.clone();
                     Box::pin(async move {
-                        // Slice 4 kinds never enter the manual
-                        // `work.calendar` boundary below: retained
-                        // TS wraps task.plan/task.complete in the
-                        // people-preparation purchase transaction
-                        // and shift.reschedule in the roster purchase
-                        // transaction. Until those boundaries bind
-                        // (composition follow-up), non-disabled modes
-                        // fail closed unavailable; disabled mode runs
-                        // the plain transaction exactly as retained.
-                        let slice4 = matches!(
+                        // Slice 4 task kinds never enter a purchase
+                        // boundary below: retained TS wraps
+                        // task.plan/task.complete in the
+                        // people-preparation purchase transaction.
+                        // Until that boundary binds (composition
+                        // follow-up), non-disabled (apps) modes fail
+                        // closed unavailable; disabled mode runs the
+                        // plain transaction exactly as retained.
+                        // shift.reschedule instead runs the roster
+                        // purchase boundary in non-disabled (people)
+                        // modes, mirroring the retained roster
+                        // purchase transaction.
+                        let task_kinds = matches!(
                             kind,
                             CalendarCommandKind::TaskPlan { .. }
                                 | CalendarCommandKind::TaskComplete { .. }
                                 | CalendarCommandKind::TaskReschedule { .. }
-                                | CalendarCommandKind::ShiftReschedule { .. }
                         );
-                        if slice4 && mode != PackageEnforcementMode::Disabled {
+                        if task_kinds && mode != PackageEnforcementMode::Disabled {
                             return Err(PgTransactionError::Business(command_unavailable()));
                         }
                         match mode {
@@ -4196,13 +4324,36 @@ impl CalendarPostBackend for CalendarBackend {
                                 }
                             }
                             _ => match holding {
-                                Some(holding) => {
-                                    run_manual_boundary(
-                                        connection, &actor, &kind, &key, &holding, mode, clock,
-                                    )
-                                    .await
-                                }
-                                None => Err(transaction_required().into()),
+                                Some(holding) => match &kind {
+                                    CalendarCommandKind::ShiftReschedule { .. } => {
+                                        run_roster_boundary(
+                                            connection,
+                                            &actor,
+                                            &kind,
+                                            &key,
+                                            &holding,
+                                            mode,
+                                            clock,
+                                            task_ports.as_ref(),
+                                        )
+                                        .await
+                                    }
+                                    _ => {
+                                        run_manual_boundary(
+                                            connection, &actor, &kind, &key, &holding, mode, clock,
+                                        )
+                                        .await
+                                    }
+                                },
+                                None => Err((if matches!(
+                                    &kind,
+                                    CalendarCommandKind::ShiftReschedule { .. }
+                                ) {
+                                    roster_transaction_required()
+                                } else {
+                                    transaction_required()
+                                })
+                                .into()),
                             },
                         }
                     })
@@ -4545,6 +4696,46 @@ mod tests {
             .err()
             .expect("write must fail");
         assert_eq!(error.code, "CALENDAR_TRANSACTION_REQUIRED");
+        let error = backend(actors)
+            .with_enforcement_mode(PackageEnforcementMode::Disabled)
+            .write(write_request(&headers, kind))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "CALENDAR_DATA_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn shift_reschedule_write_fails_closed_without_pool_or_holding_before_any_row() {
+        use crate::domain::calendar_command::parse_calendar_command;
+        use serde_json::json;
+        let kind = parse_calendar_command(&json!({
+            "action":"shift.reschedule","id":"shift-1","expectedVersion":4,
+            "date":"2026-12-21","startTime":"09:00","endTime":"17:30"
+        }))
+        .unwrap();
+        let actors: Arc<dyn CalendarActorPort> = Arc::new(FixedActors {
+            actor: Ok(actor("company-1")),
+            holding_company: Some("company-1".into()),
+        });
+        let headers = HeaderMap::default();
+        let error = CalendarBackend::fail_closed()
+            .write(write_request(&headers, kind.clone()))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "CALENDAR_DATA_UNAVAILABLE");
+        // Pinned non-disabled (people) mode without a bound Holding
+        // fails closed with the retained roster transaction code,
+        // before pool use.
+        let error = backend(actors.clone())
+            .with_enforcement_mode(PackageEnforcementMode::Enforced)
+            .write(write_request(&headers, kind.clone()))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(error.code, "ROSTER_TRANSACTION_REQUIRED");
+        assert_eq!(error.kind, FailureKind::Unavailable);
         let error = backend(actors)
             .with_enforcement_mode(PackageEnforcementMode::Disabled)
             .write(write_request(&headers, kind))
