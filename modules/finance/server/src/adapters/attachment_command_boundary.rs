@@ -80,8 +80,9 @@ fn boundary_unavailable() -> BusinessError {
 pub trait FinanceAttachmentCommandBoundaryPorts: FinanceAttachmentPurchasePorts {
     /// Commercial purchase boundary `before` half for one unique
     /// scope: company purchase locks plus the enforced guard
-    /// (shadow: locks only). Composition binds the landed
-    /// Commercial boundary `begin`.
+    /// (shadow: locks only). `mode` is the per-scope mode (strict
+    /// purchases are enforced under any global mode). Composition
+    /// binds the landed Commercial boundary `begin`.
     fn purchase_boundary_begin<'a>(
         &'a self,
         _c: &'a mut PgConnection,
@@ -145,8 +146,8 @@ pub trait FinanceAttachmentCommandBoundaryPorts: FinanceAttachmentPurchasePorts 
     }
 
     /// One owner source-lock group for a document scope
-    /// (field-service / manufacturing / maintenance / commerce /
-    /// inventory finance source read locks).
+    /// (manufacturing / maintenance / commerce / inventory
+    /// finance source read locks).
     fn source_owner_locks<'a>(
         &'a self,
         _c: &'a mut PgConnection,
@@ -334,6 +335,20 @@ fn dedupe_unique_sorted(
     unique
 }
 
+/// Per-scope Commercial mode: a strict purchase is enforced even
+/// under a global shadow/disabled mode (TS
+/// `scope.strictPurchase ? "enforced" : mode`).
+fn scope_mode(
+    mode: FinanceEnforcementMode,
+    scope: &FinanceAttachmentPurchaseScope,
+) -> FinanceEnforcementMode {
+    if scope.strict_purchase {
+        FinanceEnforcementMode::Enforced
+    } else {
+        mode
+    }
+}
+
 fn dedupe_actors(scopes: &[FinanceAttachmentPurchaseScope]) -> Vec<FinanceAttachmentPurchaseActor> {
     let mut actors: Vec<FinanceAttachmentPurchaseActor> = Vec::new();
     for scope in scopes {
@@ -398,74 +413,74 @@ async fn source_phase<P: FinanceAttachmentCommandBoundaryPorts>(
         let (Some(document), Some(_actor)) = (&scope.document, &scope.actor) else {
             continue;
         };
-        if scope.capability == document.kind.base_capability() {
+        // TS: base-capability scopes emit no owner guards, but a
+        // supplier-batch witness still emits its guard + cleanup.
+        let owner_guards = scope.capability != document.kind.base_capability();
+        if !owner_guards && scope.supplier_batch_witness.is_none() {
             continue;
         }
         let key = format!(
             "{}:finance-file-source-{phase}:{index}",
             boundary.key_prefix
         );
-        if scope.capability == "finance.service-invoice" {
-            ports
-                .source_owner_locks(c, FinanceSourceLockGroup::FieldService)
-                .await?;
-        }
-        if scope.capability == "finance.production-costing" {
-            ports
-                .source_owner_locks(c, FinanceSourceLockGroup::Manufacturing)
-                .await?;
-        }
-        if scope.capability == "assets.parts-costs" {
-            ports
-                .source_owner_locks(c, FinanceSourceLockGroup::Maintenance)
-                .await?;
-        }
-        if matches!(
-            scope.capability.as_str(),
-            "finance.sales-posting" | "finance.inventory-valuation"
-        ) {
-            ports
-                .source_owner_locks(c, FinanceSourceLockGroup::Commerce)
-                .await?;
-        }
-        if scope.capability == "finance.inventory-valuation"
-            || (document.kind == FinanceDocumentKind::Journal
-                && matches!(
-                    scope.capability.as_str(),
-                    "finance.sales-posting"
-                        | "finance.production-costing"
-                        | "finance.pos-posting"
-                        | "finance.service-invoice"
-                ))
-        {
-            ports
-                .source_owner_locks(c, FinanceSourceLockGroup::Inventory)
-                .await?;
-        }
-        execute_lock(
-            c,
-            document_lock_kind(document.kind),
-            &[&document.id, &scope.company_id],
-        )
-        .await?;
-        if scope.capability == "finance.sales-posting"
-            && document.kind == FinanceDocumentKind::Invoice
-        {
-            execute_lock(c, FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS, &[&document.id]).await?;
-        }
-        ports
-            .assert_plan(
+        if owner_guards {
+            if scope.capability == "finance.production-costing" {
+                ports
+                    .source_owner_locks(c, FinanceSourceLockGroup::Manufacturing)
+                    .await?;
+            }
+            if scope.capability == "assets.parts-costs" {
+                ports
+                    .source_owner_locks(c, FinanceSourceLockGroup::Maintenance)
+                    .await?;
+            }
+            if matches!(
+                scope.capability.as_str(),
+                "finance.sales-posting" | "finance.inventory-valuation"
+            ) {
+                ports
+                    .source_owner_locks(c, FinanceSourceLockGroup::Commerce)
+                    .await?;
+            }
+            if scope.capability == "finance.inventory-valuation"
+                || (document.kind == FinanceDocumentKind::Journal
+                    && matches!(
+                        scope.capability.as_str(),
+                        "finance.sales-posting"
+                            | "finance.production-costing"
+                            | "finance.pos-posting"
+                            | "finance.service-invoice"
+                    ))
+            {
+                ports
+                    .source_owner_locks(c, FinanceSourceLockGroup::Inventory)
+                    .await?;
+            }
+            execute_lock(
                 c,
-                &key,
-                "finance-document-owner",
-                FinanceAssertionPlan::Read(document_owner_guard_kind(
-                    document.kind,
-                    &scope.capability,
-                    document.commerce_proof,
-                )),
-                &[Some(document.id.clone()), Some(scope.company_id.clone())],
+                document_lock_kind(document.kind),
+                &[&document.id, &scope.company_id],
             )
             .await?;
+            if scope.capability == "finance.sales-posting"
+                && document.kind == FinanceDocumentKind::Invoice
+            {
+                execute_lock(c, FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS, &[&document.id]).await?;
+            }
+            ports
+                .assert_plan(
+                    c,
+                    &key,
+                    "finance-document-owner",
+                    FinanceAssertionPlan::Read(document_owner_guard_kind(
+                        document.kind,
+                        &scope.capability,
+                        document.commerce_proof,
+                    )),
+                    &[Some(document.id.clone()), Some(scope.company_id.clone())],
+                )
+                .await?;
+        }
         if let Some(witness) = &scope.supplier_batch_witness {
             ports
                 .assert_plan(
@@ -525,7 +540,9 @@ pub async fn finance_attachment_boundary_begin<P: FinanceAttachmentCommandBounda
         key_prefix: key_prefix.to_owned(),
     };
     for (scope, key) in boundary.unique_scopes.iter().zip(&boundary.boundary_keys) {
-        ports.purchase_boundary_begin(c, key, mode, scope).await?;
+        ports
+            .purchase_boundary_begin(c, key, scope_mode(mode, scope), scope)
+            .await?;
     }
     authority_phase(c, ports, &boundary, "before").await?;
     source_phase(c, ports, &boundary, "before").await?;
@@ -547,7 +564,7 @@ pub async fn finance_attachment_boundary_after<P: FinanceAttachmentCommandBounda
     source_phase(c, ports, boundary, "after").await?;
     for (scope, key) in boundary.unique_scopes.iter().zip(&boundary.boundary_keys) {
         ports
-            .purchase_boundary_finish(c, key, boundary.mode, scope)
+            .purchase_boundary_finish(c, key, scope_mode(boundary.mode, scope), scope)
             .await?;
     }
     for key in &boundary.boundary_keys {
@@ -580,6 +597,7 @@ mod tests {
         mode: Option<Mode>,
         accesses: BTreeMap<String, FinancePurchasedAccess>,
         log: Mutex<Vec<String>>,
+        modes: Mutex<Vec<String>>,
         assert_error: Option<BusinessError>,
         begin_error: Option<BusinessError>,
     }
@@ -598,6 +616,17 @@ mod tests {
 
         fn events(&self) -> Vec<String> {
             self.log.lock().unwrap().clone()
+        }
+
+        fn modes(&self) -> Vec<String> {
+            self.modes.lock().unwrap().clone()
+        }
+
+        fn note_mode(&self, phase: &str, capability: &str, mode: Mode) {
+            self.modes
+                .lock()
+                .unwrap()
+                .push(format!("{phase}:{capability}:{mode:?}"));
         }
     }
 
@@ -688,10 +717,11 @@ mod tests {
             &'a self,
             _c: &'a mut PgConnection,
             key: &'a str,
-            _mode: FinanceEnforcementMode,
+            mode: FinanceEnforcementMode,
             scope: &'a FinanceAttachmentPurchaseScope,
         ) -> PgWorkFuture<'a, (), BusinessError> {
             Box::pin(async move {
+                self.note_mode("begin", &scope.capability, mode);
                 self.note(format!("begin:{}:{}", scope.company_id, scope.capability));
                 let _ = key;
                 match &self.begin_error {
@@ -705,10 +735,11 @@ mod tests {
             &'a self,
             _c: &'a mut PgConnection,
             key: &'a str,
-            _mode: FinanceEnforcementMode,
+            mode: FinanceEnforcementMode,
             scope: &'a FinanceAttachmentPurchaseScope,
         ) -> PgWorkFuture<'a, (), BusinessError> {
             Box::pin(async move {
+                self.note_mode("finish", &scope.capability, mode);
                 self.note(format!("finish:{}:{}", scope.company_id, scope.capability));
                 let _ = key;
                 Ok(())
@@ -856,6 +887,19 @@ mod tests {
             document_owner_guard_kind(Journal, "assets.parts-costs", None),
             FINANCE_RD_DOCUMENT_OWNER_GUARD_JOURNAL_ASSETS
         );
+    }
+
+    #[test]
+    fn strict_scope_mode_is_enforced_under_shadow_and_disabled() {
+        let mut strict = scope("finance.banking", FinanceCapabilityPurpose::History, None);
+        strict.strict_purchase = true;
+        let plain = scope("finance.banking", FinanceCapabilityPurpose::History, None);
+        assert_eq!(scope_mode(Mode::Disabled, &strict), Mode::Enforced);
+        assert_eq!(scope_mode(Mode::Shadow, &strict), Mode::Enforced);
+        assert_eq!(scope_mode(Mode::Enforced, &strict), Mode::Enforced);
+        assert_eq!(scope_mode(Mode::Disabled, &plain), Mode::Disabled);
+        assert_eq!(scope_mode(Mode::Shadow, &plain), Mode::Shadow);
+        assert_eq!(scope_mode(Mode::Enforced, &plain), Mode::Enforced);
     }
 
     async fn setup(pool: &DatabasePool) {
@@ -1059,6 +1103,126 @@ mod tests {
             assert_eq!(error.code, "FINANCE_DOCUMENT_SOURCE_CHANGED");
             tx.rollback().await.unwrap();
             let _ = reader;
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn command_boundary_strict_witness_and_service_source_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+
+            // Disabled + strict scope still opens a boundary; the
+            // strict scope begins/finishes enforced while the plain
+            // scope keeps the global disabled mode. A base-capability
+            // supplier-batch scope emits only its witness guard.
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            let ports = StubPorts::new(Mode::Disabled);
+            let mut strict = scope("finance.banking", FinanceCapabilityPurpose::History, None);
+            strict.strict_purchase = true;
+            let mut witness_scope = scope(
+                "finance.banking",
+                FinanceCapabilityPurpose::SettleExisting,
+                Some(FinanceAttachmentDocumentScope {
+                    kind: FinanceDocumentKind::SupplierBatch,
+                    id: "batch-1".into(),
+                    commerce_proof: None,
+                }),
+            );
+            witness_scope.supplier_batch_witness = Some("wit-1".into());
+            let boundary = finance_attachment_boundary_begin(
+                &mut tx,
+                &ports,
+                "cmd-strict",
+                vec![strict, witness_scope],
+            )
+            .await
+            .unwrap()
+            .expect("strict scope must open a boundary under disabled mode");
+            let modes = ports.modes();
+            assert!(
+                modes.contains(&"begin:finance.banking:Enforced".to_owned()),
+                "{modes:?}"
+            );
+            assert!(
+                modes.contains(&"begin:finance.banking:Disabled".to_owned()),
+                "{modes:?}"
+            );
+            let events = ports.events();
+            assert!(
+                events.iter().any(|event| event.contains(
+                    "assert:finance-supplier-batch-owner:finance_guard_supplier_batch_owner"
+                )),
+                "{events:?}"
+            );
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| event.contains("finance-document-owner")),
+                "{events:?}"
+            );
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| event.starts_with("source-locks:")),
+                "{events:?}"
+            );
+            finance_attachment_boundary_after(&mut tx, &ports, &boundary)
+                .await
+                .unwrap();
+            let modes = ports.modes();
+            assert!(
+                modes.contains(&"finish:finance.banking:Enforced".to_owned()),
+                "{modes:?}"
+            );
+            assert!(
+                modes.contains(&"finish:finance.banking:Disabled".to_owned()),
+                "{modes:?}"
+            );
+            tx.rollback().await.unwrap();
+            drop(connection);
+
+            // Service-invoice source guards take no field-service
+            // lock (none exists in the TS guards); the owner guard
+            // assertion still runs.
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            let ports = StubPorts::new(Mode::Enforced);
+            let _boundary = finance_attachment_boundary_begin(
+                &mut tx,
+                &ports,
+                "cmd-service",
+                vec![scope(
+                    "finance.service-invoice",
+                    FinanceCapabilityPurpose::SettleExisting,
+                    Some(FinanceAttachmentDocumentScope {
+                        kind: FinanceDocumentKind::Invoice,
+                        id: "invoice-sales".into(),
+                        commerce_proof: None,
+                    }),
+                )],
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let events = ports.events();
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| event == "source-locks:FieldService"),
+                "{events:?}"
+            );
+            assert!(
+                events.iter().any(|event| event.contains(
+                    "assert:finance-document-owner:finance_rd_document_owner_guard_invoice_service"
+                )),
+                "{events:?}"
+            );
+            tx.rollback().await.unwrap();
         })
         .await;
     }
