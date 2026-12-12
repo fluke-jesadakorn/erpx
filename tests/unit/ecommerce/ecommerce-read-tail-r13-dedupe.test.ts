@@ -57,7 +57,6 @@ describe('Ecommerce read-tail r13 checkout-row read family', () => {
 
   test('r1-r12 helpers, scope-row call count and checkout locks are untouched', () => {
     for (const token of [
-      'cartScope',
       'LOCK_CART', 'LOCK_CHECKOUT',
     ]) {
       expect(src).toContain(token);

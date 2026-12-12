@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { ecommerceOrderedList } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
 import {
   LOCK_CART,
@@ -64,13 +63,11 @@ const ecommercePlanSql = (kind: string): string => planContract[planKeys[kind]];
 const composed = (checkout: boolean) => ecommercePlanSql(checkout ? RD_SOURCE_CHECKOUT : RD_SOURCE_CART);
 
 describe('Ecommerce read-tail r29 ordered-list fold', () => {
-  test('addCartLine lock moved to the native owner adapter; the helper still emits the retired byte oracle', () => {
+  test('addCartLine lock moved to the native owner adapter', () => {
     expect(src).not.toContain("prepare('SELECT id FROM ecommerce_carts WHERE id=? FOR UPDATE')");
     expect(src).not.toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
-    expect(ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')).toBe(preR29.cartLock);
     expect(preR29.cartLock.endsWith(' FOR UPDATE')).toBe(true);
     expect((preR29.cartLock.match(/\?/g) ?? []).length).toBe(1);
-    expect((ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE').match(/\?/g) ?? []).length).toBe(1);
     // The retired TS lock is now the native cart-version guard, listing guard and version bump.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
@@ -80,12 +77,8 @@ describe('Ecommerce read-tail r29 ordered-list fold', () => {
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
   });
 
-  test('ordered-list source identity rebuilds byte-identically for both cart/checkout variants', () => {
+  test('source identity rebuilds byte-identically for both cart/checkout variants', () => {
     expect(shared).not.toContain('ecommerceSourceIdentity');
-    expect(ecommerceOrderedList('COL', 'FROM', 'x.id=?')).toBe('SELECT COL FROM FROM WHERE x.id=?');
-    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe('SELECT COL FROM FROM WHERE c.id=?');
-    expect(ecommerceOrderedList('x.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.company_id)::text identity,to_jsonb(x)::text image', 'ecommerce_channels x', 'x.id=?')).toBe(preR29.sourceChannel);
-    expect(ecommerceOrderedList('c.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.channel_id,x.product_id,c.company_id)::text identity,jsonb_build_array(to_jsonb(x),to_jsonb(c),p.id,p.company_id)::text image', `ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id JOIN (${commerce.commerce_products}) p ON p.id=x.product_id AND p.company_id=c.company_id`, 'x.id=?')).toBe(resolved(preR29.sourceListing));
     expect(ecommercePlanSql(RD_SOURCE_CHANNEL)).toBe(preR29.sourceChannel);
     expect(ecommercePlanSql(RD_SOURCE_LISTING)).toBe(resolved(preR29.sourceListing));
     expect(composed(false)).toBe(resolved(preR29.cart));

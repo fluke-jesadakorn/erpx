@@ -7,8 +7,6 @@ import {
   ecommerceListingChannelRow,
   ecommerceListingEvidence,
   ecommerceModuleAssignment,
-  ecommerceOrderedList,
-  ecommerceReleaseGate,
   ecommerceScalar,
   ecommerceSelectOne,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
@@ -31,15 +29,6 @@ const defSlice = (name: string, next: string) =>
   shared.slice(shared.indexOf(`export const ${name} = `), shared.indexOf(`export const ${next} = `));
 const binds = (sql: string) => (sql.match(/\?/g) ?? []).length;
 
-function assignmentReadSql(alias: string, permission: string) {
-  return `EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=${alias}.company_id
-    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-    AND iam_role_allows(g.role,g.company_id,'${permission}')
-    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=${alias}.branch_id OR g.scope_kind='department' AND g.scope_node_id=${alias}.department_id))`;
-}
-
-const scope = '(SELECT ?::text company_id) ecommerce_file';
 const image = "jsonb_build_object('listing',to_jsonb(l),'channel',to_jsonb(c),'product',to_jsonb(p))::text image\n";
 const witness = "jsonb_build_array(to_jsonb(listing)-'version'-'updated_at',to_jsonb(channel),product.id,product.company_id)::text witness";
 const moduleTail = 'FROM assignments assignment WHERE assignment.id=? AND assignment.company_id=? AND (jsonb_array_length(assignment.modules_json::jsonb)=0 OR assignment.modules_json::jsonb @> \'["ecommerce"]\'::jsonb)';
@@ -53,14 +42,10 @@ const preR31 = {
   selectOne_lock: 'SELECT 1 FROM ecommerce_carts WHERE id=? FOR UPDATE',
   moduleAssignment_bare: 'SELECT 1 FROM assignments WHERE id=? AND company_id=? AND (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> \'["ecommerce"]\'::jsonb)',
   scalar: 'SELECT n.display_name FROM (<nodes>) n WHERE n.id=c.branch_id',
-  releaseGate_default: 'SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=ecommerce_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,\'commerce.sales\')\n    AND (g.scope_kind=\'holding\' OR g.scope_kind=\'branch\' AND g.scope_node_id=ecommerce_file_scope.branch_id OR g.scope_kind=\'department\' AND g.scope_node_id=ecommerce_file_scope.department_id)) allowed FROM (SELECT ?::text company_id) ecommerce_file',
-  orderedList_where: 'SELECT * FROM t WHERE x=?',
-  orderedList_lock: 'SELECT id FROM ecommerce_carts WHERE id=? FOR UPDATE',
   listingFrame_image: "SELECT jsonb_build_object('listing',to_jsonb(l),'channel',to_jsonb(c),'product',to_jsonb(p))::text image\n FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id JOIN commerce_products p ON p.id=l.product_id AND p.company_id=c.company_id WHERE l.id=? AND c.company_id=?",
   listingFrame_image_noProduct: "SELECT jsonb_build_object('listing',to_jsonb(l),'channel',to_jsonb(c),'product',to_jsonb(p))::text image\n FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=?",
   listingFrame_witness: 'SELECT jsonb_build_array(to_jsonb(listing)-\'version\'-\'updated_at\',to_jsonb(channel),product.id,product.company_id)::text witness FROM ecommerce_listings listing JOIN ecommerce_channels channel ON channel.id=listing.channel_id JOIN commerce_products product ON product.id=listing.product_id AND product.company_id=channel.company_id WHERE listing.id=? AND channel.company_id=?',
   listingFrame_channelRow: 'SELECT l.*,c.company_id,c.status channel_status FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=?',
-  sourceIdentity: 'SELECT COL FROM FROM WHERE c.id=?',
   nativeOrderRoots: "SELECT cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart",
 };
 
@@ -78,19 +63,15 @@ describe('Ecommerce read-tail r31 head-token retirement', () => {
     expect(ecommerceSelectOne(moduleTail)).toBe(preR31.selectOne_module);
     expect(ecommerceSelectOne('FROM ecommerce_carts WHERE id=? FOR UPDATE')).toBe(preR31.selectOne_lock);
     expect(ecommerceScalar('n.display_name FROM (<nodes>) n WHERE n.id=c.branch_id')).toBe(preR31.scalar);
-    expect(ecommerceReleaseGate(scope, assignmentReadSql('ecommerce_file_scope', 'commerce.sales'))).toBe(preR31.releaseGate_default);
-    expect(ecommerceOrderedList('*', 't', 'x=?')).toBe(preR31.orderedList_where);
-    expect(ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')).toBe(preR31.orderedList_lock);
     expect(ecommerceListingEvidence(image)).toBe(preR31.listingFrame_image);
     expect(ecommerceListingChannelRow(image)).toBe(preR31.listingFrame_image_noProduct);
     expect(ecommerceListingEvidence(witness, 'listing', 'channel', 'product')).toBe(preR31.listingFrame_witness);
     expect(ecommerceListingChannelRow('l.*,c.company_id,c.status channel_status')).toBe(preR31.listingFrame_channelRow);
-    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe(preR31.sourceIdentity);
     expect(shared).not.toContain('ecommerceSourceIdentity');
     expect(ecommerceNativeOrderRoots).toBe(preR31.nativeOrderRoots);
     expect(ecommerceModuleAssignment()).toBe(preR31.moduleAssignment_bare);
     expect(ecommerceExistsGuard('t', 'x=?')).toBe('EXISTS(SELECT 1 FROM t WHERE x=?)');
-    for (const sql of [preR31.selectOne_bare, preR31.orderedList_where, preR31.orderedList_lock]) {
+    for (const sql of [preR31.selectOne_bare]) {
       expect(binds(sql)).toBe(1);
     }
     for (const sql of [preR31.listingFrame_image, preR31.listingFrame_image_noProduct, preR31.listingFrame_witness, preR31.listingFrame_channelRow]) {

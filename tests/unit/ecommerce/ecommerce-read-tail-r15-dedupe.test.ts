@@ -51,8 +51,8 @@ describe('Ecommerce read-tail r15 listing-evidence dedupe', () => {
 
   test('r1-r14 helpers, conditional FOR UPDATE and LOCK TABLE reads are untouched', () => {
     for (const token of [
-      'ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceExistsGuard',
-      'ecommerceOrderedList', 'ecommerceListingChannelRow',
+      'ecommerceModuleAssignment', 'ecommerceExistsGuard',
+      'ecommerceListingChannelRow',
     ]) {
       expect(shared).toContain(token);
     }

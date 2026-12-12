@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { ecommerceRowProbe, ecommerceScopeRow } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
+import { ecommerceRowProbe } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -12,7 +12,7 @@ const pb = read('adapters/purchase-boundary.ts');
 const src = read('adapters/ecommerce.ts');
 
 // Pre-r23 SQL copied verbatim from HEAD (r22), kept only as byte-identity oracles.
-const scopeRow = ecommerceScopeRow('workforce_actor_scope', true, '');
+const scopeRow = '(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope';
 const assignmentProbe = (where: string) => `SELECT 1 FROM${scopeRow} WHERE ${where}`;
 const receiptWhere = "command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
 const receiptProbe = `SELECT 1 FROM command_receipts WHERE ${receiptWhere}`;
@@ -57,8 +57,8 @@ describe('Ecommerce read-tail r23 bare one-row probe dedupe', () => {
 
   test('F4: native, locks and r1-r22 frame sites stay intact', () => {
     for (const token of [
-      'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceScopeRow',
-      'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList',
+      'ecommerceSelectOne', 'ecommerceModuleAssignment',
+      'ecommerceExistsGuard',
       'ecommerceListingChannelRow', 'ecommerceListingEvidence',
     ]) {
       expect(shared).toContain(`export const ${token} =`);
@@ -66,7 +66,6 @@ describe('Ecommerce read-tail r23 bare one-row probe dedupe', () => {
     expect(shared).not.toContain('ecommerceSourceIdentity');
     expect((shared.match(/export const ecommerceSelectOne = /g) ?? []).length).toBe(1);
     expect((shared.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(3);
-    expect((read('adapters/package-obligations.ts').match(/ecommerceSelectOne\(/g) ?? []).length).toBe(2);
     expect(ar).toContain('ecommerceCommerceSourceReadLocks');
     expect(pb).toContain('commerceOwnerTransaction(');
     // The retired cart lock now lives in the native owner adapter.

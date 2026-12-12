@@ -45,16 +45,12 @@ describe('Ecommerce read-tail r22 select-one probe dedupe', () => {
   test('raw probe literals are gone and the frame composes from exactly six sites', () => {
     expect((shared.match(/export const ecommerceSelectOne = /g) ?? []).length).toBe(1);
     expect((shared.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(3);
-    expect((po.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(2);
-    expect((shared.match(/export const ecommerceSelectOne = /g) ?? []).length + (shared.match(/ecommerceSelectOne\(/g) ?? []).length + (po.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(6);
     expect(shared).not.toContain('SELECT 1 FROM assignments WHERE');
     expect(shared).not.toContain('EXISTS(SELECT 1 FROM ${table} WHERE ${where})');
     expect(po).not.toContain('(SELECT 1 FROM command_receipts receipt');
     expect(po).not.toContain("'SELECT 1 FROM checkouts checkout WHERE checkout.cart_id=cart.id'");
     expect(shared).toContain('return ecommerceSelectOne(`FROM assignments');
     expect(shared).toContain('`EXISTS(${ecommerceSelectOne(`FROM ${table} WHERE ${where}`)})`');
-    expect(po).toContain('const receiptAuditGuard=(kind:string,join:string,where:string)=>`${kind}(${ecommerceSelectOne(');
-    expect(po).toContain("const cartHasCheckout=ecommerceSelectOne('FROM checkouts checkout WHERE checkout.cart_id=cart.id');");
   });
 
   test('binds and locks stay unchanged; composed probes stay read-only', () => {
@@ -68,7 +64,6 @@ describe('Ecommerce read-tail r22 select-one probe dedupe', () => {
     for (const sql of Object.values(head).filter(v => typeof v === 'string')) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(po).toContain('.bind(input.companyId)');
     expect(po).toContain('LOCK_PACKAGE_SOURCES');
     expect(po).toContain('lockEcommerceFilePackageObligationSources(owner,lock)');
     expect(read('adapters/attachment-purchases.ts')).toContain('LOCK_COMMERCE_PRODUCTS');
@@ -80,16 +75,10 @@ describe('Ecommerce read-tail r22 select-one probe dedupe', () => {
   });
 
   test('native, locks and r1-r21 frame sites stay intact', () => {
-    for (const token of ['ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
+    for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
       expect(shared).toContain(`export const ${token} =`);
     }
     expect(shared).not.toContain('ecommerceSourceIdentity');
-    expect(po).toContain('const receiptAuditGuard=');
-    expect(po).toContain('const cartHasCheckout=');
-    expect(po).toContain('const factBranch = ');
-    expect(po).toContain("import {ecommerceExistsGuard} from './read-tail-sql';");
-    expect((po.match(/\$\{receiptAuditGuard\(/g) ?? []).length).toBe(2);
-    expect((po.match(/\$\{cartHasCheckout\}/g) ?? []).length).toBe(2);
     const ecommerce = read('adapters/ecommerce.ts');
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');

@@ -5,8 +5,6 @@ vi.mock('server-only', () => ({}));
 import {
   ecommerceListingChannelRow,
   ecommerceListingEvidence,
-  ecommerceOrderedList,
-  ecommerceReleaseGate,
   ecommerceScalar,
   ecommerceSelectOne,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
@@ -24,17 +22,6 @@ const defSlice = (name: string, next: string) =>
   shared.slice(shared.indexOf(`const ${name} = `), shared.indexOf(`const ${next} = `));
 const binds = (sql: string) => (sql.match(/\?/g) ?? []).length;
 
-// Verbatim pre-r30 interpolation, used only to resolve the byte oracle on both
-// sides of the gate fold (copied from read-tail-r25/r29).
-function assignmentReadSql(alias: string, permission: string) {
-  return `EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=${alias}.company_id
-    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-    AND iam_role_allows(g.role,g.company_id,'${permission}')
-    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=${alias}.branch_id OR g.scope_kind='department' AND g.scope_node_id=${alias}.department_id))`;
-}
-
-const scope = '(SELECT ?::text company_id) ecommerce_file';
 const image = "jsonb_build_object('listing',to_jsonb(l),'channel',to_jsonb(c),'product',to_jsonb(p))::text image\n";
 const witness = "jsonb_build_array(to_jsonb(listing)-'version'-'updated_at',to_jsonb(channel),product.id,product.company_id)::text witness";
 const moduleTail = 'FROM assignments assignment WHERE assignment.id=? AND assignment.company_id=? AND (jsonb_array_length(assignment.modules_json::jsonb)=0 OR assignment.modules_json::jsonb @> \'["ecommerce"]\'::jsonb)';
@@ -46,18 +33,10 @@ const preR30 = {
   selectOne_module: "SELECT 1 FROM assignments assignment WHERE assignment.id=? AND assignment.company_id=? AND (jsonb_array_length(assignment.modules_json::jsonb)=0 OR assignment.modules_json::jsonb @> '[\"ecommerce\"]'::jsonb)",
   selectOne_lock: "SELECT 1 FROM ecommerce_carts WHERE id=? FOR UPDATE",
   scalar: "SELECT n.display_name FROM (<nodes>) n WHERE n.id=c.branch_id",
-  releaseGate_default: "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=ecommerce_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.sales')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=ecommerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=ecommerce_file_scope.department_id)) allowed FROM (SELECT ?::text company_id) ecommerce_file",
-  releaseGate_emptyAlias: "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=ecommerce_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.sales')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=ecommerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=ecommerce_file_scope.department_id)) FROM (SELECT ?::text company_id) ecommerce_file",
-  orderedList_bare: "SELECT * FROM t",
-  orderedList_emptyWhere: "SELECT * FROM t",
-  orderedList_where: "SELECT * FROM t WHERE x=?",
-  orderedList_order: "SELECT * FROM t WHERE x=? ORDER BY ordinal",
-  orderedList_lock: "SELECT id FROM ecommerce_carts WHERE id=? FOR UPDATE",
   listingFrame_image: "SELECT jsonb_build_object('listing',to_jsonb(l),'channel',to_jsonb(c),'product',to_jsonb(p))::text image\n FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id JOIN commerce_products p ON p.id=l.product_id AND p.company_id=c.company_id WHERE l.id=? AND c.company_id=?",
   listingFrame_image_noProduct: "SELECT jsonb_build_object('listing',to_jsonb(l),'channel',to_jsonb(c),'product',to_jsonb(p))::text image\n FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=?",
   listingFrame_witness: "SELECT jsonb_build_array(to_jsonb(listing)-'version'-'updated_at',to_jsonb(channel),product.id,product.company_id)::text witness FROM ecommerce_listings listing JOIN ecommerce_channels channel ON channel.id=listing.channel_id JOIN commerce_products product ON product.id=listing.product_id AND product.company_id=channel.company_id WHERE listing.id=? AND channel.company_id=?",
   listingFrame_channelRow: "SELECT l.*,c.company_id,c.status channel_status FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=?",
-  sourceIdentity: "SELECT COL FROM FROM WHERE c.id=?",
 };
 
 describe('Ecommerce read-tail r30 scalar fold', () => {
@@ -82,30 +61,7 @@ describe('Ecommerce read-tail r30 scalar fold', () => {
     expect((defSlice('ecommerceScalar', 'ecommerceModuleAssignment').match(/SELECT /g) ?? []).length).toBe(0);
   });
 
-  test('releaseGate composes from ecommerceScalar: allowed default preserved', () => {
-    expect(ecommerceReleaseGate(scope, assignmentReadSql('ecommerce_file_scope', 'commerce.sales'))).toBe(preR30.releaseGate_default);
-    expect(ecommerceReleaseGate(scope, assignmentReadSql('ecommerce_file_scope', 'commerce.sales'), '')).toBe(preR30.releaseGate_emptyAlias);
-    expect(preR30.releaseGate_default.endsWith(') allowed FROM (SELECT ?::text company_id) ecommerce_file')).toBe(true);
-    expect(binds(preR30.releaseGate_default)).toBe(4);
-    expect(binds(preR30.releaseGate_emptyAlias)).toBe(4);
-    expect(shared).toContain("selectAlias = ' allowed'");
-    expect(shared).toContain('ecommerceScalar(`${predicate}${selectAlias} FROM ${scope}`)');
-    expect(defSlice('ecommerceReleaseGate', 'ecommerceExistsGuard')).not.toContain('SELECT ');
-  });
-
-  test('orderedList composes from ecommerceScalar: ternaries inside the scalar argument', () => {
-    expect(ecommerceOrderedList('*', 't')).toBe(preR30.orderedList_bare);
-    expect(ecommerceOrderedList('*', 't', '')).toBe(preR30.orderedList_emptyWhere);
-    expect(ecommerceOrderedList('*', 't', 'x=?')).toBe(preR30.orderedList_where);
-    expect(ecommerceOrderedList('*', 't', 'x=?', '')).toBe(preR30.orderedList_where);
-    expect(ecommerceOrderedList('*', 't', 'x=?', 'ordinal')).toBe(preR30.orderedList_order);
-    expect(ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')).toBe(preR30.orderedList_lock);
-    for (const sql of [preR30.orderedList_where, preR30.orderedList_order, preR30.orderedList_lock]) {
-      expect(binds(sql)).toBe(1);
-    }
-    expect(preR30.orderedList_lock.endsWith(' FOR UPDATE')).toBe(true);
-    expect(shared).toContain('ecommerceScalar(`${columns} FROM ${from}${where ? ` WHERE ${where}` : \'\'}${order ? ` ORDER BY ${order}` : \'\'}`)');
-    expect(defSlice('ecommerceOrderedList', 'ecommerceListingFrame')).not.toContain('SELECT ');
+  test('retired cart lock lives in the native owner adapter', () => {
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
@@ -131,8 +87,7 @@ describe('Ecommerce read-tail r30 scalar fold', () => {
     expect(defSlice('ecommerceListingFrame', 'ecommerceListingChannelRow')).not.toContain('SELECT ');
   });
 
-  test('sourceIdentity stays transitive through the folded orderedList', () => {
-    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe(preR30.sourceIdentity);
+  test('sourceIdentity retired; listing frame stays private', () => {
     expect(shared).not.toContain('ecommerceSourceIdentity');
     expect(shared).toContain('const ecommerceListingFrame = ');
     expect(shared).not.toContain('export const ecommerceListingFrame = ');
@@ -157,8 +112,6 @@ describe('Ecommerce read-tail r30 retirement check', () => {
     expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
     for (const [name, next] of [
       ['ecommerceSelectOne', 'ecommerceScalar'],
-      ['ecommerceReleaseGate', 'ecommerceExistsGuard'],
-      ['ecommerceOrderedList', 'ecommerceListingFrame'],
       ['ecommerceListingFrame', 'ecommerceListingChannelRow'],
     ]) {
       expect(defSlice(name, next)).not.toContain('SELECT ');

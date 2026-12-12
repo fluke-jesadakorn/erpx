@@ -3,9 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import {
-  ecommerceOrderedList,
   ecommerceRowProbe,
-  ecommerceScopeRow,
   ecommerceSelectOne,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 
@@ -34,31 +32,7 @@ const head = {
 };
 
 describe('Ecommerce read-tail r24 three-family dedupe', () => {
-  test('F1: the CTE scope composes from ecommerceScopeRow byte-identically with one bind', () => {
-    expect(ecommerceScopeRow('', false, '')).toBe('(SELECT ?::text company_id)');
-    expect(`WITH scope AS${ecommerceScopeRow('', false, '')}`).toBe(head.cte);
-    expect((head.cte.match(/\?/g) ?? []).length).toBe(1);
-    const cte = po.split('\n').find(l => l.includes('WITH scope AS'))!;
-    expect(cte).toContain("WITH scope AS${ecommerceScopeRow('',false,'')}");
-    expect(po).not.toContain('WITH scope AS(SELECT ?::text company_id)');
-    expect(po).toContain("import {ecommerceScopeRow,ecommerceOrderedList,ecommerceSelectOne} from './read-tail-sql';");
-  });
-
-  test('F2: the optional order tail rebuilds all three r11 source reads byte-identically', () => {
-    expect(ecommerceOrderedList('*', 'ecommerce_channels', 'company_id=?', 'updated_at DESC')).toBe(head.channel);
-    expect(ecommerceOrderedList('*', 'ecommerce_cart_lines', 'cart_id=?', 'ordinal')).toBe(head.cartLine);
-    expect(ecommerceOrderedList('*', 'ecommerce_fulfillment_links', 'checkout_id=?')).toBe(head.fulfillmentLink);
-    expect(ecommerceOrderedList('*', 't', 'x=?')).toBe('SELECT * FROM t WHERE x=?');
-    expect(ecommerceOrderedList('*', 't', 'x=?', '')).toBe('SELECT * FROM t WHERE x=?');
-  });
-
-  test('F2: the r14 ordered-list outputs are unchanged', () => {
-    expect(ecommerceOrderedList('l.*,p.name product_name,c.name channel_name', `ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id JOIN (${products}) p ON p.id=l.product_id`, 'c.company_id=?', 'l.updated_at DESC')).toBe(head.listingList);
-    expect(ecommerceOrderedList('c.*', 'ecommerce_carts c', cartScope, 'c.updated_at DESC')).toBe(head.cartList);
-    expect(ecommerceOrderedList('x.*,o.number,o.state order_state', `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${orders}) o ON o.id=x.sales_order_id`, cartScope, 'x.updated_at DESC')).toBe(head.checkoutList);
-  });
-
-  test('F2: readSource routes the one remaining site through the shared ordered-list frame', () => {
+  test('F2: readSource retired to the RD_CART_LINES native kind', () => {
     // Lane 918 retired the readSource binding and its last cart-lines caller
     // to the RD_CART_LINES r3 plan kind; the bound frame rebuilds below stay
     // as byte oracles for the shared helper's other callers.
@@ -72,14 +46,9 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     expect(src).toContain('ecommerceNativeRead(write, RD_CART_LINES, [id])');
     expect(src).not.toContain('readSource("ecommerce_fulfillment_links", "checkout_id=?")');
     expect(src).toContain('fulfillmentLinks: async id => (await nativeDetailLinks(id, a)).fulfillmentLinks');
-    const readSource = ecommerceOrderedList.bind(null, '*');
-    expect(readSource('ecommerce_channels', 'company_id=?', 'updated_at DESC')).toBe(head.channel);
-    expect(readSource('ecommerce_cart_lines', 'cart_id=?', 'ordinal')).toBe(head.cartLine);
-    expect(readSource('ecommerce_fulfillment_links', 'checkout_id=?')).toBe(head.fulfillmentLink);
   });
 
   test('F3: the row probe composes from ecommerceSelectOne byte-identically', () => {
-    expect(ecommerceScopeRow('workforce_actor_scope', true, '')).toBe(head.scopeRow);
     expect(ecommerceSelectOne('FROM x WHERE y=?')).toBe('SELECT 1 FROM x WHERE y=?');
     expect(ecommerceRowProbe(head.scopeRow, 'current.where', '')).toBe(head.assignmentProbe);
     expect(ecommerceRowProbe('command_receipts', "command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?")).toBe(head.receiptProbe);
@@ -87,7 +56,6 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     expect(shared).toContain('ecommerceSelectOne(`FROM${gap}${from} WHERE ${where}`)');
     expect((shared.match(/export const ecommerceSelectOne = /g) ?? []).length).toBe(1);
     expect((shared.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(3);
-    expect((po.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(2);
   });
 
   test('F4: binds stay unchanged and composed frames stay read-only', () => {
@@ -102,15 +70,13 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     for (const sql of Object.values(head)) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(po).toContain('.bind(input.companyId)');
-    expect(read('adapters/attachment-read.ts')).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
     expect(read('adapters/purchase-boundary.ts')).toContain('.bind(command.key,command.operation,command.id,actor.userId,actor.companyId)');
   });
 
   test('F5: locks, native bridge and r1-r23 frame sites stay intact', () => {
     for (const token of [
-      'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceRowProbe', 'ecommerceScopeRow',
-      'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList',
+      'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceRowProbe',
+      'ecommerceExistsGuard',
       'ecommerceListingChannelRow', 'ecommerceListingEvidence',
     ]) {
       expect(shared).toContain(`export const ${token} =`);

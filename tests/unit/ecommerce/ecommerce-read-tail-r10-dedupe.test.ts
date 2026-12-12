@@ -44,7 +44,6 @@ describe('Ecommerce read-tail r10 projection-existence guard family', () => {
 
   test('r1-r9 helpers and checkout locks are untouched', () => {
     for (const token of [
-      'cartScope',
       'LOCK_CART',
       'LOCK_CHECKOUT',
     ]) {

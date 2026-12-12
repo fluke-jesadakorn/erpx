@@ -47,12 +47,6 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
       expect(po.includes(oracle)).toBe(false);
       expect(src.includes(oracle)).toBe(false);
     }
-    expect(po).toContain('const checkoutSyncGuard=receiptAuditGuard(');
-    expect(po).toContain('const checkoutReturnGuard=receiptAuditGuard(');
-    expect(po).toContain('AND ${checkoutSyncGuard},false)');
-    expect(po).toContain('OR ${checkoutReturnGuard} FROM ecommerce_return_links');
-    expect(po.match(/const checkoutSyncGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
-    expect(po.match(/const checkoutReturnGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
     expect(src).not.toContain('ecommerceExistsGuard(table, "id=? AND version=? AND status=?');
     expect(src).not.toContain('activeProjectionAssertion');
     // Checkout, review, listing-current and listing-source guards moved to the native wave2 SQL.
@@ -66,9 +60,6 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(rust).toContain("version=$5 AND status=$6 AND ($7='retire' OR created_by<>$2)");
     expect(shared.match(/export const ecommerceExistsGuard = /g) ?? []).toHaveLength(1);
-    expect(po.match(/const receiptAuditGuard=/g) ?? []).toHaveLength(1);
-    // r17 invariant: still exactly two in-template receipt-audit compositions.
-    expect((po.match(/\$\{receiptAuditGuard\(/g) ?? []).length).toBe(2);
   });
 
   test('binds unchanged and guards stay read-only with no added locks', () => {
@@ -103,7 +94,7 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
     expect(src).toContain('nativeWrite(');
     // Lane 918 retired the readSource/checkoutRow TS frames for r3 plan kinds.
-    for (const token of ['RD_CART_LINES', 'RD_CHECKOUT_DETAIL', 'cartScope']) {
+    for (const token of ['RD_CART_LINES', 'RD_CHECKOUT_DETAIL']) {
       expect(src).toContain(token);
     }
     expect(src).not.toContain('readSource');

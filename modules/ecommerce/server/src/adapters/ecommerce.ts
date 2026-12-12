@@ -37,7 +37,6 @@ function access(a: WorkContext, write = false) {
       "Your current role cannot access E-commerce.",
     );
 }
-const cartScope = "c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)";
 function scopeValues(a:WorkContext){return [a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];}
 /** Lane 918: the listing, cart-line, review and checkout-detail reads are
  *  native r3 plan kinds now; they prepare on the caller's open unit with the

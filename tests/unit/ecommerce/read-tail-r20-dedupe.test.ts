@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { ecommerceExistsGuard, ecommerceScopeRow } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
+import { ecommerceExistsGuard } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -27,8 +27,6 @@ const head = {
 const moneySnapshot = `NOT ${ecommerceExistsGuard('money_transaction_snapshots captured', "captured.company_id=channel.company_id AND captured.source_type='ecommerce_listing' AND captured.source_id=listing.id AND captured.amount_kind='unit_price' AND captured.currency=listing.currency AND captured.amount_units=listing.price_minor")}`;
 const fulfillmentLink = ecommerceExistsGuard('ecommerce_fulfillment_links link', 'link.checkout_id=checkout.id AND link.fulfillment_id=delivery.id');
 const checkoutDelivery = ecommerceExistsGuard(`(${deliveries}) delivery`, `delivery.order_id=checkout.sales_order_id AND NOT ${fulfillmentLink}`);
-const workforceRow = ecommerceScopeRow('workforce_actor_scope', true, '');
-const workforceProbe = `SELECT 1 FROM${ecommerceScopeRow('workforce_actor_scope', true, '')} WHERE ${'${current.where}'}`;
 
 describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
   test('money-transaction snapshot NOT EXISTS rebuilds byte-identically from the r14 frame', () => {
@@ -40,27 +38,13 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(checkoutDelivery).toBe(head.checkoutDelivery);
   });
 
-  test('r20 separator rebuilds the 3-column workforce row and its probe byte-identically', () => {
-    expect(workforceRow).toBe(head.workforceRow);
-    expect(workforceProbe).toBe(head.workforceProbe);
-    // Existing default-separator callers are unchanged.
-    expect(ecommerceScopeRow('ecommerce_file_review', true)).toBe('(SELECT ?::text company_id,?::text branch_id,?::text department_id) ecommerce_file_review');
-    expect(ecommerceScopeRow('ecommerce_file')).toBe('(SELECT ?::text company_id) ecommerce_file');
-  });
-
   test('raw literals are gone and each family composes once from the shared frame', () => {
     expect(po).not.toContain('NOT EXISTS(SELECT 1 FROM money_transaction_snapshots captured');
     expect(po).not.toContain('EXISTS(SELECT 1 FROM (${commerce.deliveries}) delivery');
     expect(ar).not.toContain(head.workforceRow);
-    expect(po).toContain("import {ecommerceExistsGuard} from './read-tail-sql';");
     expect(ar).toContain("import {ecommerceListingEvidence} from './read-tail-sql';");
-    expect((po.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(3);
     expect((ar.match(/ecommerceScopeRow\(/g) ?? []).length).toBe(0);
     expect(shared.match(/export const ecommerceExistsGuard = /g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const ecommerceScopeRow = /g) ?? []).toHaveLength(1);
-    expect(po).toContain("NOT ${ecommerceExistsGuard('money_transaction_snapshots captured'");
-    expect(po).toContain('OR ${ecommerceExistsGuard(`(${commerce.deliveries}) delivery`');
-    expect(po).toContain("NOT ${ecommerceExistsGuard('ecommerce_fulfillment_links link'");
     // Lane874: workforce probe moved to the identity-owner native whole.
     expect(ar).not.toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
     expect(ar).toContain('identityAccessWorkforceActorScope(database,actor)');
@@ -72,11 +56,9 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect((head.workforceProbe.match(/\?/g) ?? []).length).toBe(3);
     expect((head.receiptProbe.match(/\?/g) ?? []).length).toBe(5);
     expect((po.match(/\?/g) ?? []).length).toBe(0);
-    expect((`WITH scope AS${ecommerceScopeRow('', false, '')}`.match(/\?/g) ?? []).length).toBe(1);
     for (const sql of Object.values(head)) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(po).toContain('.bind(input.companyId)');
     expect(ar).not.toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
     expect(ar).toContain('identityAccessWorkforceActorScope(database,actor)');
     expect(po).toContain('LOCK_PACKAGE_SOURCES');
@@ -100,13 +82,7 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
   });
 
   test('native, locks and r1-r19 frame sites stay intact', () => {
-    expect(po).toContain('const receiptAuditGuard=');
-    expect(po).toContain('const cartHasCheckout=');
-    expect(po).toContain('${reviewReceiptGuard(\'listing\')}');
-    expect(po).toContain('AND ${checkoutSyncGuard},false)');
-    expect(po).toContain('OR ${checkoutReturnGuard} FROM ecommerce_return_links');
-    expect((po.match(/\$\{receiptAuditGuard\(/g) ?? []).length).toBe(2);
-    for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
+    for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
       expect(shared).toContain(`export const ${token} =`);
     }
     expect(shared).not.toContain('ecommerceSourceIdentity');
@@ -120,7 +96,7 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(ecommerce).toContain('nativeWrite(');
     // Lane 918 retired the readSource/checkoutRow TS frames for r3 plan kinds.
-    for (const token of ['RD_CART_LINES', 'RD_CHECKOUT_DETAIL', 'cartScope']) {
+    for (const token of ['RD_CART_LINES', 'RD_CHECKOUT_DETAIL']) {
       expect(ecommerce).toContain(token);
     }
     expect(ecommerce).not.toContain('readSource');

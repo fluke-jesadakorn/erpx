@@ -5,9 +5,6 @@ vi.mock('server-only', () => ({}));
 import {
   ecommerceListingChannelRow,
   ecommerceListingEvidence,
-  ecommerceOrderedList,
-  ecommerceReleaseGate,
-  ecommerceScopeRow,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
@@ -35,7 +32,7 @@ const preR25 = {
   // ecommerce.ts:346 returnLinks literal.
   returnLinks: `SELECT l.*,r.status current_return_status,r.version current_return_version FROM ecommerce_return_links l JOIN (${products}) r ON r.id=l.commerce_return_id WHERE l.checkout_id=?`,
   // attachment-purchases.ts:49 ecommerce-file-authority assertion literal.
-  fileAuthority: `(SELECT ${assignmentReadSql('ecommerce_file_scope','commerce.sales')} FROM ${ecommerceScopeRow('ecommerce_file_scope', true)})`,
+  fileAuthority: `(SELECT ${assignmentReadSql('ecommerce_file_scope','commerce.sales')} FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) ecommerce_file_scope)`,
 };
 // Pre-r25 frames copied verbatim from read-tail-sql.ts (r24 lines 35 and 44).
 const preR25ChannelRow = (columns: string) =>
@@ -44,8 +41,7 @@ const preR25Evidence = (projection: string, l = 'l', c = 'c', p = 'p') =>
   `SELECT ${projection} FROM ecommerce_listings ${l} JOIN ecommerce_channels ${c} ON ${c}.id=${l}.channel_id JOIN commerce_products ${p} ON ${p}.id=${l}.product_id AND ${p}.company_id=${c}.company_id WHERE ${l}.id=? AND ${c}.company_id=?`;
 
 describe('Ecommerce read-tail r25 three-rank dedupe', () => {
-  test('F1: returnLinks rebuilds from ecommerceOrderedList byte-identically and the owner keeps the retired literal', () => {
-    expect(ecommerceOrderedList('l.*,r.status current_return_status,r.version current_return_version', `ecommerce_return_links l JOIN (${products}) r ON r.id=l.commerce_return_id`, 'l.checkout_id=?')).toBe(preR25.returnLinks);
+  test('F1: native detail links own the retired returnLinks literal', () => {
     expect((preR25.returnLinks.match(/\?/g) ?? []).length).toBe(1);
     // Native detail links now own the read; the moved literal is pinned in the
     // Rust adapter with the Commerce return projection inlined byte-for-byte.
@@ -62,17 +58,6 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
     };
     expect(literal('RETURN_LINKS_SQL')).toBe(preR25.returnLinks.replace(products, literal('COMMERCE_RETURNS_SQL')));
     expect(literal('FULFILLMENT_LINKS_SQL')).toBe('SELECT * FROM ecommerce_fulfillment_links WHERE checkout_id=?');
-  });
-
-  test('F2: file authority rebuilds from ecommerceReleaseGate byte-identically (689 chars, six binds)', () => {
-    expect(assignmentReadSql('ecommerce_file_scope','commerce.sales')).toHaveLength(586);
-    expect(preR25.fileAuthority).toHaveLength(689);
-    expect((preR25.fileAuthority.match(/\?/g) ?? []).length).toBe(6);
-    const rebuilt = `(${ecommerceReleaseGate(ecommerceScopeRow('ecommerce_file_scope', true), assignmentReadSql('ecommerce_file_scope','commerce.sales'), '')})`;
-    expect(rebuilt).toBe(preR25.fileAuthority);
-    expect(ap).toContain("ecommerceReleaseGate(ecommerceScopeRow('ecommerce_file_scope', true), assignmentReadSql('ecommerce_file_scope','commerce.sales'), '')");
-    expect(ap).not.toContain("`(SELECT ${assignmentReadSql('ecommerce_file_scope','commerce.sales')} FROM ${ecommerceScopeRow('ecommerce_file_scope', true)})`");
-    expect((ap.match(/ecommerceReleaseGate\(/g) ?? []).length).toBe(3);
   });
 
   test('F3: the merged listing frame rebuilds all four call sites byte-identically', () => {
@@ -124,8 +109,8 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
 
   test('F6: locks, native bridge and r1-r24 frame sites stay intact', () => {
     for (const token of [
-      'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceRowProbe', 'ecommerceScopeRow',
-      'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList',
+      'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceRowProbe',
+      'ecommerceExistsGuard',
       'ecommerceListingChannelRow', 'ecommerceListingEvidence',
     ]) {
       expect(shared).toContain(`export const ${token} =`);

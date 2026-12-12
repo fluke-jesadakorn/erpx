@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { ecommerceOrderedList } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
 import {
   LOCK_CART,
@@ -91,8 +90,6 @@ describe('Ecommerce read-tail r27 source-identity alias fold', () => {
 
   test('the alias parameter is closed and the caller now selects closed native kinds', () => {
     expect(shared).not.toContain('ecommerceSourceIdentity');
-    expect(ecommerceOrderedList('COL', 'FROM', 'x.id=?')).toBe('SELECT COL FROM FROM WHERE x.id=?');
-    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe('SELECT COL FROM FROM WHERE c.id=?');
     expect(pb).toContain("const kind=target.kind==='channel'?RD_SOURCE_CHANNEL:target.kind==='listing'?RD_SOURCE_LISTING:target.kind==='checkout'?RD_SOURCE_CHECKOUT:RD_SOURCE_CART;");
     expect(pb).toContain('ecommerceNativeRead(database,kind,[target.id])');
     expect(pb.match(/ecommerceSourceIdentity\(/g) ?? []).toHaveLength(0);

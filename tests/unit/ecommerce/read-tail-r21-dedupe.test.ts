@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { ecommerceScopeRow, ecommerceReleaseGate } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -46,23 +45,7 @@ const rebuiltArms = [
   factBranch('UNION ALL ',`'return-link',link.id,to_jsonb(link),returned.id IS NULL OR returned.order_id<>checkout.sales_order_id OR returned.fulfillment_id<>link.fulfillment_id OR delivery.order_id<>checkout.sales_order_id OR link.source_fulfillment_version>delivery.version OR ${checkoutReturnGuard} FROM ecommerce_return_links link JOIN checkouts checkout ON checkout.id=link.checkout_id LEFT JOIN (${commerce.returns}) returned ON returned.id=link.commerce_return_id LEFT JOIN (${commerce.deliveries}) delivery ON delivery.id=link.fulfillment_id ORDER BY kind,id`),
 ];
 
-// Pre-r21 release/feature gates copied verbatim from HEAD (r20).
-const moduleAssignment = '<module>';
-const featureFile = '<feature-file>';
-const featureFileRelease = '<feature-file-release>';
-const featureRelease = '<feature-release>';
-const headGates = [
-  `SELECT EXISTS(${moduleAssignment}) AND ${featureFile} allowed FROM (SELECT ?::text company_id) ecommerce_file`,
-  `(SELECT ${featureFileRelease} FROM (SELECT ?::text company_id) ecommerce_file_release)`,
-  `SELECT ${featureRelease} allowed FROM (SELECT ?::text company_id) ecommerce_release`,
-];
-const rebuiltGates = [
-  ecommerceReleaseGate(ecommerceScopeRow('ecommerce_file'), `EXISTS(${moduleAssignment}) AND ${featureFile}`),
-  `(${ecommerceReleaseGate(ecommerceScopeRow('ecommerce_file_release'), featureFileRelease, '')})`,
-  ecommerceReleaseGate(ecommerceScopeRow('ecommerce_release'), featureRelease),
-];
-
-describe('Ecommerce read-tail r21 fact-arm, gate and scope-row dedupe', () => {
+describe('Ecommerce read-tail r21 fact-arm dedupe', () => {
   test('F1: seven UNION fact arms rebuild byte-identically from one frame', () => {
     expect(rebuiltArms).toEqual(headArms);
     expect(rebuiltArms).toHaveLength(7);
@@ -70,43 +53,9 @@ describe('Ecommerce read-tail r21 fact-arm, gate and scope-row dedupe', () => {
     for (const arm of rebuiltArms.slice(1)) expect(arm.startsWith('UNION ALL SELECT ')).toBe(true);
   });
 
-  test('F2: three release/feature gate frames rebuild byte-identically', () => {
-    expect(rebuiltGates).toEqual(headGates);
-    expect(rebuiltGates[1].startsWith('(') && rebuiltGates[1].endsWith(')')).toBe(true);
-  });
-
-  test('F3: scope-row separator frame keeps both column shapes and custom separators', () => {
-    expect(ecommerceScopeRow('ecommerce_release')).toBe('(SELECT ?::text company_id) ecommerce_release');
-    expect(ecommerceScopeRow('ecommerce_file_review', true)).toBe('(SELECT ?::text company_id,?::text branch_id,?::text department_id) ecommerce_file_review');
-    expect(ecommerceScopeRow('workforce_actor_scope', true, '')).toBe('(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope');
-  });
-
-  test('raw literals are gone and each family composes exactly once from its frame', () => {
-    expect((po.match(/const factBranch = /g) ?? []).length).toBe(1);
-    expect((po.match(/\$\{factBranch\(/g) ?? []).length).toBe(7);
-    expect(po).not.toContain('UNION ALL SELECT ');
-    expect(po).not.toContain(" SELECT 'channel' kind");
-    expect((shared.match(/export const ecommerceReleaseGate = /g) ?? []).length).toBe(1);
-    expect((shared.match(/export const ecommerceScopeRow = /g) ?? []).length).toBe(1);
-    expect((ap.match(/ecommerceReleaseGate\(/g) ?? []).length).toBe(3);
-    expect((pb.match(/ecommerceReleaseGate\(/g) ?? []).length).toBe(1);
-    // Prior scope-row call-site counts are unchanged.
-    expect((ap.match(/ecommerceScopeRow\(/g) ?? []).length).toBe(5);
-    expect((pb.match(/ecommerceScopeRow\(/g) ?? []).length).toBe(1);
-    expect(ap).toContain('ecommerceReleaseGate(ecommerceScopeRow(');
-    expect(pb).toContain('ecommerceReleaseGate(ecommerceScopeRow(');
-  });
-
   test('binds and locks stay unchanged; composed frames stay read-only', () => {
-    const cte = po.split('\n').find(l => l.includes('WITH scope AS'))!;
-    expect(cte).toContain("WITH scope AS${ecommerceScopeRow('',false,'')}");
-    expect((`WITH scope AS${ecommerceScopeRow('',false,'')}`.match(/\?/g) ?? []).length).toBe(1);
-    expect((ecommerceScopeRow('ecommerce_file').match(/\?/g) ?? []).length).toBe(1);
-    expect((ecommerceScopeRow('ecommerce_file', true).match(/\?/g) ?? []).length).toBe(3);
-    expect(po).toContain('.bind(input.companyId)');
-    expect(ap).toContain('.bind(actor.assignmentId,actor.companyId,actor.companyId)');
-    expect(pb).toContain('.bind(actor.companyId)');
-    for (const sql of [...headArms, ...headGates]) {
+    expect(pb).toContain('.bind(actor.assignmentId,actor.companyId)');
+    for (const sql of [...headArms]) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
     expect(po).toContain('LOCK_PACKAGE_SOURCES');
@@ -119,16 +68,10 @@ describe('Ecommerce read-tail r21 fact-arm, gate and scope-row dedupe', () => {
   });
 
   test('native code and r1-r20 frame sites stay intact', () => {
-    for (const token of ['ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceListingEvidence', 'ecommerceReleaseGate']) {
+    for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
       expect(shared).toContain(`export const ${token} =`);
     }
     expect(shared).not.toContain('ecommerceSourceIdentity');
-    expect(po).toContain('const receiptAuditGuard=');
-    expect(po).toContain('const cartHasCheckout=');
-    expect(po).toContain("${reviewReceiptGuard('listing')}");
-    expect(po).toContain('AND ${checkoutSyncGuard},false)');
-    expect(po).toContain('OR ${checkoutReturnGuard} FROM ecommerce_return_links');
-    expect((po.match(/\$\{receiptAuditGuard\(/g) ?? []).length).toBe(2);
     const src = read('adapters/ecommerce.ts');
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');

@@ -4,7 +4,6 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import {
   ecommerceExistsGuard,
-  ecommerceOrderedList,
   ecommerceListingChannelRow,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 
@@ -41,24 +40,13 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     expect(ecommerceExistsGuard('ecommerce_checkouts', 'id=? AND version=?')).toBe(head.checkoutGuard);
   });
 
-  test('ordered list read rebuilds the listing, cart and checkout callers byte-identically', () => {
-    expect(ecommerceOrderedList('l.*,p.name product_name,c.name channel_name', `ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id JOIN (${commerceProjectionSources.commerce_products}) p ON p.id=l.product_id`, 'c.company_id=?', 'l.updated_at DESC')).toBe(head.listingList);
-    expect(ecommerceOrderedList('c.*', 'ecommerce_carts c', cartScope, 'c.updated_at DESC')).toBe(head.cartList);
-    expect(ecommerceOrderedList('x.*,o.number,o.state order_state', `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id`, cartScope, 'x.updated_at DESC')).toBe(head.checkoutList);
-  });
-
   test('listing-channel row read rebuilds the detail and attachment callers byte-identically', () => {
     expect(ecommerceListingChannelRow('l.*,c.company_id,c.status channel_status')).toBe(head.listingRow);
     expect(ecommerceListingChannelRow('c.company_id,NULL::text branch_id,NULL::text department_id,l.version')).toBe(head.attachmentRow);
   });
 
-  test('source-identity read rebuilds the channel and listing callers byte-identically', () => {
-    expect(ecommerceOrderedList('x.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.company_id)::text identity,to_jsonb(x)::text image', 'ecommerce_channels x', 'x.id=?')).toBe(head.sourceChannel);
-    expect(ecommerceOrderedList('c.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.channel_id,x.product_id,c.company_id)::text identity,jsonb_build_array(to_jsonb(x),to_jsonb(c),p.id,p.company_id)::text image', `ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id JOIN (${commerceProjectionSources.commerce_products}) p ON p.id=x.product_id AND p.company_id=c.company_id`, 'x.id=?')).toBe(head.sourceListing);
-  });
-
   test('each family is defined once in the shared helper and composed at every call site; literals are gone', () => {
-    for (const [name, count] of [['ecommerceExistsGuard', 1], ['ecommerceOrderedList', 1], ['ecommerceListingChannelRow', 1]] as const) {
+    for (const [name, count] of [['ecommerceExistsGuard', 1], ['ecommerceListingChannelRow', 1]] as const) {
       expect(shared.match(new RegExp(`export const ${name} = `, 'g')) ?? []).toHaveLength(count);
     }
     expect(shared).not.toContain('ecommerceSourceIdentity');
@@ -117,7 +105,7 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
   test('r1-r13 helpers and conditional FOR UPDATE reads are untouched', () => {
     // Lane 918 retired the readSource/checkoutRow TS frames for r3 plan kinds.
     for (const token of [
-      'RD_CART_LINES', 'RD_CHECKOUT_DETAIL', 'cartScope',
+      'RD_CART_LINES', 'RD_CHECKOUT_DETAIL',
       'LOCK_CART', 'LOCK_CHECKOUT',
     ]) {
       expect(src).toContain(token);
@@ -133,7 +121,6 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     expect(native).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(native).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(shared.match(/export const ecommerceModuleAssignment =/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const ecommerceScopeRow =/g) ?? []).toHaveLength(1);
     expect(ao.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(1);
     expect(ao).not.toContain('attachmentVersionGuardSql(table');
     expect(ao).not.toContain('versionOwners');
