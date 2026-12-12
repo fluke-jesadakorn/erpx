@@ -458,6 +458,25 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        append_data: Value,
+        owner_data: Value,
+    }
+
+    fn ok_owner_data() -> Value {
+        json!({
+            "sql": "UPDATE billing_accounts SET version=version+1 WHERE holding_id=?",
+            "values": ["h001"]
+        })
+    }
+
+    impl Fake {
+        fn ok() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                append_data: json!({"ok": true}),
+                owner_data: ok_owner_data(),
+            }
+        }
     }
 
     impl BillingAccessEventHttpBackend for Fake {
@@ -474,7 +493,7 @@ mod tests {
                     request.command.outcome.as_str()
                 ));
                 Ok(BillingAccessEventHttpResponse {
-                    data: json!({"ok": true}),
+                    data: self.append_data.clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
@@ -487,34 +506,29 @@ mod tests {
             Box::pin(async move {
                 self.seen.lock().unwrap().push(format!(
                     "{}:{}:{}:{}",
-                    request.host,
-                    request.holding_slug,
-                    request.command.kind,
-                    request.key
+                    request.host, request.holding_slug, request.command.kind, request.key
                 ));
                 Ok(BillingOwnerWriteHttpResponse {
-                    data: json!({
-                        "sql": "UPDATE billing_accounts SET version=version+1 WHERE holding_id=?",
-                        "values": ["h001"]
-                    }),
+                    data: self.owner_data.clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
         }
     }
 
-    fn state() -> (BillingAccessEventHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake {
-            seen: Mutex::new(Vec::new()),
-        });
-        let state = BillingAccessEventHttpState::new(vec![BillingAccessEventHttpTarget {
+    fn target_state(fake: Arc<Fake>) -> BillingAccessEventHttpState {
+        BillingAccessEventHttpState::new(vec![BillingAccessEventHttpTarget {
             host: "holding.erpxbrowser.test:3102".into(),
             holding_slug: "acme".into(),
             origin: "http://127.0.0.1:3102".into(),
-            backend: fake.clone(),
+            backend: fake,
         }])
-        .unwrap();
-        (state, fake)
+        .unwrap()
+    }
+
+    fn state() -> (BillingAccessEventHttpState, Arc<Fake>) {
+        let fake = Arc::new(Fake::ok());
+        (target_state(fake.clone()), fake)
     }
 
     fn headers(origin: Option<&str>, key: Option<&str>) -> HeaderMap {
@@ -534,6 +548,53 @@ mod tests {
         tokio::runtime::Runtime::new().unwrap().block_on(future)
     }
 
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const REQUEST_INVALID: (&str, &str) = (
+        "BILLING_ACCESS_EVENT_REQUEST_INVALID",
+        "Use one bounded Billing access event request.",
+    );
+    const COMMAND_KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_ACCESS_EVENT_SOURCE_INVALID",
+        "The native Billing access audit response is unavailable.",
+    );
+    const DOMAIN_REQUEST_INVALID: (&str, &str) = (
+        "BILLING_REQUEST_INVALID",
+        "Use one bounded Billing request.",
+    );
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_ACCESS_EVENT_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 64 * 1024)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
     const BODY: &[u8] = br#"{"eventId":"billing-access-1","evidenceId":"evidence-1","outcome":"denied","reason":"EVIDENCE_NOT_AVAILABLE"}"#;
 
     #[test]
@@ -545,47 +606,184 @@ mod tests {
             None,
             BODY,
         ));
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"context":{"companyId":"acme-co"},"data":{"ok":true}}"#
+        );
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["holding.erpxbrowser.test:3102:acme:billing-access-1:denied"]
         );
+
+        // A charset parameter and a 180-char key are the exact accepted edges.
+        let mut bounded = headers(Some("http://127.0.0.1:3102"), Some(&"k".repeat(180)));
+        bounded.insert(
+            "content-type",
+            "application/json; charset=utf-8".parse().unwrap(),
+        );
+        let response = block_on(state.append(&bounded, "acme", None, BODY));
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[test]
     fn rejects_wrong_origin_holding_key_and_body() {
-        let (state, _) = state();
-        for (origin, slug, key, body) in [
-            (
-                Some("https://evil.test"),
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:access:1");
+
+        // The retained TS client pins this exact code, status and message.
+        assert_error(
+            block_on(state.append(&headers(Some("https://evil.test"), key), "acme", None, BODY)),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        );
+        assert_error(
+            block_on(state.append(&headers(origin, key), "other", None, BODY)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert_error(
+            block_on(state.append(&headers(origin, None), "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
+            block_on(state.append(
+                &headers(origin, key),
                 "acme",
-                Some("billing:access:1"),
-                BODY,
-            ),
-            (
-                Some("http://127.0.0.1:3102"),
-                "other",
-                Some("billing:access:1"),
-                BODY,
-            ),
-            (Some("http://127.0.0.1:3102"), "acme", None, BODY),
-            (
-                Some("http://127.0.0.1:3102"),
-                "acme",
-                Some("billing:access:1"),
+                None,
                 br#"{"eventId":"billing-access-1","evidenceId":"evidence-1","outcome":"denied","reason":"EVIDENCE_NOT_AVAILABLE","extra":true}"#,
-            ),
-        ] {
-            let response = block_on(state.append(&headers(origin, key), slug, None, body));
-            assert!(
-                response.status().is_client_error(),
-                "{origin:?} {slug} {key:?}"
-            );
-        }
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
     }
 
-    const OWNER_BODY: &[u8] =
-        br#"{"kind":"increment_account_version","values":["h001"],"now":1}"#;
+    #[test]
+    fn append_rejects_transport_edges_exact() {
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:access:1");
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+
+        assert_error(
+            block_on(state.append(&headers(origin, key), "acme", Some("x=1"), BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut plain = headers(origin, key);
+        plain.insert("content-type", "text/plain".parse().unwrap());
+        assert_error(
+            block_on(state.append(&plain, "acme", None, BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_content_type = headers(origin, key);
+        no_content_type.remove("content-type");
+        assert_error(
+            block_on(state.append(&no_content_type, "acme", None, BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        for bad_key in ["short12", "billing access 1", ""] {
+            assert_error(
+                block_on(state.append(&headers(origin, Some(bad_key)), "acme", None, BODY)),
+                invalid,
+                COMMAND_KEY_REQUIRED,
+            );
+        }
+        assert_error(
+            block_on(state.append(&headers(origin, Some(&"k".repeat(181))), "acme", None, BODY)),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+
+        let oversized = vec![b'x'; BODY_LIMIT + 1];
+        assert_error(
+            block_on(state.append(&headers(origin, key), "acme", None, &oversized)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.append(&headers(origin, key), "acme", None, b"{")),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        // Domain validation keeps its own exact code, unlike the HTTP layer.
+        assert_error(
+            block_on(state.append(
+                &headers(origin, key),
+                "acme",
+                None,
+                br#"{"eventId":"billing-access-1","evidenceId":"evidence-1","outcome":"maybe","reason":"EVIDENCE_NOT_AVAILABLE"}"#,
+            )),
+            invalid,
+            DOMAIN_REQUEST_INVALID,
+        );
+        let long_reason = format!(
+            r#"{{"eventId":"billing-access-1","evidenceId":"evidence-1","outcome":"denied","reason":"{}"}}"#,
+            "x".repeat(201)
+        );
+        assert_error(
+            block_on(state.append(&headers(origin, key), "acme", None, long_reason.as_bytes())),
+            invalid,
+            DOMAIN_REQUEST_INVALID,
+        );
+
+        let mut duplicate_origin = headers(origin, key);
+        duplicate_origin.append("origin", "http://127.0.0.1:3102".parse().unwrap());
+        assert_error(
+            block_on(state.append(&duplicate_origin, "acme", None, BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut duplicate_key = headers(origin, key);
+        duplicate_key.append("idempotency-key", "billing:access:1".parse().unwrap());
+        assert_error(
+            block_on(state.append(&duplicate_key, "acme", None, BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+
+        let mut no_host = headers(origin, key);
+        no_host.remove("host");
+        assert_error(
+            block_on(state.append(&no_host, "acme", None, BODY)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn append_source_mismatch_is_unavailable_exact() {
+        let fake = Arc::new(Fake {
+            append_data: json!({"ok": false}),
+            ..Fake::ok()
+        });
+        let state = target_state(fake);
+        assert_error(
+            block_on(state.append(
+                &headers(Some("http://127.0.0.1:3102"), Some("billing:access:1")),
+                "acme",
+                None,
+                BODY,
+            )),
+            StatusCode::SERVICE_UNAVAILABLE,
+            SOURCE_INVALID,
+        );
+    }
+
+    const OWNER_BODY: &[u8] = br#"{"kind":"increment_account_version","values":["h001"],"now":1}"#;
 
     #[test]
     fn owner_write_forwards_exact_kind_and_key() {
@@ -596,7 +794,13 @@ mod tests {
             None,
             OWNER_BODY,
         ));
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"context":{"companyId":"acme-co"},"data":{"sql":"UPDATE billing_accounts SET version=version+1 WHERE holding_id=?","values":["h001"]}}"#
+        );
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
             ["holding.erpxbrowser.test:3102:acme:increment_account_version:billing:owner:1"]
@@ -606,13 +810,262 @@ mod tests {
     #[test]
     fn owner_write_rejects_unknown_kind_before_backend() {
         let (state, fake) = state();
-        let response = block_on(state.owner_write(
-            &headers(Some("http://127.0.0.1:3102"), Some("billing:owner:1")),
-            "acme",
-            None,
-            br#"{"kind":"not_a_billing_write","values":["h001"],"now":1}"#,
-        ));
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_error(
+            block_on(state.owner_write(
+                &headers(Some("http://127.0.0.1:3102"), Some("billing:owner:1")),
+                "acme",
+                None,
+                br#"{"kind":"not_a_billing_write","values":["h001"],"now":1}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
         assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn owner_write_rejects_transport_and_source_edges_exact() {
+        let (state, fake) = state();
+        let origin = Some("http://127.0.0.1:3102");
+        let key = Some("billing:owner:1");
+        let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+
+        assert_error(
+            block_on(state.owner_write(&headers(origin, key), "acme", Some("x=1"), OWNER_BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.owner_write(
+                &headers(origin, Some("short12")),
+                "acme",
+                None,
+                OWNER_BODY,
+            )),
+            invalid,
+            COMMAND_KEY_REQUIRED,
+        );
+
+        let mut plain = headers(origin, key);
+        plain.insert("content-type", "text/plain".parse().unwrap());
+        assert_error(
+            block_on(state.owner_write(&plain, "acme", None, OWNER_BODY)),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.owner_write(
+                &headers(origin, key),
+                "acme",
+                None,
+                br#"{"kind":"increment_account_version","values":["h001"],"now":1,"extra":true}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert_error(
+            block_on(state.owner_write(
+                &headers(origin, key),
+                "acme",
+                None,
+                br#"{"kind":"increment_account_version","values":["h001"]}"#,
+            )),
+            invalid,
+            REQUEST_INVALID,
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+
+        // The retained TS client rejects empty sql and non-array values; the
+        // router additionally bounds the statement values to 64.
+        for data in [
+            json!({"sql": "", "values": []}),
+            json!({"sql": "SELECT 1"}),
+            json!({"sql": "SELECT 1", "values": (0..65).collect::<Vec<i32>>()}),
+        ] {
+            let fake = Arc::new(Fake {
+                owner_data: data,
+                ..Fake::ok()
+            });
+            let state = target_state(fake);
+            assert_error(
+                block_on(state.owner_write(&headers(origin, key), "acme", None, OWNER_BODY)),
+                StatusCode::SERVICE_UNAVAILABLE,
+                SOURCE_INVALID,
+            );
+        }
+    }
+
+    #[test]
+    fn configuration_errors_pin_exact_code_and_message() {
+        fn target(host: &str, slug: &str, origin: &str) -> BillingAccessEventHttpTarget {
+            BillingAccessEventHttpTarget {
+                host: host.into(),
+                holding_slug: slug.into(),
+                origin: origin.into(),
+                backend: Arc::new(Fake::ok()),
+            }
+        }
+        const HOST: &str = "holding.erpxbrowser.test:3102";
+        const ORIGIN: &str = "http://127.0.0.1:3102";
+        let valid = || target(HOST, "acme", ORIGIN);
+        let cases = vec![
+            vec![valid(), valid()],
+            vec![target("", "acme", ORIGIN)],
+            vec![target(HOST, "", ORIGIN)],
+            vec![target(HOST, &"a".repeat(129), ORIGIN)],
+            vec![target(HOST, "Acme", ORIGIN)],
+            vec![target(HOST, "acme/x", ORIGIN)],
+            vec![target(HOST, "acme", "http://acme.example.test")],
+            vec![target(HOST, "acme", "https://acme.example.test:443")],
+            vec![target(HOST, "acme", "https://acme.example.test/path")],
+        ];
+        for targets in cases {
+            let error = billing_access_event_router(targets).unwrap_err();
+            assert_eq!((error.code, error.message), CONFIGURATION_INVALID);
+        }
+        assert!(billing_access_event_router(vec![valid()]).is_ok());
+    }
+
+    const ACCESS_ROUTE: &str = "/api/v1/holdings/acme/billing/evidence/access";
+    const OWNER_ROUTE: &str = "/api/v1/holdings/acme/billing/owner-write";
+    const HOST: &str = "holding.erpxbrowser.test:3102";
+    const ORIGIN: &str = "http://127.0.0.1:3102";
+    const APPEND_OK: &str = r#"{"context":{"companyId":"acme-co"},"data":{"ok":true}}"#;
+    const OWNER_OK: &str = r#"{"context":{"companyId":"acme-co"},"data":{"sql":"UPDATE billing_accounts SET version=version+1 WHERE holding_id=?","values":["h001"]}}"#;
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let router = billing_access_event_router(vec![BillingAccessEventHttpTarget {
+            host: HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ORIGIN.into(),
+            backend: fake,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_post(path: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        let key = key.map_or_else(String::new, |value| format!("Idempotency-Key: {value}\r\n"));
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nContent-Type: application/json\r\n{origin}{key}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn router_serves_both_routes_and_rejects_edges_exact() {
+        let fake = Arc::new(Fake::ok());
+        let addr = serve_router(fake.clone()).await;
+        let body = std::str::from_utf8(BODY).unwrap();
+        let owner_body = std::str::from_utf8(OWNER_BODY).unwrap();
+        let key = Some("billing:access:1");
+
+        let (status, head, text) =
+            http_raw(addr, raw_post(ACCESS_ROUTE, Some(ORIGIN), key, body)).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, APPEND_OK);
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
+
+        // House convention across the billing routers: absent Origin is
+        // served, present Origin must be exact.
+        let (status, _, text) = http_raw(addr, raw_post(ACCESS_ROUTE, None, key, body)).await;
+        assert_eq!(status, 200);
+        assert_eq!(text, APPEND_OK);
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(ACCESS_ROUTE, Some("https://evil.test"), key, body),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                OWNER_ROUTE,
+                Some(ORIGIN),
+                Some("billing:owner:1"),
+                owner_body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, OWNER_OK);
+
+        let duplicate_origin = format!(
+            "POST {ACCESS_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nContent-Type: application/json\r\nOrigin: {ORIGIN}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: billing:access:1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let (status, _, text) = http_raw(addr, duplicate_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let oversized = "x".repeat(BODY_LIMIT + 1);
+        let (status, _, text) =
+            http_raw(addr, raw_post(ACCESS_ROUTE, Some(ORIGIN), key, &oversized)).await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1));
+
+        let get =
+            format!("GET {ACCESS_ROUTE} HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n");
+        let (status, _, text) = http_raw(addr, get).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_post(
+                "/api/v1/holdings/acme/billing/unknown",
+                Some(ORIGIN),
+                key,
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
+
+        assert_eq!(
+            fake.seen.lock().unwrap().as_slice(),
+            [
+                "holding.erpxbrowser.test:3102:acme:billing-access-1:denied",
+                "holding.erpxbrowser.test:3102:acme:billing-access-1:denied",
+                "holding.erpxbrowser.test:3102:acme:increment_account_version:billing:owner:1",
+            ]
+        );
     }
 }
