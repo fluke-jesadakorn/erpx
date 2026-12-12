@@ -19,6 +19,41 @@ use sqlx::{Connection, PgConnection, Row};
 
 type Error = PgTransactionError<BusinessError>;
 
+// One past the workspace cap: the domain validator rejects an over-cap
+// collection, so overflow fails closed instead of silently truncating.
+const SENTINEL_LIMIT: i64 = WORKSPACE_LIMIT as i64 + 1;
+// Native pending jobs plus inbox attention jobs never exceed the cap.
+const INBOX_JOB_LIMIT: i64 = 50;
+const JOB_LIMIT: i64 = WORKSPACE_LIMIT as i64 - INBOX_JOB_LIMIT;
+
+const ACCOUNT_SQL: &str = "SELECT holding_id,version,customer_id,payment_mode,consent_at,setup_state,card_json \
+ FROM billing_accounts WHERE holding_id=$1";
+const ENROLLMENT_SQL: &str = "SELECT id,plan_id,started_at,ended_at,pending_plan,pending_end,effective_at \
+ FROM billing_enrollments WHERE holding_id=$1 \
+ ORDER BY started_at DESC,id DESC LIMIT 1";
+const PLANS_SQL: &str = "SELECT id,revision,name,support_satang,effective_month FROM billing_plans \
+ WHERE id IN ('infrastructure','standard','priority') \
+ ORDER BY CASE id WHEN 'infrastructure' THEN 0 WHEN 'standard' THEN 1 ELSE 2 END,\
+ revision DESC";
+const PERIODS_SQL: &str = "SELECT id,month,start_at,end_at,plan_id,plan_revision,support_satang,\
+ costs_complete,closed_at FROM billing_periods WHERE holding_id=$1 \
+ ORDER BY month DESC,id DESC LIMIT $2";
+const COSTS_SQL: &str = "SELECT id,period_id,category,amount_satang,service_start,service_end,note,\
+ simulated,evidence_id,invoice_id,original_invoice_id FROM billing_costs \
+ WHERE holding_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2";
+const INVOICES_SQL: &str = "SELECT id,period_id,kind,status,total_satang,lines_json,stripe_id,hosted_url,\
+ pdf_url,due_at,payment_state,created_at,original_invoice_id FROM billing_invoices \
+ WHERE holding_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2";
+const AUDIT_SQL: &str = "SELECT id,actor,action,reason,created_at FROM billing_audit WHERE holding_id=$1 \
+ ORDER BY created_at DESC,id DESC LIMIT $2";
+const JOBS_SQL: &str = "SELECT id,state,last_error FROM billing_jobs WHERE holding_id=$1 AND state<>'done' \
+ ORDER BY created_at,id LIMIT $2";
+const INBOX_JOBS_SQL: &str = "SELECT i.id,'attention' AS state,i.last_error FROM stripe_inbox i \
+ JOIN billing_accounts a ON a.customer_id=i.payload_json::jsonb #>> '{data,object,customer}' \
+ WHERE a.holding_id=$1 AND i.state='pending' AND i.last_error IS NOT NULL \
+ ORDER BY i.created_at,i.id LIMIT 50";
+const LEGACY_SQL: &str = "SELECT status,subscription_id FROM beta_billing WHERE holding_id=$1";
+
 async fn serializable(connection: &mut PgConnection) -> Result<(), Error> {
     if !connection.is_in_transaction() {
         return Err(PersistenceError::new("BILLING_READ_TRANSACTION_REQUIRED").into());
@@ -152,81 +187,54 @@ impl BillingWorkspaceRepository for PgBillingWorkspace<'_> {
     ) -> BillingFuture<'a, WorkspaceRows, Self::Error> {
         Box::pin(async move {
             serializable(&mut *self.connection).await?;
-            let account_row = sqlx::query(
-                "SELECT holding_id,version,customer_id,payment_mode,consent_at,setup_state,card_json \
-                 FROM billing_accounts WHERE holding_id=$1",
-            )
+            let account_row = sqlx::query(ACCOUNT_SQL)
             .bind(holding.as_str())
             .fetch_optional(&mut *self.connection)
             .await?;
             let account = account_row.map(account).transpose()?;
 
-            let enrollment = sqlx::query(
-                "SELECT id,plan_id,started_at,ended_at,pending_plan,pending_end,effective_at \
-                 FROM billing_enrollments WHERE holding_id=$1 \
-                 ORDER BY started_at DESC,id DESC LIMIT 1",
-            )
+            let enrollment = sqlx::query(ENROLLMENT_SQL)
             .bind(holding.as_str())
             .fetch_optional(&mut *self.connection)
             .await?
             .map(enrollment)
             .transpose()?;
 
-            let plans = sqlx::query(
-                "SELECT id,revision,name,support_satang,effective_month FROM billing_plans \
-                 WHERE id IN ('infrastructure','standard','priority') \
-                 ORDER BY CASE id WHEN 'infrastructure' THEN 0 WHEN 'standard' THEN 1 ELSE 2 END,\
-                 revision DESC",
-            )
+            let plans = sqlx::query(PLANS_SQL)
             .fetch_all(&mut *self.connection)
             .await?
             .into_iter()
             .map(plan)
             .collect::<Result<Vec<_>, _>>()?;
 
-            let periods = sqlx::query(
-                "SELECT id,month,start_at,end_at,plan_id,plan_revision,support_satang,\
-                 costs_complete,closed_at FROM billing_periods WHERE holding_id=$1 \
-                 ORDER BY month DESC,id DESC LIMIT $2",
-            )
+            let periods = sqlx::query(PERIODS_SQL)
             .bind(holding.as_str())
-            .bind((WORKSPACE_LIMIT + 1) as i64)
+            .bind(SENTINEL_LIMIT)
             .fetch_all(&mut *self.connection)
             .await?
             .into_iter()
             .map(period)
             .collect::<Result<Vec<_>, _>>()?;
 
-            let costs = sqlx::query(
-                "SELECT id,period_id,category,amount_satang,service_start,service_end,note,\
-                 simulated,evidence_id,invoice_id,original_invoice_id FROM billing_costs \
-                 WHERE holding_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2",
-            )
+            let costs = sqlx::query(COSTS_SQL)
             .bind(holding.as_str())
-            .bind((WORKSPACE_LIMIT + 1) as i64)
+            .bind(SENTINEL_LIMIT)
             .fetch_all(&mut *self.connection)
             .await?
             .into_iter()
             .map(cost)
             .collect::<Result<Vec<_>, _>>()?;
 
-            let invoices = sqlx::query(
-                "SELECT id,period_id,kind,status,total_satang,lines_json,stripe_id,hosted_url,\
-                 pdf_url,due_at,payment_state,created_at,original_invoice_id FROM billing_invoices \
-                 WHERE holding_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2",
-            )
+            let invoices = sqlx::query(INVOICES_SQL)
             .bind(holding.as_str())
-            .bind((WORKSPACE_LIMIT + 1) as i64)
+            .bind(SENTINEL_LIMIT)
             .fetch_all(&mut *self.connection)
             .await?
             .into_iter()
             .map(invoice)
             .collect::<Result<Vec<_>, _>>()?;
 
-            let audit = sqlx::query(
-                "SELECT id,actor,action,reason,created_at FROM billing_audit WHERE holding_id=$1 \
-                 ORDER BY created_at DESC,id DESC LIMIT $2",
-            )
+            let audit = sqlx::query(AUDIT_SQL)
             .bind(holding.as_str())
             .bind(AUDIT_LIMIT as i64)
             .fetch_all(&mut *self.connection)
@@ -235,24 +243,16 @@ impl BillingWorkspaceRepository for PgBillingWorkspace<'_> {
             .map(audit)
             .collect::<Result<Vec<_>, _>>()?;
 
-            let mut jobs = sqlx::query(
-                "SELECT id,state,last_error FROM billing_jobs WHERE holding_id=$1 AND state<>'done' \
-                 ORDER BY created_at,id LIMIT $2",
-            )
+            let mut jobs = sqlx::query(JOBS_SQL)
             .bind(holding.as_str())
-            .bind((WORKSPACE_LIMIT - 50) as i64)
+            .bind(JOB_LIMIT)
             .fetch_all(&mut *self.connection)
             .await?
             .into_iter()
             .map(job)
             .collect::<Result<Vec<_>, _>>()?;
             jobs.extend(
-                sqlx::query(
-                    "SELECT i.id,'attention' AS state,i.last_error FROM stripe_inbox i \
-                     JOIN billing_accounts a ON a.customer_id=i.payload_json::jsonb #>> '{data,object,customer}' \
-                     WHERE a.holding_id=$1 AND i.state='pending' AND i.last_error IS NOT NULL \
-                     ORDER BY i.created_at,i.id LIMIT 50",
-                )
+                sqlx::query(INBOX_JOBS_SQL)
                 .bind(holding.as_str())
                 .fetch_all(&mut *self.connection)
                 .await?
@@ -261,8 +261,7 @@ impl BillingWorkspaceRepository for PgBillingWorkspace<'_> {
                 .collect::<Result<Vec<_>, _>>()?,
             );
 
-            let legacy =
-                sqlx::query("SELECT status,subscription_id FROM beta_billing WHERE holding_id=$1")
+            let legacy = sqlx::query(LEGACY_SQL)
                     .bind(holding.as_str())
                     .fetch_optional(&mut *self.connection)
                     .await?
@@ -286,5 +285,81 @@ impl BillingWorkspaceRepository for PgBillingWorkspace<'_> {
                 legacy,
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_sql_scopes_holding_reads_and_keeps_plans_global() {
+        for sql in [
+            ACCOUNT_SQL,
+            ENROLLMENT_SQL,
+            PERIODS_SQL,
+            COSTS_SQL,
+            INVOICES_SQL,
+            AUDIT_SQL,
+            JOBS_SQL,
+            LEGACY_SQL,
+        ] {
+            assert!(sql.contains("holding_id=$1"), "{sql}");
+        }
+        // Inbox attention jobs scope through the account customer join.
+        assert!(INBOX_JOBS_SQL.contains("JOIN billing_accounts a ON a.customer_id="));
+        assert!(INBOX_JOBS_SQL.contains("a.holding_id=$1"), "{INBOX_JOBS_SQL}");
+        // Plans are the global catalogue of enrollable plans. The
+        // system-only `platform_usage` plan is excluded; the validator
+        // exempts its periods from the plan-match rule.
+        assert!(PLANS_SQL.contains("WHERE id IN ('infrastructure','standard','priority')"));
+        assert!(!PLANS_SQL.contains("platform_usage"), "{PLANS_SQL}");
+    }
+
+    #[test]
+    fn workspace_sql_ordering_matches_the_validated_windows() {
+        assert!(
+            ENROLLMENT_SQL.contains("ORDER BY started_at DESC,id DESC LIMIT 1"),
+            "{ENROLLMENT_SQL}"
+        );
+        assert!(
+            PLANS_SQL.contains(
+                "ORDER BY CASE id WHEN 'infrastructure' THEN 0 WHEN 'standard' THEN 1 \
+                 ELSE 2 END,revision DESC"
+            ),
+            "{PLANS_SQL}"
+        );
+        assert!(PERIODS_SQL.contains("ORDER BY month DESC,id DESC"), "{PERIODS_SQL}");
+        assert!(COSTS_SQL.contains("ORDER BY created_at DESC,id DESC"), "{COSTS_SQL}");
+        assert!(
+            INVOICES_SQL.contains("ORDER BY created_at DESC,id DESC"),
+            "{INVOICES_SQL}"
+        );
+        assert!(AUDIT_SQL.contains("ORDER BY created_at DESC,id DESC"), "{AUDIT_SQL}");
+        assert!(JOBS_SQL.contains("ORDER BY created_at,id"), "{JOBS_SQL}");
+        assert!(INBOX_JOBS_SQL.contains("ORDER BY i.created_at,i.id"), "{INBOX_JOBS_SQL}");
+    }
+
+    #[test]
+    fn workspace_sql_limits_keep_the_sentinel_and_job_split() {
+        // The +1 sentinel makes the validator fail closed above the cap
+        // instead of silently truncating periods, costs or invoices.
+        assert_eq!(SENTINEL_LIMIT, WORKSPACE_LIMIT as i64 + 1);
+        for sql in [PERIODS_SQL, COSTS_SQL, INVOICES_SQL, AUDIT_SQL, JOBS_SQL] {
+            assert!(sql.contains("LIMIT $2"), "{sql}");
+        }
+        assert_eq!(AUDIT_LIMIT, 100);
+        // Native jobs plus inbox attention jobs never exceed the cap.
+        assert_eq!(JOB_LIMIT + INBOX_JOB_LIMIT, WORKSPACE_LIMIT as i64);
+        assert!(
+            INBOX_JOBS_SQL.contains(&format!("LIMIT {INBOX_JOB_LIMIT}")),
+            "{INBOX_JOBS_SQL}"
+        );
+        assert!(JOBS_SQL.contains("state<>'done'"), "{JOBS_SQL}");
+        assert!(INBOX_JOBS_SQL.contains("'attention' AS state"), "{INBOX_JOBS_SQL}");
+        assert!(
+            INBOX_JOBS_SQL.contains("i.state='pending' AND i.last_error IS NOT NULL"),
+            "{INBOX_JOBS_SQL}"
+        );
     }
 }
