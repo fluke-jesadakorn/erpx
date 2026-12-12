@@ -8,9 +8,10 @@ use super::application::{
     EvaluationWorkspacePort,
 };
 use super::domain::{
-    EvaluationActor, EvaluationCommandKind, EvaluationTarget, assessment_not_found,
-    command_not_found, configuration_invalid, endpoint_not_found, evidence_not_found, invalid,
-    not_found, origin_forbidden, unavailable, valid_id, valid_origin, valid_slug, MAX_BODY, MAX_KEY,
+    EvaluationActor, EvaluationCommandKind, EvaluationTarget, MAX_BODY, MAX_KEY,
+    assessment_not_found, command_not_found, configuration_invalid, endpoint_not_found,
+    evidence_not_found, invalid, not_found, origin_forbidden, unavailable, valid_id, valid_origin,
+    valid_slug,
 };
 use super::postgres::PgEvaluationRead;
 use erpx_platform_runtime_server::public::http_support::{
@@ -84,7 +85,11 @@ fn unique(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, Busines
         return Err(invalid("VALIDATION_FAILED", "Duplicate header."));
     }
     first
-        .map(|value| value.to_str().map_err(|_| invalid("VALIDATION_FAILED", "Invalid header.")))
+        .map(|value| {
+            value
+                .to_str()
+                .map_err(|_| invalid("VALIDATION_FAILED", "Invalid header."))
+        })
         .transpose()
 }
 
@@ -122,7 +127,10 @@ fn configure(
             || !valid_slug(&target.holding_slug)
             || !valid_origin(&target.origin)
             || configured
-                .insert((target.host.clone(), target.holding_slug.clone()), (target, ports))
+                .insert(
+                    (target.host.clone(), target.holding_slug.clone()),
+                    (target, ports),
+                )
                 .is_some()
         {
             return Err(configuration_invalid());
@@ -134,11 +142,12 @@ fn configure(
     Ok(configured)
 }
 
-fn finish(
-    targets: BTreeMap<(String, String), (EvaluationTarget, Arc<EvaluationPorts>)>,
-) -> Router {
+fn finish(targets: BTreeMap<(String, String), (EvaluationTarget, Arc<EvaluationPorts>)>) -> Router {
     Router::new()
-        .route("/api/v1/holdings/{holding_slug}/people/evaluation", get(workspace))
+        .route(
+            "/api/v1/holdings/{holding_slug}/people/evaluation",
+            get(workspace).post(command_root),
+        )
         .route(
             "/api/v1/holdings/{holding_slug}/people/evaluation/compare",
             get(workspace),
@@ -198,7 +207,9 @@ fn ok(data: Value) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
-        response.headers_mut().insert(name, HeaderValue::from_static(value));
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
     }
     response
 }
@@ -208,8 +219,10 @@ fn query_value(query: Option<&str>) -> Value {
     if let Some(query) = query {
         for pair in query.split('&') {
             if let Some((key, value)) = pair.split_once('=') {
-                map.entry(key.to_owned())
-                    .or_insert_with(|| json!(value.replace('+', " ").replace("%20", " ")));
+                map.insert(
+                    key.to_owned(),
+                    json!(value.replace('+', " ").replace("%20", " ")),
+                );
             }
         }
     }
@@ -324,49 +337,67 @@ async fn unknown_get(
     }
 }
 
+async fn run_command(
+    state: &AppState,
+    slug: &str,
+    rest: &str,
+    headers: &HeaderMap,
+    request: Request,
+) -> Result<Value, BusinessError> {
+    let (target, ports) = ports_for(state, headers, slug)?;
+    if let Some(origin) = unique(headers, ORIGIN_HEADER)? {
+        if origin != target.origin {
+            return Err(origin_forbidden());
+        }
+    }
+    let key = unique(headers, KEY_HEADER)?
+        .filter(|key| !key.is_empty() && key.len() <= MAX_KEY)
+        .ok_or_else(|| invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required."))?
+        .to_owned();
+    let who = actor(headers)?;
+    let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+    let Some((kind, has_id)) = EvaluationCommandKind::from_path(&segments) else {
+        return Err(command_not_found());
+    };
+    let id = if has_id {
+        let candidate = segments[1];
+        if !valid_id(candidate) {
+            return Err(command_not_found());
+        }
+        Some(candidate.to_owned())
+    } else {
+        None
+    };
+    let bytes = to_bytes(request.into_body(), MAX_BODY)
+        .await
+        .map_err(|_| invalid("VALIDATION_FAILED", "Invalid evaluation request body."))?;
+    let body: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| invalid("VALIDATION_FAILED", "Invalid evaluation request body."))?;
+    ports
+        .command
+        .command(&who, kind, id.as_deref(), &body, &key)
+        .await
+}
+
 async fn command(
     State(state): State<Arc<AppState>>,
     Path((slug, rest)): Path<(String, String)>,
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
-    let result = async {
-        let (target, ports) = ports_for(&state, &headers, &slug)?;
-        if let Some(origin) = unique(&headers, ORIGIN_HEADER)? {
-            if origin != target.origin {
-                return Err(origin_forbidden());
-            }
-        }
-        let key = unique(&headers, KEY_HEADER)?
-            .filter(|key| !key.is_empty() && key.len() <= MAX_KEY)
-            .ok_or_else(|| invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required."))?
-            .to_owned();
-        let who = actor(&headers)?;
-        let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
-        let Some((kind, has_id)) = EvaluationCommandKind::from_path(&segments) else {
-            return Err(command_not_found());
-        };
-        let id = if has_id {
-            let candidate = segments[1];
-            if !valid_id(candidate) {
-                return Err(command_not_found());
-            }
-            Some(candidate.to_owned())
-        } else {
-            None
-        };
-        let bytes = to_bytes(request.into_body(), MAX_BODY)
-            .await
-            .map_err(|_| invalid("VALIDATION_FAILED", "Invalid evaluation request body."))?;
-        let body: Value = serde_json::from_slice(&bytes)
-            .map_err(|_| invalid("VALIDATION_FAILED", "Invalid evaluation request body."))?;
-        ports
-            .command
-            .command(&who, kind, id.as_deref(), &body, &key)
-            .await
+    match run_command(&state, &slug, &rest, &headers, request).await {
+        Ok(value) => ok(value),
+        Err(error) => error_response(error),
     }
-    .await;
-    match result {
+}
+
+async fn command_root(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    match run_command(&state, &slug, "", &headers, request).await {
         Ok(value) => ok(value),
         Err(error) => error_response(error),
     }
@@ -505,7 +536,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         let result = http(addr, raw).await;
         server.abort();
@@ -519,11 +551,13 @@ mod tests {
     #[test]
     fn targets_must_be_exact_and_distinct() {
         assert!(router_with_ports(vec![(target(), ports(Arc::new(FakeCommand)))]).is_ok());
-        assert!(router_with_ports(vec![
-            (target(), ports(Arc::new(FakeCommand))),
-            (target(), ports(Arc::new(FakeCommand))),
-        ])
-        .is_err());
+        assert!(
+            router_with_ports(vec![
+                (target(), ports(Arc::new(FakeCommand))),
+                (target(), ports(Arc::new(FakeCommand))),
+            ])
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -531,7 +565,10 @@ mod tests {
         let base = "/api/v1/holdings/acme/people/evaluation";
         let (code, body) = serve(
             ports(Arc::new(FakeCommand)),
-            format!("GET {base}?cycleId=c-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n", headers()),
+            format!(
+                "GET {base}?cycleId=c-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+                headers()
+            ),
         )
         .await;
         assert_eq!(code, 200);
@@ -539,7 +576,10 @@ mod tests {
 
         let (code, body) = serve(
             ports(Arc::new(FakeCommand)),
-            format!("GET {base}/assessments/as-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n", headers()),
+            format!(
+                "GET {base}/assessments/as-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+                headers()
+            ),
         )
         .await;
         assert_eq!(code, 200);
@@ -547,15 +587,24 @@ mod tests {
 
         let (code, body) = serve(
             ports(Arc::new(FakeCommand)),
-            format!("GET {base}/assessments/as-9/extra HTTP/1.1\r\n{}Connection: close\r\n\r\n", headers()),
+            format!(
+                "GET {base}/assessments/as-9/extra HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+                headers()
+            ),
         )
         .await;
         assert_eq!(code, 404);
-        assert_eq!(body["error"]["message"], json!("Evaluation endpoint not found."));
+        assert_eq!(
+            body["error"]["message"],
+            json!("Evaluation endpoint not found.")
+        );
 
         let (code, body) = serve(
             ports(Arc::new(FakeCommand)),
-            format!("GET {base}/ai/as-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n", headers()),
+            format!(
+                "GET {base}/ai/as-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+                headers()
+            ),
         )
         .await;
         assert_eq!(code, 200);
@@ -579,7 +628,10 @@ mod tests {
         );
         let (code, body) = serve(ports(Arc::new(FakeCommand)), unknown).await;
         assert_eq!(code, 404);
-        assert_eq!(body["error"]["message"], json!("Evaluation command not found."));
+        assert_eq!(
+            body["error"]["message"],
+            json!("Evaluation command not found.")
+        );
 
         let go = format!(
             "POST {base}/assessments/as-1/transition HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
@@ -596,5 +648,116 @@ mod tests {
         ))
         .await;
         assert_eq!(code, 503);
+    }
+
+    #[tokio::test]
+    async fn census_get_compare_and_evidence_dispatch() {
+        let base = "/api/v1/holdings/acme/people/evaluation";
+        let (code, body) = serve(
+            ports(Arc::new(FakeCommand)),
+            format!(
+                "GET {base}/compare?year=2026 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+                headers()
+            ),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["query"]["year"], json!("2026"));
+
+        let (code, body) = serve(
+            ports(Arc::new(FakeCommand)),
+            format!(
+                "GET {base}/evidence/ev-1 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+                headers()
+            ),
+        )
+        .await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["id"], json!("ev-1"));
+    }
+
+    #[tokio::test]
+    async fn census_all_eleven_post_subpaths_dispatch() {
+        let base = "/api/v1/holdings/acme/people/evaluation";
+        let cases: Vec<(&str, &str, Option<&str>)> = vec![
+            ("/criteria", "SaveDefinition", None),
+            ("/market-import", "ImportMarket", None),
+            ("/assessments", "CreateAssessment", None),
+            ("/assessments/as-1/save", "SaveAssessment", Some("as-1")),
+            (
+                "/assessments/as-1/transition",
+                "TransitionAssessment",
+                Some("as-1"),
+            ),
+            ("/assessments/as-1/evidence", "AddEvidence", Some("as-1")),
+            (
+                "/assessments/as-1/compensation",
+                "CreateCompensationDraft",
+                Some("as-1"),
+            ),
+            ("/basis/en-1", "ConfirmPayBasis", Some("en-1")),
+            (
+                "/compensation/dr-1/approve",
+                "ApproveCompensation",
+                Some("dr-1"),
+            ),
+            (
+                "/compensation/dr-1/cancel",
+                "CancelCompensation",
+                Some("dr-1"),
+            ),
+            ("/ai", "QueueAi", None),
+        ];
+        for (suffix, kind, id) in cases {
+            let (code, body) = serve(
+                ports(Arc::new(FakeCommand)),
+                format!(
+                    "POST {base}{suffix} HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+                    headers()
+                ),
+            )
+            .await;
+            assert_eq!(code, 200, "{suffix}");
+            assert_eq!(body["data"]["kind"], json!(kind), "{suffix}");
+            assert_eq!(
+                body["data"]["id"],
+                id.map(Value::from).unwrap_or(Value::Null),
+                "{suffix}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn census_post_negatives_match_the_retired_route() {
+        let base = "/api/v1/holdings/acme/people/evaluation";
+        // Bare POST has no command subpath: TS 404 command-not-found.
+        let (code, body) = serve(
+            ports(Arc::new(FakeCommand)),
+            format!("POST {base} HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", headers()),
+        )
+        .await;
+        assert_eq!(code, 404);
+        assert_eq!(
+            body["error"]["message"],
+            json!("Evaluation command not found.")
+        );
+
+        // Foreign Origin is rejected before dispatch.
+        let (code, body) = serve(
+            ports(Arc::new(FakeCommand)),
+            format!("POST {base}/criteria HTTP/1.1\r\n{}Origin: https://evil.test\r\nIdempotency-Key: k1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", headers()),
+        )
+        .await;
+        assert_eq!(code, 403);
+        assert_eq!(body["error"]["code"], json!("ORIGIN_FORBIDDEN"));
+
+        // Malformed JSON body is a validation failure.
+        let (code, body) = serve(
+            ports(Arc::new(FakeCommand)),
+            format!("POST {base}/criteria HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx", headers()),
+        )
+        .await;
+        assert_eq!(code, 422);
+        assert_eq!(body["error"]["code"], json!("VALIDATION_FAILED"));
     }
 }

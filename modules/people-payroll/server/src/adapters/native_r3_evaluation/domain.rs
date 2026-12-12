@@ -69,19 +69,35 @@ pub fn not_found() -> BusinessError {
 }
 
 pub fn endpoint_not_found() -> BusinessError {
-    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Evaluation endpoint not found.")
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Evaluation endpoint not found.",
+    )
 }
 
 pub fn command_not_found() -> BusinessError {
-    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Evaluation command not found.")
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Evaluation command not found.",
+    )
 }
 
 pub fn assessment_not_found() -> BusinessError {
-    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Evaluation assessment not found.")
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Evaluation assessment not found.",
+    )
 }
 
 pub fn evidence_not_found() -> BusinessError {
-    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Evaluation evidence not found.")
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Evaluation evidence not found.",
+    )
 }
 
 pub fn origin_forbidden() -> BusinessError {
@@ -153,7 +169,49 @@ mod tests {
             EvaluationCommandKind::from_path(&["compensation", "d-1", "cancel"]),
             Some((EvaluationCommandKind::CancelCompensation, true))
         );
-        assert_eq!(EvaluationCommandKind::from_path(&["assessments", "a-1"]), None);
+        for (path, kind, has_id) in [
+            (
+                &["market-import"][..],
+                EvaluationCommandKind::ImportMarket,
+                false,
+            ),
+            (
+                &["assessments"][..],
+                EvaluationCommandKind::CreateAssessment,
+                false,
+            ),
+            (
+                &["assessments", "a-1", "transition"][..],
+                EvaluationCommandKind::TransitionAssessment,
+                true,
+            ),
+            (
+                &["assessments", "a-1", "evidence"][..],
+                EvaluationCommandKind::AddEvidence,
+                true,
+            ),
+            (
+                &["assessments", "a-1", "compensation"][..],
+                EvaluationCommandKind::CreateCompensationDraft,
+                true,
+            ),
+            (
+                &["compensation", "d-1", "approve"][..],
+                EvaluationCommandKind::ApproveCompensation,
+                true,
+            ),
+            (&["ai"][..], EvaluationCommandKind::QueueAi, false),
+        ] {
+            assert_eq!(
+                EvaluationCommandKind::from_path(path),
+                Some((kind, has_id)),
+                "{path:?}"
+            );
+        }
+        assert_eq!(
+            EvaluationCommandKind::from_path(&["assessments", "a-1"]),
+            None
+        );
         assert_eq!(EvaluationCommandKind::from_path(&["unknown"]), None);
         assert_eq!(EvaluationCommandKind::from_path(&[]), None);
     }
