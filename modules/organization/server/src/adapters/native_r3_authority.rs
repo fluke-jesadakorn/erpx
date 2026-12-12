@@ -5,11 +5,13 @@
 //! `{"data": ...}` envelope and `Cache-Control: private, no-store` — plus the
 //! bounded subpath/header contract shared by the authority catch-all.
 //!
-//! The POST commands (`appointments`, `flows`, `decisions`) and
-//! `/authority/flows/preview` are NOT ported here: their decisions depend on
-//! identity-access assignments, people-payroll projections, operations staff
-//! facts and workflow command execution owned outside this crate. See the R3
-//! L05 worker report for the exact blocker and TS authority paths.
+//! The POST commands (`appointments`, `flows`, `decisions`) are NOT ported
+//! here: their decisions depend on identity-access assignments,
+//! people-payroll projections, operations staff facts and workflow command
+//! execution owned outside this crate. See the R3 L05 worker report for the
+//! exact blocker and TS authority paths. The read-only
+//! `/authority/flows/preview` simulation lives in
+//! [`crate::adapters::authority_flow_preview`].
 //!
 //! Cross-owner *read* facts needed by the overview projection (Current Power
 //! and publish eligibility) are supplied through [`OverviewActor`], which

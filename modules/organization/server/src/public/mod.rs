@@ -37,6 +37,7 @@ pub mod organization_setup;
 pub mod organization_setup_http;
 
 pub mod member_profile;
+pub mod member_profile_view;
 pub mod organization_owner_write;
 /// Legacy lease composition planners: the org lock/read kinds the legacy
 /// lease freezes and reads, with their internal plan accessors.
@@ -79,3 +80,5 @@ pub mod native_default_pay;
 pub use crate::adapters::native_holding_address_http::{
     HoldingAddressTarget, holding_address_router,
 };
+pub mod native_r3_authority;
+pub mod authority_flow_preview;
