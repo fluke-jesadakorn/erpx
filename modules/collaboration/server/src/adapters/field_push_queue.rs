@@ -63,6 +63,9 @@ pub async fn subscriptions(
 /// Existing inbox/subscription unique identity records both eligible and
 /// suppressed observations. The cursor is diagnostic: it never excludes a late
 /// commit with an earlier delivery timestamp. Pre-subscription history is excluded.
+/// A snapshot made stale by a concurrent re-register admits nothing this turn
+/// (queued 0) instead of aborting the caller's drain, matching the TS
+/// per-subscription skip; the next turn re-reads the live identity.
 pub async fn fanout(
     c: &mut PgConnection,
     s: &FieldPushSubscription,
@@ -70,7 +73,7 @@ pub async fn fanout(
 ) -> Result<u64, sqlx::Error> {
     let current:bool=sqlx::query_scalar(SQL_FIELD_CURRENT).bind(&s.id).bind(&s.company).bind(&s.user).bind(&s.session).bind(&s.origin).bind(&s.sealed).bind(s.created_at).fetch_one(&mut *c).await?;
     if !current {
-        return Err(sqlx::Error::RowNotFound);
+        return Ok(0);
     }
     sqlx::query(SQL_FIELD_CURSOR_ENSURE)
     .bind(&s.id)
@@ -285,6 +288,50 @@ mod statement_shape_tests {
         assert!(!SQL_FIELD_SUPPRESS.contains("NOT erpx_field_push_job"));
         assert!(SQL_FIELD_VISITED.contains("ON CONFLICT(subscription_id)DO UPDATE SET scanned_at=excluded.scanned_at"));
         assert!(!SQL_FIELD_VISITED.contains("cursor_at"));
+    }
+
+    /// A subscription re-registered after `subscriptions` read it (its sealed
+    /// value rotates on every register) must admit nothing this turn without
+    /// aborting the caller's whole drain, matching the TS per-subscription
+    /// skip. Opt-in scratch DB via ERPX_FIELD_PUSH_QUEUE_TEST_DATABASE_URL;
+    /// skipped when unset. Only `push_subscriptions` is touched on this path.
+    #[tokio::test]
+    async fn fanout_stale_snapshot_skips_without_aborting_turn() {
+        let Ok(url) = std::env::var("ERPX_FIELD_PUSH_QUEUE_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect(&url)
+            .await
+            .expect("scratch database connects");
+        let mut c = pool.acquire().await.expect("scratch connection");
+        sqlx::query("CREATE TABLE IF NOT EXISTS push_subscriptions(id text PRIMARY KEY,company_id text,user_id text,session_id text,origin text,sealed_subscription text,created_at bigint)")
+            .execute(&mut *c)
+            .await
+            .expect("scratch schema");
+        sqlx::query("DELETE FROM push_subscriptions WHERE id='stale-push-test'")
+            .execute(&mut *c)
+            .await
+            .expect("clear stale row");
+        sqlx::query("INSERT INTO push_subscriptions(id,company_id,user_id,session_id,origin,sealed_subscription,created_at)VALUES('stale-push-test','company','user','session','https://example.test','live-sealed',10)")
+            .execute(&mut *c)
+            .await
+            .expect("insert live subscription");
+        let stale = FieldPushSubscription {
+            id: "stale-push-test".into(),
+            created_at: 10,
+            company: "company".into(),
+            user: "user".into(),
+            session: "session".into(),
+            origin: "https://example.test".into(),
+            sealed: "stale-sealed".into(),
+            inbox_path: "/inbox".into(),
+        };
+        assert_eq!(fanout(&mut c, &stale, 100).await.expect("stale snapshot must skip, not abort"), 0);
+        sqlx::query("DELETE FROM push_subscriptions WHERE id='stale-push-test'")
+            .execute(&mut *c)
+            .await
+            .expect("clear stale row");
     }
 
     #[test]
