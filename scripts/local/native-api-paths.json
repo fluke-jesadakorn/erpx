@@ -328,6 +328,62 @@
       "path": "leave-requests/{id}/approve"
     },
     {
+      "method": "GET",
+      "path": "expenses"
+    },
+    {
+      "method": "POST",
+      "path": "expenses"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/preview"
+    },
+    {
+      "method": "GET",
+      "path": "expenses/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "expenses/{id}/ai"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/ai"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/submit"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/accounting"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/payments/{paymentId}/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/approve"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/reject"
+    },
+    {
+      "method": "POST",
+      "path": "expenses/{id}/cancel"
+    },
+    {
       "method": "POST",
       "path": "supplier-promises/{id}"
     },
