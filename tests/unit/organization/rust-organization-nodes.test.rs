@@ -1,6 +1,7 @@
 use erpx_organization_server::public::organization_nodes::*;
+use erpx_organization_server::public::position::{PositionManagerGrant, PositionRosterPosition};
 use erpx_platform_shared_server::public::{CompanyId, FailureKind, HoldingId, RecordId, UserId};
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn input(value: serde_json::Value) -> NodeChangeInput {
     NodeChangeInput::parse(&value).unwrap()
@@ -433,4 +434,181 @@ fn relocation_snapshot_json_keeps_the_retained_ordered_evidence() {
         relocation_snapshot_json(&snapshot),
         "{\"engagements\":[{\"id\":\"engagement\",\"version\":3,\"status\":\"active\"}],\"positions\":[{\"id\":\"position\",\"version\":2}],\"assignments\":[{\"id\":\"assignment\",\"version\":4}],\"rules\":[{\"id\":\"rule\",\"version\":1}],\"head\":{\"version\":2,\"position_id\":\"head-position\",\"person_id\":\"person\",\"effective_at\":1700000000000},\"legacyHead\":{\"version\":1,\"person_id\":\"person\"},\"flow\":{\"id\":\"flow\",\"version\":2,\"steps_json\":\"[{\\\"kind\\\": \\\"person\\\", \\\"personId\\\": \\\"person\\\"}]\"}}"
     );
+}
+
+fn roster_person(
+    person_id: &str,
+    branch_id: Option<&str>,
+    position_id: Option<&str>,
+    manager_person_id: Option<&str>,
+    level_number: Option<i64>,
+) -> WorkspacePerson {
+    WorkspacePerson {
+        person_id: person_id.into(),
+        user_id: Some(format!("user-{person_id}")),
+        legal_name: format!("Person {person_id}"),
+        email: Some(format!("{person_id}@example.test")),
+        engagement_id: format!("engagement-{person_id}"),
+        engagement_version: 1,
+        person_version: 1,
+        company_id: "company".into(),
+        branch_id: branch_id.map(str::to_owned),
+        department_id: None,
+        position_id: position_id.map(str::to_owned),
+        manager_person_id: manager_person_id.map(str::to_owned),
+        level_id: level_number.map(|_| "level".into()),
+        level_number,
+        level_name: level_number.map(|_| "Level".into()),
+        status: "active".into(),
+        person_status: "active".into(),
+        start_date: "2026-01-01".into(),
+        end_date: Some("2026-12-31".into()),
+        job_title: "Staff".into(),
+        issues: Vec::new(),
+    }
+}
+
+#[test]
+fn workspace_people_project_redaction_visibility_and_both_issue_kinds() {
+    let ceo_position = PositionRosterPosition {
+        id: "position-ceo".into(),
+        company_id: "company".into(),
+        branch_id: Some("branch".into()),
+        department_id: None,
+        title: "Chief".into(),
+        level_id: "level-1".into(),
+        level_number: 1,
+        reports_to_position_id: None,
+        requirements: Some(String::new()),
+        is_ceo: 1,
+        roster_required: 0,
+        active: 1,
+        version: 1,
+    };
+    let staff_position = PositionRosterPosition {
+        id: "position-staff".into(),
+        branch_id: Some("branch".into()),
+        level_number: 2,
+        reports_to_position_id: Some("position-ceo".into()),
+        is_ceo: 0,
+        ..ceo_position.clone()
+    };
+    let manager = roster_person("manager", Some("branch"), Some("position-ceo"), None, Some(1));
+    let report = roster_person(
+        "report",
+        Some("branch"),
+        Some("position-staff"),
+        Some("manager"),
+        Some(2),
+    );
+    let elsewhere = roster_person("elsewhere", Some("other"), Some("position-staff"), None, Some(2));
+    let people = vec![manager, report, elsewhere];
+
+    // No HR details and no People Manager grant for the manager: both
+    // people in the branch window are redacted, the manager picks up the
+    // manager-grant issue, and the other-branch person is out of window.
+    let projected = project_workspace_people(
+        people.clone(),
+        &[ceo_position.clone(), staff_position.clone()],
+        &[],
+        true,
+        false,
+        Some("branch"),
+        None,
+        "2026-06-01",
+    );
+    assert_eq!(projected.len(), 2);
+    assert!(projected.iter().all(|person| person.email.is_none()
+        && person.start_date.is_empty()
+        && person.end_date.is_none()));
+    let manager_row = projected.iter().find(|person| person.person_id == "manager").unwrap();
+    assert!(manager_row
+        .issues
+        .iter()
+        .any(|issue| issue.contains("People Manager access is missing")));
+    let report_row = projected.iter().find(|person| person.person_id == "report").unwrap();
+    assert!(report_row.issues.is_empty(), "issues: {:?}", report_row.issues);
+
+    // A holding-scoped grant for the manager's user clears only that issue,
+    // and HR-detail readers keep email and dates.
+    let grants = vec![PositionManagerGrant {
+        user_id: "user-manager".into(),
+        scope_kind: "holding".into(),
+        scope_node_id: None,
+    }];
+    let projected = project_workspace_people(
+        people,
+        &[ceo_position, staff_position],
+        &grants,
+        true,
+        true,
+        None,
+        None,
+        "2026-06-01",
+    );
+    assert_eq!(projected.len(), 3);
+    let manager_row = projected.iter().find(|person| person.person_id == "manager").unwrap();
+    assert!(manager_row.issues.is_empty());
+    assert_eq!(manager_row.email.as_deref(), Some("manager@example.test"));
+    assert_eq!(manager_row.start_date, "2026-01-01");
+}
+
+#[test]
+fn workspace_serializes_the_retained_overview_extension_fields() {
+    let workspace = OrganizationWorkspace {
+        nodes: Vec::new(),
+        positions: Vec::new(),
+        levels: Vec::new(),
+        templates: Vec::new(),
+        node_changes: Vec::new(),
+        change_queue: ChangeQueue {
+            record_id: None,
+            state: "open".into(),
+            query: String::new(),
+            page: 1,
+            page_size: 20,
+            total: 0,
+            pages: 1,
+        },
+        authorized_channel_nodes: Vec::new(),
+        channels: Vec::new(),
+        actor_id: "user".into(),
+        can_manage: true,
+        can_manage_units: true,
+        can_manage_spending: true,
+        people: Vec::new(),
+        defaults: WorkspaceDefaults {
+            pay: vec![WorkspacePayDefault {
+                position_id: "position".into(),
+                version: 1,
+                pay_group_id: "group".into(),
+                currency: "THB".into(),
+                monthly_amount_minor: 100,
+                pay_group_name: "Monthly".into(),
+            }],
+            leave: vec![WorkspaceLeaveDefault {
+                level_id: "level".into(),
+                version: 2,
+                policy_version_id: "policy".into(),
+                name: "Standard".into(),
+                effective_from: "2026-01-01".into(),
+                annual_days: Some(7.0),
+                sick_days: None,
+            }],
+        },
+        monthly_pay_groups: vec![WorkspaceMonthlyPayGroup {
+            id: "group".into(),
+            name: "Monthly".into(),
+            currency: "THB".into(),
+        }],
+        spending_template: None,
+    };
+    let value: Value = serde_json::to_value(&workspace).unwrap();
+    assert_eq!(value["people"], json!([]));
+    assert_eq!(value["defaults"]["pay"][0]["pay_group_name"], "Monthly");
+    assert_eq!(value["defaults"]["pay"][0]["monthly_amount_minor"], 100);
+    assert_eq!(value["defaults"]["leave"][0]["annual_days"], 7.0);
+    assert_eq!(value["defaults"]["leave"][0]["sick_days"], Value::Null);
+    assert_eq!(value["monthlyPayGroups"][0]["name"], "Monthly");
+    assert_eq!(value["spendingTemplate"], Value::Null);
 }

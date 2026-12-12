@@ -7,14 +7,18 @@ use crate::{
     application::organization_nodes::{
         CancelChangeCommand, ChangeQueue, ChangeRow, NodeTarget, OrganizationCommandActor,
         OrganizationFuture, OrganizationNodeRepository, OrganizationWorkspace, ReviewChangeCommand,
-        SaveChangeCommand, SaveTargetFacts, SharedChannel, WorkspaceChange, WorkspaceEvent,
-        WorkspaceLevel, WorkspaceNode, WorkspacePosition, WorkspaceTemplate,
+        SaveChangeCommand, SaveTargetFacts, SharedChannel, WorkspaceChange, WorkspaceDefaults,
+        WorkspaceEvent, WorkspaceLeaveDefault, WorkspaceLevel, WorkspaceMonthlyPayGroup,
+        WorkspaceNode, WorkspacePayDefault, WorkspacePosition, WorkspaceSpendingTemplate,
+        WorkspaceTemplate, project_workspace_people,
     },
+    domain::access::{AccessPerson, AccessPosition},
     domain::organization_nodes::{
         ChangeFilters, NodeChangeAction, NodeChangeState, NodeImpact, NodeLifecycleKind,
         NodeStatus, OrganizationActor, OrganizationScopeKind, RelocationSnapshot,
         relocation_snapshot_json,
     },
+    domain::position::PositionManagerGrant,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId, UserId};
@@ -213,6 +217,80 @@ fn workspace_template(row: &PgRow) -> Result<WorkspaceTemplate, Error> {
         positions,
     })
 }
+
+fn roster_person(row: &PgRow) -> Result<AccessPerson, Error> {
+    Ok(AccessPerson {
+        person_id: row.try_get("person_id")?,
+        user_id: row.try_get("user_id")?,
+        legal_name: row.try_get("legal_name")?,
+        email: row.try_get("email")?,
+        engagement_id: row.try_get("engagement_id")?,
+        engagement_version: row.try_get("engagement_version")?,
+        person_version: row.try_get("person_version")?,
+        company_id: row.try_get("company_id")?,
+        branch_id: row.try_get("branch_id")?,
+        department_id: row.try_get("department_id")?,
+        position_id: row.try_get("position_id")?,
+        manager_person_id: row.try_get("manager_person_id")?,
+        level_id: row.try_get("level_id")?,
+        level_number: row.try_get("level_number")?,
+        level_name: row.try_get("level_name")?,
+        status: row.try_get("status")?,
+        person_status: row.try_get("person_status")?,
+        start_date: row.try_get("start_date")?,
+        end_date: row.try_get("end_date")?,
+        job_title: row.try_get("job_title")?,
+        issues: Vec::new(),
+    })
+}
+
+fn roster_position(row: &PgRow) -> Result<AccessPosition, Error> {
+    Ok(AccessPosition {
+        id: row.try_get("id")?,
+        company_id: row.try_get("company_id")?,
+        branch_id: row.try_get("branch_id")?,
+        department_id: row.try_get("department_id")?,
+        title: row.try_get("title")?,
+        level_id: row.try_get("level_id")?,
+        level_number: row.try_get("level_number")?,
+        reports_to_position_id: row.try_get("reports_to_position_id")?,
+        requirements: row.try_get("requirements")?,
+        is_ceo: row.try_get("is_ceo")?,
+        roster_required: row.try_get("roster_required")?,
+        active: row.try_get("active")?,
+        version: row.try_get("version")?,
+    })
+}
+
+/// Exact retained `org_readrosterpeople` source (the `postgres_roster`
+/// shape; `$1` renders the retained `?` bind).
+const ROSTER_PEOPLE_SQL: &str = "SELECT p.id person_id,p.user_id,p.legal_name,p.email,p.version::bigint person_version,p.status person_status,e.id engagement_id,e.version::bigint engagement_version,e.company_id,e.branch_id,e.department_id,e.position_id,e.manager_person_id,e.level_id,l.level_number::bigint level_number,l.name level_name,e.status,e.start_date,e.end_date,e.job_title FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id AND l.active=1 WHERE p.company_id=$1 AND p.merged_into_id IS NULL AND p.status<>'archived' AND e.worker_type='employee' AND e.status<>'ended' ORDER BY p.legal_name,e.id LIMIT 4001";
+
+/// Exact retained `org_read_spending_manager_grants` source; the retained
+/// `from`/`to` clock binds render as the database clock, as the source's
+/// active-principal predicates already do.
+const MANAGER_GRANTS_SQL: &str = "SELECT user_id,scope_kind,scope_node_id FROM assignments WHERE company_id=$1 AND iam_role_allows(role,company_id,'spending.approve') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint";
+
+/// Exact retained `staff_default_catalog_pay` source (`$1` company, then
+/// the retained branch/department bind pairs).
+const PAY_DEFAULTS_SQL: &str = "SELECT d.position_id,d.version::bigint version,d.pay_group_id,d.currency,d.monthly_amount_minor::bigint monthly_amount_minor FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=$1 AND ($2::text IS NULL OR p.branch_id=$3) AND ($4::text IS NULL OR p.department_id=$5) AND d.version=(SELECT max(x.version) FROM position_pay_defaults x WHERE x.company_id=d.company_id AND x.position_id=d.position_id) LIMIT 4001";
+
+/// Exact retained active-monthly-pay-groups source
+/// (`people_payroll_rd_org_monthly_pay_groups`).
+const MONTHLY_PAY_GROUPS_SQL: &str =
+    "SELECT id,name,currency FROM hr_pay_groups WHERE company_id=$1 AND status='active' AND frequency='monthly' ORDER BY name LIMIT 4001";
+
+/// Exact retained leave-default catalog source
+/// (`people_payroll_rd_org_leave_default_catalog`); the `max()` grant units
+/// render as `float8` so sqlx decodes the numeric column.
+const LEAVE_DEFAULTS_SQL: &str = "SELECT d.level_id,d.version::bigint version,d.policy_version_id,p.name,p.effective_from,max(CASE WHEN t.code='annual' THEN r.grant_units END)::float8 annual_days,max(CASE WHEN t.code='sick' THEN r.grant_units END)::float8 sick_days FROM level_leave_defaults d JOIN leave_policy_versions p ON p.id=d.policy_version_id JOIN leave_policy_rules r ON r.policy_version_id=p.id JOIN leave_types t ON t.id=r.leave_type_id WHERE d.company_id=$1 AND d.version=(SELECT max(x.version) FROM level_leave_defaults x WHERE x.company_id=d.company_id AND x.level_id=d.level_id) GROUP BY d.level_id,d.version,d.policy_version_id,p.name,p.effective_from LIMIT 101";
+
+/// Exact retained `spending_template_read` source.
+const SPENDING_TEMPLATE_SQL: &str =
+    "SELECT version::bigint version,exceptions_json,reason FROM spending_approval_templates WHERE company_id=$1";
+
+const SPENDING_TEMPLATE_DEFAULT_REASON: &str =
+    "Company default: reporting supervisor, Accounting, posting and Finance payment.";
 
 /// Exact organization-channel room predicate from `messagingRoomOrganizationSql`.
 /// The room alias and user parameter are supplied by the closed query here;
@@ -1416,6 +1494,164 @@ impl OrganizationNodeRepository for PgOrganizationNodes<'_> {
                     events: change_events,
                 });
             }
+            // Retained overview people/defaults/pay-groups/spending facts,
+            // produced on this same transaction from the owner ports the TS
+            // overview reads (roster, manager grants, default catalog,
+            // monthly pay groups, spending template).
+            let can_manage = actor.can_manage();
+            let can_read_hr_details = actor.has_permission("people.manage");
+            let can_see_default_pay = actor.has_permission("people.compensation.read");
+            let today: String = sqlx::query_scalar(
+                "SELECT to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')",
+            )
+            .fetch_one(&mut *self.connection)
+            .await?;
+            let people_rows = sqlx::query(ROSTER_PEOPLE_SQL)
+                .bind(actor.company_id.as_str())
+                .fetch_all(&mut *self.connection)
+                .await?;
+            if people_rows.len() > 4000 {
+                return Err(unavailable().into());
+            }
+            let roster_people = people_rows
+                .iter()
+                .map(roster_person)
+                .collect::<Result<Vec<_>, _>>()?;
+            let roster_positions = position_rows
+                .iter()
+                .map(roster_position)
+                .collect::<Result<Vec<_>, _>>()?;
+            let grants = if can_manage {
+                let grant_rows = sqlx::query(MANAGER_GRANTS_SQL)
+                    .bind(actor.company_id.as_str())
+                    .fetch_all(&mut *self.connection)
+                    .await?;
+                grant_rows
+                    .iter()
+                    .map(|row| {
+                        Ok(PositionManagerGrant {
+                            user_id: row.try_get("user_id")?,
+                            scope_kind: row.try_get("scope_kind")?,
+                            scope_node_id: row.try_get("scope_node_id")?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, Error>>()?
+            } else {
+                Vec::new()
+            };
+            let people = project_workspace_people(
+                roster_people,
+                &roster_positions,
+                &grants,
+                can_manage,
+                can_read_hr_details,
+                branch,
+                department,
+                &today,
+            );
+            let monthly_pay_groups = if can_see_default_pay {
+                let group_rows = sqlx::query(MONTHLY_PAY_GROUPS_SQL)
+                    .bind(actor.company_id.as_str())
+                    .fetch_all(&mut *self.connection)
+                    .await?;
+                if group_rows.len() > 4000 {
+                    return Err(unavailable().into());
+                }
+                group_rows
+                    .iter()
+                    .map(|row| {
+                        Ok(WorkspaceMonthlyPayGroup {
+                            id: row.try_get("id")?,
+                            name: row.try_get("name")?,
+                            currency: row.try_get("currency")?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, Error>>()?
+            } else {
+                Vec::new()
+            };
+            let pay = if can_see_default_pay {
+                let pay_rows = sqlx::query(PAY_DEFAULTS_SQL)
+                    .bind(actor.company_id.as_str())
+                    .bind(branch)
+                    .bind(branch)
+                    .bind(department)
+                    .bind(department)
+                    .fetch_all(&mut *self.connection)
+                    .await?;
+                if pay_rows.len() > 4000 {
+                    return Err(unavailable().into());
+                }
+                let names: std::collections::HashMap<&str, &str> = monthly_pay_groups
+                    .iter()
+                    .map(|group| (group.id.as_str(), group.name.as_str()))
+                    .collect();
+                pay_rows
+                    .iter()
+                    .map(|row| {
+                        let pay_group_id: String = row.try_get("pay_group_id")?;
+                        Ok(WorkspacePayDefault {
+                            position_id: row.try_get("position_id")?,
+                            version: row.try_get("version")?,
+                            pay_group_name: names
+                                .get(pay_group_id.as_str())
+                                .unwrap_or(&"")
+                                .to_string(),
+                            pay_group_id,
+                            currency: row.try_get("currency")?,
+                            monthly_amount_minor: row.try_get("monthly_amount_minor")?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, Error>>()?
+            } else {
+                Vec::new()
+            };
+            let leave_rows = sqlx::query(LEAVE_DEFAULTS_SQL)
+                .bind(actor.company_id.as_str())
+                .fetch_all(&mut *self.connection)
+                .await?;
+            if leave_rows.len() > 100 {
+                return Err(unavailable().into());
+            }
+            let leave = leave_rows
+                .iter()
+                .map(|row| {
+                    Ok(WorkspaceLeaveDefault {
+                        level_id: row.try_get("level_id")?,
+                        version: row.try_get("version")?,
+                        policy_version_id: row.try_get("policy_version_id")?,
+                        name: row.try_get("name")?,
+                        effective_from: row.try_get("effective_from")?,
+                        annual_days: row.try_get("annual_days")?,
+                        sick_days: row.try_get("sick_days")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            let spending_template = if can_manage {
+                let row = sqlx::query(SPENDING_TEMPLATE_SQL)
+                    .bind(actor.company_id.as_str())
+                    .fetch_optional(&mut *self.connection)
+                    .await?;
+                match row {
+                    Some(row) => {
+                        let raw: String = row.try_get("exceptions_json")?;
+                        let exceptions =
+                            serde_json::from_str::<Vec<Value>>(&raw).map_err(|_| unavailable())?;
+                        Some(WorkspaceSpendingTemplate {
+                            version: row.try_get("version")?,
+                            exceptions,
+                            reason: row.try_get("reason")?,
+                        })
+                    }
+                    None => Some(WorkspaceSpendingTemplate {
+                        version: 1,
+                        exceptions: Vec::new(),
+                        reason: SPENDING_TEMPLATE_DEFAULT_REASON.to_owned(),
+                    }),
+                }
+            } else {
+                None
+            };
             Ok(OrganizationWorkspace {
                 nodes,
                 positions,
@@ -1437,6 +1673,10 @@ impl OrganizationNodeRepository for PgOrganizationNodes<'_> {
                 can_manage: actor.can_manage(),
                 can_manage_units,
                 can_manage_spending,
+                people,
+                defaults: WorkspaceDefaults { pay, leave },
+                monthly_pay_groups,
+                spending_template,
             })
         })
     }

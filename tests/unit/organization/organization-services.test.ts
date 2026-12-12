@@ -200,6 +200,68 @@ const workspacePayload = {
     canManage: true,
     canManageUnits: true,
     canManageSpending: true,
+    people: [
+      {
+        person_id: "person-1",
+        user_id: "user-1",
+        legal_name: "Person One",
+        email: null,
+        engagement_id: "engagement-1",
+        engagement_version: 1,
+        person_version: 1,
+        company_id: "company",
+        branch_id: "branch",
+        department_id: null,
+        position_id: "position-branch",
+        manager_person_id: null,
+        level_id: "level-1",
+        level_number: 1,
+        level_name: "CEO",
+        status: "active",
+        person_status: "active",
+        start_date: "2026-01-01",
+        end_date: null,
+        job_title: "CEO",
+        issues: [],
+      },
+    ],
+    defaults: {
+      pay: [
+        {
+          position_id: "position-branch",
+          version: 1,
+          pay_group_id: "pay-group",
+          currency: "THB",
+          monthly_amount_minor: 120000,
+          pay_group_name: "Monthly",
+        },
+      ],
+      leave: [
+        {
+          level_id: "level-1",
+          version: 2,
+          policy_version_id: "policy-1",
+          name: "Standard",
+          effective_from: "2026-01-01",
+          annual_days: 7,
+          sick_days: null,
+        },
+      ],
+    },
+    monthlyPayGroups: [{ id: "pay-group", name: "Monthly", currency: "THB" }],
+    spendingTemplate: {
+      version: 2,
+      exceptions: [
+        {
+          positionId: "position-branch",
+          requestKind: null,
+          action: "named_supervisor",
+          supervisorUserId: "user-1",
+          reason: "Director approves",
+        },
+      ],
+      reason: "Standard routing",
+    },
   },
 };
 
@@ -242,6 +304,11 @@ describe("Native organization transport", () => {
     expect(data.templates[0]).toMatchObject({ id: "template-company", version: 1 });
     expect(data.canManageSpending).toBe(true);
     expect(data.canManageUnits).toBe(true);
+    expect(data.people[0]).toMatchObject({ person_id: "person-1", legal_name: "Person One" });
+    expect(data.defaults.pay[0]).toMatchObject({ position_id: "position-branch", pay_group_name: "Monthly" });
+    expect(data.defaults.leave[0]).toMatchObject({ level_id: "level-1", annual_days: 7, sick_days: null });
+    expect(data.monthlyPayGroups).toEqual([{ id: "pay-group", name: "Monthly", currency: "THB" }]);
+    expect(data.spendingTemplate).toMatchObject({ version: 2, reason: "Standard routing" });
     expect(transport).toHaveBeenCalledWith(
       "GET",
       expect.objectContaining({ pathname: "/api/v1/holdings/acme/people/organization" }),
@@ -312,6 +379,38 @@ describe("Native organization transport", () => {
     });
   });
 
+  it("composes the native-only overview from the workspace payload when no retained projection is given", async () => {
+    const native = await createNativeOrganizationClient(nativeConfig, nativeTransport(workspacePayload)).workspace(
+      nativeHeaders,
+      nativeActor,
+      "",
+    );
+    const overview = nativeOrganizationOverview(native);
+    expect(overview.people).toMatchObject([{ person_id: "person-1", legal_name: "Person One" }]);
+    expect(overview.defaults?.pay).toMatchObject([{ position_id: "position-branch", pay_group_name: "Monthly" }]);
+    // Null sick days in the wire payload map to the declared numeric shape.
+    expect(overview.defaults?.leave).toEqual([
+      {
+        level_id: "level-1",
+        version: 2,
+        policy_version_id: "policy-1",
+        name: "Standard",
+        effective_from: "2026-01-01",
+        annual_days: 7,
+        sick_days: 0,
+      },
+    ]);
+    expect(overview.monthlyPayGroups).toEqual([{ id: "pay-group", name: "Monthly", currency: "THB" }]);
+    expect(overview.spendingTemplate).toMatchObject({ version: 2, reason: "Standard routing" });
+    // A manager without Organization authority receives no template at all.
+    const noTemplate = nativeOrganizationOverview({
+      ...native,
+      spendingTemplate: null,
+    });
+    expect(noTemplate.spendingTemplate).toBeUndefined();
+    expect("spendingTemplate" in noTemplate).toBe(false);
+  });
+
   it("accepts a retained command receipt and maps a stale native conflict to the route error contract", async () => {
     const command = createNativeOrganizationClient(
       nativeConfig,
@@ -347,6 +446,32 @@ describe("Native organization transport", () => {
       nativeTransport({ data: { ...workspacePayload.data, canManageSpending: "yes" } }),
     );
     await expect(badSpendingFlag.workspace(nativeHeaders, nativeActor, "")).rejects.toMatchObject({
+      code: "NATIVE_ORGANIZATION_RESPONSE_INVALID",
+    });
+    const badPeople = createNativeOrganizationClient(
+      nativeConfig,
+      nativeTransport({ data: { ...workspacePayload.data, people: [{ person_id: "person-1" }] } }),
+    );
+    await expect(badPeople.workspace(nativeHeaders, nativeActor, "")).rejects.toMatchObject({
+      code: "NATIVE_ORGANIZATION_RESPONSE_INVALID",
+    });
+    const badDefaults = createNativeOrganizationClient(
+      nativeConfig,
+      nativeTransport({
+        data: {
+          ...workspacePayload.data,
+          defaults: { pay: [{ position_id: "position-branch" }], leave: [] },
+        },
+      }),
+    );
+    await expect(badDefaults.workspace(nativeHeaders, nativeActor, "")).rejects.toMatchObject({
+      code: "NATIVE_ORGANIZATION_RESPONSE_INVALID",
+    });
+    const missingSpendingTemplate = createNativeOrganizationClient(
+      nativeConfig,
+      nativeTransport({ data: { ...workspacePayload.data, spendingTemplate: undefined } }),
+    );
+    await expect(missingSpendingTemplate.workspace(nativeHeaders, nativeActor, "")).rejects.toMatchObject({
       code: "NATIVE_ORGANIZATION_RESPONSE_INVALID",
     });
     const wrongHost = createNativeOrganizationClient(nativeConfig, nativeTransport(workspacePayload));

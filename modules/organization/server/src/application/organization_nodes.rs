@@ -3,6 +3,7 @@
 //! The repository supplies current sources and owns the transaction; this
 //! layer keeps the retained command order, optimistic version checks,
 //! independent review and relocation fences. It never opens a transaction.
+use crate::domain::access::{AccessPerson, AccessPosition, reporting_issues};
 use crate::domain::organization_nodes::{
     ChangeFilters, NodeChangeAction, NodeChangeInput, NodeChangeState, NodeDecisionInput,
     NodeImpact, NodeLifecycleKind, NodeReviewDecision, NodeStatus, OrganizationActor,
@@ -12,6 +13,7 @@ use crate::domain::organization_nodes::{
     validate_reserved_draft, validate_review_before_apply, validate_review_state,
     validate_target_facts,
 };
+use crate::domain::position::manager_issues;
 use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, HoldingId, RecordId, UserId};
 use serde::Serialize;
 use serde_json::Value;
@@ -193,6 +195,105 @@ pub struct WorkspaceTemplate {
     pub positions: Vec<Value>,
 }
 
+/// Retained roster person row. The workspace serializes the exact
+/// `OrganizationPerson` wire shape the access projection already carries.
+pub type WorkspacePerson = AccessPerson;
+
+/// Retained `defaults.pay` row (latest position pay default with its
+/// monthly pay-group name, `''` when the group is outside the monthly set).
+#[derive(Clone, Debug, Serialize)]
+pub struct WorkspacePayDefault {
+    pub position_id: String,
+    pub version: i64,
+    pub pay_group_id: String,
+    pub currency: String,
+    pub monthly_amount_minor: i64,
+    pub pay_group_name: String,
+}
+
+/// Retained `defaults.leave` row. Annual/sick days stay nullable: a policy
+/// without that rule type yields no `max()` in the retained catalog read.
+#[derive(Clone, Debug, Serialize)]
+pub struct WorkspaceLeaveDefault {
+    pub level_id: String,
+    pub version: i64,
+    pub policy_version_id: String,
+    pub name: String,
+    pub effective_from: String,
+    pub annual_days: Option<f64>,
+    pub sick_days: Option<f64>,
+}
+
+/// Retained staff-default catalog: leave defaults always, pay defaults only
+/// for actors who may see default pay.
+#[derive(Clone, Debug, Serialize)]
+pub struct WorkspaceDefaults {
+    pub pay: Vec<WorkspacePayDefault>,
+    pub leave: Vec<WorkspaceLeaveDefault>,
+}
+
+/// Retained active monthly pay-group option.
+#[derive(Clone, Debug, Serialize)]
+pub struct WorkspaceMonthlyPayGroup {
+    pub id: String,
+    pub name: String,
+    pub currency: String,
+}
+
+/// Retained spending-approval template read. Present only for actors who
+/// may manage Organization; the Company default row is synthesized when no
+/// template has been saved, exactly as the retained read does.
+#[derive(Clone, Debug, Serialize)]
+pub struct WorkspaceSpendingTemplate {
+    pub version: i64,
+    pub exceptions: Vec<Value>,
+    pub reason: String,
+}
+
+/// Project the retained overview people: the actor's branch/department
+/// window, HR-detail redaction without `people.manage`, then reporting
+/// issues over the full roster plus the manager-grant issue. Issue
+/// computation always sees the unredacted source rows.
+pub fn project_workspace_people(
+    people: Vec<AccessPerson>,
+    positions: &[AccessPosition],
+    grants: &[crate::domain::position::PositionManagerGrant],
+    can_manage: bool,
+    can_read_hr_details: bool,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    today: &str,
+) -> Vec<AccessPerson> {
+    let visible = |person: &AccessPerson| {
+        branch_id.is_none_or(|branch| person.branch_id.as_deref() == Some(branch))
+            && department_id
+                .is_none_or(|department| person.department_id.as_deref() == Some(department))
+    };
+    people
+        .iter()
+        .filter(|person| visible(person))
+        .map(|person| {
+            let mut projected = person.clone();
+            if !can_read_hr_details {
+                projected.email = None;
+                projected.start_date = String::new();
+                projected.end_date = None;
+            }
+            let mut issues = reporting_issues(person, &people, positions, today);
+            issues.extend(manager_issues(
+                person,
+                &people,
+                grants,
+                can_manage,
+                branch_id,
+                department_id,
+            ));
+            projected.issues = issues;
+            projected
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganizationWorkspace {
@@ -208,6 +309,10 @@ pub struct OrganizationWorkspace {
     pub can_manage: bool,
     pub can_manage_units: bool,
     pub can_manage_spending: bool,
+    pub people: Vec<WorkspacePerson>,
+    pub defaults: WorkspaceDefaults,
+    pub monthly_pay_groups: Vec<WorkspaceMonthlyPayGroup>,
+    pub spending_template: Option<WorkspaceSpendingTemplate>,
 }
 
 #[derive(Clone, Debug, Serialize)]

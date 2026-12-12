@@ -6,8 +6,10 @@ import type {
   OrganizationNode,
   OrganizationNodeChange,
   OrganizationOverview,
+  OrganizationPerson,
   OrganizationPosition,
 } from '../../lib/organization-domain';
+import type { SpendingTemplate } from '@erpx/platform-shared-ui/lib/spending';
 import type {
   PositionMoveInput,
   PositionMovePreview,
@@ -63,6 +65,30 @@ export type NativeOrganizationTemplate = {
   version: number;
   positions: Row[];
 };
+export type NativeOrganizationPayDefault = {
+  position_id: string;
+  version: number;
+  pay_group_id: string;
+  currency: string;
+  monthly_amount_minor: number;
+  pay_group_name: string;
+};
+/** `annual_days`/`sick_days` are null when the level policy has no rule of
+ * that type; the retained catalog read surfaces the same null. */
+export type NativeOrganizationLeaveDefault = {
+  level_id: string;
+  version: number;
+  policy_version_id: string;
+  name: string;
+  effective_from: string;
+  annual_days: number | null;
+  sick_days: number | null;
+};
+export type NativeOrganizationDefaults = {
+  pay: NativeOrganizationPayDefault[];
+  leave: NativeOrganizationLeaveDefault[];
+};
+export type NativeMonthlyPayGroup = { id: string; name: string; currency: string };
 export type NativeOrganizationWorkspace = {
   nodes: Row[];
   positions: NativeOrganizationPosition[];
@@ -76,6 +102,11 @@ export type NativeOrganizationWorkspace = {
   canManage: boolean;
   canManageUnits: boolean;
   canManageSpending: boolean;
+  people: OrganizationPerson[];
+  defaults: NativeOrganizationDefaults;
+  monthlyPayGroups: NativeMonthlyPayGroup[];
+  /** Null unless the actor may manage Organization (retained parity). */
+  spendingTemplate: SpendingTemplate | null;
 };
 
 export class NativeOrganizationError extends Error {
@@ -102,6 +133,8 @@ const identifier = (value: unknown): value is string =>
   text(value, 200) && value.length > 0 && !/[\s/\\]/.test(value);
 const integer = (value: unknown, min = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
+const amount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const optionalText = (value: unknown, max = 4096) => value === null || text(value, max);
 const nullableIdentifier = (value: unknown): value is string | null => value === null || identifier(value);
 const flag = (value: unknown): value is number => value === 0 || value === 1;
@@ -147,6 +180,93 @@ function template(value: unknown): value is NativeOrganizationTemplate {
     Array.isArray(value.positions) &&
     value.positions.length <= 100 &&
     value.positions.every(record)
+  );
+}
+
+function payDefault(value: unknown): value is NativeOrganizationPayDefault {
+  return (
+    exact(value, [
+      'position_id',
+      'version',
+      'pay_group_id',
+      'currency',
+      'monthly_amount_minor',
+      'pay_group_name',
+    ]) &&
+    identifier(value.position_id) &&
+    integer(value.version, 1) &&
+    identifier(value.pay_group_id) &&
+    text(value.currency, 16) &&
+    integer(value.monthly_amount_minor, 0) &&
+    text(value.pay_group_name, 256)
+  );
+}
+
+function leaveDefault(value: unknown): value is NativeOrganizationLeaveDefault {
+  return (
+    exact(value, [
+      'level_id',
+      'version',
+      'policy_version_id',
+      'name',
+      'effective_from',
+      'annual_days',
+      'sick_days',
+    ]) &&
+    identifier(value.level_id) &&
+    integer(value.version, 1) &&
+    identifier(value.policy_version_id) &&
+    text(value.name, 200) &&
+    text(value.effective_from, 20) &&
+    (value.annual_days === null || amount(value.annual_days)) &&
+    (value.sick_days === null || amount(value.sick_days))
+  );
+}
+
+function defaultsValue(value: unknown): value is NativeOrganizationDefaults {
+  return (
+    exact(value, ['pay', 'leave']) &&
+    Array.isArray(value.pay) &&
+    value.pay.length <= 4000 &&
+    value.pay.every(payDefault) &&
+    Array.isArray(value.leave) &&
+    value.leave.length <= 100 &&
+    value.leave.every(leaveDefault)
+  );
+}
+
+function monthlyPayGroup(value: unknown): value is NativeMonthlyPayGroup {
+  return (
+    exact(value, ['id', 'name', 'currency']) &&
+    identifier(value.id) &&
+    text(value.name, 256) &&
+    text(value.currency, 16)
+  );
+}
+
+function spendingTemplateValue(value: unknown): value is SpendingTemplate {
+  return (
+    exact(value, ['version', 'exceptions', 'reason']) &&
+    integer(value.version, 1) &&
+    text(value.reason, 1000) &&
+    Array.isArray(value.exceptions) &&
+    value.exceptions.length <= 100 &&
+    value.exceptions.every(
+      (exception) =>
+        exact(exception, [
+          'positionId',
+          'requestKind',
+          'action',
+          'supervisorUserId',
+          'reason',
+        ]) &&
+        nullableIdentifier(exception.positionId) &&
+        (exception.requestKind === null ||
+          ['expense', 'purchase', 'payment'].includes(String(exception.requestKind))) &&
+        ['skip_supervisor', 'named_supervisor'].includes(String(exception.action)) &&
+        nullableIdentifier(exception.supervisorUserId) &&
+        text(exception.reason, 1000),
+    )
   );
 }
 
@@ -309,6 +429,10 @@ function workspace(value: unknown): NativeOrganizationWorkspace {
       'canManage',
       'canManageUnits',
       'canManageSpending',
+      'people',
+      'defaults',
+      'monthlyPayGroups',
+      'spendingTemplate',
     ])
   )
     return failure('NATIVE_ORGANIZATION_RESPONSE_INVALID');
@@ -372,7 +496,15 @@ function workspace(value: unknown): NativeOrganizationWorkspace {
     !identifier(data.actorId) ||
     typeof data.canManage !== 'boolean' ||
     typeof data.canManageUnits !== 'boolean' ||
-    typeof data.canManageSpending !== 'boolean'
+    typeof data.canManageSpending !== 'boolean' ||
+    !Array.isArray(data.people) ||
+    data.people.length > 4000 ||
+    !data.people.every(accessPerson) ||
+    !defaultsValue(data.defaults) ||
+    !Array.isArray(data.monthlyPayGroups) ||
+    data.monthlyPayGroups.length > 4000 ||
+    !data.monthlyPayGroups.every(monthlyPayGroup) ||
+    !(data.spendingTemplate === null || spendingTemplateValue(data.spendingTemplate))
   )
     return failure('NATIVE_ORGANIZATION_RESPONSE_INVALID');
   return {
@@ -388,6 +520,10 @@ function workspace(value: unknown): NativeOrganizationWorkspace {
     canManage: data.canManage as boolean,
     canManageUnits: data.canManageUnits as boolean,
     canManageSpending: data.canManageSpending as boolean,
+    people: data.people as OrganizationPerson[],
+    defaults: data.defaults as NativeOrganizationDefaults,
+    monthlyPayGroups: data.monthlyPayGroups as NativeMonthlyPayGroup[],
+    spendingTemplate: data.spendingTemplate as SpendingTemplate | null,
   };
 }
 
@@ -708,19 +844,35 @@ export type NativePositionMoveReceipt = Readonly<{
   effectiveAt?: number;
 }>;
 
-/** Compose the page GET from native Organization-owned facts and the retained
- * People projection. Roster/manager-grant/pay-group defaults still come from
- * their existing owner ports; no Organization SQL reads them directly. */
+/** Compose the page GET overview. Two explicit modes:
+ *
+ * - Retained mode (second argument present): people/defaults/monthly pay
+ *   groups/spending template come from the retained projection exactly as
+ *   before; undefined retained fields stay omitted. Existing hybrid
+ *   callers (the People route and the page composition in
+ *   `lib/native-organization`) keep this behavior unchanged.
+ * - Native-only mode (second argument omitted): all four fields come from
+ *   the native workspace payload. A null native spending template (actor
+ *   may not manage Organization) stays omitted, and null leave days map to
+ *   0 to match the declared `OrganizationOverview` leave shape. */
 export function nativeOrganizationOverview(
   native: NativeOrganizationWorkspace,
-  retained: Pick<
+  retained?: Pick<
     OrganizationOverview,
     'people' | 'defaults' | 'monthlyPayGroups' | 'spendingTemplate'
   >,
 ): OrganizationOverview {
+  const nativeDefaults: NonNullable<OrganizationOverview['defaults']> = {
+    pay: native.defaults.pay,
+    leave: native.defaults.leave.map((entry) => ({
+      ...entry,
+      annual_days: entry.annual_days ?? 0,
+      sick_days: entry.sick_days ?? 0,
+    })),
+  };
   return {
     positions: native.positions as unknown as OrganizationPosition[],
-    people: retained.people,
+    people: retained?.people ?? native.people,
     nodes: native.nodes as unknown as OrganizationNode[],
     levels: native.levels,
     templates: native.templates as unknown as OrganizationOverview['templates'],
@@ -732,13 +884,23 @@ export function nativeOrganizationOverview(
     authorizedChannelNodes: native.authorizedChannelNodes,
     channels: native.channels as unknown as NonNullable<OrganizationOverview['channels']>,
     canManageSpending: native.canManageSpending,
-    ...(retained.defaults === undefined ? {} : { defaults: retained.defaults }),
-    ...(retained.monthlyPayGroups === undefined
-      ? {}
-      : { monthlyPayGroups: retained.monthlyPayGroups }),
-    ...(retained.spendingTemplate === undefined
-      ? {}
-      : { spendingTemplate: retained.spendingTemplate }),
+    ...(retained
+      ? retained.defaults === undefined
+        ? {}
+        : { defaults: retained.defaults }
+      : { defaults: nativeDefaults }),
+    ...(retained
+      ? retained.monthlyPayGroups === undefined
+        ? {}
+        : { monthlyPayGroups: retained.monthlyPayGroups }
+      : { monthlyPayGroups: native.monthlyPayGroups }),
+    ...(retained
+      ? retained.spendingTemplate === undefined
+        ? {}
+        : { spendingTemplate: retained.spendingTemplate }
+      : native.spendingTemplate === null
+        ? {}
+        : { spendingTemplate: native.spendingTemplate }),
   };
 }
 
