@@ -10,7 +10,7 @@
 //! to the backend like the TS route (`savePushPreferences`); backends that
 //! do not own it keep the fail-closed trait default.
 use crate::adapters::http_ingress::{
-    BODY_LIMIT, bounded, error_response, json_body, unique_header, valid_origin,
+    BODY_LIMIT, bounded, error_response, unique_header, valid_origin,
 };
 use crate::application::push_session::{
     RegisterPushReceipt, RemovePushReceipt, SavePushPreferencesReceipt,
@@ -192,7 +192,17 @@ pub async fn register(
     let result = async {
         let target = target(&state, &headers, &slug)?.clone();
         check_origin(&target, &headers)?;
-        let raw = json_body(request).await?;
+        // Bounded parse with the shared ingress codes, but no object
+        // requirement: the TS route dispatched on `input?.action`, so any
+        // non-object JSON falls through to INVALID_PUSH_ACTION below.
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| {
+                BusinessError::invalid("INPUT_TOO_LARGE", "Shorten the content before saving.")
+            })?;
+        let raw: Value = serde_json::from_slice(&bytes).map_err(|_| {
+            BusinessError::invalid("INVALID_JSON", "Provide a valid collaboration command.")
+        })?;
         match raw.get("action").and_then(Value::as_str) {
             Some("subscribe") => {
                 let subscription = raw.get("subscription").cloned().unwrap_or(Value::Null);
@@ -323,14 +333,15 @@ mod tests {
             request: PushSessionRegisterRequest<'a>,
         ) -> PushSessionHttpFuture<'a, RegisterPushReceipt> {
             self.calls.lock().unwrap().push(format!(
-                "register:{}:{}:{}",
+                "register:{}:{}:{}:{}",
                 request.host,
                 request.holding_slug,
                 request
                     .subscription
                     .get("endpoint")
                     .and_then(Value::as_str)
-                    .unwrap_or("null")
+                    .unwrap_or("null"),
+                request.front_company_slug.unwrap_or("<none>")
             ));
             let failure = self.failure.clone();
             Box::pin(async move { failure.map_or(Ok(RegisterPushReceipt { enabled: true }), Err) })
@@ -373,9 +384,9 @@ mod tests {
                     .unwrap_or_else(|| "null".into())
             ));
             let failure = self.failure.clone();
-            Box::pin(async move {
-                failure.map_or(Ok(SavePushPreferencesReceipt { saved: true }), Err)
-            })
+            Box::pin(
+                async move { failure.map_or(Ok(SavePushPreferencesReceipt { saved: true }), Err) },
+            )
         }
     }
 
@@ -506,7 +517,7 @@ mod tests {
         assert_eq!(
             *backend.calls.lock().unwrap(),
             [
-                "register:acme.example.test:acme:https://fcm.googleapis.com/fcm/send/x",
+                "register:acme.example.test:acme:https://fcm.googleapis.com/fcm/send/x:<none>",
                 "preferences:acme:true"
             ],
             "only the valid subscribe and preferences calls reach the backend"
@@ -664,5 +675,431 @@ mod tests {
         assert_eq!(value["error"]["code"], "NATIVE_PUSH_SESSION_UNAVAILABLE");
         let _ = json!({"x": 1});
         let _ = HeaderValue::from_static("x");
+    }
+
+    const FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use this workspace's own origin.");
+    const ACTION: (&str, &str) = ("INVALID_PUSH_ACTION", "Choose a push settings action.");
+    const REQUEST_INVALID: (&str, &str) = (
+        "COLLABORATION_REQUEST_INVALID",
+        "Use one unambiguous request header value.",
+    );
+    const INVALID_JSON: (&str, &str) = ("INVALID_JSON", "Provide a valid collaboration command.");
+    const TOO_LARGE: (&str, &str) = ("INPUT_TOO_LARGE", "Shorten the content before saving.");
+    const UNAVAILABLE: (&str, &str) = (
+        "NATIVE_PUSH_SESSION_UNAVAILABLE",
+        "A native push session operation is not available.",
+    );
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    async fn raw(response: Response) -> (StatusCode, String, HeaderMap) {
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap(), headers)
+    }
+
+    fn assert_success(response: &HeaderMap, expected_bytes: &str, text: &str) {
+        assert_eq!(text, expected_bytes);
+        assert_eq!(response["content-type"], "application/json");
+        assert_eq!(response["cache-control"], "private, no-store");
+        assert_eq!(response["referrer-policy"], "no-referrer");
+        assert_eq!(response["x-content-type-options"], "nosniff");
+    }
+
+    fn assert_error(
+        headers: &HeaderMap,
+        text: &str,
+        status: StatusCode,
+        expected_status: StatusCode,
+        error: (&str, &str),
+    ) {
+        assert_eq!(status, expected_status);
+        assert_eq!(text, exact_error(error.0, error.1));
+        assert_eq!(headers["content-type"], "application/json");
+        assert!(!headers.contains_key("cache-control"));
+    }
+
+    fn raw_request(method: &str, path_headers: &[(&str, &str)], body: String) -> Request {
+        let mut builder = Request::builder().method(method);
+        for (name, value) in path_headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn successes_are_exact_bytes_with_secured_headers() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(backend.clone());
+        let good = "https://acme.example.test";
+
+        let (status, text, headers) = raw(
+            register(
+                State(st.clone()),
+                Path("acme".into()),
+                request(
+                    "POST",
+                    r#"{"action":"subscribe","subscription":{"endpoint":"https://fcm.googleapis.com/fcm/send/x"}}"#,
+                    Some(good),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_success(&headers, r#"{"data":{"enabled":true}}"#, &text);
+
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("acme".into()),
+            request(
+                "POST",
+                r#"{"action":"preferences","preferences":{"work":true}}"#,
+                Some(good),
+            ),
+        )
+        .await)
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_success(&headers, r#"{"data":{"saved":true}}"#, &text);
+
+        let (status, text, headers) = raw(remove_device(
+            State(st.clone()),
+            Path("acme".into()),
+            request("DELETE", "{}", Some(good)),
+        )
+        .await)
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_success(&headers, r#"{"data":{"removed":true}}"#, &text);
+
+        let (status, text, headers) = raw(remove_current_session(
+            State(st.clone()),
+            Path("acme".into()),
+            request("DELETE", "", Some(good)),
+        )
+        .await)
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_success(&headers, r#"{"data":{"removed":true}}"#, &text);
+    }
+
+    #[tokio::test]
+    async fn register_rejections_are_exact_and_never_reach_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(backend.clone());
+        let good = "https://acme.example.test";
+        let subscribe = r#"{"action":"subscribe","subscription":{"endpoint":"https://fcm.googleapis.com/fcm/send/x"}}"#;
+
+        let rejected = |status: StatusCode,
+                        text: String,
+                        headers: HeaderMap,
+                        expected: StatusCode,
+                        error: (&str, &str)| {
+            assert_error(&headers, &text, status, expected, error);
+            assert!(backend.calls.lock().unwrap().is_empty());
+        };
+
+        // Foreign and absent Origin are the TS 403 before any body reading.
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("acme".into()),
+            request("POST", subscribe, Some("https://evil.test")),
+        )
+        .await)
+        .await;
+        rejected(status, text, headers, StatusCode::FORBIDDEN, ORIGIN);
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("acme".into()),
+            request("POST", subscribe, None),
+        )
+        .await)
+        .await;
+        rejected(status, text, headers, StatusCode::FORBIDDEN, ORIGIN);
+
+        // Unregistered slug and missing Host are the stable 404.
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("missing".into()),
+            request("POST", subscribe, Some(good)),
+        )
+        .await)
+        .await;
+        rejected(status, text, headers, StatusCode::NOT_FOUND, FOUND);
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("acme".into()),
+            raw_request(
+                "POST",
+                &[("origin", good), ("content-type", "application/json")],
+                subscribe.to_owned(),
+            ),
+        )
+        .await)
+        .await;
+        rejected(status, text, headers, StatusCode::NOT_FOUND, FOUND);
+
+        // Duplicate Origin is ambiguous ingress, never a backend call.
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("acme".into()),
+            raw_request(
+                "POST",
+                &[
+                    ("host", "acme.example.test"),
+                    ("origin", good),
+                    ("origin", good),
+                    ("content-type", "application/json"),
+                ],
+                subscribe.to_owned(),
+            ),
+        )
+        .await)
+        .await;
+        rejected(
+            status,
+            text,
+            headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+
+        // TS dispatched on `input?.action`: unknown, non-string and every
+        // non-object JSON value are INVALID_PUSH_ACTION, not input errors.
+        for text_body in [
+            r#"{"action":"unsubscribe"}"#,
+            r#"{"action":42}"#,
+            r#"{}"#,
+            "[]",
+            r#""subscribe""#,
+            "42",
+            "null",
+            "true",
+        ] {
+            let (status, text, headers) = raw(register(
+                State(st.clone()),
+                Path("acme".into()),
+                request("POST", text_body, Some(good)),
+            )
+            .await)
+            .await;
+            rejected(
+                status,
+                text,
+                headers,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ACTION,
+            );
+        }
+
+        // Unparseable and empty bodies keep the bounded-ingress 422 codes.
+        for text_body in ["not json", ""] {
+            let (status, text, headers) = raw(register(
+                State(st.clone()),
+                Path("acme".into()),
+                request("POST", text_body, Some(good)),
+            )
+            .await)
+            .await;
+            rejected(
+                status,
+                text,
+                headers,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                INVALID_JSON,
+            );
+        }
+
+        let oversized = "a".repeat(192_001);
+        let (status, text, headers) = raw(register(
+            State(st.clone()),
+            Path("acme".into()),
+            request("POST", &oversized, Some(good)),
+        )
+        .await)
+        .await;
+        rejected(
+            status,
+            text,
+            headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            TOO_LARGE,
+        );
+    }
+
+    #[tokio::test]
+    async fn register_passes_front_company_slug_fact_verbatim() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(backend.clone());
+        let good = "https://acme.example.test";
+
+        let (status, _) = body(
+            register(
+                State(st.clone()),
+                Path("acme".into()),
+                request(
+                    "POST",
+                    r#"{"action":"subscribe","subscription":{},"frontCompanySlug":"front-co"}"#,
+                    Some(good),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        // A non-string slug reaches the backend as no slug; the front-host
+        // gate in the backend owns INVALID_FRONT_COMPANY.
+        let (status, _) = body(
+            register(
+                State(st.clone()),
+                Path("acme".into()),
+                request(
+                    "POST",
+                    r#"{"action":"subscribe","subscription":{},"frontCompanySlug":42}"#,
+                    Some(good),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            *backend.calls.lock().unwrap(),
+            [
+                "register:acme.example.test:acme:null:front-co",
+                "register:acme.example.test:acme:null:<none>"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn remove_rejections_are_exact_and_never_reach_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let st = state(backend.clone());
+        let good = "https://acme.example.test";
+
+        let (status, text, headers) = raw(remove_device(
+            State(st.clone()),
+            Path("acme".into()),
+            request("DELETE", "{}", None),
+        )
+        .await)
+        .await;
+        assert_error(&headers, &text, status, StatusCode::FORBIDDEN, ORIGIN);
+        assert!(backend.calls.lock().unwrap().is_empty());
+
+        let (status, text, headers) = raw(remove_device(
+            State(st.clone()),
+            Path("missing".into()),
+            request("DELETE", "{}", Some(good)),
+        )
+        .await)
+        .await;
+        assert_error(&headers, &text, status, StatusCode::NOT_FOUND, FOUND);
+        assert!(backend.calls.lock().unwrap().is_empty());
+
+        // Current-session cleanup owns origin precedence in the backend;
+        // only ambiguous ingress is rejected at this layer.
+        let (status, text, headers) = raw(remove_current_session(
+            State(st.clone()),
+            Path("acme".into()),
+            raw_request(
+                "DELETE",
+                &[
+                    ("host", "acme.example.test"),
+                    ("origin", "https://evil.test"),
+                    ("origin", "https://evil.test"),
+                ],
+                String::new(),
+            ),
+        )
+        .await)
+        .await;
+        assert_error(
+            &headers,
+            &text,
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        assert!(backend.calls.lock().unwrap().is_empty());
+
+        let (status, text, headers) = raw(remove_current_session(
+            State(st.clone()),
+            Path("acme".into()),
+            request("DELETE", "", None),
+        )
+        .await)
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_success(&headers, r#"{"data":{"removed":true}}"#, &text);
+        assert_eq!(
+            *backend.calls.lock().unwrap(),
+            ["current:<none>:https://acme.example.test"]
+        );
+    }
+
+    #[tokio::test]
+    async fn unwired_and_backend_errors_are_exact_bytes() {
+        struct Bare;
+        impl PushSessionHttpBackend for Bare {}
+        let bare: Arc<dyn PushSessionHttpBackend> = Arc::new(Bare);
+        let bare_state = Arc::new(PushSessionHttpState {
+            targets: BTreeMap::from([(
+                ("acme.example.test".into(), "acme".into()),
+                PushSessionHttpTarget {
+                    host: "acme.example.test".into(),
+                    holding_slug: "acme".into(),
+                    origin: "https://acme.example.test".into(),
+                    backend: bare,
+                },
+            )]),
+        });
+        let (status, text, headers) = raw(register(
+            State(bare_state),
+            Path("acme".into()),
+            request(
+                "POST",
+                r#"{"action":"subscribe","subscription":{}}"#,
+                Some("https://acme.example.test"),
+            ),
+        )
+        .await)
+        .await;
+        assert_error(
+            &headers,
+            &text,
+            status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            UNAVAILABLE,
+        );
+
+        let failing = Arc::new(FakeBackend {
+            failure: Some(push_disabled()),
+            ..Default::default()
+        });
+        let (status, text, headers) = raw(remove_device(
+            State(state(failing)),
+            Path("acme".into()),
+            request("DELETE", "{}", Some("https://acme.example.test")),
+        )
+        .await)
+        .await;
+        assert_error(
+            &headers,
+            &text,
+            status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            (
+                "PUSH_DISABLED",
+                "Push is not configured. Inbox remains available.",
+            ),
+        );
     }
 }
