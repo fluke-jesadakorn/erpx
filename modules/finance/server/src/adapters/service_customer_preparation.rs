@@ -44,7 +44,7 @@ fn changed() -> Error {
     BusinessError::new(
         FailureKind::Conflict,
         "SERVICE_CUSTOMER_SOURCE_CHANGED",
-        "The original Service customer references changed.",
+        "The original Service customer, Finance reference or receipt changed before completion.",
     )
     .into()
 }
@@ -328,7 +328,7 @@ pub fn prepare_service_customer(
             return Err(BusinessError::new(
                 FailureKind::Conflict,
                 "SERVICE_CUSTOMER_CODE_EXISTS",
-                "This customer code is already in use.",
+                "This customer code is already in use. Choose a different customer code.",
             )
             .into());
         }
@@ -344,7 +344,7 @@ pub fn prepare_service_customer(
     if before.currency_scale(&party.currency)? != 2 {
         return Err(BusinessError::invalid(
             "FINANCE_CURRENCY_SCALE_UNSUPPORTED",
-            "Service customers require a current two-decimal currency.",
+            "This Finance ledger currently accepts currencies with two minor-unit decimals. Historical amounts retain their recorded scale; use a supported currency for a new document.",
         )
         .into());
     }
@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(error.code, "SERVICE_CUSTOMER_SOURCE_CHANGED");
         assert_eq!(
             error.message,
-            "The original Service customer references changed."
+            "The original Service customer, Finance reference or receipt changed before completion."
         );
     }
 
@@ -481,6 +481,11 @@ mod tests {
         let mut invalid = refs();
         invalid.image.parties[0].1 = "not-json".into();
         let error = business(invalid.customers().err().expect("must fail"));
+        assert_eq!(error.code, "SERVICE_CUSTOMER_SOURCE_CHANGED");
+        let mut codeless = refs();
+        codeless.image.parties[0].1 =
+            "{\"company_id\":\"company-1\",\"kind\":\"customer\",\"status\":\"active\",\"name\":\"Acme\",\"currency\":\"THB\"}".into();
+        let error = business(codeless.customers().err().expect("must fail"));
         assert_eq!(error.code, "SERVICE_CUSTOMER_SOURCE_CHANGED");
     }
 
@@ -549,6 +554,7 @@ mod tests {
         let refs = refs();
         assert_eq!(refs.currency_scale("JPY").expect("fixed scale"), 0);
         assert_eq!(refs.currency_scale("THB").expect("fixed scale"), 2);
+        assert_eq!(refs.currency_scale("XAU").expect("configured scale"), 2);
         let error = business(refs.currency_scale("ZZZ").err().expect("unknown"));
         assert_eq!(error.kind, FailureKind::InvalidInput);
         assert_eq!(error.code, "CURRENCY_SCALE_REQUIRED");
@@ -602,7 +608,10 @@ mod tests {
         let error = prepare_error(refs(), "party-new", jpy, 7);
         assert_eq!(error.kind, FailureKind::Conflict);
         assert_eq!(error.code, "SERVICE_CUSTOMER_CODE_EXISTS");
-        assert_eq!(error.message, "This customer code is already in use.");
+        assert_eq!(
+            error.message,
+            "This customer code is already in use. Choose a different customer code."
+        );
         let mut unknown = party("CUST-1");
         unknown.currency = "ZZZ".into();
         let error = prepare_error(refs(), "party-new", unknown, 7);
@@ -632,7 +641,7 @@ mod tests {
         assert_eq!(error.code, "FINANCE_CURRENCY_SCALE_UNSUPPORTED");
         assert_eq!(
             error.message,
-            "Service customers require a current two-decimal currency."
+            "This Finance ledger currently accepts currencies with two minor-unit decimals. Historical amounts retain their recorded scale; use a supported currency for a new document."
         );
         let mut unknown = party("NEW-1");
         unknown.currency = "ZZZ".into();
@@ -673,5 +682,29 @@ mod tests {
         assert_eq!(error.code, "SERVICE_CUSTOMER_SOURCE_CHANGED");
         let error = prepare_error(refs(), "party-new", party("NEW-1"), 9_007_199_254_740_992);
         assert_eq!(error.code, "SERVICE_CUSTOMER_SOURCE_CHANGED");
+    }
+
+    // Retained TS parses the customer input (`kind` literal) before the
+    // duplicate-code check in `withServiceCustomerCommand`.
+    #[test]
+    fn service_customer_preparation_invalid_fields_precede_duplicate_code() {
+        let mut invalid = party("CUST-1");
+        invalid.kind = "supplier".into();
+        let error = prepare_error(refs(), "party-new", invalid, 7);
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "SERVICE_CUSTOMER_INPUT_INVALID");
+        assert_eq!(error.message, "Use a valid customer input.");
+    }
+
+    // Retained TS checks the duplicate code before `run()` generates the
+    // party id; an existing-id collision is a source change only after
+    // creation. The Rust id guard therefore follows the duplicate check.
+    #[test]
+    fn service_customer_preparation_duplicate_code_precedes_identity_guards() {
+        let error = prepare_error(refs(), "party-1", party("CUST-1"), 7);
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "SERVICE_CUSTOMER_CODE_EXISTS");
+        let error = prepare_error(refs(), "cust-1", party("CUST-1"), 7);
+        assert_eq!(error.code, "SERVICE_CUSTOMER_CODE_EXISTS");
     }
 }
