@@ -345,6 +345,14 @@
     },
     {
       "method": "GET",
+      "path": "overtime-requests"
+    },
+    {
+      "method": "GET",
+      "path": "overtime-requests/{id}"
+    },
+    {
+      "method": "GET",
       "path": "expenses"
     },
     {

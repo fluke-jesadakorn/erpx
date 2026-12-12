@@ -54,6 +54,8 @@ pub mod leave_r3;
 #[cfg(feature = "private-field-api")]
 pub mod expenses_r3;
 #[cfg(feature = "private-field-api")]
+pub mod overtime_r3;
+#[cfg(feature = "private-field-api")]
 pub mod platform_layouts_r3;
 #[cfg(feature = "private-field-api")]
 pub mod private_development_api;

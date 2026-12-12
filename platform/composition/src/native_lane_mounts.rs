@@ -2751,6 +2751,10 @@ pub fn mount(
     // People & Payroll: native expenses owner routes (OC596 bridges).
     router = crate::expenses_r3::mount(router, config, pools)?;
 
+    // People & Payroll: native overtime reads (real Pg) + commands
+    // (fail-closed until the preview/command engine lands; see overtime_r3).
+    router = crate::overtime_r3::mount(router, config, pools)?;
+
     // Files R3: sanitization attestation (authority-hardened per attestation-w25.md §6).
     router = crate::attestation_r3::mount(router, config, pools)?;
 
