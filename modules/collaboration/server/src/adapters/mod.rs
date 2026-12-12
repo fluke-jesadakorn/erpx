@@ -56,6 +56,16 @@ pub(crate) mod inbox_calendar;
 
 pub(crate) mod calendar_http;
 
+pub(crate) mod calendar_read_pg;
+
+pub(crate) mod calendar_backend;
+
+pub(crate) mod calendar_actor;
+
+pub(crate) mod calendar_post_http;
+
+pub(crate) mod calendar_write_pg;
+
 pub(crate) mod inbox_crm;
 
 pub(crate) mod inbox_commerce;

@@ -24,12 +24,12 @@
 //! `canonicalDestinationLinks` rewriting belong to the backend, which must
 //! implement [`CalendarHttpBackend`]; the router never mints an actor.
 //!
-//! Writes stay with the retained TypeScript `calendarCommand` handler: its
-//! parity spans the purchase/ledger transactions and people-payroll
-//! clearance effects, which this crate cannot prove. Left on TS exactly:
+//! Writes stay with the retained TypeScript `calendarCommand` handler
+//! except Slice 1 announcements, which `crate::adapters::calendar_post_http`
+//! registers natively (see there). Left on TS exactly:
 //! `POST /calendar`, `POST /calendar/appointments`,
-//! `POST /calendar/announcements`, `POST /calendar/tasks`,
-//! `POST /calendar/shifts`. No POST route is registered here.
+//! `POST /calendar/tasks`, `POST /calendar/shifts`, and every
+//! non-announcement action on the bare route.
 use crate::adapters::http_ingress::{bounded, error_response, unique_header, valid_origin};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, Path, Request, Response, Router, State, header, routing::get,

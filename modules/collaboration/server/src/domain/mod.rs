@@ -31,3 +31,7 @@ pub(crate) mod beta_reads;
 pub(crate) mod daily_plan;
 
 pub(crate) mod executive_report;
+
+pub(crate) mod calendar_command;
+
+pub(crate) mod calendar_recurrence;

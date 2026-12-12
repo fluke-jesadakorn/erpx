@@ -34,6 +34,8 @@ pub mod inbox_http;
 
 pub mod calendar_http;
 
+pub mod calendar_post_http;
+
 pub mod inbox;
 
 pub mod operations_notification;

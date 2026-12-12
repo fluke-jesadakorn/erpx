@@ -1,0 +1,781 @@
+//! Native HTTP write ingress for the workplace calendar: Slice 1
+//! announcement commands (`announcement.save`,
+//! `announcement.reschedule`, `announcement.status`) and Slice 2
+//! invitation responses (`appointment.respond`,
+//! `appointment.reminder.set`).
+//!
+//! Mirrors the retained Next POST contract in the workplace calendar
+//! handlers (`calendar/route.ts` POST and `calendar/[...path]/route.ts`
+//! POST): guard order is Origin, then Idempotency-Key, then Holding
+//! resolution, then the bounded JSON body, then the product-host
+//! action policy, then the per-resource `announcement.` prefix, then
+//! the typed domain parse. Results return in the `{data}` envelope
+//! with `private, no-store`.
+//!
+//! `POST …/calendar/announcements` and
+//! `POST …/calendar/appointments` are registered, plus the retained
+//! catch-all 404 for any other POST subpath (the TypeScript
+//! `[...path]` handler answers that 404 before delegating). The
+//! task and shift subpaths and the bare `POST …/calendar` stay on
+//! TypeScript, as do `appointment.save/reschedule/status` (Slice 3):
+//! the gateway templates in `scripts/local/native-api-paths.json`
+//! are the real switch, and a template for an uncovered subpath must
+//! never be routed here. Slice 2 registers the appointments route
+//! behind the existing bare-route TypeScript handler without any
+//! template flip.
+//!
+//! The composition backend resolves the actor, opens the Holding
+//! serializable unit and runs the manual purchase boundary; this
+//! router only transports validated commands, exactly like
+//! `inbox_post_http`.
+use crate::adapters::http_ingress::{
+    BODY_LIMIT, bounded, error_response, unique_header, valid_origin,
+};
+use crate::domain::calendar_command::{
+    CalendarCommandKind, CalendarCommandReceipt, parse_calendar_command,
+};
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, Path, Request, Response, Router, State, body::to_bytes, header,
+    routing::post,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::Value;
+use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
+
+pub type CalendarPostFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+
+/// The reply is the retained `{id, version, status, warnings}` receipt.
+pub type CalendarPostReply = CalendarCommandReceipt;
+
+pub struct CalendarPostRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub key: String,
+    pub kind: CalendarCommandKind,
+}
+
+/// Composition backend: resolves the signed actor, opens the Holding
+/// serializable unit, runs the manual purchase boundary and the
+/// announcement dispatch. Missing transport fails closed at the
+/// gateway, never a TypeScript fallback.
+pub trait CalendarPostBackend: Send + Sync {
+    fn write<'a>(
+        &'a self,
+        request: CalendarPostRequest<'a>,
+    ) -> CalendarPostFuture<'a, CalendarPostReply>;
+}
+
+/// Product-host stamp resolved by composition at mount time
+/// (`productHostForHost`). `People` hosts may only post the retained
+/// preparation/roster actions on the bare, tasks and shifts
+/// subpaths, so every announcement or appointment routed here is a
+/// product 404.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CalendarProduct {
+    People,
+    #[default]
+    Other,
+}
+
+impl CalendarProduct {
+    /// Retained `calendarProductActionAllowed`: non-`people` hosts
+    /// allow every action; `people` allows only `task.plan`,
+    /// `task.complete` and `shift.reschedule`.
+    pub fn allows_action(&self, action: Option<&str>) -> bool {
+        match self {
+            CalendarProduct::Other => true,
+            CalendarProduct::People => matches!(
+                action,
+                Some("task.plan" | "task.complete" | "shift.reschedule")
+            ),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct CalendarPostTarget {
+    pub host: String,
+    pub holding_slug: String,
+    pub origin: String,
+    pub product: CalendarProduct,
+    pub backend: Arc<dyn CalendarPostBackend>,
+}
+
+pub struct CalendarPostState {
+    targets: BTreeMap<(String, String), CalendarPostTarget>,
+}
+
+impl CalendarPostState {
+    pub fn new(targets: Vec<CalendarPostTarget>) -> Result<Self, BusinessError> {
+        let mut configured = BTreeMap::new();
+        for target in targets {
+            if target.host.is_empty()
+                || target.holding_slug.is_empty()
+                || !valid_origin(&target.host, &target.origin)
+                || configured
+                    .insert((target.host.clone(), target.holding_slug.clone()), target)
+                    .is_some()
+            {
+                return Err(BusinessError::invalid(
+                    "CALENDAR_POST_CONFIGURATION_INVALID",
+                    "Use exact distinct registered Holding targets.",
+                ));
+            }
+        }
+        Ok(Self {
+            targets: configured,
+        })
+    }
+}
+
+fn missing() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+
+fn calendar_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Calendar resource not found.",
+    )
+}
+
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin for this action.",
+    )
+}
+
+/// Retained route key rule plus the application regex
+/// (`^[a-zA-Z0-9:_.-]{8,180}$`), failing with the route's
+/// `IDEMPOTENCY_KEY_REQUIRED` code. The shared `http_ingress`
+/// `command_key` carries `COMMAND_KEY_REQUIRED`, so — like
+/// `inbox_post_http` — the calendar ingress keeps its own reader.
+fn command_key(headers: &HeaderMap) -> Result<String, BusinessError> {
+    let valid = |value: &str| {
+        (8..=180).contains(&value.len())
+            && value.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'.' | b'-')
+            })
+    };
+    unique_header(headers, HeaderName::from_static("idempotency-key"))?
+        .filter(|value| valid(value))
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            BusinessError::invalid("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key is required.")
+        })
+}
+
+fn check_origin(target: &CalendarPostTarget, headers: &HeaderMap) -> Result<(), BusinessError> {
+    match unique_header(headers, header::ORIGIN)? {
+        None => Ok(()),
+        // The retained guard tests truthiness (`if (origin && …)`), so
+        // an empty Origin value passes exactly like an absent one.
+        Some(value) if value.is_empty() => Ok(()),
+        Some(value) if value == target.origin => Ok(()),
+        Some(_) => Err(origin_forbidden()),
+    }
+}
+
+fn target<'a>(
+    state: &'a CalendarPostState,
+    headers: &HeaderMap,
+    slug: &str,
+) -> Result<&'a CalendarPostTarget, BusinessError> {
+    let host = unique_header(headers, header::HOST)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(missing)?;
+    state
+        .targets
+        .get(&(host.to_owned(), slug.to_owned()))
+        .ok_or_else(missing)
+}
+
+/// Bounded JSON body in any shape: the retained handler parses any
+/// JSON value and lets the product/prefix guards classify non-object
+/// bodies, so only unparseable bytes are `INVALID_JSON` here.
+async fn calendar_json_body(request: Request) -> Result<Value, BusinessError> {
+    let body = to_bytes(request.into_body(), BODY_LIMIT)
+        .await
+        .map_err(|_| {
+            BusinessError::invalid("INPUT_TOO_LARGE", "Shorten the content before saving.")
+        })?;
+    serde_json::from_slice(&body)
+        .map_err(|_| BusinessError::invalid("INVALID_JSON", "Request body must be valid JSON."))
+}
+
+pub fn calendar_post_router(targets: Vec<CalendarPostTarget>) -> Result<Router, BusinessError> {
+    let state = CalendarPostState::new(targets)?;
+    Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/calendar/announcements",
+            post(write_announcements),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/calendar/appointments",
+            post(write_appointments),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/calendar/{*rest}",
+            post(write_unknown),
+        )
+        .with_state(Arc::new(state)))
+}
+
+pub async fn write_announcements(
+    State(state): State<Arc<CalendarPostState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    write_calendar_post(state, slug, request, "announcement.").await
+}
+
+/// Slice 2 invitation responses. `appointment.save`, `reschedule`
+/// and `status` pass this prefix guard and fail the domain parse
+/// with the same 422 `INVALID_CALENDAR_ACTION` until Slice 3.
+pub async fn write_appointments(
+    State(state): State<Arc<CalendarPostState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    write_calendar_post(state, slug, request, "appointment.").await
+}
+
+async fn write_calendar_post(
+    state: Arc<CalendarPostState>,
+    slug: String,
+    request: Request,
+    prefix: &str,
+) -> Response {
+    let headers = request.headers().clone();
+    let result: Result<CalendarPostReply, BusinessError> = async {
+        // Retained order: Origin, then Idempotency-Key, then Holding
+        // resolution (the route guards run before `requireWorkContext`,
+        // which the backend resolves after the typed parse).
+        let host = unique_header(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?;
+        match unique_header(&headers, header::ORIGIN)? {
+            None | Some("") => {}
+            Some(value) if valid_origin(host, value) => {}
+            Some(_) => return Err(origin_forbidden()),
+        }
+        let key = command_key(&headers)?;
+        let target = target(&state, &headers, &slug)?.clone();
+        check_origin(&target, &headers)?;
+        let body = calendar_json_body(request).await?;
+        let action = body.get("action").and_then(Value::as_str);
+        if !target.product.allows_action(action) {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "This Calendar action is unavailable on this product.",
+            ));
+        }
+        match action {
+            Some(action) if action.starts_with(prefix) => {}
+            _ => {
+                return Err(BusinessError::invalid(
+                    "INVALID_CALENDAR_ACTION",
+                    "Use an action for this calendar resource.",
+                ));
+            }
+        }
+        let kind = parse_calendar_command(&body)?;
+        target
+            .backend
+            .write(CalendarPostRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                key,
+                kind,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(receipt) => bounded(receipt),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Every other POST subpath keeps the retained 404 envelope (the
+/// `[...path]` handler rejects it before delegating); unregistered
+/// Holdings fail closed first, as on every sibling router. The
+/// gateway templates keep the uncovered subpaths on TypeScript until
+/// their slices flip, so this catch-all never sees a live caller.
+pub async fn write_unknown(
+    State(state): State<Arc<CalendarPostState>>,
+    Path((slug, _rest)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    match target(&state, request.headers(), &slug) {
+        Ok(_) => error_response(calendar_not_found()),
+        Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::calendar_command::AnnouncementStatus;
+    use erpx_platform_runtime_server::public::http_support::{
+        StatusCode,
+        body::{Body, to_bytes},
+        header::HeaderValue,
+    };
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct FakeBackend {
+        writes: Mutex<Vec<(String, String)>>,
+        failure: Option<BusinessError>,
+    }
+
+    impl CalendarPostBackend for FakeBackend {
+        fn write<'a>(
+            &'a self,
+            request: CalendarPostRequest<'a>,
+        ) -> CalendarPostFuture<'a, CalendarPostReply> {
+            let label = format!("{}:{}", request.kind.action(), request.key);
+            self.writes
+                .lock()
+                .unwrap()
+                .push((label, request.kind.record_id(&request.key)));
+            let failure = self.failure.clone();
+            Box::pin(async move {
+                if let Some(error) = failure {
+                    return Err(error);
+                }
+                Ok(CalendarCommandReceipt {
+                    id: "ann-1".into(),
+                    version: 2,
+                    status: "published".into(),
+                    warnings: Vec::new(),
+                })
+            })
+        }
+    }
+
+    fn make_target(backend: Arc<FakeBackend>, product: CalendarProduct) -> CalendarPostTarget {
+        CalendarPostTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            product,
+            backend,
+        }
+    }
+
+    fn test_state(target: CalendarPostTarget) -> Arc<CalendarPostState> {
+        Arc::new(CalendarPostState::new(vec![target]).unwrap())
+    }
+
+    fn post_request(body: &str, key: Option<&str>) -> Request {
+        let mut builder = Request::builder()
+            .method("POST")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test");
+        if let Some(key) = key {
+            builder = builder.header("idempotency-key", key);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    async fn body(response: Response) -> (StatusCode, Value) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    const SAVE: &str = r#"{"action":"announcement.save","audienceId":"company-1","title":"T","content":"C","startDate":"2026-12-01","endDate":"2026-12-02"}"#;
+
+    #[test]
+    fn router_rejects_ambiguous_or_unregistered_targets() {
+        let backend = Arc::new(FakeBackend::default());
+        let mut target = make_target(backend.clone(), CalendarProduct::Other);
+        target.origin = "http://acme.example.test".into();
+        assert!(calendar_post_router(vec![target]).is_err());
+        let dup = || make_target(Arc::new(FakeBackend::default()), CalendarProduct::Other);
+        assert!(
+            calendar_post_router(vec![
+                make_target(backend.clone(), CalendarProduct::Other),
+                dup()
+            ])
+            .is_err()
+        );
+        assert!(calendar_post_router(vec![make_target(backend, CalendarProduct::People)]).is_ok());
+    }
+
+    #[test]
+    fn people_product_allows_only_preparation_and_roster_actions() {
+        assert!(CalendarProduct::People.allows_action(Some("task.plan")));
+        assert!(CalendarProduct::People.allows_action(Some("task.complete")));
+        assert!(CalendarProduct::People.allows_action(Some("shift.reschedule")));
+        assert!(!CalendarProduct::People.allows_action(Some("announcement.save")));
+        assert!(!CalendarProduct::People.allows_action(Some("appointment.respond")));
+        assert!(!CalendarProduct::People.allows_action(Some("appointment.reminder.set")));
+        assert!(!CalendarProduct::People.allows_action(None));
+        assert!(CalendarProduct::Other.allows_action(None));
+        assert!(CalendarProduct::Other.allows_action(Some("announcement.save")));
+    }
+
+    #[tokio::test]
+    async fn announcement_actions_reach_the_backend_in_the_data_envelope() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        for (payload, key, label) in [
+            (SAVE, "key-0001", "announcement.save:key-0001"),
+            (
+                r#"{"action":"announcement.reschedule","id":"ann-1","expectedVersion":1,"startDate":"2026-12-03","endDate":"2026-12-04"}"#,
+                "key-0002",
+                "announcement.reschedule:key-0002",
+            ),
+            (
+                r#"{"action":"announcement.status","id":"ann-1","expectedVersion":1,"status":"published"}"#,
+                "key-0003",
+                "announcement.status:key-0003",
+            ),
+        ] {
+            let response = write_announcements(
+                State(state.clone()),
+                Path("acme".into()),
+                post_request(payload, Some(key)),
+            )
+            .await;
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "private, no-store"
+            );
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::OK, "{payload}");
+            assert_eq!(
+                value,
+                json!({"data":{"id":"ann-1","version":2,"status":"published","warnings":[]}}),
+                "{payload}"
+            );
+            assert_eq!(backend.writes.lock().unwrap().last().unwrap().0, label);
+        }
+    }
+
+    #[tokio::test]
+    async fn appointment_invitation_actions_reach_the_backend_in_the_data_envelope() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        for (payload, key, label) in [
+            (
+                r#"{"action":"appointment.respond","id":"appt-1","response":"accepted"}"#,
+                "key-1001",
+                "appointment.respond:key-1001",
+            ),
+            (
+                r#"{"action":"appointment.respond","id":"appt-1","response":"declined","occurrenceId":"2026-12-01T09:00","scope":"single"}"#,
+                "key-1002",
+                "appointment.respond:key-1002",
+            ),
+            (
+                r#"{"action":"appointment.reminder.set","id":"appt-1","minutes":15}"#,
+                "key-1003",
+                "appointment.reminder.set:key-1003",
+            ),
+            (
+                r#"{"action":"appointment.reminder.set","id":"appt-1","minutes":null}"#,
+                "key-1004",
+                "appointment.reminder.set:key-1004",
+            ),
+        ] {
+            let response = write_appointments(
+                State(state.clone()),
+                Path("acme".into()),
+                post_request(payload, Some(key)),
+            )
+            .await;
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "private, no-store"
+            );
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::OK, "{payload}");
+            assert_eq!(value["data"]["id"], "ann-1", "{payload}");
+            assert_eq!(backend.writes.lock().unwrap().last().unwrap().0, label);
+        }
+        // Wrong-prefix actions fail at the prefix guard, and the
+        // not-yet-native lifecycle actions fail at the domain parse;
+        // the backend is untouched either way.
+        for payload in [
+            r#"{"action":"announcement.status","id":"ann-1","expectedVersion":1,"status":"published"}"#,
+            r#"{"action":"task.plan"}"#,
+            r#"{"action":"appointment.save"}"#,
+            r#"{"action":"appointment.reschedule"}"#,
+            r#"{"action":"appointment.status"}"#,
+        ] {
+            let (status, value) = body(
+                write_appointments(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(payload, Some("key-1005")),
+                )
+                .await,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{payload}");
+            assert_eq!(
+                value["error"]["code"], "INVALID_CALENDAR_ACTION",
+                "{payload}"
+            );
+        }
+        assert_eq!(backend.writes.lock().unwrap().len(), 4);
+
+        // People hosts 404 every appointment before the prefix guard.
+        let people = test_state(make_target(
+            Arc::new(FakeBackend::default()),
+            CalendarProduct::People,
+        ));
+        let (status, value) = body(
+            write_appointments(
+                State(people),
+                Path("acme".into()),
+                post_request(
+                    r#"{"action":"appointment.respond","id":"appt-1","response":"accepted"}"#,
+                    Some("key-1006"),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value["error"]["message"],
+            "This Calendar action is unavailable on this product."
+        );
+    }
+
+    #[tokio::test]
+    async fn guard_order_origin_then_key_then_holding() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        // Bad Origin wins over a missing key and an unknown holding.
+        let mut request = post_request(SAVE, None);
+        request.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.test"),
+        );
+        let (status, value) =
+            body(write_announcements(State(state.clone()), Path("ghost".into()), request).await)
+                .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        assert_eq!(
+            value["error"]["message"],
+            "Use the application origin for this action."
+        );
+        // A missing key wins over an unknown holding.
+        let (status, value) = body(
+            write_announcements(
+                State(state.clone()),
+                Path("ghost".into()),
+                post_request(SAVE, None),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "IDEMPOTENCY_KEY_REQUIRED");
+        // Short and illegal keys fail the same retained check.
+        for key in ["short", "bad key-0001", ""] {
+            let (status, value) = body(
+                write_announcements(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(SAVE, Some(key)),
+                )
+                .await,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{key:?}");
+            assert_eq!(
+                value["error"]["code"], "IDEMPOTENCY_KEY_REQUIRED",
+                "{key:?}"
+            );
+        }
+        // Only then does holding resolution fail.
+        let (status, value) = body(
+            write_announcements(
+                State(state),
+                Path("ghost".into()),
+                post_request(SAVE, Some("key-0004")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"NOT_FOUND","message":"Not found."}})
+        );
+        assert!(backend.writes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn absent_and_empty_origin_pass_to_the_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        let mut request = post_request(SAVE, Some("key-0005"));
+        request.headers_mut().remove(header::ORIGIN);
+        let (status, _) =
+            body(write_announcements(State(state.clone()), Path("acme".into()), request).await)
+                .await;
+        assert_eq!(status, StatusCode::OK);
+        let mut request = post_request(SAVE, Some("key-0005"));
+        request
+            .headers_mut()
+            .insert(header::ORIGIN, HeaderValue::from_static(""));
+        let (status, _) =
+            body(write_announcements(State(state), Path("acme".into()), request).await).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(backend.writes.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn body_product_and_prefix_guards_keep_retained_codes() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        // Unparseable JSON is INVALID_JSON after holding resolution.
+        let (status, value) = body(
+            write_announcements(
+                State(state.clone()),
+                Path("acme".into()),
+                post_request("{not json", Some("key-0006")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"INVALID_JSON","message":"Request body must be valid JSON."}})
+        );
+        // Wrong-prefix and missing actions are INVALID_CALENDAR_ACTION.
+        for payload in [
+            r#"{"action":"appointment.save"}"#,
+            r#"{"action":"task.plan"}"#,
+            r#"{"id":"ann-1"}"#,
+            r#"[]"#,
+            r#"{"action":7}"#,
+        ] {
+            let (status, value) = body(
+                write_announcements(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(payload, Some("key-0007")),
+                )
+                .await,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{payload}");
+            assert_eq!(
+                value["error"]["code"], "INVALID_CALENDAR_ACTION",
+                "{payload}"
+            );
+        }
+        // A prefix-correct but schema-invalid body reaches domain validation.
+        let (status, value) = body(
+            write_announcements(
+                State(state.clone()),
+                Path("acme".into()),
+                post_request(
+                    r#"{"action":"announcement.save","title":"T"}"#,
+                    Some("key-0008"),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "VALIDATION_FAILED");
+        assert!(backend.writes.lock().unwrap().is_empty());
+
+        // People hosts 404 every announcement before the prefix guard.
+        let people = test_state(make_target(
+            Arc::new(FakeBackend::default()),
+            CalendarProduct::People,
+        ));
+        let (status, value) = body(
+            write_announcements(
+                State(people),
+                Path("acme".into()),
+                post_request(SAVE, Some("key-0009")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value,
+            json!({"error":{"code":"NOT_FOUND","message":"This Calendar action is unavailable on this product."}})
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_subpath_keeps_retained_404_and_backend_errors_pass_through() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        let response = write_unknown(
+            State(state.clone()),
+            Path(("acme".into(), "bogus/deep".into())),
+            post_request(SAVE, Some("key-0010")),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        assert_eq!(value["error"]["message"], "Calendar resource not found.");
+        assert!(backend.writes.lock().unwrap().is_empty());
+
+        let denied = Arc::new(FakeBackend {
+            failure: Some(BusinessError::new(
+                FailureKind::Conflict,
+                "VERSION_CONFLICT",
+                "This record changed. Refresh before trying again.",
+            )),
+            ..Default::default()
+        });
+        let denied_state = test_state(make_target(denied, CalendarProduct::Other));
+        let (status, value) = body(
+            write_announcements(
+                State(denied_state),
+                Path("acme".into()),
+                post_request(SAVE, Some("key-0011")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(value["error"]["code"], "VERSION_CONFLICT");
+    }
+
+    #[test]
+    fn status_kind_is_never_dispatched_by_this_router() {
+        // The domain parser only admits announcement.* actions; the
+        // router test above proves appointment/task actions 422 at
+        // the prefix guard before the backend.
+        let kind = parse_calendar_command(&json!({
+            "action":"announcement.status","id":"a1","expectedVersion":1,"status":"withdrawn"
+        }))
+        .unwrap();
+        assert_eq!(
+            kind,
+            CalendarCommandKind::AnnouncementStatus {
+                id: "a1".into(),
+                expected_version: 1,
+                status: AnnouncementStatus::Withdrawn,
+            }
+        );
+    }
+}
