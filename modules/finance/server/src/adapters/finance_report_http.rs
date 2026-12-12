@@ -11,10 +11,10 @@
 //! mints a session, actor, Company scope or permission. The trial-balance
 //! `data` is the report's bare `trialBalance` array; the statements `data`
 //! is the full report object, as the TS route returns them.
-use crate::adapters::finance_reports::FinancialReport;
+use crate::adapters::finance_reports::{BalanceSheet, FinancialReport, ProfitAndLoss};
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, get, header, serde_json,
+    get, header, serde_json, HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response,
+    Router, State, StatusCode,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::Serialize;
@@ -102,10 +102,7 @@ fn query_invalid() -> BusinessError {
     )
 }
 
-fn unique_header<'a>(
-    headers: &'a HeaderMap,
-    name: &str,
-) -> Result<Option<&'a str>, BusinessError> {
+fn unique_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
@@ -219,10 +216,41 @@ fn trial_data(report: FinancialReport) -> Vec<Value> {
     report.trial_balance
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatementsDates<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_date: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_date: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatementsData<'a> {
+    dates: StatementsDates<'a>,
+    balance_sheet: &'a BalanceSheet,
+    profit_and_loss: &'a ProfitAndLoss,
+    trial_balance: &'a [Value],
+}
+
+/// The statements route's `data`: the full report, with absent dates
+/// omitted as the retained TS `dates` object (zod-optional keys) instead
+/// of serialized as nulls.
+fn statements_data(report: &FinancialReport) -> StatementsData<'_> {
+    StatementsData {
+        dates: StatementsDates {
+            start_date: report.dates.start_date.as_deref(),
+            end_date: report.dates.end_date.as_deref(),
+        },
+        balance_sheet: &report.balance_sheet,
+        profit_and_loss: &report.profit_and_loss,
+        trial_balance: &report.trial_balance,
+    }
+}
+
 impl FinanceReportHttpState {
-    pub fn new(
-        targets: Vec<FinanceReportHttpTarget>,
-    ) -> Result<Self, BusinessError> {
+    pub fn new(targets: Vec<FinanceReportHttpTarget>) -> Result<Self, BusinessError> {
         Self::new_with_origin_policy(targets, FinanceReportOriginPolicy::Production)
     }
 
@@ -298,7 +326,7 @@ impl FinanceReportHttpState {
         query_raw: Option<&str>,
     ) -> Response {
         match self.report_inner(headers, holding_slug, query_raw).await {
-            Ok(report) => bounded(serde_json::json!({"data": report})),
+            Ok(report) => bounded(serde_json::json!({"data": statements_data(&report)})),
             Err(error) => error_response(error),
         }
     }
@@ -350,10 +378,7 @@ async fn statements_handler(
 pub fn finance_report_http_router(
     targets: Vec<FinanceReportHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    finance_report_http_router_with_origin_policy(
-        targets,
-        FinanceReportOriginPolicy::Production,
-    )
+    finance_report_http_router_with_origin_policy(targets, FinanceReportOriginPolicy::Production)
 }
 
 pub fn finance_report_http_router_with_origin_policy(
@@ -376,9 +401,7 @@ pub fn finance_report_http_router_with_origin_policy(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::finance_reports::{
-        BalanceSheet, ProfitAndLoss, ReportDates,
-    };
+    use crate::adapters::finance_reports::{BalanceSheet, ProfitAndLoss, ReportDates};
 
     fn sample_report() -> FinancialReport {
         FinancialReport {
@@ -428,7 +451,13 @@ mod tests {
 
     #[test]
     fn parse_query_rejects_duplicates_unknowns_and_controls() {
-        for raw in ["chartId=a&chartId=b", "bogus=1", "chartId=%ZZ", "chartId=a%01b", "chartId"] {
+        for raw in [
+            "chartId=a&chartId=b",
+            "bogus=1",
+            "chartId=%ZZ",
+            "chartId=a%01b",
+            "chartId",
+        ] {
             let error = parse_query(Some(raw)).unwrap_err();
             assert_eq!(error.code, "FINANCE_REPORT_QUERY_INVALID", "{raw}");
         }
@@ -474,5 +503,377 @@ mod tests {
             Err(error) => error,
         };
         assert_eq!(error.code, "FINANCE_REPORT_HTTP_CONFIGURATION_INVALID");
+    }
+
+    use std::sync::Mutex;
+
+    struct Fake {
+        seen: Mutex<Vec<String>>,
+        error: Option<BusinessError>,
+        dateless: bool,
+    }
+
+    impl FinanceReportHttpBackend for Fake {
+        fn financial_report<'a>(
+            &'a self,
+            request: FinanceReportHttpRequest<'a>,
+        ) -> FinanceReportHttpFuture<'a, FinancialReport> {
+            let query = &request.query;
+            self.seen.lock().unwrap().push(format!(
+                "{}:{}:{}:{}:{}:{}",
+                request.host,
+                request.holding_slug,
+                query.period_id.as_deref().unwrap_or("-"),
+                query.chart_id.as_deref().unwrap_or("-"),
+                query.start_date.as_deref().unwrap_or("-"),
+                query.end_date.as_deref().unwrap_or("-"),
+            ));
+            if let Some(error) = &self.error {
+                let error = error.clone();
+                return Box::pin(async move { Err(error) });
+            }
+            let dateless = self.dateless;
+            Box::pin(async move {
+                let mut report = sample_report();
+                if dateless {
+                    report.dates = ReportDates {
+                        start_date: None,
+                        end_date: None,
+                    };
+                }
+                Ok(report)
+            })
+        }
+    }
+
+    const HOST: &str = "acme.jesadakorn.com";
+    const ORIGIN: &str = "https://acme.jesadakorn.com";
+    const QUERY: &str = "periodId=period-1&chartId=chart-1&startDate=2026-01-01&endDate=2026-01-31";
+    const SEEN: &str = "acme.jesadakorn.com:acme:period-1:chart-1:2026-01-01:2026-01-31";
+    const TRIAL_BODY: &str = r#"{"data":[{"balance":"10.00","code":"1000"}]}"#;
+    const STATEMENTS_BODY: &str = r#"{"data":{"balanceSheet":{"assets":"10.00","equity":"10.00","liabilities":"0.00","recordedEquity":"10.00","unclosedProfit":"0.00"},"dates":{"endDate":"2026-01-31","startDate":"2026-01-01"},"profitAndLoss":{"expenses":"0.00","netProfit":"0.00","otherExpenses":"0.00","otherIncome":"0.00","revenue":"0.00"},"trialBalance":[{"balance":"10.00","code":"1000"}]}}"#;
+    const STATELESS_BODY: &str = r#"{"data":{"balanceSheet":{"assets":"10.00","equity":"10.00","liabilities":"0.00","recordedEquity":"10.00","unclosedProfit":"0.00"},"dates":{},"profitAndLoss":{"expenses":"0.00","netProfit":"0.00","otherExpenses":"0.00","otherIncome":"0.00","revenue":"0.00"},"trialBalance":[{"balance":"10.00","code":"1000"}]}}"#;
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const QUERY_INVALID: (&str, &str) = (
+        "FINANCE_REPORT_QUERY_INVALID",
+        "Use the financial report period, ledger and date range filters.",
+    );
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    fn headers(origin: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("host", HOST.parse().unwrap());
+        if let Some(origin) = origin {
+            headers.insert("origin", origin.parse().unwrap());
+        }
+        headers
+    }
+
+    fn make_state(
+        error: Option<BusinessError>,
+        dateless: bool,
+    ) -> (FinanceReportHttpState, Arc<Fake>) {
+        let fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            error,
+            dateless,
+        });
+        let state = FinanceReportHttpState::new(vec![FinanceReportHttpTarget {
+            host: HOST.to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: ORIGIN.to_owned(),
+            backend: fake.clone(),
+        }])
+        .unwrap();
+        (state, fake)
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
+            response.into_body(),
+            64 * 1024,
+        )
+        .await
+        .unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    async fn assert_success(response: Response, body: &str) {
+        assert_secured(&response);
+        let (status, text) = body_text(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(text, body);
+    }
+
+    async fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        let (actual, text) = body_text(response).await;
+        assert_eq!(actual, status);
+        assert_eq!(text, exact_error(error.0, error.1));
+    }
+
+    #[tokio::test]
+    async fn success_bytes_headers_and_forwarding_are_exact() {
+        let (state, fake) = make_state(None, false);
+        assert_success(
+            state
+                .trial_balance(&headers(Some(ORIGIN)), "acme", Some(QUERY))
+                .await,
+            TRIAL_BODY,
+        )
+        .await;
+        assert_success(
+            state
+                .statements(&headers(Some(ORIGIN)), "acme", Some(QUERY))
+                .await,
+            STATEMENTS_BODY,
+        )
+        .await;
+        assert_eq!(fake.seen.lock().unwrap().as_slice(), [SEEN, SEEN]);
+        // An absent Origin is served; a present Origin must be exact.
+        assert_success(
+            state
+                .trial_balance(&headers(None), "acme", Some(QUERY))
+                .await,
+            TRIAL_BODY,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn statements_omits_absent_dates_like_the_ts_object() {
+        let (state, _fake) = make_state(None, true);
+        assert_success(
+            state
+                .statements(&headers(Some(ORIGIN)), "acme", Some(QUERY))
+                .await,
+            STATELESS_BODY,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn query_errors_are_exact_and_never_reach_the_backend() {
+        let (state, fake) = make_state(None, false);
+        for query in [
+            Some("chartId=a&chartId=b"),
+            Some("bogus=1"),
+            Some("chartId=%ZZ"),
+            Some("chartId=a%01b"),
+            Some("chartId"),
+        ] {
+            assert_error(
+                state
+                    .trial_balance(&headers(Some(ORIGIN)), "acme", query)
+                    .await,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                QUERY_INVALID,
+            )
+            .await;
+        }
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn missing_target_and_origin_errors_are_exact() {
+        let (state, fake) = make_state(None, false);
+        assert_error(
+            state
+                .trial_balance(&headers(Some(ORIGIN)), "other", Some(QUERY))
+                .await,
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        )
+        .await;
+        assert_error(
+            state
+                .trial_balance(&headers(Some("https://evil.test")), "acme", Some(QUERY))
+                .await,
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
+        )
+        .await;
+        let mut no_host = HeaderMap::new();
+        no_host.insert("origin", ORIGIN.parse().unwrap());
+        assert_error(
+            state.trial_balance(&no_host, "acme", Some(QUERY)).await,
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        )
+        .await;
+        let mut duplicate_host = headers(Some(ORIGIN));
+        duplicate_host.append("host", HOST.parse().unwrap());
+        assert_error(
+            state.statements(&duplicate_host, "acme", Some(QUERY)).await,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            QUERY_INVALID,
+        )
+        .await;
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn backend_error_bytes_are_exact() {
+        let (state, fake) = make_state(
+            Some(BusinessError::new(
+                FailureKind::Unauthenticated,
+                "UNAUTHENTICATED",
+                "Sign in to continue.",
+            )),
+            false,
+        );
+        assert_error(
+            state
+                .statements(&headers(Some(ORIGIN)), "acme", Some(QUERY))
+                .await,
+            StatusCode::UNAUTHORIZED,
+            ("UNAUTHENTICATED", "Sign in to continue."),
+        )
+        .await;
+        assert_eq!(fake.seen.lock().unwrap().as_slice(), [SEEN]);
+    }
+
+    async fn serve_router(fake: Arc<Fake>) -> std::net::SocketAddr {
+        let router = finance_report_http_router(vec![FinanceReportHttpTarget {
+            host: HOST.to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: ORIGIN.to_owned(),
+            backend: fake,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn http_raw(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, head, body)
+    }
+
+    fn raw_get(path: &str, origin: Option<&str>) -> String {
+        let origin = origin.map_or_else(String::new, |value| format!("Origin: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\nHost: {HOST}\r\n{origin}Connection: close\r\n\r\n")
+    }
+
+    #[tokio::test]
+    async fn router_serves_exact_bytes_and_rejects_edges() {
+        let fake = Arc::new(Fake {
+            seen: Mutex::new(Vec::new()),
+            error: None,
+            dateless: false,
+        });
+        let addr = serve_router(fake.clone()).await;
+
+        let (status, head, text) = http_raw(
+            addr,
+            raw_get(
+                &format!("/api/v1/holdings/acme/finance/trial-balance?{QUERY}"),
+                Some(ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, TRIAL_BODY);
+        let head = head.to_ascii_lowercase();
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("content-type: application/json"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                &format!("/api/v1/holdings/acme/finance/statements?{QUERY}"),
+                Some(ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(text, STATEMENTS_BODY);
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/finance/trial-balance?bogus=1",
+                Some(ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(text, exact_error(QUERY_INVALID.0, QUERY_INVALID.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                &format!("/api/v1/holdings/other/finance/trial-balance?{QUERY}"),
+                Some(ORIGIN),
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get(
+                "/api/v1/holdings/acme/finance/trial-balance",
+                Some("https://evil.test"),
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(text, exact_error(ORIGIN_FORBIDDEN.0, ORIGIN_FORBIDDEN.1));
+
+        let post = format!(
+            "POST /api/v1/holdings/acme/finance/trial-balance?{QUERY} HTTP/1.1\r\nHost: {HOST}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let (status, _, text) = http_raw(addr, post).await;
+        assert_eq!(status, 405);
+        assert_eq!(text, "");
+
+        let (status, _, text) = http_raw(
+            addr,
+            raw_get("/api/v1/holdings/acme/finance/unknown", Some(ORIGIN)),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(text, "");
+
+        assert_eq!(fake.seen.lock().unwrap().as_slice(), [SEEN, SEEN]);
     }
 }
