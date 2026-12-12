@@ -1297,7 +1297,10 @@ pub fn mount(
                     actors,
                     Arc::new(SystemAccountClock),
                 )
-                .with_purchase_holding(holding.registration.holding_id.clone()),
+                .with_purchase_holding(holding.registration.holding_id.clone())
+                .with_task_ports(Arc::new(
+                    erpx_collaboration_server::public::calendar_http::CollaborationTaskPorts,
+                )),
             );
             calendar_targets.push(
                 erpx_collaboration_server::public::calendar_http::CalendarHttpTarget {
