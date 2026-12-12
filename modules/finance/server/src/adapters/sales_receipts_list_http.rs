@@ -6,10 +6,12 @@
 //! owner unit (including `lock_sales_receipts_list_sources`) remain
 //! composition responsibilities supplied through the backend trait; the
 //! router never mints a session, actor, Company scope or permission.
-use crate::adapters::sales_receipts_list::{SalesReceiptsList, SalesReceiptsListQuery};
+use crate::adapters::sales_receipts_list::{
+    SalesReceiptsList, SalesReceiptsListPage, SalesReceiptsListQuery,
+};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, get, header, serde_json,
+    StatusCode, get, header, serde_json, to_bytes,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -366,5 +368,332 @@ mod tests {
             let error = parse_query(Some(raw)).unwrap_err();
             assert_eq!(error.code, "FINANCE_SALES_QUERY_INVALID", "{raw}");
         }
+    }
+
+    use serde_json::Value;
+
+    struct FakeBackend {
+        summary: Vec<Value>,
+        received: Vec<Value>,
+        items: Vec<Value>,
+        next_cursor: Option<String>,
+        error: Option<(FailureKind, &'static str, &'static str)>,
+    }
+
+    impl FakeBackend {
+        fn success() -> Self {
+            Self {
+                summary: vec![serde_json::json!({
+                    "awaiting_minor": 2000,
+                    "currency": "THB",
+                    "overdue_minor": 500
+                })],
+                received: vec![serde_json::json!({
+                    "currency": "THB",
+                    "received_minor": 1500
+                })],
+                items: vec![serde_json::json!({
+                    "currency": "THB",
+                    "id": "pay-1",
+                    "number": "RCP-1",
+                    "status": "issued"
+                })],
+                next_cursor: None,
+                error: None,
+            }
+        }
+
+        fn failing(error: (FailureKind, &'static str, &'static str)) -> Self {
+            Self {
+                summary: Vec::new(),
+                received: Vec::new(),
+                items: Vec::new(),
+                next_cursor: None,
+                error: Some(error),
+            }
+        }
+    }
+
+    impl FinanceSalesReceiptsListHttpBackend for FakeBackend {
+        fn receipts_list<'a>(
+            &'a self,
+            request: FinanceSalesReceiptsListHttpRequest<'a>,
+        ) -> FinanceSalesReceiptsListHttpFuture<'a, SalesReceiptsList> {
+            match self.error {
+                Some((kind, code, message)) => {
+                    Box::pin(async move { Err(BusinessError::new(kind, code, message)) })
+                }
+                None => {
+                    let list = SalesReceiptsList {
+                        query: request.query,
+                        summary: self.summary.clone(),
+                        received: self.received.clone(),
+                        page: SalesReceiptsListPage {
+                            items: self.items.clone(),
+                            next_cursor: self.next_cursor.clone(),
+                            previous_cursor: None,
+                            has_more: self.next_cursor.is_some(),
+                        },
+                        permission_required: None,
+                    };
+                    Box::pin(async move { Ok(list) })
+                }
+            }
+        }
+    }
+
+    fn fake_state(backend: FakeBackend) -> FinanceSalesReceiptsListHttpState {
+        FinanceSalesReceiptsListHttpState::new(vec![FinanceSalesReceiptsListHttpTarget {
+            host: "acme.jesadakorn.com".to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: "https://acme.jesadakorn.com".to_owned(),
+            backend: Arc::new(backend),
+        }])
+        .unwrap()
+    }
+
+    fn headers(host: Option<&str>, origin: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        if let Some(host) = host {
+            headers.insert("host", HeaderValue::from_str(host).unwrap());
+        }
+        if let Some(origin) = origin {
+            headers.insert("origin", HeaderValue::from_str(origin).unwrap());
+        }
+        headers
+    }
+
+    async fn body_text(response: Response) -> (StatusCode, HeaderMap, String) {
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, headers, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    const GOOD_HOST: Option<&str> = Some("acme.jesadakorn.com");
+    const GOOD_ORIGIN: Option<&str> = Some("https://acme.jesadakorn.com");
+    const NOT_FOUND_BODY: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const QUERY_INVALID_BODY: &str =
+        r#"{"error":{"code":"FINANCE_SALES_QUERY_INVALID","message":"Use the sales receipts list filters."}}"#;
+
+    #[tokio::test]
+    async fn success_pins_exact_body_and_no_store_headers() {
+        let state = fake_state(FakeBackend::success());
+        let (status, headers, body) = body_text(
+            state
+                .receipts_list(
+                    &headers(GOOD_HOST, GOOD_ORIGIN),
+                    "acme",
+                    Some("q=a+b%20c&queue=received"),
+                )
+                .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"data":{"page":{"hasMore":false,"items":[{"currency":"THB","id":"pay-1","number":"RCP-1","status":"issued"}],"nextCursor":null,"previousCursor":null},"permissionRequired":null,"query":{"q":"a b c","queue":"received","status":"","tab":"receipts"},"received":[{"currency":"THB","received_minor":1500}],"summary":[{"awaiting_minor":2000,"currency":"THB","overdue_minor":500}]}}"#
+        );
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
+
+    #[tokio::test]
+    async fn success_without_origin_defaults_query_and_pins_exact_body() {
+        let mut backend = FakeBackend::success();
+        backend.summary = Vec::new();
+        backend.received = Vec::new();
+        backend.items = Vec::new();
+        let state = fake_state(backend);
+        let (status, _headers, body) = body_text(
+            state
+                .receipts_list(&headers(GOOD_HOST, None), "acme", None)
+                .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            r#"{"data":{"page":{"hasMore":false,"items":[],"nextCursor":null,"previousCursor":null},"permissionRequired":null,"query":{"q":"","status":"","tab":"receipts"},"received":[],"summary":[]}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn transport_errors_pin_exact_status_and_body() {
+        let state = fake_state(FakeBackend::success());
+        let cases: Vec<(HeaderMap, &str, Option<&str>, StatusCode, &str)> = vec![
+            // Unknown Holding slug.
+            (
+                headers(GOOD_HOST, GOOD_ORIGIN),
+                "other",
+                None,
+                StatusCode::NOT_FOUND,
+                NOT_FOUND_BODY,
+            ),
+            // Missing Host header.
+            (
+                headers(None, GOOD_ORIGIN),
+                "acme",
+                None,
+                StatusCode::NOT_FOUND,
+                NOT_FOUND_BODY,
+            ),
+            // Unregistered Host.
+            (
+                headers(Some("other.jesadakorn.com"), GOOD_ORIGIN),
+                "acme",
+                None,
+                StatusCode::NOT_FOUND,
+                NOT_FOUND_BODY,
+            ),
+            // Mismatched Origin.
+            (
+                headers(GOOD_HOST, Some("https://evil.example.com")),
+                "acme",
+                None,
+                StatusCode::FORBIDDEN,
+                r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#,
+            ),
+            // Unknown query key.
+            (
+                headers(GOOD_HOST, GOOD_ORIGIN),
+                "acme",
+                Some("bogus=1"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                QUERY_INVALID_BODY,
+            ),
+            // Duplicate query key.
+            (
+                headers(GOOD_HOST, GOOD_ORIGIN),
+                "acme",
+                Some("q=a&q=b"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                QUERY_INVALID_BODY,
+            ),
+        ];
+        for (request_headers, slug, query, want_status, want_body) in cases {
+            let (status, _headers, body) = body_text(
+                state.receipts_list(&request_headers, slug, query).await,
+            )
+            .await;
+            assert_eq!(status, want_status, "{body}");
+            assert_eq!(body, want_body);
+        }
+        // Duplicate Host header is rejected like a bad query.
+        let mut duplicate = headers(GOOD_HOST, GOOD_ORIGIN);
+        duplicate.append("host", HeaderValue::from_static("acme.jesadakorn.com"));
+        let (status, _headers, body) = body_text(
+            state.receipts_list(&duplicate, "acme", None).await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, QUERY_INVALID_BODY);
+    }
+
+    #[tokio::test]
+    async fn backend_errors_pass_through_with_kind_status_mapping() {
+        let cases: Vec<(
+            (FailureKind, &'static str, &'static str),
+            StatusCode,
+            &str,
+        )> = vec![
+            (
+                (
+                    FailureKind::InvalidInput,
+                    "FINANCE_SALES_TAB_UNSUPPORTED",
+                    "The native sales receipts list serves the receipts tab.",
+                ),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                r#"{"error":{"code":"FINANCE_SALES_TAB_UNSUPPORTED","message":"The native sales receipts list serves the receipts tab."}}"#,
+            ),
+            (
+                (
+                    FailureKind::InvalidInput,
+                    "FINANCE_SALES_QUERY_INVALID",
+                    "Use ISO dates in the sales receipts list.",
+                ),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                r#"{"error":{"code":"FINANCE_SALES_QUERY_INVALID","message":"Use ISO dates in the sales receipts list."}}"#,
+            ),
+            (
+                (
+                    FailureKind::Unauthenticated,
+                    "UNAUTHENTICATED",
+                    "Sign in to continue.",
+                ),
+                StatusCode::UNAUTHORIZED,
+                r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}"#,
+            ),
+            (
+                (
+                    FailureKind::Forbidden,
+                    "FINANCE_PERMISSION_REQUIRED",
+                    "Finance read permission is required.",
+                ),
+                StatusCode::FORBIDDEN,
+                r#"{"error":{"code":"FINANCE_PERMISSION_REQUIRED","message":"Finance read permission is required."}}"#,
+            ),
+            (
+                (FailureKind::NotFound, "NOT_FOUND", "Not found."),
+                StatusCode::NOT_FOUND,
+                NOT_FOUND_BODY,
+            ),
+            (
+                (
+                    FailureKind::Conflict,
+                    "WORK_CONTEXT_CHANGED",
+                    "Your work role changed. Reload and review before submitting.",
+                ),
+                StatusCode::CONFLICT,
+                r#"{"error":{"code":"WORK_CONTEXT_CHANGED","message":"Your work role changed. Reload and review before submitting."}}"#,
+            ),
+            (
+                (
+                    FailureKind::Unavailable,
+                    "FINANCE_SALES_RECEIPTS_LIST_UNAVAILABLE",
+                    "The sales receipts list is unavailable.",
+                ),
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":{"code":"FINANCE_SALES_RECEIPTS_LIST_UNAVAILABLE","message":"The sales receipts list is unavailable."}}"#,
+            ),
+        ];
+        for (error, want_status, want_body) in cases {
+            let state = fake_state(FakeBackend::failing(error));
+            let (status, _headers, body) = body_text(
+                state
+                    .receipts_list(&headers(GOOD_HOST, GOOD_ORIGIN), "acme", None)
+                    .await,
+            )
+            .await;
+            assert_eq!(status, want_status, "{body}");
+            assert_eq!(body, want_body);
+        }
+    }
+
+    #[test]
+    fn duplicate_or_misorigined_targets_rejected_at_construction() {
+        let target = || FinanceSalesReceiptsListHttpTarget {
+            host: "acme.jesadakorn.com".to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: "https://acme.jesadakorn.com".to_owned(),
+            backend: Arc::new(FakeBackend::success()),
+        };
+        let error = FinanceSalesReceiptsListHttpState::new(vec![target(), target()])
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.code,
+            "FINANCE_SALES_RECEIPTS_HTTP_CONFIGURATION_INVALID"
+        );
+        let mut misorigined = target();
+        misorigined.origin = "https://other.jesadakorn.com".to_owned();
+        let error = FinanceSalesReceiptsListHttpState::new(vec![misorigined])
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.code,
+            "FINANCE_SALES_RECEIPTS_HTTP_CONFIGURATION_INVALID"
+        );
     }
 }
