@@ -213,7 +213,7 @@ function unit(db: SqlDatabase): PosStripeUnit {
             journal: string | null;
             fact10: number;
         }) => nativePosRun(db, String(facts.company_id ?? ''), 'stripe_writepossettlements4_237', [facts.fact0, facts.company_id, facts.account_id, facts.livemode, facts.fact4, facts.id, facts.amount, facts.fact7, facts.fact8, facts.journal, facts.fact10]),
-        readAssignments1: facts => posStripeIdentityAccessFacts(db).readAssignments1(facts),
+        readAssignments1: async facts => (await posStripeIdentityAccessFacts(db).readAssignments1(facts)) as PosRow | null,
         readPosConnections2: (facts: {
             company_id: string | number | boolean | null;
             accountId: string | undefined;

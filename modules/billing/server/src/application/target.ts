@@ -8,7 +8,7 @@ import {
   unionSeatIntervals,
   type TargetPrice,
 } from "@erpx/billing-ui/lib/billing-target-pricing";
-import type {PriceRow,TargetMeasuredEvidence,MeterRow,TargetRatedLine,TargetBillingPeriodView,OperatingCostsRow,MeasuredSnapshotRow,CurrentSeatsRow,MeasuredMetersRow,MeasuredSeatIntervalsRow,AssignedOfferingRow,AssignedPriceRow,ApprovedRatingRow,ApprovedInvoiceRow,ApprovedStatementsRow,RolloutEligibilityRow,LegacyEnrollmentOverlapRow,MonthInvoicesRow,PaymentConsentRow,RatingSnapshotRow,RatingMetersRow,ProviderCostsRow,ProviderStatementsRow,ApprovedExtrasRow,RatingSeatIntervalsRow} from '@erpx/billing-server/domain/target';
+import type {TargetMeasuredEvidence,MeterRow,TargetRatedLine,TargetBillingPeriodView,OperatingCostsRow,MeasuredSnapshotRow,CurrentSeatsRow,MeasuredMetersRow,MeasuredSeatIntervalsRow,AssignedOfferingRow,AssignedPriceRow,ApprovedRatingRow,ApprovedInvoiceRow,ApprovedStatementsRow,RolloutEligibilityRow,LegacyEnrollmentOverlapRow,MonthInvoicesRow,PaymentConsentRow,RatingSnapshotRow,RatingMetersRow,ProviderCostsRow,ProviderStatementsRow,ApprovedExtrasRow,RatingSeatIntervalsRow} from '@erpx/billing-server/domain/target';
 
 export interface TargetBillingRepository{operatingCosts(holdingId:string,month:string):Promise<{rows:OperatingCostsRow[];rowCount:number|null}>;
 measuredSnapshot(holdingId:string,month:string):Promise<{rows:MeasuredSnapshotRow[];rowCount:number|null}>;
@@ -40,7 +40,7 @@ function missingOnce(items: string[], key: string) {
   if (!items.includes(key)) items.push(key);
 }
 
-function priceFrom(row: PriceRow): TargetPrice {
+function priceFrom(row: AssignedPriceRow): TargetPrice {
   return {
     id: row.id,
     effectiveMonth: row.effective_month,

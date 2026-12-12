@@ -7,7 +7,7 @@ import { attachmentRuntimeReadiness } from "@erpx/files-server/public/attachment
 import { drainAttachmentScans } from "@erpx/files-server/public/attachments/service";
 import { billingEvidenceReadiness,billingEvidenceReconciliationReady,billingEvidenceStore,reconcileBillingEvidenceStorage } from "@erpx/billing-server/public/billing-attachments";
 import { nativeDrainBillingEvidenceScans } from "@erpx/billing-server/adapters/billing-attachments";
-import { activeHoldingHosts } from "@erpx/platform-runtime-ui/lib/holding-hosts";
+import { holdingHostForSlug } from "@erpx/platform-runtime-ui/lib/holding-hosts";
 import { holdingBindingsSql } from "../../platform/runtime/server/src/adapters/read-tail-sql";
 import { createBillingEvidence, type BillingEvidencePorts, type BillingEvidenceRepository, type ReconciliationInput } from "@erpx/billing-server/application/evidence";
 import { nativeBillingOwnerBind, nativeBillingOwnerQuery } from "@erpx/billing-server/adapters/native-billing-owner-write";
@@ -65,10 +65,9 @@ try{
   let billingScanned=0;
   if(scan){
     const bindings=(await env.CONTROL_DB.prepare(holdingBindingsSql('holding_id id,slug'," WHERE status='active' ORDER BY holding_id")).all<{id:string;slug:string}>()).results.filter(binding=>resourceSlots(env).some(slot=>slot.id===binding.id));
-    const hosts=new Map(activeHoldingHosts().map(host=>[host.holdingSlug,host.hostname]));
     for(const binding of bindings){
-      const host=hosts.get(binding.slug); if(!host) continue;
-      let batch=0; do{batch=(await nativeDrainBillingEvidenceScans(new Headers(),binding.slug,host,{limit:250,offlineMigration:true})).processed;billingScanned+=batch;}while(batch>0);
+      const registered=holdingHostForSlug(binding.slug); if(!registered) continue;
+      let batch=0; do{batch=(await nativeDrainBillingEvidenceScans(new Headers(),registered.holdingSlug,registered.hostname,{limit:250,offlineMigration:true})).processed;billingScanned+=batch;}while(batch>0);
     }
   }
   const runtime=await attachmentRuntimeReadiness(),scanner=runtime.scanner,preview=runtime.preview,freezeConfirmed=!final||attachmentUploadsFrozen();
