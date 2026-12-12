@@ -102,6 +102,29 @@ describe("Supplier Bill public content callers", () => {
     expect(mocks.legacyContent).not.toHaveBeenCalled();
   });
 
+  it.each(["support_ticket", "support_incident"])(
+    "fails closed with post-auth 404 for %s links without legacy or native fallthrough",
+    async (targetType) => {
+      mocks.canonicalLinks.mockResolvedValue([{ id: "support-link", target_type: targetType }]);
+      const response = await byAttachmentId(requestById(), attachmentContext);
+      expect(response.status).toBe(404);
+      expect((await response.json()).error.code).toBe("NOT_FOUND");
+      expect(mocks.supplierBillLinkContent).not.toHaveBeenCalled();
+      expect(mocks.legacyContent).not.toHaveBeenCalled();
+    },
+  );
+
+  it("continues candidate iteration after a fail-closed support link", async () => {
+    mocks.canonicalLinks.mockResolvedValue([
+      { id: "support-link", target_type: "support_ticket" },
+      { id: "other-link", target_type: "other" },
+    ]);
+    mocks.legacyContent.mockResolvedValue({
+      object: { body: "other body" }, mediaType: "text/plain", filename: "other.txt",
+    });
+    expect(await (await byAttachmentId(requestById(), attachmentContext)).text()).toBe("other body");
+  });
+
   it("never falls through to TypeScript when a selected canonical link changes owner", async () => {
     mocks.supplierBillLinkContent.mockResolvedValue(null);
     const response = await byAttachmentId(requestById(), attachmentContext);

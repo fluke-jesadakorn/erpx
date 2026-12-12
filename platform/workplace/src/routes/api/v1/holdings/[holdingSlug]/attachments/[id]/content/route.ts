@@ -8,10 +8,8 @@ import {
   createNativeAttachmentReadClient,
   nativeAttachmentReadConfiguration,
   NativeBrandLinkContentError,
-  NativeIncidentLinkContentError,
   NativeMessagingLinkContentError,
   NativeSupplierBillLinkContentError,
-  NativeSupportTicketLinkContentError,
 } from "@erpx/files-server/public/native-attachments";
 
 const brandAttachmentOwner = {
@@ -34,17 +32,11 @@ const nativeAttachmentOwners = {
     changedCode: "SUPPLIER_BILL_FILE_READ_CHANGED",
     changedMessage: "The private file routing changed while it was being read.",
   },
-  support_incident: {
-    read: "incidentLinkContent",
-    changedCode: "SUPPORT_INCIDENT_FILE_READ_CHANGED",
-    changedMessage: "The original incident, eligible owner/reviewer, linked source or current account changed during its private read.",
-  },
-  support_ticket: {
-    read: "supportTicketLinkContent",
-    changedCode: "SUPPORT_FILE_READ_CHANGED",
-    changedMessage: "The original Helpdesk case, linked source, evidence or selected authority changed during its private read.",
-  },
 } as const;
+
+// Support ticket/incident bytes are served by the Rust shared-{ticket,incident}-content
+// mounts behind the GET attachments/{id}/content gateway pin; fail closed here.
+const nativeOwnedAttachmentOwners = new Set(["support_ticket", "support_incident"]);
 
 function ownerUnavailable() {
   return new ApiError(503, "ATTACHMENT_OWNER_UNAVAILABLE", "File evidence ownership is unavailable.");
@@ -65,6 +57,8 @@ export async function GET(
       const variant = preview ? "preview" : "original";
       let denial:unknown;
       for(const link of canonicalLinks)try{
+        if (nativeOwnedAttachmentOwners.has(link.target_type))
+          throw new ApiError(404, "NOT_FOUND", "Attachment not found.");
         if (Object.hasOwn(nativeAttachmentOwners, link.target_type)) {
           const owner = nativeAttachmentOwners[link.target_type as keyof typeof nativeAttachmentOwners];
           const raw = process.env.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG ?? process.env.ERPX_NATIVE_FILES_CONFIG;
@@ -79,8 +73,6 @@ export async function GET(
           } catch (error) {
             if ((error instanceof NativeSupplierBillLinkContentError ||
                  error instanceof NativeBrandLinkContentError ||
-                 error instanceof NativeIncidentLinkContentError ||
-                 error instanceof NativeSupportTicketLinkContentError ||
                  error instanceof NativeMessagingLinkContentError) && error.status !== undefined)
               throw new ApiError(error.status, error.code, error.message);
             throw ownerUnavailable();
