@@ -24,14 +24,16 @@ use erpx_people_payroll_server::public::workforce_reference::inspect_workforce_r
 use erpx_platform_runtime_server::public::{
     executive_connections::active_executive_engagement,
     executive_generation::{
-        CurrentExecutiveGenerationSource, ExecutiveGenerationInput, ExecutiveGenerationLease,
-        ExecutiveGenerationProposal, ExecutiveGenerationReport, ExecutiveGenerationTerminal,
-        ExecutiveMetricBinding, PgExecutiveGeneration, QueuedExecutiveGeneration,
+        CANCEL_OPERATION, CurrentExecutiveGenerationSource, ExecutiveGenerationCancel,
+        ExecutiveGenerationInput, ExecutiveGenerationLease, ExecutiveGenerationProposal,
+        ExecutiveGenerationReport, ExecutiveGenerationTerminal, ExecutiveMetricBinding,
+        PgExecutiveGeneration, QueuedExecutiveGeneration, cancel_result,
         load_current_executive_generation_source, load_executive_generation_settlement,
+        parse_job_id,
     },
     http_support::{
-        HeaderMap, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode, header,
-        post, to_bytes,
+        HeaderMap, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode, get,
+        header, post, to_bytes,
     },
     native_command::FeaturePredicateConfig,
     postgres::{PgTransactionError, PgWorkFuture},
@@ -981,6 +983,70 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for QueueEffects<'_, C> {
     }
 }
 
+/// The retained cancel command (`executive.generation.cancel`, application
+/// `cancelGeneration`): report access is re-checked in `prepare` (the unit
+/// also runs `QueueAuthority::verify_command`), the single effect is the
+/// ownership-bound cancel UPDATE, and the ledger result version mirrors the
+/// TypeScript commit's literal `1`. A zero-row update (terminal or foreign
+/// job) stays the retained success-no-op, so `retain` has nothing to assert.
+struct CancelEffects<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    clock: &'a C,
+    job_id: &'a str,
+}
+
+impl<C: Clock + Sync> PgOwnerCommandEffects for CancelEffects<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        _: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &CommandActor,
+        request: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        editable_report(connection, self.current, self.clock, &request.record_id).await?;
+        Ok(WorkflowOutput {
+            version: 1,
+            result: CommandJson::from_serializable(&cancel_result(self.job_id))?,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        request: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let cancel = ExecutiveGenerationCancel::new(
+            actor.company_id.as_str().to_owned(),
+            request.record_id.clone(),
+            self.job_id.to_owned(),
+            actor.user_id.as_str().to_owned(),
+            actor.assignment_id.as_str().to_owned(),
+        )?;
+        PgExecutiveGeneration::new(connection)
+            .cancel(&cancel, self.clock.now().get())
+            .await?;
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        _: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
 struct Ids;
 
 impl IdentifierSource for Ids {
@@ -1120,6 +1186,216 @@ async fn enqueue<C: Clock + Send + Sync + 'static>(
         .map_err(business)
 }
 
+async fn cancel<C: Clock + Send + Sync + 'static>(
+    target: &ExecutiveGenerationTarget<C>,
+    headers: &HeaderMap,
+    report_id: String,
+    key: String,
+    job_id: String,
+) -> Result<Value, BusinessError> {
+    let inbound = parse_inbound_account_request(&target.policy, headers)?;
+    if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+        return Err(missing());
+    }
+    if unique_request_header(headers, "origin")? != Some(inbound.expected_origin()) {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ORIGIN_FORBIDDEN",
+            "Use the application origin.",
+        ));
+    }
+    let (branch, department) = target.scopes.slugs(headers)?;
+    let scope = CapturedHoldingMutation::capture(headers, branch, department);
+    let holding = target.holding.clone();
+    let company = target.company.clone();
+    let clock = target.clock.clone();
+    // The retained TS commit uses the raw idempotency key (no `:queue`
+    // suffix): `commands.commit(a, key, "executive.generation.cancel", ...)`.
+    let request = WorkflowRequest {
+        key,
+        operation: CANCEL_OPERATION.into(),
+        record_id: report_id,
+        input: CommandJson::from_serializable(&json!({"jobId": job_id}))?,
+    };
+    target
+        .authorizer
+        .execute_with_sources_deferred(
+            &target.host,
+            inbound.into_proof(),
+            move || scope.resolve(),
+            WorkAuthorizationRequest {
+                permission: "executive.report.edit".into(),
+                module: None,
+                destination: "executive/cancel".into(),
+                api: true,
+            },
+            ExecutiveSources,
+            move |connection, current| {
+                let holding = holding.clone();
+                let company = company.clone();
+                let clock = clock.clone();
+                let request = request.clone();
+                let job_id = job_id.clone();
+                Box::pin(async move {
+                    if current.holding_id() != &holding
+                        || current.selection().workspace().company_id != company
+                    {
+                        return Err(missing().into());
+                    }
+                    let mut authority = QueueAuthority {
+                        current,
+                        clock: clock.as_ref(),
+                    };
+                    let mut effects = CancelEffects {
+                        current,
+                        clock: clock.as_ref(),
+                        job_id: &job_id,
+                    };
+                    let result = PgCommandLedger::new(
+                        company,
+                        connection,
+                        &mut authority,
+                        clock.as_ref(),
+                        &mut Ids,
+                    )
+                    .execute(&request, &mut effects)
+                    .await?;
+                    serde_json::from_str(result.result.as_str()).map_err(|_| unavailable().into())
+                })
+            },
+        )
+        .await
+        .map_err(business)
+}
+
+/// Parse and normalize one stored proposal exactly as the retained
+/// `proposalSchema.parse` in `generationHistory` does: the drain validator
+/// rejects corrupt rows, and absent fields take the schema's defaults (the
+/// native drain stores optional fields as absent, the TS drain as filled).
+fn generation_proposal(raw: &str) -> Result<Value, BusinessError> {
+    ExecutiveGenerationProposal::parse(raw.as_bytes())?;
+    let mut value: Value = serde_json::from_str(raw).map_err(|_| unavailable())?;
+    if let Some(proposal) = value.as_object_mut() {
+        proposal.entry("followUps").or_insert_with(|| json!([]));
+        if let Some(definition) = proposal
+            .get_mut("definition")
+            .and_then(Value::as_object_mut)
+        {
+            for (field, fallback) in [
+                ("description", json!("")),
+                ("theme", json!("midnight")),
+                ("accent", json!("violet")),
+                ("density", json!("comfortable")),
+                ("navigation", json!("sections")),
+            ] {
+                definition.entry(field).or_insert(fallback);
+            }
+            if let Some(widgets) = definition
+                .get_mut("widgets")
+                .and_then(Value::as_array_mut)
+            {
+                for widget in widgets.iter_mut() {
+                    if let Some(widget) = widget.as_object_mut() {
+                        for (field, fallback) in [
+                            ("kind", json!("kpi")),
+                            ("width", json!("half")),
+                            ("section", json!("Overview")),
+                            ("description", json!("")),
+                        ] {
+                            widget.entry(field).or_insert(fallback);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(value)
+}
+
+async fn jobs<C: Clock + Send + Sync + 'static>(
+    target: &ExecutiveGenerationTarget<C>,
+    headers: &HeaderMap,
+    report_id: String,
+) -> Result<Value, BusinessError> {
+    let inbound = parse_inbound_account_request(&target.policy, headers)?;
+    if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+        return Err(missing());
+    }
+    if unique_request_header(headers, "origin")?
+        .is_some_and(|value| value != inbound.expected_origin())
+    {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ORIGIN_FORBIDDEN",
+            "Use the application origin.",
+        ));
+    }
+    let (branch, department) = target.scopes.slugs(headers)?;
+    let captured = CapturedHoldingMutation::capture(headers, branch, department);
+    let holding = target.holding.clone();
+    let company = target.company.clone();
+    let expected_company = target.company.clone();
+    let clock = target.clock.clone();
+    target
+        .authorizer
+        .execute_with_sources_deferred(
+            &target.host,
+            inbound.into_proof(),
+            move || captured.resolve_read(company),
+            WorkAuthorizationRequest {
+                permission: "executive.report.edit".into(),
+                module: None,
+                destination: "executive/jobs".into(),
+                api: true,
+            },
+            ExecutiveSources,
+            move |connection, current| {
+                let holding = holding.clone();
+                let company = expected_company.clone();
+                let clock = clock.clone();
+                let report_id = report_id.clone();
+                Box::pin(async move {
+                    if current.holding_id() != &holding
+                        || current.selection().workspace().company_id != company
+                    {
+                        return Err(missing().into());
+                    }
+                    editable_report(connection, current, clock.as_ref(), &report_id).await?;
+                    let selection = current.selection();
+                    let scope_key = scope_key(&QueuedWorkBinding::from_current(current));
+                    let mut history = PgExecutiveGeneration::new(connection)
+                        .history(
+                            &report_id,
+                            current.user_id().as_str(),
+                            selection.assignment().id.as_str(),
+                            &scope_key,
+                        )
+                        .await?;
+                    // `source2` is newest-first; the TS history reverses it.
+                    history.reverse();
+                    let mut jobs = Vec::with_capacity(history.len());
+                    for job in &history {
+                        let proposal = match &job.proposal_json {
+                            None => Value::Null,
+                            Some(raw) => generation_proposal(raw)?,
+                        };
+                        jobs.push(json!({
+                            "id": job.id,
+                            "question": job.question,
+                            "state": job.state,
+                            "proposal": proposal,
+                            "error": job.error,
+                            "createdAt": job.created_at,
+                        }));
+                    }
+                    Ok(Value::Array(jobs))
+                })
+            },
+        )
+        .await
+        .map_err(business)
+}
+
 type Targets<C> = Arc<BTreeMap<(String, String, String), ExecutiveGenerationTarget<C>>>;
 
 pub fn executive_generation_router<C: Clock + Send + Sync + 'static>(
@@ -1148,72 +1424,45 @@ pub fn executive_generation_router<C: Clock + Send + Sync + 'static>(
             "/api/v1/holdings/{holding_slug}/executive/{report_id}/generate",
             post(handle::<C>),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/cancel",
+            post(handle_cancel::<C>),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/executive/{report_id}/jobs",
+            get(handle_jobs::<C>),
+        )
         .with_state(Arc::new(configured)))
 }
 
-async fn handle<C: Clock + Send + Sync + 'static>(
-    State(targets): State<Targets<C>>,
-    Path((holding_slug, report_id)): Path<(String, String)>,
-    request: Request,
-) -> Response {
-    let result = async {
-        let headers = request.headers().clone();
-        let host = unique_request_header(&headers, "host")?.ok_or_else(missing)?;
-        let target = {
-            let requested = unique_request_header(&headers, "x-erpx-context-company")?;
-            if let Some(company) = requested {
-                targets
-                    .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
-                    .ok_or_else(missing)?
-            } else {
-                let mut candidates = targets
-                    .iter()
-                    .filter(|((h, s, _), _)| h == &host && s == &holding_slug);
-                let (_, target) = candidates.next().ok_or_else(missing)?;
-                if candidates.next().is_some() {
-                    return Err(BusinessError::new(
-                        FailureKind::Conflict,
-                        "WORK_COMPANY_REQUIRED",
-                        "Select the Company before reading this Holding workspace.",
-                    ));
-                }
-                target
-            }
-        };
-        RecordId::new(report_id.clone()).map_err(|_| missing())?;
-        let invalid = || {
-            BusinessError::invalid(
-                "EXECUTIVE_GENERATION_INVALID",
-                "Provide one Executive generation request.",
-            )
-        };
-        if request.uri().query().is_some()
-            || unique_request_header(&headers, "content-type")?.is_none_or(|value| {
-                !value
-                    .split(';')
-                    .next()
-                    .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
-            })
-        {
-            return Err(invalid());
+fn resolve_target<'a, C>(
+    targets: &'a Targets<C>,
+    headers: &HeaderMap,
+    holding_slug: &str,
+) -> Result<&'a ExecutiveGenerationTarget<C>, BusinessError> {
+    let host = unique_request_header(headers, "host")?.ok_or_else(missing)?;
+    let requested = unique_request_header(headers, "x-erpx-context-company")?;
+    if let Some(company) = requested {
+        targets
+            .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
+            .ok_or_else(missing)
+    } else {
+        let mut candidates = targets
+            .iter()
+            .filter(|((h, s, _), _)| h == &host && s == holding_slug);
+        let (_, target) = candidates.next().ok_or_else(missing)?;
+        if candidates.next().is_some() {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "WORK_COMPANY_REQUIRED",
+                "Select the Company before reading this Holding workspace.",
+            ));
         }
-        let key = unique_request_header(&headers, "idempotency-key")?
-            .filter(|key| {
-                (8..=100).contains(&key.len())
-                    && key
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-            })
-            .ok_or_else(|| {
-                BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
-            })?;
-        let body = to_bytes(request.into_body(), MAX_BODY).await.map_err(|_| {
-            BusinessError::invalid("BODY_TOO_LARGE", "This report request is too large.")
-        })?;
-        let input = ExecutiveGenerationInput::parse(&body)?;
-        enqueue(target, &headers, report_id, key.to_owned(), input).await
+        Ok(target)
     }
-    .await;
+}
+
+fn respond(result: Result<Value, BusinessError>) -> Response {
     let mut response = match result {
         Ok(result) => Json(json!({"data": result})).into_response(),
         Err(error) => {
@@ -1240,4 +1489,104 @@ async fn handle<C: Clock + Send + Sync + 'static>(
         "private, no-store".parse().expect("fixed cache policy"),
     );
     response
+}
+
+fn command_key(headers: &HeaderMap) -> Result<String, BusinessError> {
+    unique_request_header(headers, "idempotency-key")?
+        .filter(|key| {
+            (8..=100).contains(&key.len())
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
+        })
+}
+
+async fn handle<C: Clock + Send + Sync + 'static>(
+    State(targets): State<Targets<C>>,
+    Path((holding_slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let target = resolve_target(&targets, &headers, &holding_slug)?;
+        RecordId::new(report_id.clone()).map_err(|_| missing())?;
+        let invalid = || {
+            BusinessError::invalid(
+                "EXECUTIVE_GENERATION_INVALID",
+                "Provide one Executive generation request.",
+            )
+        };
+        if request.uri().query().is_some()
+            || unique_request_header(&headers, "content-type")?.is_none_or(|value| {
+                !value
+                    .split(';')
+                    .next()
+                    .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
+            })
+        {
+            return Err(invalid());
+        }
+        let key = command_key(&headers)?;
+        let body = to_bytes(request.into_body(), MAX_BODY).await.map_err(|_| {
+            BusinessError::invalid("BODY_TOO_LARGE", "This report request is too large.")
+        })?;
+        let input = ExecutiveGenerationInput::parse(&body)?;
+        enqueue(target, &headers, report_id, key, input).await
+    }
+    .await;
+    respond(result)
+}
+
+async fn handle_cancel<C: Clock + Send + Sync + 'static>(
+    State(targets): State<Targets<C>>,
+    Path((holding_slug, report_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let target = resolve_target(&targets, &headers, &holding_slug)?;
+        RecordId::new(report_id.clone()).map_err(|_| missing())?;
+        let invalid = || {
+            BusinessError::invalid(
+                "EXECUTIVE_GENERATION_INVALID",
+                "Provide one Executive generation request.",
+            )
+        };
+        if request.uri().query().is_some()
+            || unique_request_header(&headers, "content-type")?.is_none_or(|value| {
+                !value
+                    .split(';')
+                    .next()
+                    .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
+            })
+        {
+            return Err(invalid());
+        }
+        let key = command_key(&headers)?;
+        let body = to_bytes(request.into_body(), MAX_BODY).await.map_err(|_| {
+            BusinessError::invalid("BODY_TOO_LARGE", "This report request is too large.")
+        })?;
+        let job_id = parse_job_id(&body)?;
+        cancel(target, &headers, report_id, key, job_id).await
+    }
+    .await;
+    respond(result)
+}
+
+async fn handle_jobs<C: Clock + Send + Sync + 'static>(
+    State(targets): State<Targets<C>>,
+    Path((holding_slug, report_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let target = resolve_target(&targets, &headers, &holding_slug)?;
+        RecordId::new(report_id.clone()).map_err(|_| missing())?;
+        jobs(target, &headers, report_id).await
+    }
+    .await;
+    respond(result)
 }

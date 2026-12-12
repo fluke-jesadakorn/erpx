@@ -77,9 +77,66 @@ async fn send(router: &Router, input: GenerationRequest<'_>) -> (StatusCode, Val
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+async fn send_cancel(
+    router: &Router,
+    cookie: &str,
+    report: &str,
+    key: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/holdings/acme/executive/{report}/cancel"
+        ))
+        .header("host", HOST)
+        .header("origin", ORIGIN)
+        .header("content-type", "application/json")
+        .header("idempotency-key", key)
+        .header("x-erpx-context-company", "company")
+        .header("x-erpx-context-assignment", "executive-assignment")
+        .header("x-erpx-context-assignment-version", "3")
+        .header("x-erpx-context-revision", "7")
+        .header("cookie", cookie);
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn send_jobs(router: &Router, cookie: &str, report: &str) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/holdings/acme/executive/{report}/jobs"))
+        .header("host", HOST)
+        .header("origin", ORIGIN)
+        .header("x-erpx-context-company", "company")
+        .header("x-erpx-context-assignment", "executive-assignment")
+        .header("x-erpx-context-assignment-version", "3")
+        .header("x-erpx-context-revision", "7")
+        .header("cookie", cookie);
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
 #[tokio::test]
 async fn enqueue_binds_the_authenticated_selection_and_workflow_receipt() {
     account::with_system(exercise).await;
+}
+
+#[tokio::test]
+async fn cancel_and_history_bind_the_authenticated_selection_and_receipt() {
+    account::with_system(exercise_cancel_history).await;
 }
 
 #[tokio::test]
@@ -569,6 +626,151 @@ async fn exercise_settlement(system: account::System) {
          (SELECT count(*) FROM audit_events WHERE action IN ('executive.generation.complete','executive.generation.failed')), \
          (SELECT count(*) FROM outbox_events WHERE event_type IN ('executive.generation.complete','executive.generation.failed'))",
     ).fetch_one(pool.raw()).await.unwrap();
+    assert_eq!(ledger, (2, 2, 2));
+}
+
+async fn exercise_cancel_history(system: account::System) {
+    let QueueFixture {
+        router, cookie, clock, ..
+    } = queue_fixture(&system).await;
+    let pool = &system.holdings[0];
+    let now = clock.now().get();
+
+    let (status, body) = send(
+        &router,
+        GenerationRequest {
+            cookie: Some(&cookie),
+            company: "company",
+            report: "own-report",
+            key: "cancel-fixture-01",
+            revision: "7",
+            body: json!({"question":"Summarize completed Learning", "selectedWidget":"widget-1"}),
+        },
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // History is bound by report + user + assignment + scope key, newest
+    // first from `source2`, reversed before mapping (TS `generationHistory`).
+    let scope_key: String = sqlx::query_scalar(
+        "SELECT scope_key FROM executive_generation_jobs WHERE id='cancel-fixture-01'",
+    )
+    .fetch_one(pool.raw())
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO executive_generation_jobs(id,report_id,company_id,user_id,assignment_id,scope_key,question,input_json,actor_json,provider_json,state,proposal_json,error,lease_token,lease_until,attempts,created_at,updated_at) VALUES \
+         ($1,'own-report','company','fixture-a','executive-assignment',$2,'Older direct question','{}','{}','{}','ready',$3,NULL,NULL,NULL,0,$4,$4),\
+         ($5,'own-report','company','fixture-a','executive-assignment','[]','Foreign scope question','{}','{}','{}','queued',NULL,NULL,NULL,NULL,0,$6,$6),\
+         ($7,'own-report','company','someone-else','executive-assignment',$2,'Foreign user question','{}','{}','{}','queued',NULL,NULL,NULL,NULL,0,$8,$8)",
+    )
+    .bind("cancel-fixture-older")
+    .bind(&scope_key)
+    .bind("{\"message\":\"Done\",\"definition\":{\"title\":\"T\",\"widgets\":[]},\"followUps\":[]}")
+    .bind(now - 2000)
+    .bind("cancel-fixture-foreign-scope")
+    .bind(now - 1000)
+    .bind("cancel-fixture-foreign-user")
+    .bind(now - 500)
+    .execute(pool.raw())
+    .await
+    .unwrap();
+
+    let (status, body) = send_jobs(&router, &cookie, "own-report").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let jobs = body["data"].as_array().unwrap();
+    assert_eq!(jobs.len(), 2, "{body}");
+    assert_eq!(jobs[0]["id"], "cancel-fixture-older");
+    assert_eq!(jobs[0]["state"], "ready");
+    assert_eq!(jobs[0]["proposal"]["message"], "Done");
+    assert_eq!(jobs[0]["proposal"]["definition"]["theme"], "midnight");
+    assert_eq!(jobs[0]["proposal"]["followUps"], json!([]));
+    assert_eq!(jobs[0]["createdAt"], now - 2000);
+    assert_eq!(jobs[1]["id"], "cancel-fixture-01");
+    assert_eq!(jobs[1]["state"], "queued");
+    assert_eq!(jobs[1]["proposal"], Value::Null);
+    assert_eq!(jobs[1]["error"], Value::Null);
+    assert_eq!(jobs[1]["createdAt"], now);
+
+    let missing_report = send_jobs(&router, &cookie, "foreign-report").await;
+    assert_eq!(missing_report.0, StatusCode::NOT_FOUND, "{missing_report:?}");
+
+    // Invalid cancel bodies are rejected before any receipt is written.
+    let (status, body) = send_cancel(
+        &router,
+        &cookie,
+        "own-report",
+        "cancel-fixture-bad",
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "EXECUTIVE_GENERATION_CANCEL_INVALID");
+
+    let cancelled = json!({"data":{"id":"cancel-fixture-01"}});
+    for _ in 0..2 {
+        let (status, body) = send_cancel(
+            &router,
+            &cookie,
+            "own-report",
+            "cancel-fixture-02",
+            json!({"jobId":"cancel-fixture-01"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, cancelled);
+    }
+    let state: String = sqlx::query_scalar(
+        "SELECT state FROM executive_generation_jobs WHERE id='cancel-fixture-01'",
+    )
+    .fetch_one(pool.raw())
+    .await
+    .unwrap();
+    assert_eq!(state, "cancelled");
+
+    // The same key with a different job conflicts with the stored receipt.
+    let (status, _) = send_cancel(
+        &router,
+        &cookie,
+        "own-report",
+        "cancel-fixture-02",
+        json!({"jobId":"cancel-fixture-older"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A fresh key on the terminal job is the retained success-no-op.
+    let (status, body) = send_cancel(
+        &router,
+        &cookie,
+        "own-report",
+        "cancel-fixture-03",
+        json!({"jobId":"cancel-fixture-01"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, cancelled);
+    let state: String = sqlx::query_scalar(
+        "SELECT state FROM executive_generation_jobs WHERE id='cancel-fixture-01'",
+    )
+    .fetch_one(pool.raw())
+    .await
+    .unwrap();
+    assert_eq!(state, "cancelled");
+
+    let (status, body) = send_jobs(&router, &cookie, "own-report").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let jobs = body["data"].as_array().unwrap();
+    assert_eq!(jobs[1]["state"], "cancelled");
+
+    let ledger: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM command_receipts WHERE operation='executive.generation.cancel'), \
+         (SELECT count(*) FROM audit_events WHERE action='executive.generation.cancel'), \
+         (SELECT count(*) FROM outbox_events WHERE event_type='executive.generation.cancel')",
+    )
+    .fetch_one(pool.raw())
+    .await
+    .unwrap();
     assert_eq!(ledger, (2, 2, 2));
 }
 

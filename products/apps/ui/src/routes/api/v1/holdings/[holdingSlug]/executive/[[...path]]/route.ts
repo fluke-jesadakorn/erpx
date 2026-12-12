@@ -11,7 +11,7 @@ import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/ht
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { filtersSchema, generateSchema, metricIds, shareSchema, sharePreviewSchema, transferOwnershipSchema } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import { createReport, reportLibrary, reportView, reportData, reportAccess, saveReport, saveSchema, saveShare, revokeShare, recipients, restoreReport, recipientPreviewContexts, previewShare, ownershipCandidates, transferReportOwnership } from "@erpx/platform-runtime-server/public/executive/reports";
-import { queueGeneration, generationHistory, cancelGeneration, drainExecutiveGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
+import { queueGeneration, drainExecutiveGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
 import { executiveAiContext } from "@erpx/platform-runtime-server/public/executive/context";
 import { requireAuthor } from "@erpx/platform-runtime-server/public/executive/access";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -171,7 +171,6 @@ export async function GET(request:Request,context:Context) {
     else if(!action)data=await reportView(write,a,id);
     else if(action==="data")data=await reportData(write,a,id,q.has("from")?filtersSchema.parse(Object.fromEntries(q)):undefined);
     else if(action==="context"){await requireAuthor(write,a);const report=await reportAccess(write,a,id);if(!report.canEdit)throw new ApiError(403,"REPORT_READ_ONLY","Only report authors can inspect AI context.");data=await executiveAiContext(write,a,report.filters);}
-    else if(action==="jobs")data=await generationHistory(write,a,id);
     else if(action==="recipients")data=await recipients(write,a,id,(q.get("q")??"").slice(0,100));
     else if(action==="preview-contexts")data=await recipientPreviewContexts(write,a,id,q.get("recipientId")??"");
     else if(action==="transfer-candidates")data=await ownershipCandidates(write,a,id);
@@ -226,8 +225,7 @@ export async function POST(request:Request,context:Context) {
       const env=await runtimeEnv();
       data=await queueGeneration(write,a,env,id,generateSchema.parse(raw),key);
       after(()=>withHolding(a.holdingId,async()=>{await drainExecutiveGeneration(write,env);}));
-    }else if(action==="cancel")data=await cancelGeneration(write,a,id,z.object({jobId:z.string()}).parse(raw).jobId,key);
-    else if(action==="share")data=await saveShare(write,a,id,shareSchema.parse(raw),key);
+    }else if(action==="share")data=await saveShare(write,a,id,shareSchema.parse(raw),key);
     else if(action==="preview")data=await previewShare(write,a,id,sharePreviewSchema.parse(raw));
     else if(action==="transfer")data=await transferReportOwnership(write,a,id,transferOwnershipSchema.parse(raw),key);
     else if(action==="revoke")data=await revokeShare(write,a,id,z.object({shareId:z.string()}).parse(raw).shareId,key);

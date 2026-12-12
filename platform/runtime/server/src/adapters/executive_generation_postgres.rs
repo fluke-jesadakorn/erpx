@@ -72,6 +72,18 @@ pub struct QueuedExecutiveGeneration {
     pub provider_json: String,
 }
 
+/// One row of the generation-history read, in the retained `Generation`
+/// shape's storage form (proposal still serialized for the caller to parse).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExecutiveGenerationHistoryJob {
+    pub id: String,
+    pub question: String,
+    pub state: String,
+    pub proposal_json: Option<String>,
+    pub error: Option<String>,
+    pub created_at: i64,
+}
+
 fn read_job(row: &PgRow) -> Result<QueuedExecutiveGeneration, Error> {
     Ok(QueuedExecutiveGeneration {
         report_id: row.try_get("report_id")?,
@@ -412,6 +424,43 @@ impl<'c> PgExecutiveGeneration<'c> {
         .fetch_optional(&mut *self.0)
         .await?;
         row.as_ref().map(read_job).transpose()
+    }
+
+    /// The retained history read (`source2` in
+    /// `adapters/executive/generation.ts`): this actor's newest 30 jobs for
+    /// one report, bound by user, assignment and scope key. The caller
+    /// reverses the result, mirroring the TypeScript `.results.reverse()`.
+    pub async fn history(
+        &mut self,
+        report_id: &str,
+        user_id: &str,
+        assignment_id: &str,
+        scope_key: &str,
+    ) -> Result<Vec<ExecutiveGenerationHistoryJob>, Error> {
+        let rows = sqlx::query(
+            "SELECT id,question,state,proposal_json,error,created_at \
+             FROM executive_generation_jobs \
+             WHERE report_id=$1 AND user_id=$2 AND assignment_id=$3 AND scope_key=$4 \
+             ORDER BY created_at DESC LIMIT 30",
+        )
+        .bind(report_id)
+        .bind(user_id)
+        .bind(assignment_id)
+        .bind(scope_key)
+        .fetch_all(&mut *self.0)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(ExecutiveGenerationHistoryJob {
+                    id: row.try_get("id")?,
+                    question: row.try_get("question")?,
+                    state: row.try_get("state")?,
+                    proposal_json: row.try_get("proposal_json")?,
+                    error: row.try_get("error")?,
+                    created_at: row.try_get("created_at")?,
+                })
+            })
+            .collect()
     }
 
     /// Claim and recover only jobs from the native producer in this Company.
