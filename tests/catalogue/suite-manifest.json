@@ -122408,16 +122408,19 @@
       },
       "framework": "cargo",
       "cargo": {
-        "package": "erpx-projects-server",
+        "package": "erpx-platform-composition",
         "targets": [
           "project_read_purchase_postgres"
+        ],
+        "features": [
+          "existing-business"
         ]
       },
       "verificationInputs": [
         "Cargo.toml",
         "Cargo.lock",
         "rust-toolchain.toml",
-        "modules/projects/server/Cargo.toml"
+        "platform/composition/Cargo.toml"
       ],
       "apps": [
         "projects"

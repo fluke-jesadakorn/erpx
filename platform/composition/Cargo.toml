@@ -233,6 +233,11 @@ path = "../../tests/integration/assets/rust-asset-cost-composition-postgres.test
 required-features = ["existing-business"]
 
 [[test]]
+name = "project_read_purchase_postgres"
+path = "../../tests/integration/projects/rust-project-read-purchase-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "brand_identity_http_postgres"
 path = "../../tests/integration/brand/rust-brand-identity-http-postgres.test.rs"
 # Same gate as bank_workspace_postgres: the target imports private_development_api
