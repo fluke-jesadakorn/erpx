@@ -10000,41 +10000,48 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 37076,
+    "revision": 37080,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T18:00:25.703Z",
-      "expiresAt": "2026-12-12T18:30:25.703Z",
+      "heartbeatAt": "2026-12-12T18:01:00.676Z",
+      "expiresAt": "2026-12-12T18:31:00.676Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
     "coordinationPolicy": {
-      "updatedAt": "2026-12-09T19:30:00Z",
-      "model": "lead-plus-three-bounded-workers",
+      "updatedAt": "2026-12-12T18:01:06.328Z",
+      "model": "lead-plus-forty-muse-subagents",
       "lead": {
-        "agentId": "g5-lead",
+        "agentId": "muse-lead",
         "ownership": "One lead in the central checkout owns coordination, shared contracts, review, integration, final checks, tracked task updates and Git.",
-        "leadModel": "opencode-go/deepseek-v4.1-flash",
-        "dispatch": "up to three active g5-qwen-worker children on strictly disjoint file/resource scopes",
-        "note": "The lead may implement at most two disjoint slices or shared-port/integration work in addition to review. No parallel lead, extra worktree, worker refill or model switch."
+        "leadModel": "muse-ember-1.1",
+        "dispatch": "up to forty active muse-subagent children on strictly disjoint file/resource scopes",
+        "note": "The lead (agentId muse-lead, the session recorded in executionPlan.coordinator) alone edits the ledger, plan, AGENTS.md, shared composition, gateway, catalogue and root Cargo files and alone stages, commits and pushes. The lead may implement disjoint slices or shared-port/integration work in addition to review. No parallel lead and no extra worktree. The forty-subagent cap is a policy ceiling subject to runtime capacity and per-provider rate limits: ramp gradually, reduce the affected provider by one subagent at a time on rate-limit errors, never switch the model of a running subagent, and never spawn nested subagents."
       },
       "worker": {
-        "agentId": "g5-qwen-worker",
-        "model": "sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw",
-        "maxActive": 3,
+        "agentId": "muse-subagent",
+        "model": "muse-ember-1.1",
+        "modelPriority": [
+          "opencode-go/muse-ember-1.1-free",
+          "opencode/muse-ember-1.1-free",
+          "meta/muse-ember-1.1"
+        ],
+        "modelFallback": "Use opencode-go/muse-ember-1.1-free first and opencode/muse-ember-1.1-free second; fall back to native meta muse-ember-1.1 (meta/muse-ember-1.1) only on rate-limit or failure of the earlier route. Never switch the model of a running subagent.",
+        "maxActive": 40,
         "ownership": "Lead-claimed owner-local implementation, consumer cutover and targeted checks only, on strictly disjoint file/resource scopes.",
         "prohibited": "No ledger/plan/AGENTS.md/shared composition/gateway/catalogue/root Cargo edits; no Git commit/push; no nested subagents; no model switch.",
-        "handoff": "Report base SHA, paths, contracts, checks, blockers and next action; stop after one bounded slice."
+        "handoff": "Report base SHA, paths, contracts, checks, blockers and next action; stop after one bounded slice.",
+        "rateLimitRule": "Per-provider ceiling 150M request/min governed separately per provider (meta | opencode | opencode-go), inherited from the 2026-12-09 temporaryBatch evidence; on rate limits reduce that provider by one subagent at a time until errors stop."
       },
-      "claims": "The lead claims every task for g5-lead before editing and claims each bounded task for g5-qwen-worker before dispatch. Up to three workers may run only on non-overlapping paths/resources; edit only the claimed paths and resources.",
+      "claims": "The lead claims every task for muse-lead before editing and claims each bounded task for muse-subagent before dispatch. Up to forty subagents may run only on non-overlapping paths/resources; edit only the claimed paths and resources. A claim is valid only for the active coordinator runId and generation.",
       "heartbeat": "The lead heartbeats at least every 10 minutes; the lease lasts 30 minutes.",
       "recovery": "An expired lease needs reviewed recovery with a new run ID, --wip-reviewed and --previous-run-stopped; it is never an automatic reassignment.",
       "git": "The lead alone stages claimed paths, commits and pushes coherent milestones to origin/codex/rust-backend-migration, then verifies the remote SHA.",
-      "preservedHistory": "The 2026-12-06 single-lead policy, the 2026-12-07 lead-plus-one-worker policy (sushi/...-3bpw) and the earlier multi-worker roster are retired as active policy and remain dated history. Do not restore them.",
+      "preservedHistory": "The 2026-12-06 single-lead policy, the 2026-12-07 lead-plus-one-worker policy (sushi/...-3bpw), the earlier multi-worker roster, the 2026-12-09 lead-plus-three-bounded-workers policy and its 2026-12-09 temporaryBatch Muse ramp are retired as active policy and remain dated history. Do not restore them.",
       "retiredPolicy": {
         "singleLead20261206": {
           "retiredAt": "2026-12-07T17:00:00Z",
@@ -10068,6 +10075,13 @@
           "model": "sushi/Qwen4-35B-A3B-Sushi-STQ-3bpw",
           "maxActive": 1,
           "note": "Superseded by the authorized lead-plus-three-local-workers team on 2026-12-09."
+        },
+        "leadPlusThree20261209": {
+          "retiredAt": "2026-12-12T18:01:06.328Z",
+          "model": "lead-plus-three-bounded-workers",
+          "lead": "g5-lead on opencode-go/deepseek-v4.1-flash",
+          "worker": "g5-qwen-worker on sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw, maxActive 3",
+          "note": "Superseded by the authorized one-lead (muse-lead) plus up-to-forty muse-subagent policy (coordination.muse-40). The 2026-12-09 temporaryBatch in this object is preserved verbatim as dated ramp and rate-limit evidence and is no longer active dispatch."
         }
       },
       "temporaryBatch": {
@@ -10140,21 +10154,21 @@
     },
     "agentGoalTemplate": {
       "planRef": "docs/production-plan.md#rust-migration-current",
-      "text": "Follow docs/production-plan.md#rust-migration-current, goal <goalId>, task <taskId>. Read status, validation and handoff. The lead claims the exact write paths/resources for g5-lead before editing only allowedPaths, or claims up to three bounded tasks for g5-qwen-worker on non-overlapping scopes before dispatch. Workers cannot edit the ledger/plan/AGENTS.md/shared composition/gateway/catalogue/root Cargo or run Git, and cannot spawn nested subagents. Complete the slice procedure, record source-bound checks/retained legacy/blockers and an executable nextAction, then integrate, verify the push and close the task. Keep acceptance deferred.",
+      "text": "Follow docs/production-plan.md#rust-migration-current, goal <goalId>, task <taskId>. Read status, validation and handoff. The lead (muse-lead) claims the exact write paths/resources for muse-lead before editing only allowedPaths, or claims up to forty bounded tasks for muse-subagent (muse-ember-1.1; opencode-go/muse-ember-1.1-free first, then opencode/muse-ember-1.1-free, native meta/muse-ember-1.1 on rate-limit/failure) on non-overlapping scopes before dispatch. Workers cannot edit the ledger/plan/AGENTS.md/shared composition/gateway/catalogue/root Cargo or run Git, and cannot spawn nested subagents. Complete the slice procedure, record source-bound checks/retained legacy/blockers and an executable nextAction, then integrate, verify the push and close the task. Keep acceptance deferred.",
       "startupCommands": [
         "bun scripts/testing/rust-migration-work.ts status --json",
         "bun scripts/testing/rust-migration-work.ts validate"
       ],
-      "leadAgentId": "g5-lead",
-      "workerAgentId": "g5-qwen-worker",
-      "dispatch": "up to three active g5-qwen-worker children on non-overlapping scopes; no nested subagent"
+      "leadAgentId": "muse-lead",
+      "workerAgentId": "muse-subagent",
+      "dispatch": "up to forty active muse-subagent children on non-overlapping scopes; no nested subagent"
     },
     "goals": [
       {
         "id": "G0",
         "title": "Establish durable coordination",
         "planRef": "docs/production-plan.md#rust-migration-current",
-        "status": "done",
+        "status": "in_progress",
         "successCriteria": "Plan, goals, protected WIP, atomic claims and registered checks are integrated and pushed.",
         "acceptance": false,
         "category": "migration"
@@ -363542,6 +363556,49 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Delete each witness only after the SQL text is fully served by the native owner transport and no live TS caller, fallback, or dedupe pin remains. Residual inventory at c9737681a1 (bound by retire.files.derivatives-shared-handler): hospitality-owner-projection-sources 2, field-outbox-predicate.generated 3, read-tail-r26-source-sql 1, read-tail-r29-source-sql 1, record-version-receipts 1 (SELECT-literal pin metric /SELECT /g over modules/files/server/src/**/*.ts, total 8)."
+      },
+      {
+        "id": "coordination.muse-40",
+        "goalId": "G0",
+        "planRef": "docs/production-plan.md#rust-migration-current",
+        "owner": "shared.testing",
+        "workflowIds": [],
+        "workstream": "coordination",
+        "kind": "coordination",
+        "title": "Sync coordination policy to one lead plus up to forty Muse subagents",
+        "scope": "Replace the active lead-plus-three coordination policy and agent goal template with the one-lead (muse-lead) plus up-to-forty muse-subagent model; preserve retiredPolicy and temporaryBatch verbatim as dated history; sync AGENTS.md and docs/production-plan.md coordination text; validate, commit and push only the migration branch.",
+        "dependsOn": [
+          "coordination.bootstrap"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "docs/status/rust-delivery-bundles.json",
+          "docs/production-plan.md",
+          "AGENTS.md"
+        ],
+        "resources": [
+          "coordination-ledger",
+          "shared-git"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "muse-lead",
+          "claimedAt": "2026-12-12T18:01:05.740Z",
+          "heartbeatAt": "2026-12-12T18:01:05.740Z",
+          "expiresAt": "2026-12-12T18:31:05.740Z",
+          "generation": 352
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead applies coordination.muse-40: merge the muse-40 coordinationPolicy and agentGoalTemplate into docs/status/rust-delivery-bundles.json, sync the coordination text in AGENTS.md and docs/production-plan.md, run bun scripts/testing/rust-migration-work.ts validate, then commit and push to origin/codex/rust-backend-migration and close this task with source-bound checks.",
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "procedureRef": "executionPlan.sliceProcedure"
       }
     ],
     "migrationProgress": {
@@ -363551,20 +363608,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3355,
-      "migratedPackets": 2864,
+      "migratedPackets": 2868,
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
         "ready_for_integration": 14,
         "integrating": 0,
-        "migrated": 2864,
-        "blocked": 467,
+        "migrated": 2868,
+        "blocked": 463,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T18:00:25.711Z",
+    "updatedAt": "2026-12-12T18:01:06.328Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
