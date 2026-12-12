@@ -182,6 +182,8 @@ pub mod executive_reads;
 pub mod ezze_narrative;
 #[cfg(feature = "existing-business")]
 pub mod executive_generation;
+#[cfg(feature = "existing-business")]
+pub mod executive_generation_worker;
 pub mod files;
 pub mod files_wave1b;
 #[cfg(any(feature = "existing-business", feature = "field-service"))]

@@ -719,6 +719,11 @@ path = "../../tests/integration/shared.executive/rust-executive-generation-queue
 required-features = ["existing-business"]
 
 [[test]]
+name = "executive_generation_worker_postgres"
+path = "../../tests/integration/shared.executive/rust-executive-generation-worker-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "staff_task_alert_postgres"
 path = "../../tests/integration/operations/rust-staff-task-alert-postgres.test.rs"
 required-features = ["existing-business"]

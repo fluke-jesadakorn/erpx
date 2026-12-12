@@ -11,7 +11,11 @@
 //! * `user-management-worker` for every Company with an `um_attachments` row;
 //! * `request-ai-drain-worker` for every reviewed Holding;
 //! * `sales-notification-worker` for every reviewed Holding;
-//! * `customer-portal-invitation-worker` for every reviewed Holding.
+//! * `customer-portal-invitation-worker` for every reviewed Holding;
+//! * `executive-generation-worker` for every reviewed Holding, on the
+//!   120s AI-drain cadence and ungated for beta Holdings (matching the
+//!   retained TypeScript sweep; the native worker fails closed until its
+//!   context port lands, so no job is claimed before then).
 //!
 //! Each Holding is attested on both tracks: outbox claims and owner sources
 //! use HoldingWrite, while Work projection receipts/checkpoints use the
@@ -33,8 +37,8 @@ use crate::records_request_ai;
 use crate::user_management_worker;
 use crate::workflow_projection_worker::ProjectionHolding;
 use crate::{
-    customer_portal_invitation_worker, position_gpo_worker, sales_notification_worker,
-    workflow_projection_worker,
+    customer_portal_invitation_worker, executive_generation_worker, position_gpo_worker,
+    sales_notification_worker, workflow_projection_worker,
 };
 use erpx_identity_access_server::public::SystemAccountClock;
 use erpx_platform_runtime_server::public::postgres::{
@@ -190,7 +194,12 @@ fn worker_report<E: std::fmt::Display>(
     }
 }
 
-async fn run_worker_cycle(path: &Path, config: &Configuration, request_ai: bool) -> Vec<Value> {
+async fn run_worker_cycle(
+    path: &Path,
+    config: &Configuration,
+    request_ai: bool,
+    executive_generation: bool,
+) -> Vec<Value> {
     let mut reports = Vec::new();
     for holding in &config.holdings {
         let holding_id = &holding.holding_id;
@@ -220,6 +229,18 @@ async fn run_worker_cycle(path: &Path, config: &Configuration, request_ai: bool)
                     holding_id,
                     &holding.holding_slug,
                     None,
+                )
+                .await,
+            ));
+        }
+        if executive_generation {
+            reports.push(worker_report(
+                "executive-generation",
+                Some(holding_id),
+                executive_generation_worker::run_once_with_slug_file(
+                    path,
+                    holding_id,
+                    &holding.holding_slug,
                 )
                 .await,
             ));
@@ -257,7 +278,7 @@ pub async fn run_once_file(path: &Path) -> Result<String, &'static str> {
     let report =
         workflow_projection_worker::run_workflow_projection_once(config.holdings.clone(), clock)
             .await?;
-    let workers = run_worker_cycle(path, &config, true).await;
+    let workers = run_worker_cycle(path, &config, true, true).await;
     config.close().await;
     Ok(json!({"supervisor": pass_json(&report), "workers": workers}).to_string())
 }
@@ -307,9 +328,10 @@ pub async fn run_loop_file(
                 break result.map_err(|_| "JOBS_SUPERVISOR_PANICKED")?;
             }
             _ = ticker.tick() => {
-                // The AI drain polls the provider on the retained 120s cadence;
+                // The AI drains poll the provider on the retained 120s cadence;
                 // directory reconciliation stays on every 10s tick.
-                let _ = run_worker_cycle(path, &config, ticks % 12 == 0).await;
+                let ai_due = ticks % 12 == 0;
+                let _ = run_worker_cycle(path, &config, ai_due, ai_due).await;
                 ticks = ticks.wrapping_add(1);
             }
         }

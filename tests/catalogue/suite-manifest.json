@@ -141702,6 +141702,95 @@
       }
     },
     {
+      "id": "shared.executive.rust-executive-generation-worker-postgres.integration",
+      "lane": "integration",
+      "owner": "shared.executive",
+      "modules": [
+        "agent",
+        "identity_access",
+        "people_payroll"
+      ],
+      "files": [
+        "tests/integration/shared.executive/rust-executive-generation-worker-postgres.test.rs"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "The native Executive generation drain worker claims, prepares, calls the provider and settles one native job per Company under lease and ledger guards."
+      },
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-platform-composition",
+        "targets": [
+          "executive_generation_worker_postgres"
+        ],
+        "features": [
+          "existing-business"
+        ]
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "platform/composition/Cargo.toml"
+      ],
+      "apps": [
+        "people",
+        "account",
+        "admin"
+      ],
+      "packages": [
+        "@erpx/commerce-server",
+        "@erpx/commercial-server",
+        "@erpx/field-service-ui",
+        "@erpx/files-server",
+        "@erpx/finance-server",
+        "@erpx/identity-access-server",
+        "@erpx/identity-access-ui",
+        "@erpx/inventory-server",
+        "@erpx/legal-server",
+        "@erpx/manage-erpx-server",
+        "@erpx/organization-server",
+        "@erpx/organization-ui",
+        "@erpx/people-payroll-server",
+        "@erpx/platform-administration-server",
+        "@erpx/platform-catalogue",
+        "@erpx/platform-contracts",
+        "@erpx/platform-native-sdk",
+        "@erpx/platform-runtime-server",
+        "@erpx/platform-runtime-ui",
+        "@erpx/platform-shared-server",
+        "@erpx/platform-shared-ui",
+        "@erpx/platform-ui",
+        "@erpx/pms-server",
+        "@erpx/pos-server",
+        "@erpx/records-ui",
+        "@erpx/support-server",
+        "@erpx/talent-server",
+        "@erpx/work-projection-server",
+        "@erpx/work-projection-ui",
+        "@erpx/workflow-server"
+      ],
+      "postgres": {
+        "mode": "raw",
+        "slots": [
+          "CONTROL_DB",
+          "CONTROL_READ_DB",
+          "H001_DB",
+          "H001_READ_DB",
+          "H002_DB",
+          "H002_READ_DB",
+          "H003_DB",
+          "H003_READ_DB"
+        ],
+        "migratedSlots": []
+      }
+    },
+    {
       "id": "shared.executive.executive-canvas.integration",
       "lane": "integration",
       "owner": "shared.executive",
