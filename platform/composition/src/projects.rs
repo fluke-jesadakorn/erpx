@@ -547,6 +547,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
+        let catalogue = self.catalogue.clone();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
@@ -557,6 +558,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
+                    let catalogue = catalogue.clone();
                     let project_id = project_id.clone();
                     let clock = clock.clone();
                     Box::pin(async move {
@@ -568,6 +570,22 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                         current.require_permission("records.read")?;
                         let actor = project_read_actor(current)?;
                         let now = clock.now();
+                        let mode = project_actuals_purchase_mode()?;
+                        if mode != PackageEnforcementMode::Disabled {
+                            let inspection = PgCompanyPurchaseReader::new(
+                                holding.clone(), company.clone(), connection, &catalogue,
+                            )
+                            .inspect(
+                                &PurchaseRequest {
+                                    capabilities: vec!["projects.wbs".into()],
+                                    purpose: CapabilityPurpose::History,
+                                    mode,
+                                },
+                                now,
+                            )
+                            .await?;
+                            require_actuals_history(&inspection.access, "projects.wbs")?;
+                        }
                         let mut repository = PgProjectWbsRead::new(connection);
                         let data = project_wbs(&actor, &mut repository, &project_id, now).await?;
                         Ok(ProjectWbsHttpResponse {
