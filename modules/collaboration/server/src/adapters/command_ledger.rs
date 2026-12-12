@@ -12,6 +12,18 @@ pub(crate) fn source_changed(code: &'static str, message: &'static str) -> Error
     BusinessError::new(FailureKind::Conflict, code, message).into()
 }
 
+/// Exact retained-TypeScript conflict for a key reused by another request
+/// (`IDEMPOTENCY_CONFLICT`, workflow `application/commands.ts` and
+/// collaboration `native-collaboration-command.ts`).
+pub(crate) fn idempotency_conflict() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "IDEMPOTENCY_CONFLICT",
+        "This command key belongs to a different request.",
+    )
+    .into()
+}
+
 pub(crate) async fn require_serializable(
     connection: &mut PgConnection,
     required: &'static str,
@@ -55,12 +67,7 @@ pub(crate) async fn replay(
         || stored_record != record_id
         || stored_fingerprint != fingerprint
     {
-        return Err(BusinessError::new(
-            FailureKind::Conflict,
-            "IDEMPOTENCY_CONFLICT",
-            "This command key belongs to another request.",
-        )
-        .into());
+        return Err(idempotency_conflict());
     }
     let raw: Option<String> = row.try_get(4)?;
     let raw = raw.ok_or_else(|| {
@@ -152,4 +159,65 @@ pub(crate) async fn write_ledger(
 /// transport's JSON hash on the legacy TypeScript path.
 pub(crate) fn fingerprint<T: std::fmt::Debug>(operation: &str, value: &T) -> String {
     format!("erpx-collaboration-command-v1|{operation}|{value:?}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn business(error: Error) -> BusinessError {
+        match error {
+            PgTransactionError::Business(error) => error,
+            other => panic!("expected business error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn command_ledger_fingerprint_pins_exact_format() {
+        assert_eq!(
+            fingerprint("messaging.send", &"hello"),
+            "erpx-collaboration-command-v1|messaging.send|\"hello\""
+        );
+        assert_eq!(
+            fingerprint("collaboration.export", &"csv"),
+            "erpx-collaboration-command-v1|collaboration.export|\"csv\""
+        );
+    }
+
+    #[test]
+    fn command_ledger_fingerprint_binds_operation_and_value() {
+        let base = fingerprint("messaging.send", &"hello");
+        assert_ne!(base, fingerprint("messaging.edit", &"hello"));
+        assert_ne!(base, fingerprint("messaging.send", &"goodbye"));
+        assert_eq!(base, fingerprint("messaging.send", &"hello"));
+    }
+
+    #[test]
+    fn command_ledger_source_changed_is_conflict_with_exact_code_and_message() {
+        let error = business(source_changed(
+            "COLLABORATION_RECEIPT_INVALID",
+            "The stored receipt is unavailable.",
+        ));
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "COLLABORATION_RECEIPT_INVALID");
+        assert_eq!(error.message, "The stored receipt is unavailable.");
+    }
+
+    #[test]
+    fn command_ledger_idempotency_conflict_matches_retained_ts() {
+        // Retained TS: ApiError/BusinessRuleError 409 IDEMPOTENCY_CONFLICT
+        // "This command key belongs to a different request." (workflow
+        // application/commands.ts; collaboration native-collaboration-command.ts).
+        let error = business(idempotency_conflict());
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "IDEMPOTENCY_CONFLICT");
+        assert_eq!(
+            error.message,
+            "This command key belongs to a different request."
+        );
+        assert_eq!(
+            error.to_string(),
+            "IDEMPOTENCY_CONFLICT: This command key belongs to a different request."
+        );
+    }
 }
