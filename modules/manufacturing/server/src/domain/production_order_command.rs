@@ -171,11 +171,162 @@ impl OrderCommand {
             _ => None,
         }
     }
+
+    /// Canonical TS-parsed command JSON for the command-ledger fingerprint
+    /// and the order event payload: field order follows the retained zod
+    /// schema declaration order, `attachmentSetIds` and
+    /// `outputLotAllocations` defaults are always present, an absent
+    /// `entryDate` is omitted (zod `undefined` is dropped by
+    /// `JSON.stringify`), the order `id` and unknown fields are excluded.
+    ///
+    /// Decimal quantities/costs are reconstructed in minimal form from the
+    /// parsed milli/minor integers, so a non-canonical TS form such as
+    /// `"10.50"` fingerprints differently until the parsed original strings
+    /// are carried (report posting slice). Live fingerprint parity with
+    /// retained TS receipts is therefore not claimed here.
+    pub fn canonical_wire(&self) -> String {
+        fn text(value: &str) -> String {
+            serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+        }
+        fn field(name: &str, raw: String) -> String {
+            format!("\"{name}\":{raw}")
+        }
+        let mut parts = vec![
+            field("action", text(self.action.as_str())),
+            field("expectedVersion", self.expected_version.to_string()),
+        ];
+        let ids = serde_json::to_string(&self.attachment_set_ids).unwrap_or_else(|_| "[]".to_owned());
+        let entry = || {
+            self.entry_date
+                .as_ref()
+                .map(|date| field("entryDate", text(date)))
+        };
+        match self.action {
+            OrderAction::Reserve => {
+                parts.push(field("expiresAt", self.expires_at.unwrap_or(0).to_string()));
+                parts.push(field("reason", text(&self.reason)));
+                parts.push(field("attachmentSetIds", ids));
+                if let Some(entry_date) = entry() {
+                    parts.push(entry_date);
+                }
+            }
+            OrderAction::Issue => {
+                parts.push(field("reason", text(&self.reason)));
+                if let Some(entry_date) = entry() {
+                    parts.push(entry_date);
+                }
+                let allocations: Vec<String> = self
+                    .material_lot_allocations
+                    .iter()
+                    .map(|item| {
+                        format!(
+                            "{{\"productId\":{},\"lotId\":{},\"quantity\":{},\"balanceVersion\":{}}}",
+                            text(&item.product_id),
+                            text(&item.lot_id),
+                            text(&milli_string(item.quantity_milli)),
+                            item.balance_version,
+                        )
+                    })
+                    .collect();
+                parts.push(field("materialLotAllocations", format!("[{}]", allocations.join(","))));
+                parts.push(field("attachmentSetIds", ids));
+            }
+            OrderAction::Report => {
+                let report = self.report.as_ref();
+                let milli = |value: Option<i64>| text(&milli_string(value.unwrap_or(0)));
+                let minor = |value: Option<i64>| text(&minor_string(value.unwrap_or(0)));
+                parts.push(field("outputQuantity", milli(report.map(|item| item.output_milli))));
+                parts.push(field("scrapQuantity", milli(report.map(|item| item.scrap_milli))));
+                parts.push(field("laborCost", minor(report.map(|item| item.labor_minor))));
+                parts.push(field("overheadCost", minor(report.map(|item| item.overhead_minor))));
+                parts.push(field("reason", text(&self.reason)));
+                parts.push(field("attachmentSetIds", ids));
+                if let Some(entry_date) = entry() {
+                    parts.push(entry_date);
+                }
+            }
+            OrderAction::PassQc
+            | OrderAction::FailQc
+            | OrderAction::Rework
+            | OrderAction::Cancel
+            | OrderAction::Scrap => {
+                parts.push(field("reason", text(&self.reason)));
+                parts.push(field("attachmentSetIds", ids));
+                if let Some(entry_date) = entry() {
+                    parts.push(entry_date);
+                }
+                let allocations: Vec<String> = self
+                    .output_lot_allocations
+                    .iter()
+                    .map(|item| {
+                        let mut parts = vec![field("quantity", text(&milli_string(item.quantity_milli)))];
+                        if let Some(lot_code) = &item.lot_code {
+                            parts.push(field("lotCode", text(lot_code)));
+                        }
+                        if let Some(serial) = &item.serial_number {
+                            parts.push(field("serialNumber", text(serial)));
+                        }
+                        if let Some(expiry) = &item.expiry_date {
+                            parts.push(field("expiryDate", text(expiry)));
+                        }
+                        format!("{{{}}}", parts.join(","))
+                    })
+                    .collect();
+                parts.push(field("outputLotAllocations", format!("[{}]", allocations.join(","))));
+            }
+            OrderAction::CompleteOperation => {
+                let operation = self.operation.as_ref();
+                parts.push(field(
+                    "operationId",
+                    text(operation.map(|item| item.operation_id.as_str()).unwrap_or_default()),
+                ));
+                parts.push(field(
+                    "laborMinutes",
+                    operation.map(|item| item.labor_minutes).unwrap_or(0).to_string(),
+                ));
+                parts.push(field(
+                    "machineMinutes",
+                    operation.map(|item| item.machine_minutes).unwrap_or(0).to_string(),
+                ));
+                parts.push(field("reason", text(&self.reason)));
+                if let Some(entry_date) = entry() {
+                    parts.push(entry_date);
+                }
+                parts.push(field("attachmentSetIds", ids));
+            }
+        }
+        format!("{{{}}}", parts.join(","))
+    }
+}
+
+/// Minimal decimal form of a milli quantity (`"12.500"` parses to `12_500`
+/// and reconciles to `"12.5"`); see [`OrderCommand::canonical_wire`].
+fn milli_string(value: i64) -> String {
+    scaled_string(value, 1_000)
+}
+
+/// Minimal decimal form of a minor money amount at two places.
+fn minor_string(value: i64) -> String {
+    scaled_string(value, 100)
+}
+
+fn scaled_string(value: i64, scale: i64) -> String {
+    let sign = if value < 0 { "-" } else { "" };
+    let magnitude = value.unsigned_abs();
+    let scale = scale as u64;
+    let whole = magnitude / scale;
+    let fraction = magnitude % scale;
+    if fraction == 0 {
+        return format!("{sign}{whole}");
+    }
+    let places = scale.to_string().len() - 1;
+    let digits = format!("{fraction:0>places$}");
+    format!("{sign}{whole}.{}", digits.trim_end_matches('0'))
 }
 
 /// Account-derived facts for the selected work context. Composition builds
 /// this from the current assignment; nothing is accepted from the request.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProductionOrderActor {
     pub user_id: String,
     pub company_id: CompanyId,
@@ -637,6 +788,66 @@ mod tests {
             vec!["manufacturing.execution", "quality.production", "manufacturing.costs", "finance.production-costing", "inventory.stock-core"]
         );
         assert_eq!(pass_qc.attachment_component_ref(), Some("qc-review"));
+    }
+
+    #[test]
+    fn canonical_wire_pins_schema_order_and_defaults() {
+        // Reserve: schema order, attachment default present, entryDate last
+        // when present and omitted when absent, raw `id` excluded.
+        let reserve = parse_order_command(&reserve()).unwrap();
+        assert_eq!(
+            reserve.canonical_wire(),
+            "{\"action\":\"reserve\",\"expectedVersion\":2,\"expiresAt\":1900000000000,\"reason\":\"reserve materials for the run\",\"attachmentSetIds\":[]}"
+        );
+        let reserve_dated = parse_order_command(&json!({
+            "id": "order-9", "action": "reserve", "expectedVersion": 2,
+            "expiresAt": 1_900_000_000_000_i64, "reason": "reserve materials for the run",
+            "attachmentSetIds": ["set-1"], "entryDate": "2026-12-11", "unknown": true
+        })).unwrap();
+        assert_eq!(
+            reserve_dated.canonical_wire(),
+            "{\"action\":\"reserve\",\"expectedVersion\":2,\"expiresAt\":1900000000000,\"reason\":\"reserve materials for the run\",\"attachmentSetIds\":[\"set-1\"],\"entryDate\":\"2026-12-11\"}"
+        );
+        // Fail-qc / rework share the enum arm: outputLotAllocations default
+        // is always present; allocation optionals are omitted when absent.
+        let fail_qc = parse_order_command(&json!({
+            "action": "fail-qc", "expectedVersion": 3, "reason": "reject the reported output",
+            "outputLotAllocations": [{"quantity": "1.50", "lotCode": "LOT-1"}]
+        })).unwrap();
+        assert_eq!(
+            fail_qc.canonical_wire(),
+            "{\"action\":\"fail-qc\",\"expectedVersion\":3,\"reason\":\"reject the reported output\",\"attachmentSetIds\":[],\"outputLotAllocations\":[{\"quantity\":\"1.5\",\"lotCode\":\"LOT-1\"}]}"
+        );
+        let rework = parse_order_command(&json!({
+            "action": "rework", "expectedVersion": 4, "reason": "send failed output back to work",
+            "entryDate": "2026-12-12"
+        })).unwrap();
+        assert_eq!(
+            rework.canonical_wire(),
+            "{\"action\":\"rework\",\"expectedVersion\":4,\"reason\":\"send failed output back to work\",\"attachmentSetIds\":[],\"entryDate\":\"2026-12-12\",\"outputLotAllocations\":[]}"
+        );
+        // Complete-operation: reason carries the operation evidence; the
+        // attachment default closes the object.
+        let complete = parse_order_command(&json!({
+            "action": "complete-operation", "expectedVersion": 4, "operationId": "op-1",
+            "laborMinutes": 30, "machineMinutes": 0, "reason": "finish the routing step"
+        })).unwrap();
+        assert_eq!(
+            complete.canonical_wire(),
+            "{\"action\":\"complete-operation\",\"expectedVersion\":4,\"operationId\":\"op-1\",\"laborMinutes\":30,\"machineMinutes\":0,\"reason\":\"finish the routing step\",\"attachmentSetIds\":[]}"
+        );
+        // Report decimals reconcile to minimal form from milli/minor; the
+        // original-string carry that would make this fingerprint-parity
+        // exact for forms like "10.50" is the report posting slice.
+        let report = parse_order_command(&json!({
+            "action": "report", "expectedVersion": 3, "outputQuantity": "12.500",
+            "scrapQuantity": "0.25", "laborCost": "10.50", "overheadCost": "2",
+            "reason": "report the finished output", "entryDate": "2026-12-11"
+        })).unwrap();
+        assert_eq!(
+            report.canonical_wire(),
+            "{\"action\":\"report\",\"expectedVersion\":3,\"outputQuantity\":\"12.5\",\"scrapQuantity\":\"0.25\",\"laborCost\":\"10.5\",\"overheadCost\":\"2\",\"reason\":\"report the finished output\",\"attachmentSetIds\":[],\"entryDate\":\"2026-12-11\"}"
+        );
     }
 
     #[test]

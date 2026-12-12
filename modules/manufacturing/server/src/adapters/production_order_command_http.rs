@@ -34,6 +34,9 @@ pub type ProductionOrderHttpFuture<'a, T> =
 pub struct ProductionOrderHttpRequest<'a> {
     pub host: &'a str,
     pub holding_slug: &'a str,
+    /// Inbound headers so the backend can resolve the Account session proof
+    /// and Holding workspace scope (precedent `PrereqHttpRequest`).
+    pub headers: &'a HeaderMap,
 }
 
 /// The retained route returns only `{data}` (plus `Cache-Control`). The
@@ -220,6 +223,7 @@ async fn change_order(
         let (host, origin, holding_slug) = (target.host.clone(), target.origin.clone(), target.holding_slug.clone());
         check_origin(request.headers(), &origin)?;
         let key = require_key(request.headers())?;
+        let headers = request.headers().clone();
         let body = input(request).await?;
         let command = parse_order_command(&body)?;
         let backend = state
@@ -229,7 +233,7 @@ async fn change_order(
         backend
             .backend
             .change_order(
-                ProductionOrderHttpRequest { host: &host, holding_slug: &holding_slug },
+                ProductionOrderHttpRequest { host: &host, holding_slug: &holding_slug, headers: &headers },
                 &command,
                 body,
                 &key,
