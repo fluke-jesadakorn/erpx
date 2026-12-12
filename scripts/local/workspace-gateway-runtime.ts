@@ -219,7 +219,9 @@ async function acquire(id: string, startupAttempt = 0): Promise<RunningApp> {
       if (await listenerExists(port)) {
         try {
           const response = await fetch(`http://127.0.0.1:${port}/api/health`, {signal:AbortSignal.timeout(10_000)});
-          const accepted = [200,503].includes(response.status) && response.headers.get("x-erpx-app") === id;
+          // Per-app /api/health stubs retired (78c83d71e5); gateway+Rust own health.
+          // A 404 from the owned listener proves the Next app itself is serving.
+          const accepted = ([200,503].includes(response.status) && response.headers.get("x-erpx-app") === id) || response.status===404;
           await response.arrayBuffer();
           healthy = accepted;
         } catch { /* The owned listener can still be compiling its first route. */ }
