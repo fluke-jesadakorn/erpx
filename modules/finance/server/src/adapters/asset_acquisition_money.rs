@@ -13,6 +13,24 @@ use std::cmp::Ordering;
 
 type Error = PgTransactionError<BusinessError>;
 type Unit = ((String, i32, String, String, String), String, Vec<i64>);
+fn valid_date(value: &str) -> bool {
+    // z.iso.date() accepts only unsigned YYYY-MM-DD; the time parser alone
+    // would also accept signed years such as +2026-01-15.
+    value.len() == 10
+        && value.as_bytes().iter().enumerate().all(|(index, byte)| {
+            if index == 4 || index == 7 {
+                *byte == b'-'
+            } else {
+                byte.is_ascii_digit()
+            }
+        })
+        && time::Date::parse(
+            value,
+            &time::macros::format_description!("[year]-[month]-[day]"),
+        )
+        .is_ok()
+}
+
 fn changed() -> Error {
     BusinessError::new(
         FailureKind::Conflict,
@@ -266,11 +284,7 @@ pub async fn prepare_asset_acquisition_money(
         || !(0..=9_007_199_254_740_991).contains(&amount)
         || currency.len() != 3
         || !currency.bytes().all(|b| b.is_ascii_uppercase())
-        || time::Date::parse(
-            date,
-            &time::macros::format_description!("[year]-[month]-[day]"),
-        )
-        .is_err()
+        || !valid_date(date)
     {
         return Err(BusinessError::invalid(
             "ASSET_ACQUISITION_MONEY_INVALID",
@@ -340,4 +354,20 @@ pub async fn prepare_asset_acquisition_money(
     };
     prepared.require_before(c).await?;
     Ok(prepared)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_date;
+
+    #[test]
+    fn asset_acquisition_date_requires_unsigned_iso_shape() {
+        assert!(valid_date("2026-01-15"));
+        assert!(valid_date("2024-02-29"));
+        assert!(!valid_date("+2026-01-15"));
+        assert!(!valid_date("-2026-01-15"));
+        assert!(!valid_date("2026-02-30"));
+        assert!(!valid_date("2026-1-15"));
+        assert!(!valid_date("2026-01-15T00:00:00"));
+    }
 }
