@@ -32,20 +32,21 @@ pub const ASSET_DETAIL_SQL: &str = concat!(
     "SELECT a.id,a.account_id,a.asset_number,a.name,a.status,a.version,a.currency,",
     "a.cost_minor,a.residual_minor,a.useful_life_months,a.in_service_date::text AS in_service_date,",
     "a.accumulated_depreciation_minor,a.depreciation_account_id,",
-    "a.depreciation_expense_account_id,a.activation_journal_id,a.created_by,c.chart_id ",
-    "FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id AND c.company_id=a.company_id ",
+    "a.depreciation_expense_account_id,a.activation_journal_id,a.created_by,c.chart_id,",
+    "(c.id IS NOT NULL) AS has_account ",
+    "FROM finance_assets a LEFT JOIN finance_accounts c ON c.id=a.account_id AND c.company_id=a.company_id ",
     "WHERE a.id=$1 AND a.company_id=$2"
 );
 pub const DISPOSALS_SQL: &str = concat!(
-    "SELECT id,status,version,asset_version,entry_date::text AS entry_date,proceeds_minor,journal_id,created_by ",
+    "SELECT id,status,version,asset_version,left(entry_date,10) AS entry_date,proceeds_minor,journal_id,created_by ",
     "FROM finance_asset_disposals WHERE asset_id=$1 AND company_id=$2 ORDER BY created_at,id"
 );
 pub const EVENTS_SQL: &str = concat!(
-    "SELECT id,event_type,asset_version,(EXTRACT(EPOCH FROM created_at)*1000)::bigint AS created_at ",
+    "SELECT id,event_type,asset_version,created_at ",
     "FROM finance_asset_events WHERE asset_id=$1 AND company_id=$2 ORDER BY created_at,id"
 );
 pub const DEPRECIATIONS_SQL: &str = concat!(
-    "SELECT id,depreciation_month::text AS depreciation_month,entry_date::text AS entry_date,amount_minor,journal_id ",
+    "SELECT id,depreciation_month::text AS depreciation_month,left(entry_date,10) AS entry_date,amount_minor,journal_id ",
     "FROM finance_asset_depreciations WHERE asset_id=$1 AND company_id=$2 ORDER BY ordinal,id"
 );
 pub const PHYSICAL_LINKS_SQL: &str = concat!(
@@ -56,13 +57,13 @@ pub const PHYSICAL_LINKS_SQL: &str = concat!(
 pub const ACCOUNT_OPTIONS_SQL: &str = concat!(
     "SELECT a.id,a.chart_id,a.code,a.name,a.category,a.status,a.currency ",
     "FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id ",
-    "WHERE a.company_id=$1 AND c.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r ",
+    "WHERE a.company_id=$1 AND a.status='active' AND c.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r ",
     "WHERE r.company_id=a.company_id AND r.secondary_chart_id=a.chart_id AND r.status='approved') ",
     "ORDER BY a.code,a.id"
 );
 pub const PERIOD_OPTIONS_SQL: &str = concat!(
-    "SELECT id,name,start_date::text AS start_date,end_date::text AS end_date,state ",
-    "FROM finance_periods WHERE company_id=$1 ORDER BY end_date DESC,id"
+    "SELECT id,name,left(start_date,10) AS start_date,left(end_date,10) AS end_date,state ",
+    "FROM finance_periods WHERE company_id=$1 AND state='open' ORDER BY end_date DESC,id"
 );
 pub const DIMENSIONS_SQL: &str = concat!(
     "SELECT id,code,name,required FROM finance_dimension_definitions ",
@@ -74,19 +75,19 @@ pub const DIMENSION_VALUES_SQL: &str = concat!(
 );
 pub const PREREQ_CHARTS_SQL: &str = concat!(
     "SELECT c.id,c.name,c.base_currency,c.status,c.version FROM finance_charts c ",
-    "WHERE c.company_id=$1 ORDER BY c.id"
+    "WHERE c.company_id=$1 AND c.status='active' ORDER BY c.id"
 );
 pub const PREREQ_ACCOUNTS_SQL: &str = concat!(
     "SELECT a.id,a.chart_id,a.code,a.name,a.category,a.currency,a.control_kind,a.status,a.version ",
-    "FROM finance_accounts a WHERE a.company_id=$1 ORDER BY a.id"
+    "FROM finance_accounts a WHERE a.company_id=$1 AND a.status='active' ORDER BY a.id"
 );
 pub const PREREQ_PERIODS_SQL: &str = concat!(
-    "SELECT p.id,p.name,p.start_date,p.end_date,p.state,p.close_version AS version ",
+    "SELECT p.id,p.name,left(p.start_date,10) AS start_date,left(p.end_date,10) AS end_date,p.state,p.close_version AS version ",
     "FROM finance_periods p WHERE p.company_id=$1 ORDER BY p.id"
 );
 pub const PREREQ_RATES_SQL: &str = concat!(
-    "SELECT r.id,r.currency,r.effective_date::text AS effective_date,r.currency_per_usd::text AS currency_per_usd,",
-    "(EXTRACT(EPOCH FROM r.confirmed_at)*1000)::bigint AS confirmed_at ",
+    "SELECT r.id,r.currency,left(r.effective_date::text,10) AS effective_date,r.currency_per_usd::text AS currency_per_usd,",
+    "r.confirmed_at ",
     "FROM company_fx_rates r WHERE r.company_id=$1 ORDER BY r.id"
 );
 pub const PREREQ_MONEY_SQL: &str = concat!(
@@ -126,27 +127,50 @@ pub enum Subpath {
 }
 
 /// Only the three GET shapes retained by the Next catch-all are accepted.
+/// Like the retained handler, any single non-reserved segment is an asset
+/// id lookup (a missing id resolves to `ASSET_NOT_FOUND`, never a shape
+/// rejection).
 pub fn parse_subpath(wildcard: &str) -> Option<Subpath> {
     let parts: Vec<&str> = wildcard.split('/').filter(|part| !part.is_empty()).collect();
     match parts.as_slice() {
         [] => Some(Subpath::Root),
         [one] if *one == "prerequisites" => Some(Subpath::Prerequisites),
-        [one] if !RESERVED.contains(one) && domain::validate_id(one).is_ok() => {
-            Some(Subpath::Asset((*one).to_owned()))
-        }
+        [one] if !RESERVED.contains(one) => Some(Subpath::Asset((*one).to_owned())),
         _ => None,
     }
 }
 
+/// Mirror the retained TS prerequisites rate text: decimal trailing zeros
+/// (and a then-trailing dot) are stripped; integers without a dot pass
+/// through unchanged.
+pub fn strip_rate_trailing_zeros(value: &str) -> String {
+    if !value.contains('.') {
+        return value.to_owned();
+    }
+    let trimmed = value.trim_end_matches('0');
+    match trimmed.strip_suffix('.') {
+        Some(stripped) => stripped.to_owned(),
+        None => trimmed.to_owned(),
+    }
+}
+
 fn not_found() -> BusinessError {
-    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Workspace not found.")
+}
+
+fn choose_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "NOT_FOUND",
+        "Choose an Assets financial record or its prerequisites.",
+    )
 }
 
 fn asset_not_found() -> BusinessError {
     BusinessError::new(
         FailureKind::NotFound,
         "ASSET_NOT_FOUND",
-        "Asset not found in this scope.",
+        "Asset not found.",
     )
 }
 
@@ -170,6 +194,14 @@ fn source_changed() -> BusinessError {
         FailureKind::Conflict,
         "ASSETS_FINANCIAL_SOURCE_CHANGED",
         "The original Asset financial/physical owner relationship requires review.",
+    )
+}
+
+fn chart_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ASSETS_FINANCIAL_SOURCE_CHANGED",
+        "The original Asset chart identity is unavailable.",
     )
 }
 
@@ -358,6 +390,19 @@ impl PgFinancialAssetsBackend {
         asset_id: &str,
     ) -> Result<serde_json::Value, BusinessError> {
         let company = self.company_id.as_str();
+        // Retained order: a missing asset is ASSET_NOT_FOUND before any
+        // source-relationship check; a present asset without its account
+        // is the owner-relationship conflict.
+        let row = sqlx::query(ASSET_DETAIL_SQL)
+            .bind(asset_id)
+            .bind(company)
+            .fetch_optional(self.pool.raw())
+            .await
+            .map_err(|_| unavailable())?
+            .ok_or_else(asset_not_found)?;
+        if !row.try_get::<bool, _>("has_account").unwrap_or(false) {
+            return Err(source_changed());
+        }
         let invalid_row = sqlx::query(SOURCE_INVALID_SQL)
             .bind(asset_id)
             .bind(company)
@@ -367,13 +412,9 @@ impl PgFinancialAssetsBackend {
         if invalid_row.try_get::<bool, _>("invalid").unwrap_or(false) {
             return Err(source_changed());
         }
-        let row = sqlx::query(ASSET_DETAIL_SQL)
-            .bind(asset_id)
-            .bind(company)
-            .fetch_optional(self.pool.raw())
-            .await
-            .map_err(|_| unavailable())?
-            .ok_or_else(asset_not_found)?;
+        if text(&row, "chart_id").is_empty() {
+            return Err(chart_unavailable());
+        }
         let status = text(&row, "status");
         let version = int(&row, "version");
         let draft = status == "draft";
@@ -444,14 +485,18 @@ impl PgFinancialAssetsBackend {
                 })
             })
             .collect();
-        let link_rows = sqlx::query(PHYSICAL_LINKS_SQL)
-            .bind(company)
-            .bind(asset_id)
-            .bind(self.branch_id.as_deref())
-            .bind(self.department_id.as_deref())
-            .fetch_all(self.pool.raw())
-            .await
-            .map_err(|_| unavailable())?;
+        let link_rows = if self.can_read_physical_register {
+            sqlx::query(PHYSICAL_LINKS_SQL)
+                .bind(company)
+                .bind(asset_id)
+                .bind(self.branch_id.as_deref())
+                .bind(self.department_id.as_deref())
+                .fetch_all(self.pool.raw())
+                .await
+                .map_err(|_| unavailable())?
+        } else {
+            Vec::new()
+        };
         let physical_links: Vec<serde_json::Value> = link_rows
             .iter()
             .map(|item| {
@@ -521,12 +566,17 @@ impl FinancialAssetsBackend for PgFinancialAssetsBackend {
                     "dimensions": [], "dimensionValues": [], "unavailableReason": reason,
                 }));
             }
-            let rows = sqlx::query(ASSET_LIST_SQL)
-                .bind(company)
-                .fetch_all(self.pool.raw())
-                .await
-                .map_err(|_| unavailable())?;
-            let assets: Vec<serde_json::Value> = rows.iter().map(summary).collect();
+            // Retained detail reads replace the list with an empty one.
+            let assets: Vec<serde_json::Value> = if asset_id.is_some() {
+                Vec::new()
+            } else {
+                let rows = sqlx::query(ASSET_LIST_SQL)
+                    .bind(company)
+                    .fetch_all(self.pool.raw())
+                    .await
+                    .map_err(|_| unavailable())?;
+                rows.iter().map(summary).collect()
+            };
             let detail = match asset_id {
                 Some(id) => Some(self.detail(id).await?),
                 None => None,
@@ -573,7 +623,7 @@ impl FinancialAssetsBackend for PgFinancialAssetsBackend {
                     json!({
                         "id": text(item, "id"), "code": text(item, "code"),
                         "name": text(item, "name"),
-                        "required": item.try_get::<bool, _>("required").unwrap_or(false),
+                        "required": int(item, "required") != 0,
                     })
                 })
                 .collect();
@@ -673,24 +723,20 @@ impl FinancialAssetsBackend for PgFinancialAssetsBackend {
                     json!({
                         "id": text(item, "id"), "currency": text(item, "currency"),
                         "effectiveDate": text(item, "effective_date"),
-                        "currencyPerUsd": text(item, "currency_per_usd"),
+                        "currencyPerUsd": strip_rate_trailing_zeros(&text(item, "currency_per_usd")),
                         "confirmedAt": int(item, "confirmed_at"),
                     })
                 })
                 .collect();
-            let money_rows = sqlx::query(PREREQ_MONEY_SQL)
-                .bind(company)
-                .fetch_all(self.pool.raw())
-                .await
-                .map_err(|_| unavailable())?;
-            let available = !money_rows.is_empty();
+            // Retained availability depends on the authority/purchase
+            // gates above, never on the money image being non-empty.
             Ok(json!({
-                "companyId": company, "available": available,
-                "contextKey": if available { self.context_key.as_deref() } else { None },
-                "canCreateChart": available && self.can_create_chart,
-                "canCreateAccount": available && self.can_create_account,
-                "canCreatePeriod": available && self.can_create_period,
-                "canConfirmRate": available && self.can_confirm_rate,
+                "companyId": company, "available": true,
+                "contextKey": self.context_key,
+                "canCreateChart": self.can_create_chart,
+                "canCreateAccount": self.can_create_account,
+                "canCreatePeriod": self.can_create_period,
+                "canConfirmRate": self.can_confirm_rate,
                 "charts": charts, "accounts": accounts, "periods": periods, "rates": rates,
                 "unavailableReason": serde_json::Value::Null,
             }))
@@ -863,7 +909,7 @@ async fn wildcard(
     let headers = request.headers().clone();
     let result = async {
         let state = state.as_ref();
-        match parse_subpath(&path).ok_or_else(not_found)? {
+        match parse_subpath(&path).ok_or_else(choose_not_found)? {
             Subpath::Root => read_workspace(state, &slug, &headers, None).await,
             Subpath::Prerequisites => {
                 let (target, host) = lookup(state, &headers, &slug)?;

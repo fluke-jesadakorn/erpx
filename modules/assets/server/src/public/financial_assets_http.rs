@@ -27,5 +27,5 @@ pub use crate::adapters::financial_assets_http::{
     PERIOD_OPTIONS_SQL, PHYSICAL_LINKS_SQL, PREREQ_ACCOUNTS_SQL, PREREQ_CHARTS_SQL,
     PREREQ_MONEY_SQL, PREREQ_PERIODS_SQL, PREREQ_RATES_SQL, PgFinancialAssetsBackend,
     PgFinancialAssetsCapabilities, SOURCE_INVALID_SQL, Subpath, financial_assets_router,
-    parse_subpath,
+    parse_subpath, strip_rate_trailing_zeros,
 };
