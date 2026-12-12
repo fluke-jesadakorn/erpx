@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36958,
+    "revision": 36962,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T15:51:40.605Z",
-      "expiresAt": "2026-12-12T16:21:40.605Z",
+      "heartbeatAt": "2026-12-12T15:53:14.917Z",
+      "expiresAt": "2026-12-12T16:23:14.917Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -288380,29 +288380,22 @@
         "resources": [
           "finance-invoice-dev"
         ],
-        "nextAction": "N141 closeout: gateway pin landed a1d8cb9656, gateway restarted, acme anon probe 401 UNAUTHENTICATED (native), TS list arm deleted + import trimmed + pins flipped. Remaining: sibling edit-void gateway pin (N122 MIGRATE*), register gatewayEntries update, authed paged-200 probe. Next: finance write templates wave.",
+        "nextAction": "Arm deleted + pins flipped (960aa38d34/6a3164cdb3). Remaining: sibling edit-void gateway pin wave, register gatewayEntries, authed paged-200 probe. Claim released by lead.",
         "status": "blocked",
-        "claim": {
-          "runId": "run-20261212-muse-lead-r4",
-          "agentId": "N141",
-          "claimedAt": "2026-12-12T15:42:10.615Z",
-          "heartbeatAt": "2026-12-12T15:51:40.605Z",
-          "expiresAt": "2026-12-12T16:21:40.605Z",
-          "generation": 352
-        },
+        "claim": null,
         "checks": [],
         "retainedLegacy": [],
         "baseSha": "1f5f08255576327956aaec16fe5c1feb61d2fe83",
         "implementedCommit": "160b4d5e90760c716a8b68966501938fa384cbbe",
         "lastPushedSha": "160b4d5e90760c716a8b68966501938fa384cbbe",
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-finance-invoice-click",
-          "agentId": "codex-lead",
-          "at": "2026-11-28T00:01:44.779Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "N141",
+          "at": "2026-12-12T15:53:23.248Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Repeat SSO invoice page and record drawer in normal Chrome window after navigation stops aborting. Verify Acme INV-ACME-CO-0029 and Northstar Company INV-NORTHSTAR-CO-0029, Document lines and returning to the original Sales list. The Axum invoice-line endpoint on 3193 returns one real row for both. Keep generic invoice header, allocations and history TS consumers until scoped owner parity."
+          "nextAction": "Arm deleted + pins flipped (960aa38d34/6a3164cdb3). Remaining: sibling edit-void gateway pin wave, register gatewayEntries, authed paged-200 probe. Claim released by lead."
         }
       },
       {
@@ -363595,7 +363588,7 @@
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T15:51:49.243Z",
+    "updatedAt": "2026-12-12T15:53:23.256Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
