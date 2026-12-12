@@ -29,7 +29,15 @@ pub enum GenericRecordBindKind {
 impl GenericRecordBindKind {
     /// Classify the legacy operation after owner dispatch. The caller still
     /// authorizes the selected actor against the current target policy.
-    pub fn for_target(target_type: &str, component_kind: &str) -> Result<Self, BusinessError> {
+    /// `compatibility_adapter` selects the retained compatibility-bind
+    /// dialect (TS `bindCompatibilityAttachmentSet`): `action` components
+    /// are admitted as record-document kind and a non-brand `publication`
+    /// component is the distinct 422 `PUBLICATION_SOURCE_UNSUPPORTED`.
+    pub fn for_target_compat(
+        target_type: &str,
+        component_kind: &str,
+        compatibility_adapter: bool,
+    ) -> Result<Self, BusinessError> {
         if target_type == "project" {
             return Err(BusinessError::new(
                 FailureKind::Unavailable,
@@ -46,6 +54,20 @@ impl GenericRecordBindKind {
         }
         match component_kind {
             "record" => Ok(Self::RecordDocument),
+            "action" if compatibility_adapter => Ok(Self::RecordDocument),
+            "publication" if compatibility_adapter => {
+                if matches!(
+                    target_type,
+                    "holding_brand" | "branch_brand" | "company_storefront_brand"
+                ) {
+                    Ok(Self::PublicationSource)
+                } else {
+                    Err(BusinessError::invalid(
+                        "PUBLICATION_SOURCE_UNSUPPORTED",
+                        "This publication source requires an explicit domain binding workflow.",
+                    ))
+                }
+            }
             "publication"
                 if matches!(
                     target_type,
@@ -65,18 +87,36 @@ impl GenericRecordBindKind {
         }
     }
 
-    pub fn binding_type(self) -> &'static str {
+    /// Non-compatibility classification (the standalone record bind).
+    pub fn for_target(target_type: &str, component_kind: &str) -> Result<Self, BusinessError> {
+        Self::for_target_compat(target_type, component_kind, false)
+    }
+
+    pub fn binding_type_compat(self, compatibility_adapter: bool) -> &'static str {
         match self {
+            Self::RecordDocument if compatibility_adapter => "legacy_upload_adapter",
             Self::RecordDocument => "record_document",
             Self::PublicationSource => "publication_source",
         }
     }
 
-    pub fn operation(self) -> &'static str {
+    pub fn binding_type(self) -> &'static str {
+        self.binding_type_compat(false)
+    }
+
+    pub fn operation_compat(self, compatibility_adapter: bool) -> &'static str {
         match self {
+            Self::RecordDocument if compatibility_adapter => "attachment.compatibility.bind",
             Self::RecordDocument => "attachment.record.bind",
+            Self::PublicationSource if compatibility_adapter => {
+                "attachment.publication-source.compatibility-bind"
+            }
             Self::PublicationSource => "attachment.publication-source.bind",
         }
+    }
+
+    pub fn operation(self) -> &'static str {
+        self.operation_compat(false)
     }
 
     pub fn bind_version(
@@ -147,6 +187,88 @@ mod generic_binding_tests {
             assert_eq!(
                 Kind::for_target("legal_item", component).unwrap_err().code,
                 "ACTION_EVIDENCE_DOMAIN_BIND_REQUIRED"
+            );
+        }
+    }
+
+    #[test]
+    fn compat_adapter_selects_the_retained_compatibility_dialect() {
+        // All four operation/binding-type cells (TS service.ts:674,681 vs
+        // :706,713).
+        let record = Kind::for_target_compat("legal_item", "record", true).unwrap();
+        assert_eq!(
+            record.operation_compat(true),
+            "attachment.compatibility.bind"
+        );
+        assert_eq!(record.binding_type_compat(true), "legacy_upload_adapter");
+        assert_eq!(record.operation_compat(false), "attachment.record.bind");
+        assert_eq!(record.binding_type_compat(false), "record_document");
+        assert_eq!(record.bind_version(7, 7).unwrap(), 8);
+        for target in ["holding_brand", "branch_brand", "company_storefront_brand"] {
+            let publication = Kind::for_target_compat(target, "publication", true).unwrap();
+            assert_eq!(
+                publication.operation_compat(true),
+                "attachment.publication-source.compatibility-bind"
+            );
+            assert_eq!(publication.binding_type_compat(true), "publication_source");
+            assert_eq!(
+                publication.operation_compat(false),
+                "attachment.publication-source.bind"
+            );
+            assert_eq!(publication.bind_version(7, 7).unwrap(), 7);
+        }
+        // The non-compat wrappers keep the standalone-bind dialect.
+        assert_eq!(
+            Kind::for_target("legal_item", "record")
+                .unwrap()
+                .operation(),
+            "attachment.record.bind"
+        );
+    }
+
+    #[test]
+    fn compat_gate_admits_action_and_refuses_non_brand_publication() {
+        // Legacy BIND rows include employee_request action sets.
+        assert_eq!(
+            Kind::for_target_compat("employee_request", "action", true).unwrap(),
+            Kind::RecordDocument
+        );
+        // Non-brand publication is the distinct compat code, not the
+        // action-evidence code — including PMS targets the record bind
+        // admits as publication sources.
+        for target in ["legal_item", "pms_property", "pms_room_type"] {
+            let error = Kind::for_target_compat(target, "publication", true).unwrap_err();
+            assert_eq!(error.code, "PUBLICATION_SOURCE_UNSUPPORTED", "{target}");
+            assert_eq!(
+                error.message,
+                "This publication source requires an explicit domain binding workflow."
+            );
+            assert_eq!(
+                error.kind,
+                erpx_platform_shared_server::public::FailureKind::InvalidInput
+            );
+        }
+        // Native-owner refusals are unchanged in compat mode.
+        assert_eq!(
+            Kind::for_target_compat("project", "record", true)
+                .unwrap_err()
+                .code,
+            "NATIVE_PROJECT_FILES_REQUIRED"
+        );
+        assert_eq!(
+            Kind::for_target_compat("support_ticket", "action", true)
+                .unwrap_err()
+                .code,
+            "SUPPORT_FILES_NATIVE_REQUIRED"
+        );
+        // Line/event/message components stay domain-bound in both dialects.
+        for component in ["event", "line", "message"] {
+            assert_eq!(
+                Kind::for_target_compat("legal_item", component, true)
+                    .unwrap_err()
+                    .code,
+                "ACTION_EVIDENCE_DOMAIN_BIND_REQUIRED",
+                "{component}"
             );
         }
     }
