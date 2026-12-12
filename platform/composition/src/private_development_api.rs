@@ -17160,6 +17160,20 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             ],
         ) if !slug.is_empty() && !order_id.is_empty() => state.policy.audience(host).is_some(),
         (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "orders",
+                order_id,
+                "reservations",
+            ],
+        ) if !slug.is_empty() && !order_id.is_empty() => state.policy.audience(host).is_some(),
+        (
             &axum::http::Method::GET | &axum::http::Method::HEAD | &axum::http::Method::POST,
             [
                 "",
