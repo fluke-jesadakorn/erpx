@@ -115,11 +115,12 @@ fn valid_origin(origin: &str) -> bool {
     })
 }
 
-/// Exact TS POST origin guard: an absent origin is allowed, a present one must
-/// equal the registered public origin.
+/// Exact TS POST origin guard: an absent (or empty) origin is allowed, a
+/// present one must equal the registered public origin. The retained route
+/// tests the header with TS truthiness, so an empty value counts as absent.
 fn check_origin(headers: &HeaderMap, expected: &str) -> Result<(), BusinessError> {
     match unique_header(headers, "origin")? {
-        Some(origin) if origin != expected => Err(origin_forbidden()),
+        Some(origin) if !origin.is_empty() && origin != expected => Err(origin_forbidden()),
         _ => Ok(()),
     }
 }
@@ -245,6 +246,7 @@ async fn change_order(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_runtime_server::public::http_support::serve;
     use serde_json::json;
 
     #[test]
@@ -266,7 +268,188 @@ mod tests {
             check_origin(&headers, "https://acme.jesadakorn.com").unwrap_err().code,
             "ORIGIN_FORBIDDEN"
         );
+        // The retained route tests the header with TS truthiness, so an
+        // empty Origin value is allowed exactly like an absent one.
+        let mut headers = HeaderMap::new();
+        headers.insert("origin", HeaderValue::from_static(""));
+        assert!(check_origin(&headers, "https://acme.jesadakorn.com").is_ok());
         assert!(!valid_origin("http://acme.jesadakorn.com"));
         assert!(valid_origin("https://acme.jesadakorn.com"));
+    }
+
+    /// Fake backend in the retained external-test style: `rework` conflicts,
+    /// native-owned `issue` fails closed, everything else commits the
+    /// retained `{id,status,version,journalId}` result shape.
+    struct Probe;
+
+    impl ProductionOrderHttpBackend for Probe {
+        fn change_order<'a>(
+            &'a self,
+            _: ProductionOrderHttpRequest<'a>,
+            command: &'a OrderCommand,
+            input: Value,
+            key: &'a str,
+        ) -> ProductionOrderHttpFuture<'a, Value> {
+            let action = command.action.as_str();
+            Box::pin(async move {
+                match action {
+                    "rework" => Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "CONFLICT",
+                        "Order changed. Reload and retry.",
+                    )),
+                    "issue" => Err(BusinessError::new(
+                        FailureKind::Unavailable,
+                        "NATIVE_MANUFACTURING_REQUIRED",
+                        "The native production command is unavailable.",
+                    )),
+                    _ => Ok(json!({
+                        "id": input.get("id").cloned().unwrap_or(Value::Null),
+                        "status": "reserved",
+                        "version": 3,
+                        "journalId": Value::Null,
+                        "key": key,
+                    })),
+                }
+            })
+        }
+    }
+
+    async fn serve_probe() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let router = production_order_command_router(vec![ProductionOrderHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(Probe),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        (addr, tokio::spawn(async move { let _ = serve(listener, router).await; }))
+    }
+
+    async fn call(addr: std::net::SocketAddr, raw: String) -> (u16, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status: u16 = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        (status, text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned())
+    }
+
+    const HOST: &str = "Host: acme.example.test\r\n";
+    const ORIGIN: &str = "Origin: https://acme.example.test\r\n";
+    const KEY: &str = "Idempotency-Key: order-key-1\r\n";
+    const RESERVE_BODY: &str = "{\"id\":\"order-1\",\"action\":\"reserve\",\"expectedVersion\":2,\"expiresAt\":1900000000000,\"reason\":\"reserve materials for the run\"}";
+    const SUCCESS_BODY: &str = "{\"data\":{\"id\":\"order-1\",\"journalId\":null,\"key\":\"order-key-1\",\"status\":\"reserved\",\"version\":3}}";
+
+    fn post(body: &str) -> String {
+        format!(
+            "POST /api/v1/holdings/acme/production HTTP/1.1\r\n{HOST}{ORIGIN}{KEY}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn reserve_success_is_200_with_exact_data_bytes() {
+        let (addr, server) = serve_probe().await;
+        let result = call(addr, post(RESERVE_BODY)).await;
+        server.abort();
+        assert_eq!(result, (200, SUCCESS_BODY.to_owned()));
+    }
+
+    #[tokio::test]
+    async fn absent_and_empty_origins_are_allowed_like_the_retained_route() {
+        let (addr, server) = serve_probe().await;
+        let absent = call(addr, post(RESERVE_BODY).replace("Origin: https://acme.example.test\r\n", "")).await;
+        let empty = call(addr, post(RESERVE_BODY).replace("Origin: https://acme.example.test", "Origin:")).await;
+        server.abort();
+        assert_eq!(absent, (200, SUCCESS_BODY.to_owned()));
+        assert_eq!(empty, (200, SUCCESS_BODY.to_owned()));
+    }
+
+    #[tokio::test]
+    async fn guard_and_schema_errors_have_exact_bodies() {
+        let (addr, server) = serve_probe().await;
+        let missing_key = call(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/production HTTP/1.1\r\n{HOST}{ORIGIN}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{RESERVE_BODY}",
+                RESERVE_BODY.len()
+            ),
+        )
+        .await;
+        let foreign_origin = call(
+            addr,
+            post(RESERVE_BODY).replace("Origin: https://acme.example.test", "Origin: https://evil.example.test"),
+        )
+        .await;
+        let unknown_host = call(
+            addr,
+            post(RESERVE_BODY).replace("Host: acme.example.test", "Host: attacker.example.test"),
+        )
+        .await;
+        let malformed_json = call(addr, post("not-json")).await;
+        let schema_violation = call(
+            addr,
+            post("{\"id\":\"order-1\",\"action\":\"explode\",\"expectedVersion\":1,\"reason\":\"long enough reason\"}"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(
+            missing_key,
+            (422, "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"Idempotency-Key is required.\"}}".to_owned())
+        );
+        assert_eq!(
+            foreign_origin,
+            (403, "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the application origin.\"}}".to_owned())
+        );
+        assert_eq!(
+            unknown_host,
+            (404, "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}".to_owned())
+        );
+        let invalid = "{\"error\":{\"code\":\"MANUFACTURING_ORDER_REQUEST_INVALID\",\"message\":\"Review the production order command details.\"}}".to_owned();
+        assert_eq!(malformed_json, (422, invalid.clone()));
+        assert_eq!(schema_violation, (422, invalid));
+    }
+
+    #[tokio::test]
+    async fn backend_errors_have_exact_bodies() {
+        let (addr, server) = serve_probe().await;
+        let conflict = call(
+            addr,
+            post("{\"id\":\"order-1\",\"action\":\"rework\",\"expectedVersion\":2,\"reason\":\"send failed output back to work\"}"),
+        )
+        .await;
+        let native_owned = call(
+            addr,
+            post("{\"id\":\"order-1\",\"action\":\"issue\",\"expectedVersion\":2,\"reason\":\"issue materials to the run\"}"),
+        )
+        .await;
+        let get = call(
+            addr,
+            format!("GET /api/v1/holdings/acme/production HTTP/1.1\r\n{HOST}Connection: close\r\n\r\n"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(
+            conflict,
+            (409, "{\"error\":{\"code\":\"CONFLICT\",\"message\":\"Order changed. Reload and retry.\"}}".to_owned())
+        );
+        assert_eq!(
+            native_owned,
+            (
+                503,
+                "{\"error\":{\"code\":\"NATIVE_MANUFACTURING_REQUIRED\",\"message\":\"The native production command is unavailable.\"}}".to_owned()
+            )
+        );
+        assert_eq!(get.0, 405);
     }
 }
