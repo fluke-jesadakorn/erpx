@@ -468,6 +468,10 @@
       "path": "messaging/files/{id}/discard"
     },
     {
+      "method": "GET",
+      "path": "messaging/teams/{id}/channels"
+    },
+    {
       "method": "POST",
       "path": "messaging/teams/{id}/channels"
     },
@@ -701,6 +705,10 @@
     },
     {
       "method": "POST",
+      "path": "quality/lock-plan"
+    },
+    {
+      "method": "POST",
       "path": "commerce/products"
     },
     {
@@ -782,6 +790,10 @@
     {
       "method": "POST",
       "path": "finance/payables"
+    },
+    {
+      "method": "GET",
+      "path": "finance/payables/{id}"
     },
     {
       "method": "POST",
@@ -1367,26 +1379,6 @@
     },
     {
       "host": "admin.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/v1/platform/billing/forecast"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "PUT",
-      "path": "/api/v1/platform/billing/forecast"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "DELETE",
-      "path": "/api/v1/platform/billing/forecast"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "PATCH",
-      "path": "/api/v1/platform/billing/forecast"
-    },
-    {
-      "host": "admin.jesadakorn.com",
       "method": "GET",
       "path": "/api/v1/platform/operations/provision"
     },
@@ -1403,21 +1395,6 @@
     {
       "host": "admin.jesadakorn.com",
       "method": "OPTIONS",
-      "path": "/api/v1/platform/operations/provision"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "PUT",
-      "path": "/api/v1/platform/operations/provision"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "DELETE",
-      "path": "/api/v1/platform/operations/provision"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "PATCH",
       "path": "/api/v1/platform/operations/provision"
     },
     {
