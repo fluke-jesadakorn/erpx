@@ -35,10 +35,14 @@
 //! [`pg_leave_requests_backend_authorized_with_workflow`]; the
 //! convenience constructors bind the fail-closed
 //! [`NoLeaveWorkflowApprovalPort`], preserving today's behaviour.
-//! The Files evidence *bind* stays fail-closed: it must reauthorize
-//! the current approver before freezing draft sets, which needs a
-//! separate Files-bind trait change. Purchase gating
-//! (`withWorkforcePurchasedCommand`) likewise stays composition-owned.
+//! The Files evidence *bind* follows the same shape: [`PgLeaveEvidencePort`]
+//! reauthorizes the sealed actor as the current approver on the
+//! caller's transaction, then delegates freezing to the narrow
+//! mirror port [`LeaveEvidenceBindPort`] once composition binds the
+//! Files-owned leave binder via
+//! [`pg_leave_requests_backend_authorized_with_workflow_and_evidence_bind`];
+//! the convenience constructors bind the fail-closed
+//! [`NoLeaveEvidenceBindPort`].
 
 use super::application::{LeaveActor, LeaveFuture, LeaveRequestsBackend};
 use super::domain::{LeaveCommandKind, invalid, valid_id};
@@ -54,7 +58,8 @@ use crate::adapters::leave_approval::{
     LeaveDecisionPreview, PgLeaveApprovalFull, leave_decision_preview,
 };
 use crate::adapters::leave_attachment_read::{
-    LeaveAttachmentApprovalPort as _, PgLeaveAttachmentApproval,
+    LeaveAttachmentApprovalPort as _, LeaveAttachmentOperation, PgLeaveAttachmentApproval,
+    authorize_leave_attachment_access_pg,
 };
 use crate::adapters::leave_work::{
     LeaveApprovalPort as LeaveWorkApprovalPort, LeaveWorkActor, LeaveWorkSourceRow,
@@ -69,9 +74,11 @@ use crate::application::leave::{
     get_leave, save_or_submit_leave, transition_leave,
 };
 use crate::domain::leave::{
-    LEAVE_EVIDENCE_PURPOSES, LeaveEvidenceFile, LeaveEvidenceManifest, LeaveEvidenceRequirement,
-    LeaveWriteResult, leave_approval_port_unavailable, leave_evidence_policy_port_unavailable,
-    leave_route_port_unavailable, leave_staff_port_unavailable, purpose_allowed,
+    LEAVE_EVIDENCE_PURPOSES, LeaveEvidenceBindRequest, LeaveEvidenceFile,
+    LeaveEvidenceManifest, LeaveEvidenceRequirement, LeaveWriteResult,
+    leave_approval_port_unavailable, leave_attachment_access_error,
+    leave_evidence_policy_port_unavailable, leave_route_port_unavailable,
+    leave_staff_port_unavailable, purpose_allowed,
 };
 use crate::domain::workforce::WorkforceCommandActor;
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName};
@@ -970,6 +977,68 @@ impl<W: LeaveWorkflowApprovalPort> ApplicationApprovalPort for PgLeaveApprovalAd
     }
 }
 
+/// Files-owned evidence freezing behind the leave bind: the
+/// retained TS `prepareAttachmentBinding` input for the leave
+/// contract (`targetType: "leave_request"`, `bindingType:
+/// "leave_approval"`, contexts `medical_certificate` /
+/// `leave_supporting_photo` x `record`/`action` x
+/// `leave-evidence:<purpose>`, `bindingId` the approval instance),
+/// flattened field-for-field from the sealed actor and the domain
+/// [`LeaveEvidenceBindRequest`] (the `LeaveWorkflow*Request`
+/// mirror precedent). Composition converts this 1:1 into the
+/// Files-owned leave binder; the binding contract contexts stay
+/// that binder's to validate per set.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveEvidenceBinding {
+    pub holding_id: String,
+    pub company_id: String,
+    pub user_id: String,
+    pub assignment_id: String,
+    pub role: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub permissions: Vec<String>,
+    pub target_id: String,
+    pub expected_version: i64,
+    pub command_id: String,
+    pub binding_id: String,
+    pub attachment_set_ids: Vec<String>,
+    pub now: i64,
+}
+
+/// Files-owned leave evidence bind port. People Payroll deliberately
+/// has no Files dependency (the `LeaveWorkflowApprovalPort`
+/// precedent); composition binds this narrow port 1:1 to the
+/// Files-owned leave binder, which validates the binding contract,
+/// re-authorizes the target for `bind` per set, and freezes links
+/// `draft -> bound`, sets `draft -> bound` and the `set.bound`
+/// manifest events on the caller's transaction. Errors propagate
+/// unchanged.
+pub trait LeaveEvidenceBindPort: Send + Sync {
+    fn bind_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveEvidenceBinding,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
+/// Fail-loud unbound Files bind port: every freeze unavailable, so
+/// a composition that has not bound the Files leave binder can
+/// never fabricate bound evidence. This is the only remaining
+/// fail-closed bind path.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoLeaveEvidenceBindPort;
+
+impl LeaveEvidenceBindPort for NoLeaveEvidenceBindPort {
+    fn bind_owner<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a LeaveEvidenceBinding,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move { Err(leave_evidence_policy_port_unavailable().into()) })
+    }
+}
+
 /// Owner-local Files evidence *read* port on the caller's transaction:
 /// manifest / available / pending-count over the Files-owned
 /// `attachment_sets`/`attachment_links`/`attachments` rows, executing
@@ -984,31 +1053,58 @@ impl<W: LeaveWorkflowApprovalPort> ApplicationApprovalPort for PgLeaveApprovalAd
 /// `canonical_attachments` is the `ERPX_ATTACHMENTS_V2 === "true"`
 /// verdict ([`PgLeaveEvidencePort::new`] reads the process env, the
 /// files `attachment_features` precedent; composition may inject the
-/// bool explicitly). `bind` stays fail-closed: the retained
-/// `prepareAttachmentBinding` reauthorizes the *bind* operation
-/// (current approver only) and stamps binding-contract contexts,
-/// guards and events with actor/timestamp facts this port signature
-/// does not carry; freezing draft sets without that proof would fake
-/// evidence binding. Wiring it needs the same lead trait redesign as
-/// the Workflow writes (actor + `now` into the port).
+/// bool explicitly). `bind` reauthorizes the sealed actor for the
+/// `bind` operation per distinct draft-set purpose (owner facade
+/// `authorize_leave_attachment_access_pg`: current approver only,
+/// retained `CURRENT_APPROVER_REQUIRED`), then delegates freezing
+/// to the bound [`LeaveEvidenceBindPort`]; unbound, it stays
+/// fail-closed unavailable and never freezes a draft set.
 #[derive(Clone, Copy, Debug)]
-pub struct PgLeaveEvidencePort {
+pub struct PgLeaveEvidencePort<B = NoLeaveEvidenceBindPort> {
     canonical_attachments: bool,
+    bind_port: B,
 }
 
-impl Default for PgLeaveEvidencePort {
+impl Default for PgLeaveEvidencePort<NoLeaveEvidenceBindPort> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl PgLeaveEvidencePort {
+impl<B> PgLeaveEvidencePort<B> {
+    pub fn canonical_attachments(&self) -> bool {
+        self.canonical_attachments
+    }
+
+    /// Env-bound constructor with the Files bind port bound:
+    /// canonical attachments iff `ERPX_ATTACHMENTS_V2` is exactly
+    /// `"true"` (retained `attachmentsV2Enabled`).
+    pub fn new_with_bind(bind_port: B) -> Self {
+        Self {
+            canonical_attachments: std::env::var("ERPX_ATTACHMENTS_V2").as_deref() == Ok("true"),
+            bind_port,
+        }
+    }
+
+    /// Composition-injected bound constructor (the workflow
+    /// `pg_leave_requests_backend_authorized_with_workflow`
+    /// precedent's evidence twin).
+    pub fn with_bind(canonical_attachments: bool, bind_port: B) -> Self {
+        Self {
+            canonical_attachments,
+            bind_port,
+        }
+    }
+}
+
+impl PgLeaveEvidencePort<NoLeaveEvidenceBindPort> {
     /// Env-bound constructor: canonical attachments iff
     /// `ERPX_ATTACHMENTS_V2` is exactly `"true"` (retained
     /// `attachmentsV2Enabled`).
     pub fn new() -> Self {
         Self {
             canonical_attachments: std::env::var("ERPX_ATTACHMENTS_V2").as_deref() == Ok("true"),
+            bind_port: NoLeaveEvidenceBindPort,
         }
     }
 
@@ -1017,11 +1113,8 @@ impl PgLeaveEvidencePort {
     pub fn with_canonical_attachments(canonical_attachments: bool) -> Self {
         Self {
             canonical_attachments,
+            bind_port: NoLeaveEvidenceBindPort,
         }
-    }
-
-    pub fn canonical_attachments(&self) -> bool {
-        self.canonical_attachments
     }
 }
 
@@ -1110,6 +1203,59 @@ fn draft_set_ids(rows: &[(String, String)]) -> Vec<String> {
     ids
 }
 
+/// Distinct set purposes in first-seen order (`None` rows are sets
+/// the scoped read did not prove for this request; the Files binder
+/// owns their exact target refusal).
+fn distinct_purposes(rows: &[Option<String>]) -> Vec<String> {
+    let mut purposes: Vec<String> = Vec::new();
+    for purpose in rows.iter().flatten() {
+        if !purposes.contains(purpose) {
+            purposes.push(purpose.clone());
+        }
+    }
+    purposes
+}
+
+/// Files bind mirror mapping: sealed actor facts plus the domain
+/// bind facts, with the retained deduped 1-20 set selection
+/// (`ATTACHMENT_SETS_REQUIRED`, TS `prepareAttachmentBinding`).
+fn files_bind_request(
+    request: &LeaveEvidenceBindRequest,
+) -> Result<LeaveEvidenceBinding, BusinessError> {
+    let mut set_ids: Vec<String> = Vec::new();
+    for set_id in request.draft_set_ids {
+        if !set_ids.contains(set_id) {
+            set_ids.push(set_id.clone());
+        }
+    }
+    if set_ids.is_empty() || set_ids.len() > 20 {
+        return Err(invalid(
+            "ATTACHMENT_SETS_REQUIRED",
+            "Choose one to twenty file sets.",
+        ));
+    }
+    let actor = request.actor;
+    Ok(LeaveEvidenceBinding {
+        holding_id: actor.holding_id.as_str().to_owned(),
+        company_id: request.company_id.to_owned(),
+        user_id: actor.user_id.clone(),
+        assignment_id: actor.assignment_id.clone(),
+        role: actor.role.clone(),
+        branch_id: actor.branch_id.as_ref().map(|id| id.as_str().to_owned()),
+        department_id: actor
+            .department_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        permissions: actor.permissions.clone(),
+        target_id: request.request_id.to_owned(),
+        expected_version: request.expected_version,
+        command_id: request.command_id.to_owned(),
+        binding_id: request.approval_instance_id.to_owned(),
+        attachment_set_ids: set_ids,
+        now: request.now.get(),
+    })
+}
+
 const SQL_EVIDENCE_CANONICAL_MANIFEST: &str = "SELECT set_row.id set_id,set_row.state set_state,set_row.purpose_key,link.id link_id, \
      source.id source_id,source.checksum_sha256,source.detected_media_type,source.media_type,source.bytes \
      FROM attachment_sets set_row \
@@ -1151,7 +1297,13 @@ const SQL_EVIDENCE_AVAILABLE_LEGACY: &str = "SELECT source.id FROM attachments s
      AND source.purpose=$2 AND source.source_state='available' \
      AND NOT EXISTS(SELECT 1 FROM attachment_links link WHERE link.attachment_id=source.id)";
 
-impl LeaveEvidencePort for PgLeaveEvidencePort {
+/// One draft set's registered purpose, scoped to the actor Company
+/// and this leave request (the bind reauthorization reads purposes
+/// only from sets proven to belong to the target).
+const SQL_EVIDENCE_BIND_PURPOSE: &str = "SELECT purpose_key FROM attachment_sets \
+     WHERE id=$1 AND company_id=$2 AND target_type='leave_request' AND target_id=$3";
+
+impl<B: LeaveEvidenceBindPort> LeaveEvidencePort for PgLeaveEvidencePort<B> {
     fn manifest<'a>(
         &'a mut self,
         unit: Option<&'a mut PgConnection>,
@@ -1262,14 +1414,56 @@ impl LeaveEvidencePort for PgLeaveEvidencePort {
 
     fn bind<'a>(
         &'a mut self,
-        _unit: Option<&'a mut PgConnection>,
-        _request: &'a crate::domain::leave::LeaveEvidenceBindRequest<'a>,
+        unit: Option<&'a mut PgConnection>,
+        request: &'a LeaveEvidenceBindRequest<'a>,
     ) -> crate::application::leave::LeaveCommandFuture<'a, (), BusinessError> {
-        // Fail closed: see the type docs. Never freeze draft sets
-        // without the Files bind authorization (current approver) and
-        // binding-contract validation the retained
-        // `prepareAttachmentBinding` performs.
-        Box::pin(async { Err(leave_evidence_policy_port_unavailable()) })
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(leave_evidence_policy_port_unavailable());
+            };
+            let unavailable = leave_evidence_policy_port_unavailable();
+            // Retained selection validation first (TS prepare entry),
+            // then the current-approver reauthorization, then the
+            // Files freeze delegation. The request Company is the
+            // sealed actor Company by construction; a mismatch is a
+            // foreign target, never a bind.
+            let binding = files_bind_request(request)?;
+            if request.company_id != request.actor.company_id.as_str() {
+                return Err(leave_attachment_access_error());
+            }
+            let mut rows: Vec<Option<String>> =
+                Vec::with_capacity(binding.attachment_set_ids.len());
+            for set_id in &binding.attachment_set_ids {
+                rows.push(
+                    sqlx::query_scalar(SQL_EVIDENCE_BIND_PURPOSE)
+                        .bind(set_id)
+                        .bind(request.company_id)
+                        .bind(request.request_id)
+                        .fetch_optional(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable.clone())?,
+                );
+            }
+            for purpose in distinct_purposes(&rows) {
+                authorize_leave_attachment_access_pg(
+                    connection,
+                    request.actor,
+                    request.request_id,
+                    &purpose,
+                    LeaveAttachmentOperation::Bind,
+                    request.now,
+                )
+                .await
+                .map_err(|error| match error {
+                    PgTransactionError::Business(error) => error,
+                    PgTransactionError::Persistence(_) => unavailable.clone(),
+                })?;
+            }
+            self.bind_port
+                .bind_owner(connection, &binding)
+                .await
+                .map_err(map_tx)
+        })
     }
 }
 
@@ -1367,8 +1561,9 @@ where
 /// real staff/route Pg ports, the delegating approval adapter over
 /// the fail-closed narrow Workflow port, and the real Files evidence
 /// *read* port; Workflow approval writes stay unavailable and the
-/// Files evidence *bind* stays fail-closed until composition binds
-/// the real Workflow port.
+/// Files evidence *bind* stays fail-closed (unbound
+/// [`NoLeaveEvidenceBindPort`]) until composition binds the real
+/// Workflow and Files ports.
 pub fn pg_leave_requests_backend(
     pools: BTreeMap<String, DatabasePool>,
     resolve_actor: LeaveActorResolver,
@@ -1385,7 +1580,7 @@ pub fn pg_leave_requests_backend(
 
 /// Concrete backend with real staff/route Pg ports, the delegating
 /// approval adapter over the fail-closed narrow Workflow port, and
-/// the Files evidence read port (bind fail-closed).
+/// the Files evidence read port (bind fail-closed, unbound).
 pub type PgLeaveRequestsBackendDefault = PgLeaveRequestsBackend<
     PgLeaveStaffPort,
     PgLeaveRoutePort,
@@ -1439,6 +1634,74 @@ where
         PgLeaveRoutePort::new,
         move || PgLeaveApprovalAdapter::new(workflow.clone()),
         PgLeaveEvidencePort::new,
+    ))
+}
+
+/// Concrete backend whose evidence port delegates freezing to the
+/// bound narrow Files bind port `B` (composition's binding).
+pub type PgLeaveRequestsBackendEvidenceBind<B> = PgLeaveRequestsBackend<
+    PgLeaveStaffPort,
+    PgLeaveRoutePort,
+    PgLeaveApprovalAdapter<NoLeaveWorkflowApprovalPort>,
+    PgLeaveEvidencePort<B>,
+>;
+
+/// Authorized constructor with the real Files bind port bound: the
+/// resolver always fails closed (composition resolves the sealed
+/// actor itself and calls `detail_on`/`command_on` on its authorizer
+/// connection, the same caller-owned transaction the bind runs on).
+/// `B: Clone` because the evidence factory clones the binding fresh
+/// per command (composition's binding is a unit struct).
+pub fn pg_leave_requests_backend_authorized_with_evidence_bind<B>(
+    pools: BTreeMap<String, DatabasePool>,
+    bind_port: B,
+) -> Arc<PgLeaveRequestsBackendEvidenceBind<B>>
+where
+    B: LeaveEvidenceBindPort + Clone + 'static,
+{
+    Arc::new(PgLeaveRequestsBackend::new(
+        pools,
+        Arc::new(|_, _| Err(unavailable())),
+        PgLeaveStaffPort::new,
+        PgLeaveRoutePort::new,
+        || PgLeaveApprovalAdapter::new(NoLeaveWorkflowApprovalPort),
+        move || PgLeaveEvidencePort::new_with_bind(bind_port.clone()),
+    ))
+}
+
+/// Concrete backend whose approval adapter delegates to the bound
+/// narrow Workflow port `W` and whose evidence port delegates
+/// freezing to the bound narrow Files bind port `B`.
+pub type PgLeaveRequestsBackendWorkflowEvidenceBind<W, B> = PgLeaveRequestsBackend<
+    PgLeaveStaffPort,
+    PgLeaveRoutePort,
+    PgLeaveApprovalAdapter<W>,
+    PgLeaveEvidencePort<B>,
+>;
+
+/// Authorized constructor with both real ports bound (the
+/// composition registration target): the resolver always fails
+/// closed (composition resolves the sealed actor itself and calls
+/// `detail_on`/`command_on` on its authorizer connection, the same
+/// caller-owned transaction both ports run on). `W: Clone` and
+/// `B: Clone` because the factories clone the bindings fresh per
+/// command (composition's bindings are unit structs).
+pub fn pg_leave_requests_backend_authorized_with_workflow_and_evidence_bind<W, B>(
+    pools: BTreeMap<String, DatabasePool>,
+    workflow: W,
+    bind_port: B,
+) -> Arc<PgLeaveRequestsBackendWorkflowEvidenceBind<W, B>>
+where
+    W: LeaveWorkflowApprovalPort + Clone + 'static,
+    B: LeaveEvidenceBindPort + Clone + 'static,
+{
+    Arc::new(PgLeaveRequestsBackend::new(
+        pools,
+        Arc::new(|_, _| Err(unavailable())),
+        PgLeaveStaffPort::new,
+        PgLeaveRoutePort::new,
+        move || PgLeaveApprovalAdapter::new(workflow.clone()),
+        move || PgLeaveEvidencePort::new_with_bind(bind_port.clone()),
     ))
 }
 
@@ -1874,8 +2137,10 @@ mod tests {
             .block_on(port.available(None, "leave-1", "medical_certificate"))
             .unwrap_err();
         assert_eq!(error.code, "LEAVE_EVIDENCE_PORT_UNAVAILABLE");
-        // Bind is fail-closed even with a request shape: never freeze
-        // draft sets without Files bind authorization.
+        // Bind without a connection is fail-closed even with a bound
+        // Files port: never freeze draft sets without the transaction
+        // the current-approver reauthorization reads on.
+        let actor = approval_actor();
         let sets = vec!["set-1".to_owned()];
         let request = crate::domain::leave::LeaveEvidenceBindRequest {
             company_id: "company",
@@ -1884,10 +2149,92 @@ mod tests {
             expected_version: 2,
             command_id: "key-1",
             draft_set_ids: &sets,
+            actor: &actor,
+            now: TimestampMillis::new(1_800_000_000_000),
         };
         let mut port = PgLeaveEvidencePort::new();
         let error = rt.block_on(port.bind(None, &request)).unwrap_err();
         assert_eq!(error.code, "LEAVE_EVIDENCE_PORT_UNAVAILABLE");
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut port =
+            PgLeaveEvidencePort::with_bind(true, RecordingBindPort(seen.clone()));
+        let error = rt.block_on(port.bind(None, &request)).unwrap_err();
+        assert_eq!(error.code, "LEAVE_EVIDENCE_PORT_UNAVAILABLE");
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[derive(Clone)]
+    struct RecordingBindPort(Arc<std::sync::Mutex<Vec<LeaveEvidenceBinding>>>);
+
+    impl LeaveEvidenceBindPort for RecordingBindPort {
+        fn bind_owner<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            request: &'a LeaveEvidenceBinding,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            self.0.lock().unwrap().push(request.clone());
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    #[test]
+    fn files_bind_request_maps_actor_and_dedupes_sets() {
+        let actor = approval_actor();
+        let sets = vec!["set-1".to_owned(), "set-2".to_owned(), "set-1".to_owned()];
+        let request = crate::domain::leave::LeaveEvidenceBindRequest {
+            company_id: "company",
+            request_id: "leave-1",
+            approval_instance_id: "approval-1",
+            expected_version: 2,
+            command_id: "key-1",
+            draft_set_ids: &sets,
+            actor: &actor,
+            now: TimestampMillis::new(1_800_000_000_000),
+        };
+        let binding = files_bind_request(&request).unwrap();
+        assert_eq!(binding.holding_id, "holding");
+        assert_eq!(binding.company_id, "company");
+        assert_eq!(binding.user_id, "owner");
+        assert_eq!(binding.assignment_id, "assignment");
+        assert_eq!(binding.role, "employee");
+        assert_eq!(binding.target_id, "leave-1");
+        assert_eq!(binding.expected_version, 2);
+        assert_eq!(binding.command_id, "key-1");
+        assert_eq!(binding.binding_id, "approval-1");
+        assert_eq!(binding.attachment_set_ids, vec!["set-1", "set-2"]);
+        assert_eq!(binding.now, 1_800_000_000_000);
+        let empty = crate::domain::leave::LeaveEvidenceBindRequest {
+            draft_set_ids: &[],
+            ..request.clone()
+        };
+        assert_eq!(
+            files_bind_request(&empty).unwrap_err().code,
+            "ATTACHMENT_SETS_REQUIRED"
+        );
+        let many: Vec<String> = (0..21).map(|i| format!("set-{i}")).collect();
+        let too_many = crate::domain::leave::LeaveEvidenceBindRequest {
+            draft_set_ids: &many,
+            ..request
+        };
+        assert_eq!(
+            files_bind_request(&too_many).unwrap_err().code,
+            "ATTACHMENT_SETS_REQUIRED"
+        );
+    }
+
+    #[test]
+    fn distinct_purposes_skip_unproven_and_dedupe() {
+        let rows = vec![
+            Some("medical_certificate".to_owned()),
+            None,
+            Some("leave_supporting_photo".to_owned()),
+            Some("medical_certificate".to_owned()),
+        ];
+        assert_eq!(
+            distinct_purposes(&rows),
+            vec!["medical_certificate", "leave_supporting_photo"]
+        );
+        assert!(distinct_purposes(&[None, None]).is_empty());
     }
 
     fn approval_actor() -> WorkforceCommandActor {

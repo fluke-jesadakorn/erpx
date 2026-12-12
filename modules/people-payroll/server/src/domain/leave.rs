@@ -404,6 +404,11 @@ pub struct LeaveEvidenceBindRequest<'a> {
     pub expected_version: i64,
     pub command_id: &'a str,
     pub draft_set_ids: &'a [String],
+    /// Sealed decider authority: the bind must reauthorize this
+    /// actor as the current approver before any draft set freezes
+    /// (retained `authorizeTarget(actor, ..., "bind")`).
+    pub actor: &'a crate::domain::workforce::WorkforceCommandActor,
+    pub now: TimestampMillis,
 }
 
 #[derive(Clone, Debug)]

@@ -1155,6 +1155,8 @@ where
                     expected_version: input.expected_version,
                     command_id: key.as_str(),
                     draft_set_ids: &manifest.draft_set_ids,
+                    actor,
+                    now,
                 },
             )
             .await?;

@@ -18,8 +18,11 @@
 //! keep the header/summary paths so the paged list and summary history are
 //! unchanged. With no registration the backend fails closed; no session or
 //! permission is minted from headers and no TypeScript SQL or fallback is
-//! added. Workflow approval *writes* and Files evidence binding remain the
-//! owner's fail-closed default ports until composition injects real ones.
+//! added. Files evidence binding is injected here (the Files leave
+//! binder via `LeaveEvidenceFilesBind`, delegating 1:1 to
+//! `bind_leave_evidence`); workflow approval writes stay on the
+//! owner's fail-closed default port in this slice, so a decision
+//! does not yet freeze draft evidence sets in the workflow step.
 //!
 //! Lead integration line:
 //!
@@ -39,9 +42,13 @@ use erpx_identity_access_server::public::{
     },
     work_context::HoldingWorkspaceRequest,
 };
+use erpx_files_server::public::leave_evidence::{
+    LeaveEvidenceBindingInput, bind_leave_evidence,
+};
 use erpx_people_payroll_server::public::native_r3_leave_requests::{
-    LeaveActor, LeaveCommandKind, LeaveFuture, LeaveRequestsBackend, LeaveRequestsTarget,
-    PgLeaveRequestsBackendDefault, pg_leave_requests_backend_authorized,
+    LeaveActor, LeaveCommandKind, LeaveEvidenceBinding, LeaveEvidenceBindPort, LeaveFuture,
+    LeaveRequestsBackend, LeaveRequestsTarget, PgLeaveRequestsBackendEvidenceBind,
+    pg_leave_requests_backend_authorized_with_evidence_bind,
     router as leave_requests_router,
 };
 use erpx_people_payroll_server::public::native_r3_leave_summary::{
@@ -402,7 +409,36 @@ struct AuthorizedLeaveBackend {
     policy: Arc<AccountPolicy>,
     holding: HoldingId,
     company: CompanyId,
-    inner: Arc<PgLeaveRequestsBackendDefault>,
+    inner: Arc<PgLeaveRequestsBackendEvidenceBind<LeaveEvidenceFilesBind>>,
+}
+
+/// Composition binding of the owner narrow Files bind port: converts the
+/// mirror 1:1 into the Files leave binder input and propagates
+/// `PgTransactionError` unchanged (the owner edge maps persistence
+/// failures; no permission, catalogue or SQL logic lives here).
+#[derive(Clone, Copy, Debug, Default)]
+struct LeaveEvidenceFilesBind;
+
+impl LeaveEvidenceBindPort for LeaveEvidenceFilesBind {
+    fn bind_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveEvidenceBinding,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            let input = LeaveEvidenceBindingInput {
+                company_id: request.company_id.clone(),
+                actor_id: request.user_id.clone(),
+                target_id: request.target_id.clone(),
+                expected_version: request.expected_version,
+                command_id: request.command_id.clone(),
+                binding_id: request.binding_id.clone(),
+                attachment_set_ids: request.attachment_set_ids.clone(),
+                now: request.now,
+            };
+            bind_leave_evidence(connection, &input).await
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -750,7 +786,10 @@ pub fn mount(
             policy: config.account_policy(),
             holding: target.holding_id.clone(),
             company: company_id,
-            inner: pg_leave_requests_backend_authorized(scoped.pools.clone()),
+            inner: pg_leave_requests_backend_authorized_with_evidence_bind(
+                scoped.pools.clone(),
+                LeaveEvidenceFilesBind,
+            ),
         });
         register_leave_backend(&target.holding_slug, move || {
             backend.clone() as Arc<dyn LeaveRequestsBackend>
