@@ -32,8 +32,17 @@ fn changed() -> Error {
     .into()
 }
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
+const EXPIRING_MESSAGE: &str = "Stock reservation expires within 24 hours; use, release, or re-reserve it from the source work";
+const EXPIRED_MESSAGE: &str = "Stock reservation expired and no longer protects availability; re-reserve or correct the source work";
+fn message_for_phase(phase: &str) -> Option<&'static str> {
+    match phase {
+        "expiring" => Some(EXPIRING_MESSAGE),
+        "expired" => Some(EXPIRED_MESSAGE),
+        _ => None,
+    }
+}
 fn notice_is_valid(n: &FieldReservationNotice) -> bool {
-    matches!(n.phase, "expiring" | "expired")
+    message_for_phase(n.phase).is_some_and(|message| message == n.message)
         && (1..=MAX_SAFE).contains(&n.version)
         && (0..=MAX_SAFE).contains(&n.now)
         && n.identity.starts_with("field:")
@@ -164,9 +173,16 @@ mod tests {
         }
     }
     #[test]
+    fn field_reservation_message_for_phase_pins_canonical_texts() {
+        assert_eq!(message_for_phase("expiring"), Some("Stock reservation expires within 24 hours; use, release, or re-reserve it from the source work"));
+        assert_eq!(message_for_phase("expired"), Some("Stock reservation expired and no longer protects availability; re-reserve or correct the source work"));
+        assert_eq!(message_for_phase("pending"), None);
+        assert_eq!(message_for_phase(""), None);
+    }
+    #[test]
     fn field_reservation_notice_validation_pins_phases_and_bounds() {
-        for phase in ["expiring", "expired"] {
-            let n = FieldReservationNotice { phase, ..notice() };
+        for (phase, message) in [("expiring", EXPIRING_MESSAGE), ("expired", EXPIRED_MESSAGE)] {
+            let n = FieldReservationNotice { phase, message, ..notice() };
             assert!(notice_is_valid(&n), "{phase}");
         }
         for (label, n) in [
@@ -185,6 +201,11 @@ mod tests {
             ("version-over-max", FieldReservationNotice { version: MAX_SAFE + 1, ..notice() }),
             ("now-negative", FieldReservationNotice { now: -1, ..notice() }),
             ("now-over-max", FieldReservationNotice { now: MAX_SAFE + 1, ..notice() }),
+            ("message-crossed-expired", FieldReservationNotice { phase: "expiring", message: EXPIRED_MESSAGE, ..notice() }),
+            ("message-crossed-expiring", FieldReservationNotice { phase: "expired", message: EXPIRING_MESSAGE, ..notice() }),
+            ("message-empty", FieldReservationNotice { message: "", ..notice() }),
+            ("message-arbitrary", FieldReservationNotice { message: "Reservation changed", ..notice() }),
+            ("message-trailing-space", FieldReservationNotice { message: "Stock reservation expires within 24 hours; use, release, or re-reserve it from the source work ", ..notice() }),
             ("identity-sales", FieldReservationNotice { identity: "sales:reserved-part:1:fixture-a".into(), ..notice() }),
             ("identity-no-colon", FieldReservationNotice { identity: "field".into(), ..notice() }),
             ("identity-empty", FieldReservationNotice { identity: String::new(), ..notice() }),
