@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36820,
+    "revision": 36824,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T13:31:09.947Z",
-      "expiresAt": "2026-12-12T14:01:09.947Z",
+      "heartbeatAt": "2026-12-12T13:31:26.373Z",
+      "expiresAt": "2026-12-12T14:01:26.373Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -362453,18 +362453,32 @@
         "owner": "commerce",
         "title": "Commerce sales-service products + posting-setup slices A+B",
         "kind": "migration",
-        "status": "pending",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "fae38afef5c5131eea127fd78eae21bc819ea674",
+        "lastPushedSha": "fae38afef5c5131eea127fd78eae21bc819ea674",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-commerce-server --locked",
+            "result": "passed",
+            "sourceSha": "c3bd3714df750c1ca7cc73adb27921b10dbd067f",
+            "note": "Ordered authority + sales-defaults fallback at fae38afef5; f98771e235 later repaired composition test compile; lead rerun at HEAD: full erpx-commerce-server suite passed 390/0 (ERPX_TEST_ADMIN_URL absent)"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261212-muse-lead-r3",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T13:31:28.401Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Slices A+B native at 4249a9e1b0, ordered authority + sales-defaults fallback at fae38afef5. Next: integrating claim with fresh retirement delta."
+        },
         "scopeRefinementRequired": false,
         "allowedPaths": [
           "platform/composition/src/commerce_posting_setup.rs",
@@ -363149,9 +363163,9 @@
       "totalPackets": 3355,
       "migratedPackets": 2855,
       "statusCounts": {
-        "pending": 11,
+        "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 18,
+        "ready_for_integration": 19,
         "integrating": 0,
         "migrated": 2855,
         "blocked": 471,
@@ -363160,7 +363174,7 @@
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T13:31:12.022Z",
+    "updatedAt": "2026-12-12T13:31:28.409Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
