@@ -190,6 +190,46 @@ fn valid_identity(value: &str) -> bool {
     !value.is_empty() && value.len() <= 200
 }
 
+/// Strict ISO calendar date (`YYYY-MM-DD`): the functional quote selection
+/// compares dates as strings and the period/journal SQL casts the value to
+/// `date`, so a length-only check would select rates for impossible dates
+/// and leak a PostgreSQL cast failure instead of the typed refusal. Matches
+/// the retained TS `z.iso.date()` gate and sibling Finance adapters.
+fn valid_date(value: &str) -> bool {
+    if value.len() != 10
+        || value.as_bytes()[4] != b'-'
+        || value.as_bytes()[7] != b'-'
+        || !value
+            .bytes()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return false;
+    }
+    let year = value[0..4].parse::<i32>().ok();
+    let month = value[5..7].parse::<usize>().ok();
+    let day = value[8..10].parse::<u32>().ok();
+    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    (1..=12).contains(&month) && day >= 1 && day <= days[month - 1]
+}
+
 /// Resolve the current Company chart base currency and functional quote for a
 /// goods movement on the caller's transaction. Row-share locks keep the quote
 /// stable until the enclosing owner unit commits or rolls back.
@@ -202,7 +242,7 @@ pub async fn resolve_commerce_goods_valuation(
     }
     if !valid_identity(&request.chart_id)
         || !valid_currency(&request.document_currency)
-        || request.business_date.len() != 10
+        || !valid_date(&request.business_date)
     {
         return Err(invalid_input(
             "GOODS_FINANCE_VALUATION_REQUEST_INVALID",
@@ -259,6 +299,17 @@ pub async fn resolve_commerce_goods_valuation(
     Ok(CommerceGoodsValuation { stock_currency, fx })
 }
 
+/// PostgreSQL renders `numeric` quotes with the column scale's trailing
+/// zeros (`35.500000`); normalize to the shortest exact decimal so the
+/// shared 18-place parser sees the stored value, never a rounded one.
+fn normalized_rate_quote(quote: String) -> String {
+    if quote.contains('.') {
+        quote.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        quote
+    }
+}
+
 async fn read_manual_rates(
     c: &mut PgConnection,
     actor: &FinanceActor,
@@ -277,11 +328,7 @@ async fn read_manual_rates(
     rows.into_iter()
         .map(|row| {
             let quote: String = row.try_get("currency_per_usd")?;
-            let quote = if quote.contains('.') {
-                quote.trim_end_matches('0').trim_end_matches('.').to_owned()
-            } else {
-                quote
-            };
+            let quote = normalized_rate_quote(quote);
             Ok(ManualRate {
                 id: row.try_get("id")?,
                 currency: row.try_get("currency")?,
@@ -635,4 +682,111 @@ async fn open_period_id(
             "An open accounting period is required for the goods movement date.",
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valuation(micros: i64) -> CommerceGoodsValuation {
+        CommerceGoodsValuation {
+            stock_currency: "THB".into(),
+            fx: FunctionalFxEvidence {
+                micros,
+                source_rate_id: None,
+                target_rate_id: None,
+                used_latest_fallback: false,
+            },
+        }
+    }
+
+    fn business_code(error: Error) -> &'static str {
+        match error {
+            PgTransactionError::Business(error) => error.code,
+            PgTransactionError::Persistence(error) => error.code,
+        }
+    }
+
+    #[test]
+    fn commerce_goods_valid_date_pins_iso_calendar() {
+        for valid in ["2024-02-29", "2000-02-29", "2026-01-31", "2026-04-30", "2026-11-10"] {
+            assert!(valid_date(valid), "{valid}");
+        }
+        for invalid in [
+            "2023-02-29",
+            "1900-02-29",
+            "2026-04-31",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "2026-99-99",
+            "abcdefghij",
+            "2026-1-01",
+            "2026/01/01",
+            "20260101",
+            "",
+        ] {
+            assert!(!valid_date(invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn commerce_goods_currency_and_identity_pin_shapes() {
+        for valid in ["USD", "THB", "EUR"] {
+            assert!(valid_currency(valid), "{valid}");
+        }
+        for invalid in ["usd", "US", "USDA", "US1", "U D", ""] {
+            assert!(!valid_currency(invalid), "{invalid}");
+        }
+        assert!(!valid_identity(""));
+        assert!(valid_identity(&"a".repeat(200)));
+        assert!(!valid_identity(&"a".repeat(201)));
+    }
+
+    #[test]
+    fn commerce_goods_stock_value_half_away_and_bounds() {
+        let fx = valuation(35_500_000);
+        assert_eq!(fx.stock_value_minor(10_000).unwrap(), 355_000);
+        // 333 cents at 35.5 is 11,821.5 base cents: half away from zero, once.
+        assert_eq!(fx.stock_value_minor(333).unwrap(), 11_822);
+        assert_eq!(fx.stock_value_minor(0).unwrap(), 0);
+        let half = valuation(500_000);
+        assert_eq!(half.stock_value_minor(1).unwrap(), 1);
+        assert_eq!(half.stock_value_minor(3).unwrap(), 2);
+        let below = valuation(499_999);
+        assert_eq!(below.stock_value_minor(1).unwrap(), 0);
+        assert_eq!(
+            business_code(fx.stock_value_minor(-1).unwrap_err()),
+            "GOODS_FINANCE_AMOUNT_INVALID"
+        );
+        assert_eq!(
+            business_code(fx.stock_value_minor(MAX_SAFE + 1).unwrap_err()),
+            "GOODS_FINANCE_AMOUNT_INVALID"
+        );
+        // A converted value past the safe-integer bound is a valuation
+        // refusal, never a wrapped amount.
+        let extreme = valuation(1_000_000_000_000);
+        assert_eq!(
+            business_code(extreme.stock_value_minor(MAX_SAFE).unwrap_err()),
+            "GOODS_FINANCE_VALUATION_INVALID"
+        );
+    }
+
+    #[test]
+    fn commerce_goods_valuation_error_maps_journal_codes() {
+        let mapped = |code: &'static str| business_code(valuation_error(JournalError::new(code, "x")));
+        assert_eq!(mapped("MANUAL_RATE_REQUIRED"), "GOODS_FINANCE_RATE_REQUIRED");
+        assert_eq!(mapped("FX_RATE_PRECISION"), "GOODS_FINANCE_RATE_INVALID");
+        assert_eq!(mapped("MONEY_OVERFLOW"), "GOODS_FINANCE_VALUATION_INVALID");
+    }
+
+    #[test]
+    fn commerce_goods_rate_quote_trim_pins_pg_numeric_text() {
+        assert_eq!(normalized_rate_quote("35.500000".into()), "35.5");
+        assert_eq!(normalized_rate_quote("100.000".into()), "100");
+        assert_eq!(normalized_rate_quote("100".into()), "100");
+        assert_eq!(normalized_rate_quote("0.000001".into()), "0.000001");
+        assert_eq!(normalized_rate_quote("10.10".into()), "10.1");
+        assert_eq!(normalized_rate_quote("0.500000".into()), "0.5");
+    }
 }
