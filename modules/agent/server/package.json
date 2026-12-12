@@ -31,7 +31,6 @@
     "./public/ai-transport": "./src/public/ai-transport.ts",
     "./public/social-ai-source-locks": "./src/public/social-ai-source-locks.ts",
     "./public/hospitality-owner-projection-sources": "./src/public/hospitality-owner-projection-sources.ts",
-    "./public/executive-generation-quota": "./src/public/executive-generation-quota.ts",
     "./public/ai-quota": "./src/public/ai-quota.ts",
     "./public/collaboration-ai-sources": "./src/public/collaboration-ai-sources.ts",
     "./public/transport-contract": "./src/public/transport-contract.ts",
