@@ -619,6 +619,79 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn company_commit_rejection_exact_body_pins() {
+        let probe = Arc::new(Probe::default());
+        let state = || company_state(probe.clone() as Arc<dyn PmsCommandBackend>);
+        // Malformed-format key: TS validateKey parity (422 COMMAND_KEY_REQUIRED).
+        let response = company_commit(
+            State(state()),
+            Path("company-1".into()),
+            company_request(&command().to_string(), Some("bad"), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"Use a valid Idempotency-Key for this action.\"}}"
+        );
+        // Duplicate Idempotency-Key headers are a transport-invalid request.
+        let duplicate_key = Request::builder()
+            .method("POST")
+            .uri("/api/v1/companies/company-1/pms/command-ledger")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", "pms-command-0003")
+            .header("idempotency-key", "pms-command-0004")
+            .body(Body::from(command().to_string()))
+            .unwrap();
+        let response = company_commit(State(state()), Path("company-1".into()), duplicate_key).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"PMS_COMMAND_INVALID\",\"message\":\"Review the hotel command request.\"}}"
+        );
+        // Empty actor header is invalid; only an absent header defaults.
+        let response = company_commit(
+            State(state()),
+            Path("company-1".into()),
+            company_request(&command().to_string(), Some("pms-command-0003"), Some("")),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"PMS_COMMAND_INVALID\",\"message\":\"Review the hotel command request.\"}}"
+        );
+        // Query strings are not part of the command transport.
+        let with_query = Request::builder()
+            .method("POST")
+            .uri("/api/v1/companies/company-1/pms/command-ledger?probe=1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", "pms-command-0003")
+            .body(Body::from(command().to_string()))
+            .unwrap();
+        let response = company_commit(State(state()), Path("company-1".into()), with_query).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"PMS_COMMAND_INVALID\",\"message\":\"Review the hotel command request.\"}}"
+        );
+        // Bodies over the 64 KiB transport bound never reach the backend.
+        let oversized = "a".repeat(64 * 1024 + 1);
+        let response = company_commit(
+            State(state()),
+            Path("company-1".into()),
+            company_request(&oversized, Some("pms-command-0003"), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"PMS_COMMAND_INVALID\",\"message\":\"Review the hotel command request.\"}}"
+        );
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn company_commit_backend_conflict_exact_body() {
         let backend: Arc<dyn PmsCommandBackend> = Arc::new(ConflictProbe);
         let response = company_commit(
