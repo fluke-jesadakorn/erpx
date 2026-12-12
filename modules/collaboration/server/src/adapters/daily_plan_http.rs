@@ -114,7 +114,9 @@ fn target<'a>(
 
 fn ensure_origin(target: &DailyPlanHttpTarget, headers: &HeaderMap) -> Result<(), BusinessError> {
     use erpx_platform_runtime_server::public::http_support::header;
-    if let Some(origin) = unique_header(headers, header::ORIGIN)?
+    // TS route: `if (origin && origin !== requestPublicOrigin(request))`,
+    // so an empty Origin header is absent, never a mismatch.
+    if let Some(origin) = unique_header(headers, header::ORIGIN)?.filter(|v| !v.is_empty())
         && origin != target.origin
     {
         return Err(BusinessError::new(
@@ -126,6 +128,46 @@ fn ensure_origin(target: &DailyPlanHttpTarget, headers: &HeaderMap) -> Result<()
     Ok(())
 }
 
+/// `URLSearchParams` decoding (`+` space, `%XX` bytes, malformed `%`
+/// left literal, invalid UTF-8 lossy), matching the TS route's
+/// `searchParams.get("date")`.
+fn form_decode(value: &str) -> String {
+    fn hex(byte: u8) -> Option<u8> {
+        match byte {
+            b'0'..=b'9' => Some(byte - b'0'),
+            b'a'..=b'f' => Some(byte - b'a' + 10),
+            b'A'..=b'F' => Some(byte - b'A' + 10),
+            _ => None,
+        }
+    }
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => match (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                (Some(hi), Some(lo)) => {
+                    out.push(hi * 16 + lo);
+                    i += 3;
+                }
+                _ => {
+                    out.push(b'%');
+                    i += 1;
+                }
+            },
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn query_first(request: &Request, name: &str) -> Option<String> {
     let query = request.uri().query().unwrap_or("");
     for part in query.split('&') {
@@ -133,8 +175,8 @@ fn query_first(request: &Request, name: &str) -> Option<String> {
             continue;
         }
         let (k, v) = part.split_once('=').unwrap_or((part, ""));
-        if k == name {
-            return Some(v.to_owned());
+        if form_decode(k) == name {
+            return Some(form_decode(v));
         }
     }
     None
@@ -348,6 +390,55 @@ mod tests {
                 })
             }])
             .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn ts_transport_order_and_decoding_pins() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = start(seen.clone()).await;
+        // GET carries no Origin rule (TS GET never checks Origin).
+        let raw = "GET /api/v1/holdings/acme/daily-plan?date=2026-09-26 HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://evil.example.test\r\nConnection: close\r\n\r\n";
+        let (status, _, _) = http(addr, raw).await;
+        assert_eq!(status, 200);
+        // First `date` value wins, as `searchParams.get` does.
+        let raw = "GET /api/v1/holdings/acme/daily-plan?date=2026-09-26&date=garbage HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n";
+        assert_eq!(http(addr, raw).await.0, 200);
+        let raw = "GET /api/v1/holdings/acme/daily-plan?date=garbage&date=2026-09-26 HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n";
+        let (status, body, _) = http(addr, raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(body["error"]["code"], "VALIDATION_FAILED");
+        // Percent-encoded date decodes before validation, as in TS.
+        let raw = "GET /api/v1/holdings/acme/daily-plan?date=%32%30%32%36-%30%39-%32%36 HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n";
+        assert_eq!(http(addr, raw).await.0, 200);
+        // Unknown holding resolves before the date rule (404, not 422).
+        let raw = "GET /api/v1/holdings/other/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n";
+        let (status, body, _) = http(addr, raw).await;
+        assert_eq!(status, 404);
+        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        // Empty Origin is absent under the TS truthiness guard.
+        let body_in = r#"{"date":"2026-09-26","expectedVersion":0,"items":[]}"#;
+        let raw = format!(
+            "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nOrigin:\r\nContent-Type: application/json\r\nContent-Length: {}\r\nIdempotency-Key: plan-key-0001\r\nConnection: close\r\n\r\n{body_in}",
+            body_in.len()
+        );
+        assert_eq!(http(addr, &raw).await.0, 200);
+        // Empty Idempotency-Key is the TS `!commandKey` branch.
+        let raw = format!(
+            "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: {}\r\nIdempotency-Key:\r\nConnection: close\r\n\r\n{body_in}",
+            body_in.len()
+        );
+        let (status, body, _) = http(addr, &raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+        // The key rule precedes body parsing (TS checks it before `request.json()`).
+        let raw = "POST /api/v1/holdings/acme/daily-plan HTTP/1.1\r\nHost: acme.example.test\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot json";
+        let (status, body, _) = http(addr, raw).await;
+        assert_eq!(status, 422);
+        assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+        assert_eq!(
+            seen.lock().unwrap().iter().filter(|s| s.starts_with("read:")).count(),
+            3
         );
     }
 }
