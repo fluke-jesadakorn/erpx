@@ -87,6 +87,10 @@ fn denied<T>(result: Result<T, PgTransactionError<BusinessError>>, code: &str) {
 
 #[tokio::test]
 async fn order_and_line_revisions_write_exactly_one_plus_three_n_rows() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -187,6 +191,10 @@ async fn order_and_line_revisions_write_exactly_one_plus_three_n_rows() {
 
 #[tokio::test]
 async fn scale_rate_and_currency_rules_fail_closed_without_partial_rows() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -263,6 +271,10 @@ async fn scale_rate_and_currency_rules_fail_closed_without_partial_rows() {
 
 #[tokio::test]
 async fn usd_and_effective_dates_select_the_exact_quote() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -329,6 +341,10 @@ async fn usd_and_effective_dates_select_the_exact_quote() {
 
 #[tokio::test]
 async fn retained_order_money_revalidates_late_effects_and_same_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::commerce_order_money::snapshot_commerce_order_revision_retained;
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;
@@ -352,6 +368,10 @@ async fn retained_order_money_revalidates_late_effects_and_same_unit() {
 
 #[tokio::test]
 async fn retained_order_money_rejects_quote_changed_during_its_write() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::commerce_order_money::snapshot_commerce_order_revision_retained;
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;
@@ -377,6 +397,10 @@ async fn retained_order_money_rejects_quote_changed_during_its_write() {
 
 #[tokio::test]
 async fn commerce_money_preflight_preserves_quote_and_performs_no_writes() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::commerce_order_money::prepare_commerce_order_revision_money;
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;
@@ -397,6 +421,10 @@ async fn commerce_money_preflight_preserves_quote_and_performs_no_writes() {
 
 #[tokio::test]
 async fn prepared_order_money_uses_complete_unique_key_and_defers_duplicate_to_apply() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping order-money: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::commerce_order_money::prepare_commerce_order_revision_money;
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;let mut tx=pool.raw().begin().await.unwrap();serial(&mut tx).await;lock_commerce_order_money_sources(&mut tx).await.unwrap();
