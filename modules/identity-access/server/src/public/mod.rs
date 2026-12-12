@@ -2,6 +2,7 @@ pub mod account_contracts;
 pub mod account_mail;
 pub mod account_profile_read;
 pub mod native_r3_l15_preferences;
+pub mod native_r3_quick_access_ports;
 pub mod private_session_preferences;
 pub mod provider_context;
 pub mod account_sessions;

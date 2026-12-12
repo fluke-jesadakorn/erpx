@@ -3,6 +3,7 @@ pub(crate) mod account_credentials_postgres;
 pub(crate) mod account_profile_http;
 pub(crate) mod account_profile_postgres;
 pub(crate) mod native_r3_l15_preferences;
+pub(crate) mod native_r3_quick_access_ports;
 pub(crate) mod private_session_preferences_http;
 pub(crate) mod provider_context;
 pub(crate) mod account_crypto;
