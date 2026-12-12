@@ -387,6 +387,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn missing_host_fails_closed() {
+        let (port, server) = serve_probe().await;
+        let text = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles HTTP/1.0\r\n\
+             x-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        server.abort();
+        assert!(text.starts_with("HTTP/1.0 404 Not Found\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(body, "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}");
+    }
+
+    #[tokio::test]
+    async fn head_request_serves_headers_without_body() {
+        let (port, server) = serve_probe().await;
+        let text = raw(
+            port,
+            "HEAD /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\n\
+             Host: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        server.abort();
+        assert!(text.starts_with("HTTP/1.1 200 OK\r\n"), "{text:?}");
+        assert!(text.contains("cache-control: private, no-store\r\n"), "{text:?}");
+        assert!(text.contains("referrer-policy: no-referrer\r\n"), "{text:?}");
+        assert!(text.contains("x-content-type-options: nosniff\r\n"), "{text:?}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert_eq!(body, "");
+    }
+
+    #[tokio::test]
     async fn transport_boundaries_have_exact_bodies() {
         let (port, server) = serve_probe().await;
         let invalid_body = "{\"error\":{\"code\":\"MANUFACTURING_PRODUCTION_PROFILES_REQUEST_INVALID\",\"message\":\"Use one bounded Manufacturing accounting-profiles read.\"}}";
@@ -410,7 +443,41 @@ mod tests {
             "GET /api/v1/holdings/acme/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company:\r\nConnection: close\r\n\r\n",
         )
         .await;
+        let unknown_path = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/unknown HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let trailing_slash = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles/ HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let query_string = raw(
+            port,
+            "GET /api/v1/holdings/acme/production/accounting-profiles?ignored=1 HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let control_slug = raw(
+            port,
+            "GET /api/v1/holdings/acme%000/production/accounting-profiles HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nConnection: close\r\n\r\n",
+        )
+        .await;
         server.abort();
+        assert!(unknown_path.starts_with("HTTP/1.1 404 Not Found\r\n"), "{unknown_path:?}");
+        assert_eq!(unknown_path.split("\r\n\r\n").nth(1).unwrap_or(""), "");
+        assert!(trailing_slash.starts_with("HTTP/1.1 404 Not Found\r\n"), "{trailing_slash:?}");
+        assert_eq!(trailing_slash.split("\r\n\r\n").nth(1).unwrap_or(""), "");
+        assert!(query_string.starts_with("HTTP/1.1 200 OK\r\n"), "{query_string:?}");
+        assert_eq!(
+            query_string.split("\r\n\r\n").nth(1).unwrap_or(""),
+            "{\"data\":[{\"chart_id\":\"chart-1\",\"currency\":\"THB\",\"id\":\"profile-1\",\"inventory_account_id\":\"inv\",\"labor_account_id\":\"labor\",\"overhead_account_id\":\"overhead\",\"status\":\"approved\",\"version\":2,\"wip_account_id\":\"wip\"}]}"
+        );
+        assert!(control_slug.starts_with("HTTP/1.1 404 Not Found\r\n"), "{control_slug:?}");
+        assert_eq!(
+            control_slug.split("\r\n\r\n").nth(1).unwrap_or(""),
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
         assert!(wrong_slug.starts_with("HTTP/1.1 404 Not Found\r\n"), "{wrong_slug:?}");
         assert_eq!(
             wrong_slug.split("\r\n\r\n").nth(1).unwrap_or(""),
@@ -456,6 +523,34 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(bad_host.code, "MANUFACTURING_PRODUCTION_PROFILES_CONFIG_INVALID");
+    }
+
+    #[test]
+    fn configuration_rejects_invalid_targets() {
+        let probe = Arc::new(Probe);
+        let long_slug = "a".repeat(129);
+        for target in [
+            ProductionProfilesTarget { host: String::new(), holding_slug: "acme".into() },
+            ProductionProfilesTarget { host: "acme.example.test".into(), holding_slug: String::new() },
+            ProductionProfilesTarget { host: "acme.example.test".into(), holding_slug: "Acme".into() },
+            ProductionProfilesTarget { host: "acme.example.test".into(), holding_slug: "acme!".into() },
+            ProductionProfilesTarget { host: "acme.example.test".into(), holding_slug: long_slug },
+        ] {
+            let error = router_with_reader(probe.clone(), vec![target]).unwrap_err();
+            assert_eq!(error.code, "MANUFACTURING_PRODUCTION_PROFILES_CONFIG_INVALID");
+            assert_eq!(error.message, "Use exact distinct registered Holding targets.");
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+        }
+        for slug in ["a".repeat(128), "acme_1-x".to_owned()] {
+            assert!(router_with_reader(
+                probe.clone(),
+                vec![ProductionProfilesTarget {
+                    host: "acme.example.test".into(),
+                    holding_slug: slug,
+                }],
+            )
+            .is_ok());
+        }
     }
 
     struct Failing;
