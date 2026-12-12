@@ -15,7 +15,7 @@ use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-const BODY_LIMIT: usize = 64 * 1024;
+const BODY_LIMIT: usize = 256 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 
@@ -109,11 +109,13 @@ fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, 
 }
 
 fn valid_origin(origin: &str) -> bool {
-    origin.starts_with("https://")
-        && origin.len() > 8
-        && !origin.ends_with('/')
-        && !origin[8..].contains('/')
-        && !origin.contains('@')
+    origin.strip_prefix("https://").is_some_and(|rest| {
+        let host = rest.rsplit_once(':').map_or(rest, |(host, _port)| host);
+        !host.is_empty()
+            && !host
+                .bytes()
+                .any(|b| matches!(b, b'/' | b'?' | b'#' | b'@' | b':'))
+    })
 }
 
 fn valid_slug(slug: &str) -> bool {
@@ -421,11 +423,11 @@ mod tests {
     }
 
     impl NativeCommandHttpBackend for Probe {
-        fn execute<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
-            self.seen
-                .lock()
-                .unwrap()
-                .push(request.command.kind.clone());
+        fn execute<'a>(
+            &'a self,
+            request: NativeCommandHttpRequest<'a>,
+        ) -> NativeCommandHttpFuture<'a> {
+            self.seen.lock().unwrap().push(request.command.kind.clone());
             Box::pin(async {
                 Ok(NativeCommandHttpResponse {
                     data: json!({"id":"ok"}),
@@ -469,7 +471,8 @@ mod tests {
             State(state),
             Path("acme".into()),
             post_request(
-                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]}).to_string(),
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
                 "acme.example.test",
                 "https://acme.example.test",
                 Some("collab-key-0001"),
@@ -533,7 +536,8 @@ mod tests {
             State(state),
             Path("acme".into()),
             post_request(
-                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]}).to_string(),
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
                 "acme.example.test",
                 "https://acme.example.test",
                 None,
@@ -542,5 +546,453 @@ mod tests {
         .await;
         assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
         assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    struct PlanProbe {
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl NativeCommandHttpBackend for PlanProbe {
+        fn execute<'a>(
+            &'a self,
+            request: NativeCommandHttpRequest<'a>,
+        ) -> NativeCommandHttpFuture<'a> {
+            self.seen.lock().unwrap().push(request.command.kind.clone());
+            Box::pin(async {
+                Ok(NativeCommandHttpResponse {
+                    data: json!({"id":"ok"}),
+                    context: json!({"companyId":"c-1"}),
+                })
+            })
+        }
+
+        fn plan<'a>(
+            &'a self,
+            request: NativeCommandHttpRequest<'a>,
+        ) -> NativeCommandHttpFuture<'a> {
+            self.seen.lock().unwrap().push(request.command.kind.clone());
+            Box::pin(async {
+                Ok(NativeCommandHttpResponse {
+                    data: json!({
+                        "statements": [{"sql": "SELECT ?", "values": ["a"]}],
+                        "receiptIndex": 0,
+                        "result": {"id": "ok"},
+                    }),
+                    context: json!({"companyId": "c-1"}),
+                })
+            })
+        }
+    }
+
+    fn holding_state(backend: Arc<dyn NativeCommandHttpBackend>) -> Arc<AppState> {
+        Arc::new(AppState {
+            targets: [(
+                ("acme.example.test".to_owned(), "acme".to_owned()),
+                NativeCommandHttpTarget {
+                    host: "acme.example.test".into(),
+                    holding_slug: "acme".into(),
+                    origin: "https://acme.example.test".into(),
+                    backend,
+                },
+            )]
+            .into_iter()
+            .collect(),
+            companies: BTreeMap::new(),
+        })
+    }
+
+    fn company_state(backend: Arc<dyn NativeCommandHttpBackend>) -> Arc<AppState> {
+        Arc::new(AppState {
+            targets: BTreeMap::new(),
+            companies: [("company-1".to_owned(), backend)].into_iter().collect(),
+        })
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    fn header_text(response: &Response, name: HeaderName) -> &str {
+        response.headers().get(name).unwrap().to_str().unwrap()
+    }
+
+    const INVALID_BODY: &str = "{\"error\":{\"code\":\"COLLABORATION_NATIVE_COMMAND_INVALID\",\"message\":\"Use one bounded native Collaboration command.\"}}";
+    const KEY_REQUIRED_BODY: &str = "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"Use a valid Idempotency-Key for this action.\"}}";
+    const NOT_FOUND_BODY: &str = "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}";
+
+    #[tokio::test]
+    async fn success_exact_bytes_and_headers() {
+        let probe = Arc::new(Probe::default());
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(
+            header_text(&response, header::CONTENT_TYPE),
+            "application/json"
+        );
+        assert_eq!(
+            header_text(&response, header::CACHE_CONTROL),
+            "private, no-store"
+        );
+        assert_eq!(
+            header_text(&response, header::REFERRER_POLICY),
+            "no-referrer"
+        );
+        assert_eq!(
+            header_text(&response, header::X_CONTENT_TYPE_OPTIONS),
+            "nosniff"
+        );
+        assert_eq!(
+            body_text(response).await,
+            "{\"context\":{\"companyId\":\"c-1\"},\"data\":{\"id\":\"ok\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn missing_and_short_key_exact_error_bytes() {
+        for key in [None, Some("short7")] {
+            let probe = Arc::new(Probe::default());
+            let response = command(
+                State(holding_state(probe.clone())),
+                Path("acme".into()),
+                post_request(
+                    &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                        .to_string(),
+                    "acme.example.test",
+                    "https://acme.example.test",
+                    key,
+                ),
+            )
+            .await;
+            assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
+            assert_eq!(body_text(response).await, KEY_REQUIRED_BODY);
+            assert!(probe.seen.lock().unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn wrong_origin_exact_error_bytes() {
+        let probe = Arc::new(Probe::default());
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "acme.example.test",
+                "https://evil.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::FORBIDDEN);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the registered application origin.\"}}"
+        );
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn unknown_holding_exact_error_bytes() {
+        let probe = Arc::new(Probe::default());
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("other".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::NOT_FOUND);
+        assert_eq!(body_text(response).await, NOT_FOUND_BODY);
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn duplicate_key_header_rejected_exact() {
+        let probe = Arc::new(Probe::default());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/collaboration/native-command")
+            .header(header::HOST, "acme.example.test")
+            .header(header::ORIGIN, "https://acme.example.test")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(KEY_HEADER, "collab-key-0001")
+            .header(KEY_HEADER, "collab-key-0002")
+            .body(Body::from(
+                json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+            ))
+            .unwrap();
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            request,
+        )
+        .await;
+        assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
+        assert_eq!(body_text(response).await, INVALID_BODY);
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn query_string_rejected_exact() {
+        let probe = Arc::new(Probe::default());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/collaboration/native-command?probe=1")
+            .header(header::HOST, "acme.example.test")
+            .header(header::ORIGIN, "https://acme.example.test")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(KEY_HEADER, "collab-key-0001")
+            .body(Body::from(
+                json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+            ))
+            .unwrap();
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            request,
+        )
+        .await;
+        assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
+        assert_eq!(body_text(response).await, INVALID_BODY);
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn large_payload_within_domain_caps_admitted() {
+        let probe = Arc::new(Probe::default());
+        let values: Vec<serde_json::Value> = vec![json!("a".repeat(15_000)); 7];
+        let body = json!({"kind":"msg_room_insert","values":values}).to_string();
+        assert!(body.len() > 64 * 1024 && body.len() < 256 * 1024);
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &body,
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(*probe.seen.lock().unwrap(), vec!["msg_room_insert"]);
+    }
+
+    #[tokio::test]
+    async fn oversized_body_rejected_exact() {
+        let probe = Arc::new(Probe::default());
+        let response = command(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &"a".repeat(300_000),
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
+        assert_eq!(body_text(response).await, INVALID_BODY);
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn plan_default_unavailable_exact() {
+        let probe = Arc::new(Probe::default());
+        let response = command_plan(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"COLLABORATION_NATIVE_PLAN_UNAVAILABLE\",\"message\":\"This backend does not admit caller-transaction plans.\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn plan_forwarding_exact_envelope() {
+        let probe = Arc::new(PlanProbe {
+            seen: Mutex::new(Vec::new()),
+        });
+        let response = command_plan(
+            State(holding_state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(
+            header_text(&response, header::CONTENT_TYPE),
+            "application/json"
+        );
+        assert_eq!(
+            body_text(response).await,
+            "{\"context\":{\"companyId\":\"c-1\"},\"data\":{\"receiptIndex\":0,\"result\":{\"id\":\"ok\"},\"statements\":[{\"sql\":\"SELECT ?\",\"values\":[\"a\"]}]}}"
+        );
+        assert_eq!(*probe.seen.lock().unwrap(), vec!["msg_room_insert"]);
+    }
+
+    fn configured(
+        host: &str,
+        slug: &str,
+        origin: &str,
+        backend: Arc<dyn NativeCommandHttpBackend>,
+    ) -> NativeCommandHttpTarget {
+        NativeCommandHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: origin.into(),
+            backend,
+        }
+    }
+
+    fn expect_config_invalid(result: Result<Router, BusinessError>) {
+        match result {
+            Ok(_) => panic!("router construction must fail closed"),
+            Err(error) => {
+                assert_eq!(error.code, "COLLABORATION_NATIVE_CONFIG_INVALID");
+                assert_eq!(
+                    error.message,
+                    "Use exact distinct registered Holding targets."
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn router_config_rejections() {
+        let probe = Arc::new(Probe::default());
+        expect_config_invalid(native_command_router(Vec::new()));
+        for origin in [
+            "http://acme.example.test",
+            "https://",
+            "https://acme.example.test/path",
+            "https://acme.example.test?x=1",
+            "https://acme.example.test#frag",
+            "https://user@acme.example.test",
+            "https://:8443",
+        ] {
+            expect_config_invalid(native_command_router(vec![configured(
+                "acme.example.test",
+                "acme",
+                origin,
+                probe.clone(),
+            )]));
+        }
+        expect_config_invalid(native_command_router(vec![configured(
+            "acme.example.test",
+            "Bad Slug",
+            "https://acme.example.test",
+            probe.clone(),
+        )]));
+        expect_config_invalid(native_command_router(vec![configured(
+            "",
+            "acme",
+            "https://acme.example.test",
+            probe.clone(),
+        )]));
+        expect_config_invalid(native_command_router(vec![
+            configured(
+                "acme.example.test",
+                "acme",
+                "https://acme.example.test",
+                probe.clone(),
+            ),
+            configured(
+                "acme.example.test:8443",
+                "acme",
+                "https://acme.example.test:8443",
+                probe.clone(),
+            ),
+        ]));
+        assert!(
+            native_command_router(vec![configured(
+                "acme.example.test:8443",
+                "acme",
+                "https://acme.example.test:8443",
+                probe,
+            )])
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn company_router_config_rejections() {
+        let probe = Arc::new(Probe::default());
+        expect_config_invalid(native_command_company_router(vec![
+            ("company-1".into(), probe.clone()),
+            ("company-1".into(), probe.clone()),
+        ]));
+        expect_config_invalid(native_command_company_router(vec![("".into(), probe)]));
+    }
+
+    #[tokio::test]
+    async fn company_command_forwards_and_unknown_404() {
+        let probe = Arc::new(Probe::default());
+        let response = company_command(
+            State(company_state(probe.clone())),
+            Path("company-1".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "unused.example.test",
+                "https://unused.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(*probe.seen.lock().unwrap(), vec!["msg_room_insert"]);
+
+        let missing = company_command(
+            State(company_state(probe.clone())),
+            Path("missing".into()),
+            post_request(
+                &json!({"kind":"msg_room_insert","values":["a","b","c","d","e","f","g"]})
+                    .to_string(),
+                "unused.example.test",
+                "https://unused.example.test",
+                Some("collab-key-0001"),
+            ),
+        )
+        .await;
+        assert_eq!(missing.status(), Code::NOT_FOUND);
+        assert_eq!(body_text(missing).await, NOT_FOUND_BODY);
     }
 }
