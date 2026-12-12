@@ -3320,8 +3320,6 @@
           "id": "benefits-lifecycle-and-private-views",
           "migration": "clean",
           "source": [
-            "modules/benefits/server/src/domain/benefits.ts",
-            "modules/benefits/server/src/adapters/benefits-native-read.ts"
           ],
           "regression": [
             "tests/integration/benefits/benefits.test.ts",
