@@ -294,6 +294,8 @@ pub mod cust360_bind;
 #[cfg(feature = "existing-business")]
 pub mod posting_prereq_bind;
 #[cfg(feature = "existing-business")]
+pub mod manufacturing_posting_prereq;
+#[cfg(feature = "existing-business")]
 mod procurement_rfq_access;
 #[cfg(feature = "existing-business")]
 mod procurement_rfq_approval;

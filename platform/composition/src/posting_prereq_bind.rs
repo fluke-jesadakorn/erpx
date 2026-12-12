@@ -21,7 +21,7 @@ use erpx_finance_server::public::native_r3_posting_prereq::{
 use erpx_identity_access_server::public::{
     AccountPolicy, RequestAudience,
     account_inbound_http::parse_inbound_account_request,
-    command_metadata::project_command_iam,
+    command_metadata::project_queued_command_iam,
     effective_authority::{
         HoldingWorkAuthorizer, WorkAuthorizationRequest, WorkPermissionRequirement,
     },
@@ -114,7 +114,12 @@ impl PostingPrereqSessionPort for PostingPrereqSessionAdapter {
                     move |_connection, current| {
                         Box::pin(async move {
                             let actor = crate::finance_journal_detail::command_actor(current)?;
-                            let iam = serde_json::to_value(project_command_iam(current)?)
+                            // `CommandIamProjection` serializes camelCase and
+                            // carries no authority field; the queued variant
+                            // appends the freshly authorized assignment
+                            // version TS `requireQueuedCommandAuthority`
+                            // re-resolves. Read the camelCase keys TS hashes.
+                            let iam = serde_json::to_value(project_queued_command_iam(current)?)
                                 .map_err(|_| data_unavailable())?;
                             let object = iam.as_object().ok_or_else(data_unavailable)?;
                             let strings = |key: &str| -> Vec<String> {
@@ -136,12 +141,19 @@ impl PostingPrereqSessionPort for PostingPrereqSessionAdapter {
                                 actor,
                                 permissions: strings("permissions"),
                                 holding_id: current.holding_id().as_str().to_owned(),
-                                authority: object.get("authority").cloned(),
-                                queued_assignment_version: integer("queued_assignment_version"),
-                                identity_version: integer("identity_version"),
-                                role_revision: integer("role_revision"),
-                                hr_appointment_version: integer("hr_appointment_version"),
-                                person_user_ids: strings("person_user_ids"),
+                                // TS `WorkContext.authority`
+                                // (`native-account-context.ts`): session id,
+                                // selection revision, assignment version.
+                                authority: Some(serde_json::json!({
+                                    "sessionId": current.session_id().as_str(),
+                                    "revision": current.selection().revision(),
+                                    "assignmentVersion": current.selection().assignment().version,
+                                })),
+                                queued_assignment_version: integer("queuedAssignmentVersion"),
+                                identity_version: integer("identityVersion"),
+                                role_revision: integer("roleRevision"),
+                                hr_appointment_version: integer("hrAppointmentVersion"),
+                                person_user_ids: strings("personUserIds"),
                             })
                         })
                     },
