@@ -10000,17 +10000,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36618,
+    "revision": 36677,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261212-muse-lead-r1",
+      "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
-      "startedAt": "2026-12-12T06:40:05.685Z",
-      "heartbeatAt": "2026-12-12T07:01:00.844Z",
-      "expiresAt": "2026-12-12T07:31:00.844Z",
-      "generation": 349,
-      "tokenHash": "2f237e47c65fa3e29ecad411dbf4c672b3d102d8b9a43170c89c8912dd2663d7"
+      "startedAt": "2026-12-12T08:55:01.258Z",
+      "heartbeatAt": "2026-12-12T11:03:31.751Z",
+      "expiresAt": "2026-12-12T11:33:31.751Z",
+      "generation": 351,
+      "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T19:30:00Z",
@@ -18479,15 +18479,8 @@
           "owner:runtime",
           "resource:composition"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261212-muse-lead-r1",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T06:40:21.916Z",
-          "heartbeatAt": "2026-12-12T07:01:00.844Z",
-          "expiresAt": "2026-12-12T07:31:00.844Z",
-          "generation": 349
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -18554,15 +18547,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Operator resumed goal after accidental pause 2026-12-12: previous run run-20261212-muse-lead-r1 is this same session, heartbeat stopped at lease expiry 07:35Z during pause, WIP partition reviewed (114 dirty files inventoried by slice), active claims are this session own migrate.runtime + derivatives-shared-handler",
         "nextAction": "Composition compiles (8f059b3e0b); strict audit 0 (2051ad8aee,9e00ae4ad5,32a0ad268e); next: leave backend registration (W18), IAM templates+caller repoint, media shared handlers, catch-all remainders",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
-          "agentId": "g5-lead",
-          "at": "2026-12-10T20:38:46.596Z",
+          "runId": "run-20261212-muse-lead-r1",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T07:50:09.977Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator r15 heartbeat expired (30-min window lapsed, heartbeat stopped 2026-12-10T18:25:56Z). Lead reviewed working-tree WIP (refs/takeover/wip-20261211-r3 = 773c99c) and proceeds with partitioned fresh claims; in-flight slices finish and are re-claimed at completion. Prior coordinator activity already idle (no fresh heartbeat for >30min until re-claim).",
-          "nextAction": "No worker edits needed (WIP already implements nextAction): native supervisor owns ported outbox families; TS runOne quarantined via nativeOutboxQuarantine. cargo check + jobs 7 + outbox_families 8 + outbox_supervisor 7 passed; Bun build clean (5129 modules). Blocker: bun suite TEST_INVENTORY_MISMATCH (others' catalogue WIP). Lead: re-run bun suite once catalogue settles; production jobs-entrypoint parity is lead-owned composition; review/commit verified slice."
+          "reason": "Recovery: Operator resumed goal after accidental pause 2026-12-12: previous run run-20261212-muse-lead-r1 is this same session, heartbeat stopped at lease expiry 07:35Z during pause, WIP partition reviewed (114 dirty files inventoried by slice), active claims are this session own migrate.runtime + derivatives-shared-handler",
+          "nextAction": "Composition compiles (8f059b3e0b); strict audit 0 (2051ad8aee,9e00ae4ad5,32a0ad268e); next: leave backend registration (W18), IAM templates+caller repoint, media shared handlers, catch-all remainders"
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-runtime",
@@ -362205,14 +362198,7 @@
           "owner:files"
         ],
         "status": "ready_for_integration",
-        "claim": {
-          "runId": "run-20261212-muse-lead-r1",
-          "agentId": "muse-lead",
-          "claimedAt": "2026-12-12T06:50:58.250Z",
-          "heartbeatAt": "2026-12-12T07:01:00.844Z",
-          "expiresAt": "2026-12-12T07:31:00.844Z",
-          "generation": 349
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "c377015a2ed4df18fbaa02c28536ad1b90f471e5",
         "lastPushedSha": "8f059b3e0b539c3f7437f5c632a746d8b6fe5004",
@@ -362227,9 +362213,16 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Operator resumed goal after accidental pause 2026-12-12: previous run run-20261212-muse-lead-r1 is this same session, heartbeat stopped at lease expiry 07:35Z during pause, WIP partition reviewed (114 dirty files inventoried by slice), active claims are this session own migrate.runtime + derivatives-shared-handler",
         "nextAction": "Follow-up: regenerate architecture snapshots/turbo after benefits-native-read generator breakage fixed; then mark migrated",
-        "handoff": null,
+        "handoff": {
+          "runId": "run-20261212-muse-lead-r1",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T07:50:09.977Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "Recovery: Operator resumed goal after accidental pause 2026-12-12: previous run run-20261212-muse-lead-r1 is this same session, heartbeat stopped at lease expiry 07:35Z during pause, WIP partition reviewed (114 dirty files inventoried by slice), active claims are this session own migrate.runtime + derivatives-shared-handler",
+          "nextAction": "Follow-up: regenerate architecture snapshots/turbo after benefits-native-read generator breakage fixed; then mark migrated"
+        },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       }
@@ -362244,17 +362237,17 @@
       "migratedPackets": 2853,
       "statusCounts": {
         "pending": 5,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 2,
         "integrating": 0,
         "migrated": 2853,
-        "blocked": 475,
+        "blocked": 476,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 349,
-    "updatedAt": "2026-12-12T07:01:00.852Z",
+    "lastCoordinatorGeneration": 351,
+    "updatedAt": "2026-12-12T11:03:31.759Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -362290,10 +362283,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261211-g5-lead-r16",
-      "runId": "run-20261212-muse-lead-r1",
-      "at": "2026-12-12T06:40:05.685Z",
-      "reason": "Operator-authorized takeover 2026-12-12: operator amended AGENTS.md/production-plan parallel-lead rule and directed this session to lead; WIP partition reviewed (sales/procurement test WIP, crm adapters, ledger heartbeat bumps; HEAD 14e30f7d53 in sync with origin); no active task claims at takeover check",
+      "previousRunId": "run-20261212-muse-lead-r2",
+      "runId": "run-20261212-muse-lead-r3",
+      "at": "2026-12-12T08:55:01.259Z",
+      "reason": "lease expired during long lane session; same coordinator resuming after WIP review",
       "wipReviewed": true,
       "previousRunStopped": true
     },
