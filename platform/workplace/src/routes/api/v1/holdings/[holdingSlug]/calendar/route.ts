@@ -2,30 +2,15 @@ import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destinatio
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../../../../runtime/server/src/public/runtime";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
-import { calendarData, calendarCommand } from "@erpx/work-projection-server/public/calendar/index";
+import { calendarCommand } from "@erpx/work-projection-server/public/calendar/index";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { productHostForHost } from "@erpx/platform-runtime-ui/lib/product-hosts";
 import { calendarProductActionAllowed } from "@erpx/platform-runtime-ui/lib/product-api-policy";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
-export async function GET(request: Request, context: Context) {
-  try {
-    const actor = await requireWorkContext((await context.params).holdingSlug),
-      { write } = await holdingResources(actor.holdingId);
-    return Response.json(
-      canonicalDestinationLinks({
-        data: await calendarData(
-          write,
-          actor,
-          Object.fromEntries(new URL(request.url).searchParams),
-        ),
-      }),
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
-  } catch (e) {
-    return errorResponse(e);
-  }
+export async function GET(_request: Request, _context: Context) {
+  return errorResponse(new ApiError(404, "NOT_FOUND", "Calendar resource not found."));
 }
 export async function POST(request: Request, context: Context) {
   try {
@@ -80,6 +65,21 @@ export async function POST(request: Request, context: Context) {
         "INVALID_CALENDAR_ACTION",
         "Use an action for this calendar resource.",
       );
+    // Native-served via the gateway (OC754): the announcement,
+    // appointment and shift TS branches are deleted fail-closed
+    // here; task.* stays retained pending the slice-4
+    // enforcement-mode disposition (N110).
+    const action =
+      input && typeof input === "object" && "action" in input && typeof input.action === "string"
+        ? input.action
+        : undefined;
+    if (
+      action &&
+      (action.startsWith("appointment.") ||
+        action.startsWith("announcement.") ||
+        action === "shift.reschedule")
+    )
+      throw new ApiError(404, "NOT_FOUND", "Calendar resource not found.");
     const { write } = await holdingResources(actor.holdingId);
     return Response.json(canonicalDestinationLinks({
       data: await calendarCommand(write as PostgresDatabase, actor, input, key),
