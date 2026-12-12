@@ -65,7 +65,7 @@ pub fn parse_iso_date(value: Option<&str>) -> Result<String, BusinessError> {
 /// `JSON.stringify([type, id, variant])`; a missing variant stringifies to
 /// `null`, matching the stored-row assembly for legacy rows.
 pub fn reference_key(item_type: &str, id: &str, variant: Option<&str>) -> String {
-    serde_json::to_string(&[item_type, id, variant]).unwrap_or_default()
+    serde_json::to_string(&(item_type, id, variant)).unwrap_or_default()
 }
 
 /// One authorized work item as supplied by the composition snapshot port
