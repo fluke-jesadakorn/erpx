@@ -224,6 +224,12 @@ pub fn calendar_post_router(targets: Vec<CalendarPostTarget>) -> Result<Router, 
             "/api/v1/holdings/{holding_slug}/calendar",
             post(write_calendar),
         )
+        // Same empty-rest gap as the GET router: `{*rest}` never
+        // matches the bare trailing slash.
+        .route(
+            "/api/v1/holdings/{holding_slug}/calendar/",
+            post(write_calendar),
+        )
         .route(
             "/api/v1/holdings/{holding_slug}/calendar/tasks",
             post(write_tasks),
@@ -956,6 +962,48 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(value["error"]["code"], "VERSION_CONFLICT");
+    }
+
+    #[tokio::test]
+    async fn router_serves_bare_trailing_slash_on_the_bare_write() {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        async fn raw_post(addr: std::net::SocketAddr, path: &str) -> (u16, Value) {
+            let request = format!(
+                "POST {path} HTTP/1.1\r\nhost: acme.example.test\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            );
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let status = text.split_whitespace().nth(1).unwrap().parse().unwrap();
+            let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+            (status, serde_json::from_str(body).unwrap_or(Value::Null))
+        }
+
+        let backend = Arc::new(FakeBackend::default());
+        let router =
+            calendar_post_router(vec![make_target(backend.clone(), CalendarProduct::Other)])
+                .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        // No Idempotency-Key: reaching `write_calendar` answers 422,
+        // while the plain-text axum 404 (or `write_unknown`) would
+        // answer 404. The `{*rest}` catch-all never matches the
+        // bare slash's empty rest.
+        let (status, value) = raw_post(addr, "/api/v1/holdings/acme/calendar/").await;
+        assert_eq!(status, 422);
+        assert_eq!(value["error"]["code"], "IDEMPOTENCY_KEY_REQUIRED");
+        let (status, value) = raw_post(addr, "/api/v1/holdings/acme/calendar/bogus").await;
+        assert_eq!(status, 404);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        assert_eq!(value["error"]["message"], "Calendar resource not found.");
+        assert!(backend.writes.lock().unwrap().is_empty());
     }
 
     #[test]

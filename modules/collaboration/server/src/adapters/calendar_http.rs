@@ -184,6 +184,9 @@ pub fn calendar_router(targets: Vec<CalendarHttpTarget>) -> Result<Router, Busin
     let state = CalendarHttpState::new(targets)?;
     Ok(Router::new()
         .route("/api/v1/holdings/{holding_slug}/calendar", get(read_data))
+        // The `{*rest}` catch-all never matches the empty rest of the
+        // bare trailing slash, so `/calendar/` needs its own route.
+        .route("/api/v1/holdings/{holding_slug}/calendar/", get(read_data))
         .route(
             "/api/v1/holdings/{holding_slug}/calendar/availability",
             get(read_availability),
@@ -1181,5 +1184,44 @@ mod tests {
         assert_eq!(value["error"]["code"], "NOT_FOUND");
         assert_eq!(value["error"]["message"], "Not found.");
         assert_eq!(backend.kinds.lock().unwrap().len(), called);
+    }
+
+    #[tokio::test]
+    async fn router_serves_bare_trailing_slash_on_the_data_read() {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        async fn raw_get(addr: std::net::SocketAddr, path: &str) -> (u16, Value) {
+            let request = format!(
+                "GET {path} HTTP/1.1\r\nhost: acme.example.test\r\nconnection: close\r\n\r\n"
+            );
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let status = text.split_whitespace().nth(1).unwrap().parse().unwrap();
+            let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+            (status, serde_json::from_str(body).unwrap_or(Value::Null))
+        }
+
+        let backend = Arc::new(FakeBackend::default());
+        let router = calendar_router(vec![make_target(backend.clone())]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        // `/calendar/` must reach `read_data` through the router, not
+        // fall to the axum plain-text 404 (the `{*rest}` catch-all
+        // never matches its empty rest).
+        let (status, value) = raw_get(addr, "/api/v1/holdings/acme/calendar/").await;
+        assert_eq!(status, 200);
+        assert_eq!(value["data"]["items"], json!([]));
+        let (status, value) = raw_get(addr, "/api/v1/holdings/acme/calendar/bogus/deep").await;
+        assert_eq!(status, 404);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        assert_eq!(value["error"]["message"], "Calendar resource not found.");
+        assert_eq!(backend.kinds.lock().unwrap().len(), 1);
     }
 }
