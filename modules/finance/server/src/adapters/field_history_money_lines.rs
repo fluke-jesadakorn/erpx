@@ -103,3 +103,39 @@ impl<'a, 'source> CurrentFieldHistoryMoneyLines<'a, 'source> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Retained TS `fieldServiceFinanceRecordSources.invoice/.partsJournal`
+    // (finance-lineage-sources.json, still in tree) joins
+    // `money_transaction_snapshots money` on company_id, source_type,
+    // source_id, amount_kind, currency and amount_units, and sums
+    // `finance_journal_lines` debit_minor/credit_minor by journal_id with
+    // no company predicate. The CTE prefix must carry exactly those
+    // columns, unfiltered, so the join sites keep applying the filters.
+    #[test]
+    fn field_history_money_cte_matches_retained_ts_columns() {
+        assert_eq!(
+            FIELD_HISTORY_FINANCE_MONEY_LINE_CTES,
+            "field_history_finance_money AS (\n SELECT company_id,source_type,source_id,amount_kind,currency,amount_units FROM public.money_transaction_snapshots\n), field_history_finance_journal_lines AS (\n SELECT journal_id,debit_minor,credit_minor FROM public.finance_journal_lines\n)"
+        );
+    }
+
+    #[test]
+    fn field_history_money_cte_keeps_legacy_semantics() {
+        let ctes = FIELD_HISTORY_FINANCE_MONEY_LINE_CTES;
+        let (money, journal_lines) = ctes
+            .split_once(", field_history_finance_journal_lines AS (")
+            .expect("both CTEs present");
+        // No WHERE in either CTE: retained joins filter at the join site.
+        assert!(!money.contains("WHERE") && !journal_lines.contains("WHERE"));
+        // Legacy journal-line sums carry no company predicate and no
+        // COALESCE: SUM over no rows stays SQL NULL at the join site.
+        assert!(!journal_lines.contains("company_id"));
+        assert!(!ctes.to_ascii_uppercase().contains("COALESCE"));
+        assert!(money.contains("FROM public.money_transaction_snapshots"));
+        assert!(journal_lines.contains("FROM public.finance_journal_lines"));
+    }
+}
