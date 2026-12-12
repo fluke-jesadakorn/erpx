@@ -127,6 +127,10 @@ pub mod commerce;
 #[cfg(feature = "existing-business")]
 pub mod commerce_owner_write;
 #[cfg(feature = "existing-business")]
+pub mod commerce_sales_service_products;
+#[cfg(feature = "existing-business")]
+pub mod commerce_posting_setup;
+#[cfg(feature = "existing-business")]
 pub mod commerce_request_linkage;
 pub mod commercial;
 #[cfg(feature = "existing-business")]

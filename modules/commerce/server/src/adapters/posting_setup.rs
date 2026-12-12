@@ -135,16 +135,27 @@ fn receipt_matches(r: &Value, request_hash: &str, company_id: &str) -> bool {
         })
 }
 
-async fn has_history(c: &mut PgConnection, company_id: &str) -> Result<bool, Error> {
-    let history: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM commerce_orders WHERE company_id=$1) \
-         OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=$1) \
-         OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=$1 AND (s.quantity_milli<>0 OR s.value_minor<>0)) \
-         OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=$1)",
-    )
-    .bind(company_id)
-    .fetch_one(&mut *c)
-    .await?;
+/// TS `assertNoHistory` / `commerce_rd_posting_history_state`: any Commerce
+/// source history blocks the original posting-setup initialize.
+const HISTORY_SQL: &str = "SELECT EXISTS(SELECT 1 FROM commerce_orders WHERE company_id=$1) \
+     OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=$1) \
+     OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=$1 AND (s.quantity_milli<>0 OR s.value_minor<>0)) \
+     OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=$1)";
+
+/// D2 (OC39 §5.1): Sales-goods initialize blocks only on goods economics
+/// (`commerce_rd_sales_goods_posting_document_state` `goods`), not on order
+/// history alone — an unfulfilled order does not invent prior goods
+/// valuation, so the service-before-goods flow stays legal.
+const GOODS_HISTORY_SQL: &str = "SELECT EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN commerce_fulfillments f ON f.id=fl.fulfillment_id JOIN commerce_order_lines l ON l.id=fl.order_line_id JOIN commerce_orders o ON o.id=l.order_id WHERE o.company_id=$1 AND l.item_type='stock') \
+     OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=$1) \
+     OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=$1) \
+     OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=$1 AND (s.quantity_milli<>0 OR s.value_minor<>0)) \
+     OR EXISTS(SELECT 1 FROM inventory_ledger l JOIN commerce_warehouses w ON w.id=l.warehouse_id WHERE w.company_id=$1) \
+     OR EXISTS(SELECT 1 FROM inventory_lot_balances b JOIN commerce_warehouses w ON w.id=b.warehouse_id WHERE w.company_id=$1 AND (b.quantity_milli<>0 OR b.value_minor<>0))";
+
+async fn has_history(c: &mut PgConnection, company_id: &str, goods_only: bool) -> Result<bool, Error> {
+    let sql = if goods_only { GOODS_HISTORY_SQL } else { HISTORY_SQL };
+    let history: bool = sqlx::query_scalar(sql).bind(company_id).fetch_one(&mut *c).await?;
     Ok(history)
 }
 
@@ -159,6 +170,8 @@ async fn initialize(
     context_code: &str,
     already_code: &'static str,
     history_code: &'static str,
+    history_message: &'static str,
+    goods_only: bool,
 ) -> Result<Value, Error> {
     serializable(c).await?;
     let request_hash = hash(&canonical(input).to_string());
@@ -189,12 +202,8 @@ async fn initialize(
         )
         .into());
     }
-    if has_history(c, company_id).await? {
-        return Err(conflict(
-            history_code,
-            "Existing Commerce source history needs its original owner reconciliation; initial setup cannot rebind it.",
-        )
-        .into());
+    if has_history(c, company_id, goods_only).await? {
+        return Err(conflict(history_code, history_message).into());
     }
     let inserted = sqlx::query(
         "INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id, \
@@ -273,6 +282,8 @@ pub async fn initialize_posting_setup(
         expected_context,
         "COMMERCE_POSTING_ALREADY_CONFIGURED",
         "COMMERCE_POSTING_HISTORY_REQUIRES_REVIEW",
+        "Existing Commerce source history needs its original owner reconciliation; initial setup cannot rebind it.",
+        false,
     )
     .await
 }
@@ -300,6 +311,26 @@ pub async fn initialize_sales_goods_posting_setup(
         expected_context,
         "COMMERCE_POSTING_ALREADY_CONFIGURED",
         "SALES_GOODS_POSTING_HISTORY_REQUIRES_REVIEW",
+        "Goods economics without their original mapping require owner reconciliation. Initial Sales setup cannot repair them.",
+        true,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_predicates_split_posting_any_vs_sales_goods_only() {
+        // Posting-setup keeps the TS any-history probe.
+        assert!(HISTORY_SQL.starts_with("SELECT EXISTS(SELECT 1 FROM commerce_orders"));
+        // D2: sales-goods uses the goods-only predicate — no standalone
+        // orders probe, but stock-movement/ledger/lot economics block.
+        assert!(!GOODS_HISTORY_SQL.starts_with("SELECT EXISTS(SELECT 1 FROM commerce_orders"));
+        assert!(GOODS_HISTORY_SQL.contains("commerce_goods_valuations"));
+        assert!(GOODS_HISTORY_SQL.contains("inventory_ledger"));
+        assert!(GOODS_HISTORY_SQL.contains("inventory_lot_balances"));
+        assert!(GOODS_HISTORY_SQL.contains("l.item_type='stock'"));
+    }
 }

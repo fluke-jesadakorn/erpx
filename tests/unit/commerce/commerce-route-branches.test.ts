@@ -18,15 +18,13 @@ const cutoverRoutes = read('scripts/local/native-cutover-routes.ts');
 // and the private-development gate arm all cover the exact method + path.
 const stillOwned = [
   // GET reads (TS owner functions).
-  'salesServiceProducts', 'salesGoodsPostingSetup',
-  'commercePostingSetup', 'pricingWorkspace',
-  'listInventoryReorderPolicies', 'commerceOverview',
+  'pricingWorkspace',
+  'commerceOverview',
   // POST setup writes (TS owner functions). Supply/sales posting-setup
   // prerequisites views and chart/account/period/rate creates plus sales
   // defaults prepare/decide moved to the native posting-prerequisites
-  // router.
-  'createSalesServiceProduct', 'initializeCommercePostingSetup',
-  'initializeSalesGoodsPostingSetup',
+  // router. The posting-setup / sales-goods-posting-setup initialize
+  // writes moved to the native posting-setup router (Slice B).
   // POST order writes. The orders save branch stays whole because the
   // purchase kind still dispatches to the TS saveOrder in the same branch.
   'saveOrder', 'nativeCommerceOrderSave', 'changeOrderReservation',
@@ -60,6 +58,56 @@ describe('commerce catch-all route branch ownership', () => {
     // native handler, so the deleted Next branch stays deleted.
     expect(cutoverRoutes).toContain('"commerce-order-transition"');
     expect(cutoverRoutes).toContain('tail[1] === "transition"');
+  });
+
+  it('retires the sales-service-products branches, proven native-mounted and gated', () => {
+    expect(route).not.toContain('salesServiceProducts');
+    expect(route).not.toContain('createSalesServiceProduct');
+    expect(route).not.toContain('salesServiceProductSchema');
+    const http = read('modules/commerce/server/src/adapters/sales_service_products_http.rs');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/commerce/sales-service-products"');
+    expect(http).toContain('get(list).post(create)');
+    expect(gate).toMatch(/"commerce",\s+"sales-service-products"/);
+    expect(cutoverRoutes).toContain('segment === "sales-service-products"');
+    expect(cutoverRoutes).toContain('"commerce-sales-service-products"');
+    // Accepted Rust parity divergences (W21 §4): query strings are 422
+    // COMMERCE_SALES_SERVICE_PRODUCTS_REQUEST_INVALID (TS 404), a present
+    // Origin mismatch is 403 ORIGIN_FORBIDDEN on GET too (TS served GET),
+    // and schema violations are 422 COMMERCE_SALES_SERVICE_PRODUCT_INVALID
+    // (TS VALIDATION_FAILED).
+    expect(http).toContain('"COMMERCE_SALES_SERVICE_PRODUCTS_REQUEST_INVALID"');
+    expect(http).toContain('"Use the registered application origin."');
+    expect(read('modules/commerce/server/src/domain/sales_service_products.rs')).toContain('"COMMERCE_SALES_SERVICE_PRODUCT_INVALID"');
+  });
+
+  it('retires the posting-setup family branches, proven native-mounted and gated', () => {
+    expect(route).not.toContain('salesGoodsPostingSetup');
+    expect(route).not.toContain('commercePostingSetup');
+    expect(route).not.toContain('initializeCommercePostingSetup');
+    expect(route).not.toContain('initializeSalesGoodsPostingSetup');
+    expect(route).not.toContain('commercePostingSetupSchema');
+    expect(route).not.toContain('salesGoodsPostingSetupSchema');
+    // Finance-owned prerequisites rows stay on the TS proxy.
+    expect(route).toContain('nativePostingPrerequisites');
+    expect(route).toContain('ERPX_NATIVE_FINANCE_SETUP_CONFIG');
+    const http = read('modules/commerce/server/src/adapters/posting_setup_http.rs');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/commerce/posting-setup"');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/commerce/sales-goods-posting-setup"');
+    expect(http).toContain('get(get_posting).post(init_posting)');
+    expect(http).toContain('get(get_sales_goods).post(init_sales_goods)');
+    expect(gate).toMatch(/"commerce",\s+"posting-setup"/);
+    expect(gate).toMatch(/"commerce",\s+"sales-goods-posting-setup"/);
+    expect(cutoverRoutes).toContain('segment === "posting-setup"');
+    expect(cutoverRoutes).toContain('"commerce-posting-setup"');
+    // Accepted Rust parity divergences (OC39 §4): query strings are 422
+    // COMMERCE_POSTING_SETUP_REQUEST_INVALID (TS ignored query), a present
+    // Origin mismatch is 403 ORIGIN_FORBIDDEN on GET too (TS served GET),
+    // and schema violations are 422 COMMERCE_POSTING_SETUP_INVALID /
+    // SALES_GOODS_POSTING_SETUP_INVALID (TS VALIDATION_FAILED).
+    expect(http).toContain('"COMMERCE_POSTING_SETUP_REQUEST_INVALID"');
+    expect(http).toContain('"Use the registered application origin."');
+    expect(read('modules/commerce/server/src/domain/posting_setup.rs')).toContain('"COMMERCE_POSTING_SETUP_INVALID"');
+    expect(read('modules/commerce/server/src/domain/posting_setup.rs')).toContain('"SALES_GOODS_POSTING_SETUP_INVALID"');
   });
 
   it('repoints posting prerequisites and chart/account/period/rate creates + sales defaults to the native router, proven mounted and gated', () => {
@@ -165,6 +213,12 @@ describe('commerce catch-all route branch ownership', () => {
         planned('POST', s => `/api/v1/holdings/${s}/commerce/orders/{orderId}/transition`),
         planned('POST', s => `/api/v1/holdings/${s}/commerce/orders`),
         planned('GET', s => `/api/v1/holdings/${s}/commerce/orders/{orderId}`),
+        planned('GET', s => `/api/v1/holdings/${s}/commerce/sales-service-products`),
+        planned('POST', s => `/api/v1/holdings/${s}/commerce/sales-service-products`),
+        planned('GET', s => `/api/v1/holdings/${s}/commerce/posting-setup`),
+        planned('POST', s => `/api/v1/holdings/${s}/commerce/posting-setup`),
+        planned('GET', s => `/api/v1/holdings/${s}/commerce/sales-goods-posting-setup`),
+        planned('POST', s => `/api/v1/holdings/${s}/commerce/sales-goods-posting-setup`),
       ].join(','),
       ERPX_DEV_NATIVE_REWRITES: '',
     };
@@ -175,6 +229,17 @@ describe('commerce catch-all route branch ownership', () => {
       expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/orders`, hostname, 'POST'), hostname).toBe(true);
       expect(nativeApiPath(gateway, base, hostname, 'GET'), hostname).toBe(true);
       expect(nativeApiPath(gateway, `${base}/transition`, 'unregistered.example.test', 'POST'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-service-products`, hostname, 'GET'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-service-products`, hostname, 'POST'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-service-products`, hostname, 'DELETE'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-service-products`, 'unregistered.example.test', 'GET'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/posting-setup`, hostname, 'GET'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/posting-setup`, hostname, 'POST'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-goods-posting-setup`, hostname, 'GET'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-goods-posting-setup`, hostname, 'POST'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/posting-setup`, hostname, 'DELETE'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/posting-setup`, 'unregistered.example.test', 'GET'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/sales-goods-posting-setup`, 'unregistered.example.test', 'POST'), hostname).toBe(false);
     }
   });
 });

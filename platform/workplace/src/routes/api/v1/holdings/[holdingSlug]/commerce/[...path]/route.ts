@@ -1,4 +1,3 @@
-import {salesServiceProducts,createSalesServiceProduct,salesServiceProductSchema} from '@erpx/commerce-server/public/sales-service-products';
 import {oasisDemoStagingEnabled} from "@erpx/platform-contracts/holding-hosts";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {commerceEntrypointFacts} from "@erpx/commerce-server/public/entrypoint-facts";
@@ -18,10 +17,8 @@ import {nativeQueueDeliveryNotification,nativeRetryCustomerNotification,nativeUp
 import {nativeSalesNotificationReconcile,salesNotificationReconciliationInput} from "@erpx/sales-ui/public/native-sales-notification-reconciliation";
 import { inventoryReorderPolicyActionSchema, inventoryReorderPolicySchema, } from "@erpx/inventory-server/public/inventory-reorder-policies";
 import {nativeReorderCommand} from "@erpx/inventory-ui/lib/native-inventory-command";
-import {commercePostingSetup,initializeCommercePostingSetup,commercePostingSetupSchema} from "@erpx/commerce-server/public/posting-setup";
 import {Agent,request as httpRequest} from 'node:http';
 import {Readable} from 'node:stream';
-import {salesGoodsPostingSetup,initializeSalesGoodsPostingSetup,salesGoodsPostingSetupSchema} from "@erpx/commerce-server/public/sales-goods-posting-setup";
 type Context={params:Promise<{holdingSlug:string;path:string[]}>};
 async function nativePricing(...args:Parameters<typeof nativeSalesPricingCommand>){const data=await nativeSalesPricingCommand(...args);if(data===undefined)throw new ApiError(503,'NATIVE_SALES_PRICING_UNAVAILABLE','The native Sales pricing service is unavailable.');return data;}
 type PostingNativeTarget={origin:string;holdingSlug:string;holdingId:string};
@@ -99,15 +96,13 @@ async function nativePostingPrerequisites(request:Request,holdingSlug:string,pat
   }finally{clearTimeout(timer);request.signal.removeEventListener('abort',cancel);}
 }
 async function assertPilotCommercePath(actor:Awaited<ReturnType<typeof requireWorkContext>>,path:string[],input:unknown){
-  if(path[0]==='sales-service-products'&&path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
-  if(path[0]==='posting-setup'&&!(path.length===1||path.length===2&&['charts','accounts','periods','rates'].includes(path[1])))throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
+  if(path[0]==='posting-setup'&&!(path.length===2&&['charts','accounts','periods','rates'].includes(path[1])))throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
   if(path[0]==='sales-posting-setup'&&!(path.length===2&&['charts','accounts','periods','rates','defaults'].includes(path[1])||path.length===4&&path[1]==='defaults'&&path[3]==='decide'))throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
-  if(path[0]==='sales-goods-posting-setup'&&path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
   if(process.env.NODE_ENV!=='production')return;
   const db=(await holdingResources(actor.holdingId)).write;
   const root=path[0];
   if(root==='posting-setup')return assertProductionModuleEnabled(db,actor.companyId,'procurement');
-  if(root==='sales-service-products'||root==='sales-posting-setup'||root==='sales-goods-posting-setup')return assertProductionModuleEnabled(db,actor.companyId,'sales');
+  if(root==='sales-posting-setup')return assertProductionModuleEnabled(db,actor.companyId,'sales');
   if(root==='reorder-policies')return assertProductionModuleEnabled(db,actor.companyId,'inventory');
   if(root==='products'||root==='warehouses')return assertProductionModuleEnabled(db,actor.companyId,'inventory');
   if(root==='pricing'||root==='customer-notifications')return assertProductionModuleEnabled(db,actor.companyId,'sales');
@@ -130,9 +125,8 @@ async function assertPilotCommercePath(actor:Awaited<ReturnType<typeof requireWo
 }
 export async function GET(_request:Request,context:Context) {
   if(oasisDemoStagingEnabled(process.env))return errorResponse(new ApiError(404,'NOT_FOUND','Not found.'));
-  try{const {holdingSlug,path}=await context.params;if(path[0]==='sales-service-products'){if(path.length!==1||new URL(_request.url).search)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');const actor=await requireWorkContext(holdingSlug);return Response.json({data:await salesServiceProducts(actor)},{headers:{'Cache-Control':'private, no-store'}});}if(path[0]==='sales-goods-posting-setup'){const actor=await requireWorkContext(holdingSlug);if(path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');return Response.json({data:await salesGoodsPostingSetup(actor)},{headers:{'Cache-Control':'private, no-store'}});}if(path[0]==='sales-posting-setup'){await requireWorkContext(holdingSlug);if(path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');const native=await nativePostingPrerequisites(_request,holdingSlug,'commerce/sales-posting-setup');if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance sales posting setup service is unavailable.');return native;}if(path[0]==='posting-setup'){
-    const actor=await requireWorkContext(holdingSlug);if(path.length===2&&path[1]==='prerequisites'){const native=await nativePostingPrerequisites(_request,holdingSlug,'commerce/posting-setup/prerequisites');if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance posting prerequisites service is unavailable.');return native;}if(path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
-    return Response.json({data:await commercePostingSetup(actor)},{headers:{'Cache-Control':'private, no-store'}});
+  try{const {holdingSlug,path}=await context.params;if(path[0]==='sales-goods-posting-setup')throw new ApiError(404,'NOT_FOUND','Workflow action not found.');if(path[0]==='sales-posting-setup'){await requireWorkContext(holdingSlug);if(path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');const native=await nativePostingPrerequisites(_request,holdingSlug,'commerce/sales-posting-setup');if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance sales posting setup service is unavailable.');return native;}if(path[0]==='posting-setup'){
+    await requireWorkContext(holdingSlug);if(path.length===2&&path[1]==='prerequisites'){const native=await nativePostingPrerequisites(_request,holdingSlug,'commerce/posting-setup/prerequisites');if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance posting prerequisites service is unavailable.');return native;}throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
   }}catch(e){return errorResponse(e);}
   try{const {holdingSlug,path}=await context.params;const actor=await requireWorkContext(holdingSlug);if(path[0]==='orders'&&path[1])throw new ApiError(404,'NOT_FOUND','Workflow action not found.');return Response.json(canonicalDestinationLinks({data:path[0]==='pricing'?await pricingWorkspace(actor):await commerceOverview(actor)}),{headers:{"Cache-Control":"private, no-store"}});}catch(e){return errorResponse(e);}
 }
@@ -142,13 +136,10 @@ export async function POST(request:Request,context:Context) {
     const origin=request.headers.get("origin");if(origin&&origin!==requestPublicOrigin(request))throw new ApiError(403,"ORIGIN_FORBIDDEN","Use the application origin for this action.");
     const {holdingSlug,path:p}=await context.params;const actor=await requireWorkContext(holdingSlug);const key=request.headers.get("Idempotency-Key");if(!key)throw new ApiError(422,"COMMAND_KEY_REQUIRED","Idempotency-Key is required.");
     const input=await request.json();await assertPilotCommercePath(actor,p,input);let data;
-    if(p[0]==='sales-service-products'&&p.length===1){if(new URL(request.url).search)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');data=await createSalesServiceProduct(actor,salesServiceProductSchema.parse(input),key);}
-    else if(p[0]==='posting-setup'&&p.length===1)data=await initializeCommercePostingSetup(actor,commercePostingSetupSchema.parse(input),key);
-    else if(p[0]==='posting-setup'&&p.length===2&&p[1]==='charts'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/posting-setup/charts',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance supply chart-create service is unavailable.');return native;}
+    if(p[0]==='posting-setup'&&p.length===2&&p[1]==='charts'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/posting-setup/charts',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance supply chart-create service is unavailable.');return native;}
     else if(p[0]==='posting-setup'&&p.length===2&&p[1]==='accounts'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/posting-setup/accounts',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance supply account-create service is unavailable.');return native;}
     else if(p[0]==='posting-setup'&&p.length===2&&p[1]==='periods'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/posting-setup/periods',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance supply period-create service is unavailable.');return native;}
     else if(p[0]==='posting-setup'&&p.length===2&&p[1]==='rates'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/posting-setup/rates',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance supply rate-create service is unavailable.');return native;}
-    else if(p[0]==='sales-goods-posting-setup'&&p.length===1)data=await initializeSalesGoodsPostingSetup(actor,salesGoodsPostingSetupSchema.parse(input),key);
     else if(p[0]==='sales-posting-setup'&&p.length===2&&p[1]==='charts'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/sales-posting-setup/charts',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance sales chart-create service is unavailable.');return native;}
     else if(p[0]==='sales-posting-setup'&&p.length===2&&p[1]==='accounts'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/sales-posting-setup/accounts',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance sales account-create service is unavailable.');return native;}
     else if(p[0]==='sales-posting-setup'&&p.length===2&&p[1]==='periods'){const native=await nativePostingPrerequisites(request,holdingSlug,'commerce/sales-posting-setup/periods',input);if(!native)throw new ApiError(503,'NATIVE_FINANCE_UNAVAILABLE','The native Finance sales period-create service is unavailable.');return native;}
@@ -182,6 +173,6 @@ export async function POST(request:Request,context:Context) {
     else if(p[0]==="returns"&&p[2]==="complete")data=await completeCommerceReturn(actor,p[1],returnCompleteSchema.parse(input),key);
     else if(["products","parties","warehouses"].includes(p[0])&&p.length<=2)data=await saveMaster(actor,p[0] as "products"|"parties"|"warehouses",p[1]??null,input,key);
     else throw new ApiError(404,"NOT_FOUND","Workflow action not found.");
-    return Response.json(canonicalDestinationLinks({data}),{headers:['posting-setup','sales-posting-setup','sales-goods-posting-setup','sales-service-products'].includes(p[0])?{'Cache-Control':'private, no-store'}:undefined});
+    return Response.json(canonicalDestinationLinks({data}),{headers:['sales-posting-setup'].includes(p[0])?{'Cache-Control':'private, no-store'}:undefined});
   }catch(e){if(e instanceof z.ZodError)return errorResponse(new ApiError(422,"VALIDATION_FAILED",e.issues[0]?.message??"Invalid input."));if(e instanceof SyntaxError)return errorResponse(new ApiError(422,"INVALID_JSON","Use valid JSON."));return errorResponse(e);}
 }
