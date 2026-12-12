@@ -8,11 +8,11 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::customer_followup_commands::{
     ChangeFollowup, CreateFollowup, FollowupAction, FollowupActor, FollowupReceipt, PgFollowups,
     change_customer_followup, create_customer_followup,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use sqlx::Row;
 
 const NOW: i64 = 1_800_000_000_000;
@@ -41,7 +41,10 @@ fn actor(user: &str, permissions: &[&str]) -> FollowupActor {
         role: "sales_manager".into(),
         session_id: None,
         assignment_version: None,
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
     }
 }
 
@@ -66,7 +69,8 @@ fn change(action: FollowupAction, version: i64) -> ChangeFollowup {
 }
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -335,7 +339,10 @@ async fn ownership_version_and_owner_eligibility_are_enforced() {
         .id;
         let foreign = run_change(
             &pool,
-            &actor(MANAGER, &["commerce.read", "commerce.sales", "commerce.approve"]),
+            &actor(
+                MANAGER,
+                &["commerce.read", "commerce.sales", "commerce.approve"],
+            ),
             &id,
             change(FollowupAction::Complete, 1),
             "customer-followup-0003",
@@ -380,7 +387,10 @@ async fn ownership_version_and_owner_eligibility_are_enforced() {
         .unwrap();
         let reassigned = run_change(
             &pool,
-            &actor(MANAGER, &["commerce.read", "commerce.sales", "commerce.approve"]),
+            &actor(
+                MANAGER,
+                &["commerce.read", "commerce.sales", "commerce.approve"],
+            ),
             &receipt.id,
             change(FollowupAction::Reassign, 1),
             "customer-followup-0007",
@@ -398,7 +408,10 @@ async fn ownership_version_and_owner_eligibility_are_enforced() {
             .unwrap();
         let ineligible = run_create(
             &pool,
-            &actor(MANAGER, &["commerce.read", "commerce.sales", "commerce.approve"]),
+            &actor(
+                MANAGER,
+                &["commerce.read", "commerce.sales", "commerce.approve"],
+            ),
             input(),
             "customer-followup-0008",
             PackageEnforcementMode::Enforced,
@@ -437,7 +450,6 @@ async fn purchase_new_work_and_draining_are_enforced() {
         .await
         .unwrap_err();
         assert_eq!(code(&draining), "PACKAGE_DRAINING");
-
     })
     .await;
 }

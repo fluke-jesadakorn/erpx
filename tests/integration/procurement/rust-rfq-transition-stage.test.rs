@@ -5,14 +5,14 @@ mod domain {
         pub use erpx_procurement_server::public::rfq_transition::*;
     }
 }
-#[path = "../../../modules/procurement/server/src/adapters/rfq_transition_stage.rs"]
-mod rfq_transition_stage;
-#[path = "../../../platform/composition/src/procurement_rfq_notice.rs"]
-mod rfq_notice;
 #[path = "../../../platform/composition/src/procurement_rfq_assertions.rs"]
 mod rfq_assertions;
+#[path = "../../../platform/composition/src/procurement_rfq_notice.rs"]
+mod rfq_notice;
 #[path = "../../../platform/composition/src/procurement_rfq_quantity.rs"]
 mod rfq_quantity;
+#[path = "../../../modules/procurement/server/src/adapters/rfq_transition_stage.rs"]
+mod rfq_transition_stage;
 use erpx_procurement_server::public::rfq_transition::{RfqTransitionAction, RfqTransitionDecision};
 use rfq_transition_stage::*;
 use sqlx::{Connection, Row};
@@ -64,7 +64,9 @@ async fn allocation_source_preserves_grouped_numeric_without_i64_truncation() {
 
 #[tokio::test]
 async fn migrated_cancel_releases_commitment_and_cache_changes_roll_back() {
-    use erpx_platform_runtime_server::public::postgres::{MigrationTrack, load_migrations, migrate_database};
+    use erpx_platform_runtime_server::public::postgres::{
+        MigrationTrack, load_migrations, migrate_database,
+    };
     fixture::with_database(3, |pool| async move {
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
         let files=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();

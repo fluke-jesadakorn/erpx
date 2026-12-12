@@ -1,14 +1,14 @@
 //! Owner-local HTTP ingress tests for the native Procurement supplier promise
 //! command and its bounded detail read. These prove transport facts only;
 //! composition, Account session and PostgreSQL remain separate.
+use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_procurement_server::public::supplier_promise_command_http::{
     SupplierPromiseCommandHttpBackend, SupplierPromiseCommandHttpFuture,
     SupplierPromiseCommandHttpRequest, SupplierPromiseCommandHttpResponse,
     SupplierPromiseCommandHttpTarget, SupplierPromiseDetailHttpRequest,
     SupplierPromiseDetailHttpResponse, supplier_promise_command_http_router,
 };
-use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
@@ -275,7 +275,13 @@ async fn records_supplier_promise_with_exact_mapping_and_private_headers() {
     with_extra["lines"][0]["unknown"] = serde_json::json!("ignored");
     let (status, _, body) = http(
         addr,
-        post(PATH, "acme.example.test", Some(KEY), None, &with_extra.to_string()),
+        post(
+            PATH,
+            "acme.example.test",
+            Some(KEY),
+            None,
+            &with_extra.to_string(),
+        ),
     )
     .await;
     assert_eq!(status, 200, "{body}");

@@ -11,11 +11,11 @@ use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::sales_notification_execution::{
     DispatchOutcome, DispatchPlan, EmailDispatchPort, ExecutionFuture, OutboundEmail,
     PgNotificationExecution, deliver_notification, drain_notifications, not_configured,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use sqlx::Row;
 use std::sync::{Arc, Mutex};
 
@@ -149,7 +149,8 @@ async fn drain_mode(
 }
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

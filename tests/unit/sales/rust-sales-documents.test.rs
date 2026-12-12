@@ -1,10 +1,10 @@
 //! Native Sales document list policy and row validation tests.
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
+};
 use erpx_sales_server::public::sales_documents::{
     SalesDocumentCursor, SalesDocumentKind, SalesDocumentReadActor, SalesDocumentReadFuture,
     SalesDocumentReadRepository, SalesDocumentRow, sales_documents,
-};
-use erpx_platform_shared_server::public::{
-    BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
 };
 use std::sync::{Arc, Mutex};
 

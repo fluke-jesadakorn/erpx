@@ -1,9 +1,9 @@
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_procurement_server::public::rfq_award::*;
 use erpx_procurement_server::public::rfq_request_status::rfq_source_blocked;
 use erpx_procurement_server::public::rfq_transition::*;
 use erpx_procurement_server::public::rfq_transition_normalization::normalize_rfq_transition;
 use erpx_records_server::public::rfq_request_source::RfqRequestFacts;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_workflow_server::public::source_ordered_json::SourceOrderedJson;
 #[path = "../../../platform/composition/src/procurement_rfq_approval.rs"]
 mod rfq_approval;
@@ -108,15 +108,24 @@ fn quotation_allocation_numeric_and_duplicate_keys_match_javascript() {
 #[test]
 fn allocation_materialization_uses_postgres_adapter_safe_number_before_item_mapping() {
     use erpx_procurement_server::public::rfq_request_allocations::RfqRequestAllocation;
-    use rfq_quantity::{rfq_quotation_items_json,RfqItemMapError};
-    let rows=vec![RfqRequestAllocation{ordinal:Some(99),allocated_milli_decimal:"9007199254740992".into()}];
-    assert!(matches!(rfq_quotation_items_json(r#"[{"quantity":"bad"}]"#,&rows),Err(RfqItemMapError::DatabaseNumberOutOfRange)));
+    use rfq_quantity::{RfqItemMapError, rfq_quotation_items_json};
+    let rows = vec![RfqRequestAllocation {
+        ordinal: Some(99),
+        allocated_milli_decimal: "9007199254740992".into(),
+    }];
+    assert!(matches!(
+        rfq_quotation_items_json(r#"[{"quantity":"bad"}]"#, &rows),
+        Err(RfqItemMapError::DatabaseNumberOutOfRange)
+    ));
     let output=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
         .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
         .args(["--conditions=react-server","--import=tsx","-e","const {safeNumber}=require('./platform/runtime/server/src/adapters/runtime/postgres.ts');try{safeNumber('9007199254740992')}catch(e){process.stdout.write(e.name+':'+e.message)}"])
         .output().unwrap();
     assert!(output.status.success());
-    assert_eq!(String::from_utf8(output.stdout).unwrap(),"RangeError:DATABASE_NUMBER_OUT_OF_RANGE");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "RangeError:DATABASE_NUMBER_OUT_OF_RANGE"
+    );
 }
 
 #[test]

@@ -2,11 +2,11 @@
 //! reconciliation. The backend is a recording fake; PostgreSQL and composition
 //! behavior are proved separately.
 use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_sales_server::public::sales_notification_reconciliation::{
     ReconcileHttpBackend, ReconcileHttpFuture, ReconcileHttpRequest, ReconcileHttpResponse,
     ReconcileHttpTarget, sales_notification_reconciliation_router,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
 
 struct Probe {
@@ -52,9 +52,17 @@ impl ReconcileHttpBackend for Probe {
 
 fn target(seen: Arc<Mutex<Vec<String>>>, fail: bool) -> ReconcileHttpTarget {
     ReconcileHttpTarget {
-        host: if fail { "fail.example.test".into() } else { "acme.example.test".into() },
+        host: if fail {
+            "fail.example.test".into()
+        } else {
+            "acme.example.test".into()
+        },
         holding_slug: if fail { "fail".into() } else { "acme".into() },
-        origin: if fail { "https://fail.example.test".into() } else { "https://acme.example.test".into() },
+        origin: if fail {
+            "https://fail.example.test".into()
+        } else {
+            "https://acme.example.test".into()
+        },
         backend: Arc::new(Probe { seen, fail }),
     }
 }
@@ -63,11 +71,13 @@ fn target(seen: Arc<Mutex<Vec<String>>>, fail: bool) -> ReconcileHttpTarget {
 fn target_configuration_requires_distinct_exact_holdings() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     assert!(sales_notification_reconciliation_router(vec![target(seen.clone(), false)]).is_ok());
-    assert!(sales_notification_reconciliation_router(vec![
-        target(seen.clone(), false),
-        target(seen.clone(), false)
-    ])
-    .is_err());
+    assert!(
+        sales_notification_reconciliation_router(vec![
+            target(seen.clone(), false),
+            target(seen.clone(), false)
+        ])
+        .is_err()
+    );
     for origin in ["http://acme.example.test", "https://acme.example.test/path"] {
         assert!(
             sales_notification_reconciliation_router(vec![ReconcileHttpTarget {
@@ -253,7 +263,10 @@ async fn actual_router_denies_origin_key_body_and_unconfirmed_truth() {
     )
     .await;
     assert_eq!(status, 409);
-    assert_eq!(body["error"]["code"], "CUSTOMER_NOTIFICATION_PROVIDER_UNCONFIRMED");
+    assert_eq!(
+        body["error"]["code"],
+        "CUSTOMER_NOTIFICATION_PROVIDER_UNCONFIRMED"
+    );
 
     let (status, _, _) = http(
         addr,

@@ -3,13 +3,6 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
-use erpx_procurement_server::public::supplier_promise_command::{
-    PgSupplierPromiseCommand, RecordSupplierPromiseCommand, SupplierPromiseCommandActor,
-    SupplierPromiseCommandRepository, SupplierPromiseLineCommand, SupplierPromiseRecordReceipt,
-    record_supplier_promise, inspect_supplier_promise_history, lock_supplier_promise_history_writes,
-};
-use erpx_procurement_server::public::supplier_promise_command_http::record_supplier_promise_in_transaction;
-use sqlx::Connection;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
@@ -17,6 +10,14 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::{
     BusinessError, CommandKey, CompanyId, RecordId, TimestampMillis,
 };
+use erpx_procurement_server::public::supplier_promise_command::{
+    PgSupplierPromiseCommand, RecordSupplierPromiseCommand, SupplierPromiseCommandActor,
+    SupplierPromiseCommandRepository, SupplierPromiseLineCommand, SupplierPromiseRecordReceipt,
+    inspect_supplier_promise_history, lock_supplier_promise_history_writes,
+    record_supplier_promise,
+};
+use erpx_procurement_server::public::supplier_promise_command_http::record_supplier_promise_in_transaction;
+use sqlx::Connection;
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
 
@@ -185,7 +186,8 @@ fn actor(company: &str, branch: &str, user: &str) -> SupplierPromiseCommandActor
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -252,16 +254,22 @@ async fn run_command(
     key: &str,
 ) -> Result<SupplierPromiseRecordReceipt, BusinessError> {
     PgUnitOfWork::new(pool.clone())
-        .run::<SupplierPromiseRecordReceipt, BusinessError, _>(TransactionOptions::default(), move |connection| {
-            let actor = actor.clone();
-            let input = input.clone();
-            let key = key.to_owned();
-            let order_id = order_id.to_owned();
-            Box::pin(async move {
-                let key = CommandKey::new(key)?;
-                record_supplier_promise_in_transaction(connection, &actor, &order_id, &input, &key, NOW).await
-            })
-        })
+        .run::<SupplierPromiseRecordReceipt, BusinessError, _>(
+            TransactionOptions::default(),
+            move |connection| {
+                let actor = actor.clone();
+                let input = input.clone();
+                let key = key.to_owned();
+                let order_id = order_id.to_owned();
+                Box::pin(async move {
+                    let key = CommandKey::new(key)?;
+                    record_supplier_promise_in_transaction(
+                        connection, &actor, &order_id, &input, &key, NOW,
+                    )
+                    .await
+                })
+            },
+        )
         .await
         .map_err(business)
 }
@@ -271,42 +279,74 @@ async fn records_supplier_promise_and_replays_idempotently() {
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let owner = actor("company", "branch", "owner");
-        let receipt = run_command(&pool, owner.clone(), "order-owned", input(), "command-1").await.unwrap();
+        let receipt = run_command(&pool, owner.clone(), "order-owned", input(), "command-1")
+            .await
+            .unwrap();
         assert_eq!(receipt.id, "order-owned");
         assert_eq!(receipt.version, 2);
         assert_eq!(receipt.promise_id, "supplier-promise-command-1");
 
         // counts
-        let promise_count: i64 = sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promises WHERE order_id='order-owned'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let promise_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM procurement_delivery_promises WHERE order_id='order-owned'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(promise_count, 1);
-        let line_count: i64 = sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promise_lines")
-            .fetch_one(pool.raw()).await.unwrap();
+        let line_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promise_lines")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(line_count, 1);
-        let receipt_count: i64 = sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id='command-1'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let receipt_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id='command-1'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(receipt_count, 1);
-        let audit_count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE command_id='command-1'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let audit_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE command_id='command-1'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(audit_count, 1);
-        let outbox_count: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox_events WHERE command_id='command-1'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let outbox_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM outbox_events WHERE command_id='command-1'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(outbox_count, 1);
 
         // order version advanced
-        let version: i64 = sqlx::query_scalar("SELECT version FROM commerce_orders WHERE id='order-owned'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let version: i64 =
+            sqlx::query_scalar("SELECT version FROM commerce_orders WHERE id='order-owned'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(version, 2);
 
         // replay
-        let replay = run_command(&pool, owner.clone(), "order-owned", input(), "command-1").await.unwrap();
+        let replay = run_command(&pool, owner.clone(), "order-owned", input(), "command-1")
+            .await
+            .unwrap();
         assert_eq!(replay, receipt);
 
-        let promise_count2: i64 = sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promises WHERE order_id='order-owned'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let promise_count2: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM procurement_delivery_promises WHERE order_id='order-owned'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(promise_count2, 1);
-        let receipt_count2: i64 = sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id='command-1'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let receipt_count2: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id='command-1'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(receipt_count2, 1);
     })
     .await;
@@ -317,11 +357,15 @@ async fn idempotency_conflict_for_different_request() {
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let owner = actor("company", "branch", "owner");
-        run_command(&pool, owner.clone(), "order-owned", input(), "command-2").await.unwrap();
+        run_command(&pool, owner.clone(), "order-owned", input(), "command-2")
+            .await
+            .unwrap();
 
         let mut different = input();
         different.supplier_reference = "DIFFERENT-REF".into();
-        let err = run_command(&pool, owner.clone(), "order-owned", different, "command-2").await.unwrap_err();
+        let err = run_command(&pool, owner.clone(), "order-owned", different, "command-2")
+            .await
+            .unwrap_err();
         assert_eq!(err.code, "IDEMPOTENCY_CONFLICT");
     })
     .await;
@@ -334,13 +378,21 @@ async fn cas_conflict_when_order_version_changed() {
         let owner = actor("company", "branch", "owner");
         // advance version manually
         sqlx::query("UPDATE commerce_orders SET version=2 WHERE id='order-owned'")
-            .execute(pool.raw()).await.unwrap();
+            .execute(pool.raw())
+            .await
+            .unwrap();
 
-        let err = run_command(&pool, owner.clone(), "order-owned", input(), "command-3").await.unwrap_err();
+        let err = run_command(&pool, owner.clone(), "order-owned", input(), "command-3")
+            .await
+            .unwrap_err();
         assert_eq!(err.code, "PURCHASE_ORDER_CHANGED");
 
-        let promise_count: i64 = sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promises WHERE order_id='order-owned'")
-            .fetch_one(pool.raw()).await.unwrap();
+        let promise_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM procurement_delivery_promises WHERE order_id='order-owned'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(promise_count, 0);
     })
     .await;
@@ -351,11 +403,15 @@ async fn company_isolation_blocks_foreign_access() {
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let foreign = actor("foreign", "branch-foreign", "foreign-user");
-        let err = run_command(&pool, foreign.clone(), "order-owned", input(), "command-4").await.unwrap_err();
+        let err = run_command(&pool, foreign.clone(), "order-owned", input(), "command-4")
+            .await
+            .unwrap_err();
         assert_eq!(err.code, "PURCHASE_ORDER_NOT_FOUND");
 
         let owner = actor("company", "branch", "owner");
-        let err = run_command(&pool, owner.clone(), "order-foreign", input(), "command-5").await.unwrap_err();
+        let err = run_command(&pool, owner.clone(), "order-foreign", input(), "command-5")
+            .await
+            .unwrap_err();
         assert_eq!(err.code, "PURCHASE_ORDER_NOT_FOUND");
     })
     .await;
@@ -420,7 +476,9 @@ async fn readback_and_audit_outbox_persisted() {
 
 #[tokio::test]
 async fn commerce_request_link_source_fences_absence_and_unit() {
-    use erpx_procurement_server::public::commerce_request_link::{inspect_commerce_request_links, lock_commerce_request_links};
+    use erpx_procurement_server::public::commerce_request_link::{
+        inspect_commerce_request_links, lock_commerce_request_links,
+    };
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         sqlx::query("INSERT INTO employee_requests(id,company_id,branch_id,kind,category,requester_user_id,created_by,created_at,updated_at) VALUES('link-request','company','branch','purchase','purchase','owner','owner',10,10),('direct-request','foreign','branch-foreign','purchase','purchase','owner','owner',10,10)")
@@ -518,7 +576,9 @@ process.stdout.write(JSON.stringify({sql,procurement}));"#;
 
 #[tokio::test]
 async fn commerce_request_link_rejects_rls_and_deferred_drift() {
-    use erpx_procurement_server::public::commerce_request_link::{inspect_commerce_request_links, lock_commerce_request_links};
+    use erpx_procurement_server::public::commerce_request_link::{
+        inspect_commerce_request_links, lock_commerce_request_links,
+    };
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         sqlx::query("INSERT INTO employee_requests(id,company_id,branch_id,kind,category,requester_user_id,created_by,created_at,updated_at) VALUES('deferred-source-request','company','branch','purchase','purchase','owner','owner',10,10)")

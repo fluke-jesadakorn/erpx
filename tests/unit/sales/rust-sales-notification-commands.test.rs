@@ -1,11 +1,11 @@
 //! Native Sales customer-notification settings/queue/retry rules.
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::notification_commands::{
-    NotificationCommandRepository, NotificationFuture, NotificationPurpose, QueuePlan,
-    RetryPlan, SettingsPlan, SettingsAdapter, QueueNotification, RetryNotification,
-    UpdateSettings, NotificationActor, DeliveryFacts, NoticeSource, NotificationReceiptSnapshot,
+    DeliveryFacts, NoticeSource, NotificationActor, NotificationCommandRepository,
+    NotificationFuture, NotificationPurpose, NotificationReceiptSnapshot, QueueNotification,
+    QueuePlan, RetryNotification, RetryPlan, SettingsAdapter, SettingsPlan, UpdateSettings,
     queue_notification, retry_notification, update_settings,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use std::sync::{Arc, Mutex};
 
 const NOW: i64 = 1_800_000_000_000;
@@ -20,7 +20,10 @@ fn actor(permissions: &[&str]) -> NotificationActor {
         role: "sales_manager".into(),
         session_id: None,
         assignment_version: None,
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
     }
 }
 
@@ -183,7 +186,10 @@ impl NotificationCommandRepository for Fake {
         plan: &'a SettingsPlan<'a>,
         _: i64,
     ) -> NotificationFuture<'a, (), Self::Error> {
-        self.commits.lock().unwrap().push(format!("settings:{}", plan.receipt.adapter));
+        self.commits
+            .lock()
+            .unwrap()
+            .push(format!("settings:{}", plan.receipt.adapter));
         Box::pin(async { Ok(()) })
     }
     fn commit_queue<'a>(
@@ -191,10 +197,10 @@ impl NotificationCommandRepository for Fake {
         plan: &'a QueuePlan<'a>,
         _: i64,
     ) -> NotificationFuture<'a, (), Self::Error> {
-        self.commits.lock().unwrap().push(format!(
-            "queue:{}:{}:{}",
-            plan.id, plan.subject, plan.body
-        ));
+        self.commits
+            .lock()
+            .unwrap()
+            .push(format!("queue:{}:{}:{}", plan.id, plan.subject, plan.body));
         Box::pin(async { Ok(()) })
     }
     fn commit_retry<'a>(
@@ -202,7 +208,10 @@ impl NotificationCommandRepository for Fake {
         plan: &'a RetryPlan<'a>,
         _: i64,
     ) -> NotificationFuture<'a, (), Self::Error> {
-        self.commits.lock().unwrap().push(format!("retry:{}", plan.receipt.version));
+        self.commits
+            .lock()
+            .unwrap()
+            .push(format!("retry:{}", plan.receipt.version));
         Box::pin(async { Ok(()) })
     }
 }
@@ -213,7 +222,10 @@ async fn settings_require_approver_feature_and_cas() {
     repo.settings = Some(("disabled".into(), 2));
     let receipt = update_settings(
         &actor(&["commerce.read", "commerce.sales", "commerce.approve"]),
-        UpdateSettings { expected_version: 2, adapter: SettingsAdapter::Sandbox },
+        UpdateSettings {
+            expected_version: 2,
+            adapter: SettingsAdapter::Sandbox,
+        },
         "notification-settings-0001",
         &mut repo,
         NOW,
@@ -229,7 +241,10 @@ async fn settings_require_approver_feature_and_cas() {
     assert_eq!(
         update_settings(
             &actor(&["commerce.read", "commerce.sales", "commerce.approve"]),
-            UpdateSettings { expected_version: 2, adapter: SettingsAdapter::Sandbox },
+            UpdateSettings {
+                expected_version: 2,
+                adapter: SettingsAdapter::Sandbox
+            },
             "notification-settings-0002",
             &mut stale,
             NOW,
@@ -243,7 +258,10 @@ async fn settings_require_approver_feature_and_cas() {
     assert_eq!(
         update_settings(
             &actor(&["commerce.read", "commerce.sales"]),
-            UpdateSettings { expected_version: 0, adapter: SettingsAdapter::Sandbox },
+            UpdateSettings {
+                expected_version: 0,
+                adapter: SettingsAdapter::Sandbox
+            },
             "notification-settings-0003",
             &mut role,
             NOW,
@@ -258,7 +276,10 @@ async fn settings_require_approver_feature_and_cas() {
     assert_eq!(
         update_settings(
             &actor(&["commerce.read", "commerce.sales", "commerce.approve"]),
-            UpdateSettings { expected_version: 0, adapter: SettingsAdapter::Sandbox },
+            UpdateSettings {
+                expected_version: 0,
+                adapter: SettingsAdapter::Sandbox
+            },
             "notification-settings-0004",
             &mut feature,
             NOW,
@@ -276,7 +297,10 @@ async fn queue_requires_consent_version_provider_and_an_absent_notice() {
     let receipt = queue_notification(
         &actor(&["commerce.read", "commerce.sales"]),
         "fulfillment",
-        QueueNotification { expected_version: 1, note: "Carrier confirmed the delivery window".into() },
+        QueueNotification {
+            expected_version: 1,
+            note: "Carrier confirmed the delivery window".into(),
+        },
         "notification-queue-0001",
         &mut repo,
         NOW,
@@ -298,7 +322,10 @@ async fn queue_requires_consent_version_provider_and_an_absent_notice() {
         queue_notification(
             &actor(&["commerce.read", "commerce.sales"]),
             "fulfillment",
-            QueueNotification { expected_version: 2, note: "Changed delivery source".into() },
+            QueueNotification {
+                expected_version: 2,
+                note: "Changed delivery source".into()
+            },
             "notification-queue-0002",
             &mut version,
             NOW,
@@ -313,7 +340,10 @@ async fn queue_requires_consent_version_provider_and_an_absent_notice() {
         queue_notification(
             &actor(&["commerce.read", "commerce.sales"]),
             "fulfillment",
-            QueueNotification { expected_version: 1, note: "Duplicate customer notice".into() },
+            QueueNotification {
+                expected_version: 1,
+                note: "Duplicate customer notice".into()
+            },
             "notification-queue-0003",
             &mut repo_with_existing,
             NOW,
@@ -332,7 +362,9 @@ async fn retry_only_settles_one_failed_notice_and_replays_without_writes() {
     let receipt = retry_notification(
         &actor(&["commerce.read", "commerce.sales"]),
         "notice",
-        RetryNotification { expected_version: 2 },
+        RetryNotification {
+            expected_version: 2,
+        },
         "notification-retry-0001",
         &mut repo,
         NOW,
@@ -351,7 +383,9 @@ async fn retry_only_settles_one_failed_notice_and_replays_without_writes() {
         retry_notification(
             &actor(&["commerce.read", "commerce.sales"]),
             "notice",
-            RetryNotification { expected_version: 2 },
+            RetryNotification {
+                expected_version: 2
+            },
             "notification-retry-0003",
             &mut delivered,
             NOW,
@@ -366,7 +400,9 @@ async fn retry_only_settles_one_failed_notice_and_replays_without_writes() {
         retry_notification(
             &actor(&["commerce.read", "commerce.sales"]),
             "notice",
-            RetryNotification { expected_version: 1 },
+            RetryNotification {
+                expected_version: 1
+            },
             "notification-retry-0002",
             &mut stale,
             NOW,

@@ -13,16 +13,16 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::sales_notification_execution::PgNotificationExecution;
 use erpx_sales_server::public::sales_notification_reconciliation::{
     PgNotificationReconciliation, ProviderEvent, ProviderObservation, ProviderObservationPort,
     ReconcileActor, ReconcileFuture, ReconcileInput, ReconcileReceipt,
     reconcile_customer_notification,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use sqlx::Row;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const NOW: i64 = 1_800_000_000_000;
 const PROVIDER: &str = "provider-message-0001";
@@ -122,7 +122,8 @@ fn input_for(company: &str) -> ReconcileInput {
 }
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -215,7 +216,8 @@ async fn seed_notice(pool: &DatabasePool, company: &str, provider_id: Option<&st
     .execute(pool.raw())
     .await
     .unwrap();
-    let worker = PgNotificationExecution::new(pool.clone(), PackageEnforcementMode::Disabled, false);
+    let worker =
+        PgNotificationExecution::new(pool.clone(), PackageEnforcementMode::Disabled, false);
     let mut connection = pool.raw().acquire().await.unwrap();
     let source = worker
         .current_source(&mut connection, &notice_id(company))
@@ -428,11 +430,19 @@ async fn independent_reviewer_settles_the_exact_uncertain_attempt_and_replays() 
         )
         .await
         .unwrap_err();
-        assert_eq!(code(&requester), "INDEPENDENT_NOTIFICATION_REVIEWER_REQUIRED");
+        assert_eq!(
+            code(&requester),
+            "INDEPENDENT_NOTIFICATION_REVIEWER_REQUIRED"
+        );
         assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
         assert_eq!(
             notice(&pool, "company").await,
-            ("unknown".into(), 2, Some(PROVIDER.into()), "creator-company".into())
+            (
+                "unknown".into(),
+                2,
+                Some(PROVIDER.into()),
+                "creator-company".into()
+            )
         );
 
         let receipt = reconcile(
@@ -456,16 +466,23 @@ async fn independent_reviewer_settles_the_exact_uncertain_attempt_and_replays() 
         assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
         assert_eq!(
             notice(&pool, "company").await,
-            ("sent".into(), 3, Some(PROVIDER.into()), "creator-company".into())
+            (
+                "sent".into(),
+                3,
+                Some(PROVIDER.into()),
+                "creator-company".into()
+            )
         );
         assert_eq!(
             attempt_snapshot(&pool, "company").await,
-            (before_attempt, Some(PROVIDER.into()), source_hash, "unknown".into())
+            (
+                before_attempt,
+                Some(PROVIDER.into()),
+                source_hash,
+                "unknown".into()
+            )
         );
-        assert_eq!(
-            counts(&pool, "reconcile-reviewer-0001").await,
-            (1, 1, 1, 1)
-        );
+        assert_eq!(counts(&pool, "reconcile-reviewer-0001").await, (1, 1, 1, 1));
         assert!(settled(&pool, "company").await);
         let reconciliation = sqlx::query(
             "SELECT provider_event,outcome,expected_version,notification_version,reason \
@@ -474,7 +491,10 @@ async fn independent_reviewer_settles_the_exact_uncertain_attempt_and_replays() 
         .fetch_one(pool.raw())
         .await
         .unwrap();
-        assert_eq!(reconciliation.get::<String, _>("provider_event"), "delivered");
+        assert_eq!(
+            reconciliation.get::<String, _>("provider_event"),
+            "delivered"
+        );
         assert_eq!(reconciliation.get::<String, _>("outcome"), "sent");
         assert_eq!(reconciliation.get::<i64, _>("expected_version"), 2);
         assert_eq!(reconciliation.get::<i64, _>("notification_version"), 3);
@@ -500,7 +520,10 @@ async fn independent_reviewer_settles_the_exact_uncertain_attempt_and_replays() 
             "reconcile-reviewer-0001",
             PackageEnforcementMode::Enforced,
             provider,
-            ReconcileInput { expected_version: 1, ..input_for("company") },
+            ReconcileInput {
+                expected_version: 1,
+                ..input_for("company")
+            },
         )
         .await
         .unwrap_err();
@@ -550,7 +573,9 @@ async fn provider_truth_and_scope_fail_closed_without_any_evidence() {
             ),
             (
                 "subject",
-                Box::new(|value: &mut ProviderObservation| value.subject = "Changed subject".into()),
+                Box::new(|value: &mut ProviderObservation| {
+                    value.subject = "Changed subject".into()
+                }),
             ),
             (
                 "text",
@@ -580,7 +605,11 @@ async fn provider_truth_and_scope_fail_closed_without_any_evidence() {
             )
             .await
             .unwrap_err();
-            assert_eq!(code(&error), "CUSTOMER_NOTIFICATION_PROVIDER_MISMATCH", "{label}");
+            assert_eq!(
+                code(&error),
+                "CUSTOMER_NOTIFICATION_PROVIDER_MISMATCH",
+                "{label}"
+            );
             assert_eq!(counts(&pool, &key).await, (0, 0, 0, 0));
         }
 
@@ -589,7 +618,10 @@ async fn provider_truth_and_scope_fail_closed_without_any_evidence() {
         seed_notice(&pool, "company-u", Some(PROVIDER)).await;
         let provider = Arc::new(Truth {
             observation: None,
-            error: Some(erpx_sales_server::public::sales_notification_reconciliation::provider_unconfirmed()),
+            error: Some(
+                erpx_sales_server::public::sales_notification_reconciliation::provider_unconfirmed(
+                ),
+            ),
             calls: AtomicUsize::new(0),
         });
         let unconfirmed = reconcile(
@@ -603,7 +635,10 @@ async fn provider_truth_and_scope_fail_closed_without_any_evidence() {
         )
         .await
         .unwrap_err();
-        assert_eq!(code(&unconfirmed), "CUSTOMER_NOTIFICATION_PROVIDER_UNCONFIRMED");
+        assert_eq!(
+            code(&unconfirmed),
+            "CUSTOMER_NOTIFICATION_PROVIDER_UNCONFIRMED"
+        );
 
         let mut foreign = actor("company-m", "reviewer-company-m");
         foreign.branch_id = Some("other-branch".into());
@@ -637,7 +672,10 @@ async fn provider_truth_and_scope_fail_closed_without_any_evidence() {
                 }
             })
             .await;
-        assert_eq!(code(&result.unwrap_err()), "CUSTOMER_NOTIFICATION_NOT_FOUND");
+        assert_eq!(
+            code(&result.unwrap_err()),
+            "CUSTOMER_NOTIFICATION_NOT_FOUND"
+        );
         assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
         assert_eq!(notice(&pool, "company").await.0, "unknown");
         assert_eq!(notice(&pool, "company-m").await.0, "unknown");
@@ -746,8 +784,14 @@ async fn two_company_observations_settle_without_deadlock_or_retry_masking() {
         let (first, second) = tokio::join!(first, second);
         assert_eq!(first.unwrap().status, "sent");
         assert_eq!(second.unwrap().status, "sent");
-        assert_eq!(counts(&pool, "reconcile-company-a-0001").await, (1, 1, 1, 1));
-        assert_eq!(counts(&pool, "reconcile-company-b-0001").await, (1, 1, 1, 1));
+        assert_eq!(
+            counts(&pool, "reconcile-company-a-0001").await,
+            (1, 1, 1, 1)
+        );
+        assert_eq!(
+            counts(&pool, "reconcile-company-b-0001").await,
+            (1, 1, 1, 1)
+        );
     })
     .await;
 }

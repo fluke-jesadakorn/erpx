@@ -1,11 +1,11 @@
 //! Native Procurement supplier promise history policy and row tests.
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
+};
 use erpx_procurement_server::public::supplier_promise_history::{
     OpenPromiseRow, SupplierPromiseHistoryFuture, SupplierPromiseHistoryRepository,
     SupplierPromiseLineRow, SupplierPromiseOrderRow, SupplierPromiseReadActor, SupplierPromiseRow,
     SupplierPromiseSourceLineRow, supplier_promise_history,
-};
-use erpx_platform_shared_server::public::{
-    BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -357,11 +357,17 @@ fn malformed_dates_quantities_and_open_rows_fail_closed() {
 
     let mut impossible_header = Repo::valid();
     impossible_header.history[0].confirmation_date = "2026-02-29".into();
-    assert_eq!(invalid(impossible_header).code, "SUPPLIER_PROMISE_HISTORY_INVALID");
+    assert_eq!(
+        invalid(impossible_header).code,
+        "SUPPLIER_PROMISE_HISTORY_INVALID"
+    );
 
     let mut impossible_line = Repo::valid();
     impossible_line.lines[0].promised_date = "2026-11-31".into();
-    assert_eq!(invalid(impossible_line).code, "SUPPLIER_PROMISE_HISTORY_INVALID");
+    assert_eq!(
+        invalid(impossible_line).code,
+        "SUPPLIER_PROMISE_HISTORY_INVALID"
+    );
 
     let mut zero = Repo::valid();
     zero.lines[0].quantity_milli = 0;
@@ -414,13 +420,29 @@ fn overlong_utf16_supplier_history_fails_closed() {
 async fn supplier_history_uses_javascript_trim_whitespace() {
     let mut repository = Repo::valid();
     repository.history[0].supplier_reference = "\u{0085}supplier".into();
-    supplier_promise_history(&actor(&["commerce.read"], &["procurement"]), &mut repository, "order", NOW)
-        .await.expect("JavaScript trim preserves U+0085");
+    supplier_promise_history(
+        &actor(&["commerce.read"], &["procurement"]),
+        &mut repository,
+        "order",
+        NOW,
+    )
+    .await
+    .expect("JavaScript trim preserves U+0085");
 
     let mut repository = Repo::valid();
     repository.history[0].supplier_reference = "\u{feff}supplier".into();
-    assert_eq!(supplier_promise_history(&actor(&["commerce.read"], &["procurement"]), &mut repository, "order", NOW)
-        .await.unwrap_err().code, "SUPPLIER_PROMISE_HISTORY_INVALID");
+    assert_eq!(
+        supplier_promise_history(
+            &actor(&["commerce.read"], &["procurement"]),
+            &mut repository,
+            "order",
+            NOW
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "SUPPLIER_PROMISE_HISTORY_INVALID"
+    );
 }
 
 #[test]

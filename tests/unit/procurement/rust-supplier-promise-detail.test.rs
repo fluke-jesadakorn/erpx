@@ -1,13 +1,15 @@
 //! Native Procurement supplier promise detail policy and retained-shape tests.
 //! These prove owner projection facts only; purchase admission, Account session
 //! and PostgreSQL remain separate.
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
+};
 use erpx_procurement_server::public::supplier_promise_history::{
     OpenPromiseRow, SupplierPromiseHistoryFuture, SupplierPromiseHistoryRepository,
     SupplierPromiseLineRow, SupplierPromiseOrderRow, SupplierPromisePurchaseAccess,
     SupplierPromiseReadActor, SupplierPromiseRow, SupplierPromiseSourceLineRow,
     supplier_promise_detail,
 };
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis};
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
 
@@ -21,7 +23,10 @@ fn actor(permissions: &[&str], modules: &[&str]) -> SupplierPromiseReadActor {
         company_id: company(),
         branch_id: Some(RecordId::new("branch").unwrap()),
         department_id: None,
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
         modules: modules.iter().map(|value| (*value).to_owned()).collect(),
         expires_at: NOW.get() + 60_000,
     }
@@ -297,7 +302,15 @@ async fn serialized_detail_uses_the_exact_retained_keys() {
     keys.sort_unstable();
     assert_eq!(
         keys,
-        vec!["canRecord", "history", "lines", "open", "order", "purchase", "schedule"]
+        vec![
+            "canRecord",
+            "history",
+            "lines",
+            "open",
+            "order",
+            "purchase",
+            "schedule"
+        ]
     );
     assert_eq!(value["canRecord"], serde_json::json!(true));
     assert_eq!(value["order"]["supplier_name"], "Bounded supplier");
@@ -359,7 +372,10 @@ async fn can_record_intersects_owner_iam_state_and_purchase_settlement() {
     )
     .await
     .unwrap();
-    assert!(!detail.can_record, "fulfilled orders cannot be re-confirmed");
+    assert!(
+        !detail.can_record,
+        "fulfilled orders cannot be re-confirmed"
+    );
 
     let mut repository = Repo::valid();
     let detail = supplier_promise_detail(
@@ -371,7 +387,10 @@ async fn can_record_intersects_owner_iam_state_and_purchase_settlement() {
     )
     .await
     .unwrap();
-    assert!(!detail.can_record, "settleExisting remains composition-owned");
+    assert!(
+        !detail.can_record,
+        "settleExisting remains composition-owned"
+    );
     assert_eq!(detail.purchase.as_ref().unwrap().settle_existing, false);
 }
 

@@ -6,16 +6,16 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
-use erpx_procurement_server::public::supplier_promise_history::{
-    PgSupplierPromiseHistoryRead, SupplierPromisePurchaseAccess, SupplierPromiseReadActor,
-    supplier_promise_detail, supplier_promise_detail_in_transaction,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{
     BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
+};
+use erpx_procurement_server::public::supplier_promise_history::{
+    PgSupplierPromiseHistoryRead, SupplierPromisePurchaseAccess, SupplierPromiseReadActor,
+    supplier_promise_detail, supplier_promise_detail_in_transaction,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -42,7 +42,8 @@ fn overlay() -> SupplierPromisePurchaseAccess {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -167,10 +168,11 @@ async fn owner_detail_returns_the_retained_shape_and_quantities() {
             .await
             .unwrap();
 
-        let persisted: i64 = sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promises")
-            .fetch_one(pool.raw())
-            .await
-            .unwrap();
+        let persisted: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM procurement_delivery_promises")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(persisted, 3, "reads must not create or delete promise rows");
     })
     .await;
@@ -195,14 +197,9 @@ async fn unconfirmed_quantity_subtracts_only_open_supplier_promises() {
                 let current = owner.clone();
                 Box::pin(async move {
                     let mut reader = PgSupplierPromiseHistoryRead::new(connection);
-                    let detail = supplier_promise_detail(
-                        &current,
-                        &mut reader,
-                        "order-owned",
-                        None,
-                        NOW,
-                    )
-                    .await?;
+                    let detail =
+                        supplier_promise_detail(&current, &mut reader, "order-owned", None, NOW)
+                            .await?;
                     let line_a = detail
                         .lines
                         .iter()
@@ -244,9 +241,15 @@ async fn order_scope_and_company_isolation_return_the_retained_not_found() {
                         ..current.clone()
                     };
                     let hidden = business(
-                        supplier_promise_detail(&wrong_branch, &mut reader, "order-owned", None, NOW)
-                            .await
-                            .unwrap_err(),
+                        supplier_promise_detail(
+                            &wrong_branch,
+                            &mut reader,
+                            "order-owned",
+                            None,
+                            NOW,
+                        )
+                        .await
+                        .unwrap_err(),
                     );
                     assert_eq!(hidden.code, "PURCHASE_ORDER_NOT_FOUND");
                     Ok(())
@@ -264,14 +267,9 @@ async fn order_scope_and_company_isolation_return_the_retained_not_found() {
                 let current = foreign.clone();
                 Box::pin(async move {
                     let mut reader = PgSupplierPromiseHistoryRead::new(connection);
-                    let detail = supplier_promise_detail(
-                        &current,
-                        &mut reader,
-                        "order-foreign",
-                        None,
-                        NOW,
-                    )
-                    .await?;
+                    let detail =
+                        supplier_promise_detail(&current, &mut reader, "order-foreign", None, NOW)
+                            .await?;
                     assert_eq!(detail.order.company_id, "foreign");
                     assert_eq!(detail.lines.len(), 1);
                     assert_eq!(detail.lines[0].sku, "SKU-F");

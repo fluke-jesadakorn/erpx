@@ -1,14 +1,14 @@
 //! HTTP mapping tests for the native Procurement supplier-promise detail read
 //! on the retained Supply route. These prove bounded transport facts only;
 //! the owner projection is tested in `rust-supplier-promise-detail.test.rs`.
+use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_procurement_server::public::supplier_promise_command_http::{
     SupplierPromiseCommandHttpBackend, SupplierPromiseCommandHttpFuture,
     SupplierPromiseCommandHttpRequest, SupplierPromiseCommandHttpResponse,
     SupplierPromiseCommandHttpTarget, SupplierPromiseDetailHttpRequest,
     SupplierPromiseDetailHttpResponse, supplier_promise_command_http_router,
 };
-use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
 
 fn detail() -> serde_json::Value {
@@ -160,9 +160,7 @@ async fn start(
         })
         .collect();
     let router = supplier_promise_command_http_router(targets).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
         let _ = serve(listener, router).await;
@@ -214,7 +212,15 @@ async fn detail_route_returns_the_retained_shape_without_reshaping() {
     keys.sort_unstable();
     assert_eq!(
         keys,
-        vec!["canRecord", "history", "lines", "open", "order", "purchase", "schedule"]
+        vec![
+            "canRecord",
+            "history",
+            "lines",
+            "open",
+            "order",
+            "purchase",
+            "schedule"
+        ]
     );
     assert!(body["data"].get("order_id").is_none());
     assert_eq!(body["data"]["lines"][0]["outstanding_milli"], 6000);

@@ -2,12 +2,12 @@
 //! These prove target/origin isolation, the retained response envelope and the
 //! closed error mapping; the owner payload is projected in the crate unit tests.
 //! Register as a `[[test]]` target in modules/procurement/server/Cargo.toml.
+use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_procurement_server::public::supplier_bill_policy_read::{
     SupplierBillPolicyHttpBackend, SupplierBillPolicyHttpFuture, SupplierBillPolicyHttpRequest,
     SupplierBillPolicyHttpResponse, SupplierBillPolicyHttpTarget, supplier_bill_policy_http_router,
 };
-use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::Arc;
 
 fn policy() -> serde_json::Value {
@@ -74,11 +74,13 @@ fn target(host: &str, slug: &str) -> SupplierBillPolicyHttpTarget {
 #[test]
 fn router_requires_exact_distinct_registered_holdings() {
     assert!(supplier_bill_policy_http_router(vec![target("acme.example.test", "acme")]).is_ok());
-    assert!(supplier_bill_policy_http_router(vec![
-        target("acme.example.test", "acme"),
-        target("acme.example.test", "acme"),
-    ])
-    .is_err());
+    assert!(
+        supplier_bill_policy_http_router(vec![
+            target("acme.example.test", "acme"),
+            target("acme.example.test", "acme"),
+        ])
+        .is_err()
+    );
     let mut bad = target("acme.example.test", "acme");
     bad.origin = "http://acme.example.test".into();
     assert!(supplier_bill_policy_http_router(vec![bad]).is_err());

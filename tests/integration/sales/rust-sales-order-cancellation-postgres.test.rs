@@ -10,11 +10,11 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, TimestampMillis};
 use erpx_sales_server::public::sales_order_cancellation::{
     PgSalesCancellation, SalesCancellationActor, SalesCancellationCommand,
     SalesCancellationReceipt, cancel_confirmed_sales_order,
 };
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, TimestampMillis};
 use sqlx::Row;
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -132,7 +132,8 @@ async fn counts(pool: &DatabasePool, key: &str) -> (i64, i64, i64) {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

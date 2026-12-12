@@ -8,6 +8,7 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::notification_commands::{
     NotificationActor, NotificationHttpCommand, PgNotificationCommands, QueueNotification,
     RetryNotification, SettingsAdapter, UpdateSettings, queue_notification, retry_notification,
@@ -16,7 +17,6 @@ use erpx_sales_server::public::notification_commands::{
 use erpx_sales_server::public::sales_notification_execution::{
     NotificationExecutionUnit, PgNotificationExecution,
 };
-use erpx_platform_shared_server::public::BusinessError;
 
 const NOW: i64 = 1_800_000_000_000;
 const COMPANY: &str = "company";
@@ -40,12 +40,16 @@ fn actor(permissions: &[&str]) -> NotificationActor {
         role: "sales_manager".into(),
         session_id: None,
         assignment_version: None,
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
     }
 }
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -314,19 +318,27 @@ async fn purchase_and_production_gates_fail_closed() {
         seed(&pool).await;
         let owner = actor(&["commerce.read", "commerce.sales", "commerce.approve"]);
         let owner_call = owner.clone();
-        let no_purchase = run(&pool, PackageEnforcementMode::Enforced, false, move |repo| {
-            let owner = owner_call.clone();
-            Box::pin(async move {
-                update_settings(
-                    &owner,
-                    UpdateSettings { expected_version: 0, adapter: SettingsAdapter::Sandbox },
-                    "notification-settings-gate-0001",
-                    repo,
-                    NOW,
-                )
-                .await
-            })
-        })
+        let no_purchase = run(
+            &pool,
+            PackageEnforcementMode::Enforced,
+            false,
+            move |repo| {
+                let owner = owner_call.clone();
+                Box::pin(async move {
+                    update_settings(
+                        &owner,
+                        UpdateSettings {
+                            expected_version: 0,
+                            adapter: SettingsAdapter::Sandbox,
+                        },
+                        "notification-settings-gate-0001",
+                        repo,
+                        NOW,
+                    )
+                    .await
+                })
+            },
+        )
         .await
         .unwrap_err();
         assert_eq!(code(&no_purchase), "PACKAGE_REQUIRED");
@@ -337,7 +349,10 @@ async fn purchase_and_production_gates_fail_closed() {
             Box::pin(async move {
                 update_settings(
                     &owner,
-                    UpdateSettings { expected_version: 0, adapter: SettingsAdapter::Sandbox },
+                    UpdateSettings {
+                        expected_version: 0,
+                        adapter: SettingsAdapter::Sandbox,
+                    },
                     "notification-settings-gate-0002",
                     repo,
                     NOW,
@@ -349,19 +364,27 @@ async fn purchase_and_production_gates_fail_closed() {
         .unwrap_err();
         assert_eq!(code(&production), "FEATURE_COMING_SOON");
         let owner_call = owner.clone();
-        let disabled = run(&pool, PackageEnforcementMode::Disabled, false, move |repo| {
-            let owner = owner_call.clone();
-            Box::pin(async move {
-                update_settings(
-                    &owner,
-                    UpdateSettings { expected_version: 0, adapter: SettingsAdapter::Disabled },
-                    "notification-settings-gate-0003",
-                    repo,
-                    NOW,
-                )
-                .await
-            })
-        })
+        let disabled = run(
+            &pool,
+            PackageEnforcementMode::Disabled,
+            false,
+            move |repo| {
+                let owner = owner_call.clone();
+                Box::pin(async move {
+                    update_settings(
+                        &owner,
+                        UpdateSettings {
+                            expected_version: 0,
+                            adapter: SettingsAdapter::Disabled,
+                        },
+                        "notification-settings-gate-0003",
+                        repo,
+                        NOW,
+                    )
+                    .await
+                })
+            },
+        )
         .await
         .unwrap();
         assert_eq!(disabled.adapter, "disabled");
@@ -416,8 +439,17 @@ async fn queue_refuses_missing_consent_and_existing_notice() {
 
 #[test]
 fn settings_adapter_parsing_is_exact() {
-    assert_eq!(SettingsAdapter::parse("sandbox"), Some(SettingsAdapter::Sandbox));
-    assert_eq!(SettingsAdapter::parse("resend"), Some(SettingsAdapter::Resend));
-    assert_eq!(SettingsAdapter::parse("disabled"), Some(SettingsAdapter::Disabled));
+    assert_eq!(
+        SettingsAdapter::parse("sandbox"),
+        Some(SettingsAdapter::Sandbox)
+    );
+    assert_eq!(
+        SettingsAdapter::parse("resend"),
+        Some(SettingsAdapter::Resend)
+    );
+    assert_eq!(
+        SettingsAdapter::parse("disabled"),
+        Some(SettingsAdapter::Disabled)
+    );
     assert!(SettingsAdapter::parse("other").is_none());
 }

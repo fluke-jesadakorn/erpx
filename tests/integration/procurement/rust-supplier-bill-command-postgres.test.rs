@@ -12,16 +12,16 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
-use erpx_procurement_server::public::supplier_bill_command::{
-    PgSupplierBillCommand, SupplierBillCommandActor, SupplierBillCommandRepository,
-    SupplierBillCommandStaging, SupplierBillCommandFuture, SupplierBillDecidePlan,
-    capture_supplier_bill, decide_supplier_bill, save_supplier_bill_policy,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, CompanyId, TimestampMillis};
+use erpx_procurement_server::public::supplier_bill_command::{
+    PgSupplierBillCommand, SupplierBillCommandActor, SupplierBillCommandFuture,
+    SupplierBillCommandRepository, SupplierBillCommandStaging, SupplierBillDecidePlan,
+    capture_supplier_bill, decide_supplier_bill, save_supplier_bill_policy,
+};
 use sqlx::Connection;
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -134,7 +134,8 @@ fn decide_input(action: &str, version: i64) -> serde_json::Value {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -218,9 +219,18 @@ async fn run_capture(
     actor: SupplierBillCommandActor,
     input: serde_json::Value,
     key: &str,
-) -> Result<(erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt, Vec<String>), BusinessError> {
+) -> Result<
+    (
+        erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt,
+        Vec<String>,
+    ),
+    BusinessError,
+> {
     let calls = PgUnitOfWork::new(pool.clone())
-        .run::<(erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt, Vec<String>), BusinessError, _>(TransactionOptions::default(), move |connection| {
+        .run::<(
+            erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt,
+            Vec<String>,
+        ), BusinessError, _>(TransactionOptions::default(), move |connection| {
             let actor = actor.clone();
             let input = input.clone();
             let key = key.to_owned();
@@ -228,8 +238,15 @@ async fn run_capture(
                 let key = CommandKey::new(key)?;
                 let mut repository = PgSupplierBillCommand::new(connection);
                 let mut staging = TestStaging::new();
-                let receipt =
-                    capture_supplier_bill(&actor, &mut repository, &mut staging, &input, key.as_str(), NOW).await?;
+                let receipt = capture_supplier_bill(
+                    &actor,
+                    &mut repository,
+                    &mut staging,
+                    &input,
+                    key.as_str(),
+                    NOW,
+                )
+                .await?;
                 Ok((receipt, staging.calls))
             })
         })
@@ -244,9 +261,18 @@ async fn run_decide(
     match_id: &str,
     input: serde_json::Value,
     key: &str,
-) -> Result<(erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt, Vec<String>), BusinessError> {
+) -> Result<
+    (
+        erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt,
+        Vec<String>,
+    ),
+    BusinessError,
+> {
     PgUnitOfWork::new(pool.clone())
-        .run::<(erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt, Vec<String>), BusinessError, _>(TransactionOptions::default(), move |connection| {
+        .run::<(
+            erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt,
+            Vec<String>,
+        ), BusinessError, _>(TransactionOptions::default(), move |connection| {
             let actor = actor.clone();
             let input = input.clone();
             let key = key.to_owned();
@@ -277,7 +303,10 @@ async fn run_policy(
     actor: SupplierBillCommandActor,
     input: serde_json::Value,
     key: &str,
-) -> Result<erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt, BusinessError> {
+) -> Result<
+    erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt,
+    BusinessError,
+> {
     PgUnitOfWork::new(pool.clone())
         .run::<erpx_procurement_server::public::supplier_bill_command::SupplierBillRecordReceipt, BusinessError, _>(TransactionOptions::default(), move |connection| {
             let actor = actor.clone();
@@ -361,9 +390,14 @@ async fn captures_bill_and_replays_idempotently() {
 async fn idempotency_conflict_for_different_capture_request() {
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
-        run_capture(&pool, preparer("preparer"), capture_input("REF-1", "fulfillment-1", 1), "capture-2")
-            .await
-            .unwrap();
+        run_capture(
+            &pool,
+            preparer("preparer"),
+            capture_input("REF-1", "fulfillment-1", 1),
+            "capture-2",
+        )
+        .await
+        .unwrap();
         let mut different = capture_input("REF-1", "fulfillment-1", 1);
         different["reference"] = serde_json::json!("REF-CHANGED");
         let err = run_capture(&pool, preparer("preparer"), different, "capture-2")
@@ -599,7 +633,11 @@ async fn company_isolation_blocks_foreign_bill() {
         )
         .await
         .unwrap();
-        let foreign = actor("foreign", "intruder", &["finance.read", "finance.write", "finance.approve"]);
+        let foreign = actor(
+            "foreign",
+            "intruder",
+            &["finance.read", "finance.write", "finance.approve"],
+        );
         let err = run_decide(
             &pool,
             foreign,

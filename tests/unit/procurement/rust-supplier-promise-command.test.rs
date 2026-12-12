@@ -1,14 +1,14 @@
 //! Native Procurement supplier promise command policy and validation tests.
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, RecordId, TimestampMillis,
+    UserId,
+};
 use erpx_procurement_server::public::supplier_promise_command::{
     PreparedPromiseLine, PreparedSupplierPromise, PromiseOrderLineSource, PromiseOrderSource,
     PromiseSource, RecordSupplierPromiseCommand, SupplierPromiseAuthority,
     SupplierPromiseCommandActor, SupplierPromiseLineCommand, ValidatedSupplierPromise, fingerprint,
     idempotency_conflict, incomplete_receipt, invalid_receipt, line_id, not_found,
     prepare_supplier_promise, promise_id, source_changed, validate_readback,
-};
-use erpx_platform_shared_server::public::{
-    AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, RecordId, TimestampMillis,
-    UserId,
 };
 use erpx_workflow_server::public::commands::{
     CommandActor, CommandField, CommandJson, WorkAuthority, command_fingerprint,
@@ -74,20 +74,40 @@ fn workflow_fingerprint_matches_typescript_supplier_promise_vectors() {
         branch_id: CommandField::Value("branch".into()),
         department_id: CommandField::Null,
         authority: CommandField::Value(WorkAuthority {
-            session_id: "session".into(), revision: 1, assignment_version: 1,
+            session_id: "session".into(),
+            revision: 1,
+            assignment_version: 1,
         }),
         iam: CommandField::Omitted,
         assignment_scope_kind: "holding".into(),
         assignment_scope_node_id: None,
     };
     let vectors = [
-        (r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"REF-1","evidence":"proof text","attachmentSetIds":[],"lines":[{"orderLineId":"line-a","quantity":"4.000","promisedDate":"2026-10-26"}]}"#, "3c477dd1a16a68ff7085fcdfc28acbe5010d81452bf38fca53bd9e39caeed324"),
-        (r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"商品😀","evidence":"提供資料😀","attachmentSetIds":[],"lines":[{"orderLineId":"line-a","quantity":"4.000","promisedDate":"2026-10-26"}]}"#, "cdc8dbc6d329992fa03eaa9c0ec7da006948081c45d35e7e5dbdd511714ae739"),
-        (r#"{"expectedVersion":1,"kind":"withdrawn","confirmationDate":"2026-10-25","supplierReference":"REF-1","evidence":"proof text","attachmentSetIds":["set-1"],"lines":[]}"#, "f38e3c4e8bbec15149a8a9dcbbaa4a92534ecaa4c813a11156eeaaedae34aab7"),
+        (
+            r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"REF-1","evidence":"proof text","attachmentSetIds":[],"lines":[{"orderLineId":"line-a","quantity":"4.000","promisedDate":"2026-10-26"}]}"#,
+            "3c477dd1a16a68ff7085fcdfc28acbe5010d81452bf38fca53bd9e39caeed324",
+        ),
+        (
+            r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"商品😀","evidence":"提供資料😀","attachmentSetIds":[],"lines":[{"orderLineId":"line-a","quantity":"4.000","promisedDate":"2026-10-26"}]}"#,
+            "cdc8dbc6d329992fa03eaa9c0ec7da006948081c45d35e7e5dbdd511714ae739",
+        ),
+        (
+            r#"{"expectedVersion":1,"kind":"withdrawn","confirmationDate":"2026-10-25","supplierReference":"REF-1","evidence":"proof text","attachmentSetIds":["set-1"],"lines":[]}"#,
+            "f38e3c4e8bbec15149a8a9dcbbaa4a92534ecaa4c813a11156eeaaedae34aab7",
+        ),
     ];
     for (input, expected) in vectors {
         let json = CommandJson::parse(input).unwrap();
-        assert_eq!(command_fingerprint(&workflow_actor, "procurement.promise.record", "order-1", &json).unwrap(), expected);
+        assert_eq!(
+            command_fingerprint(
+                &workflow_actor,
+                "procurement.promise.record",
+                "order-1",
+                &json
+            )
+            .unwrap(),
+            expected
+        );
     }
 }
 
@@ -188,12 +208,18 @@ fn supplier_text_limits_match_utf16_length() {
     input.supplier_reference = "😀".repeat(80);
     assert!(input.validate().is_ok());
     input.supplier_reference.push('x');
-    assert_eq!(input.validate().unwrap_err().code, "SUPPLIER_PROMISE_INPUT_INVALID");
+    assert_eq!(
+        input.validate().unwrap_err().code,
+        "SUPPLIER_PROMISE_INPUT_INVALID"
+    );
     let mut input = confirmed_input();
     input.evidence = "😀".repeat(1000);
     assert!(input.validate().is_ok());
     input.evidence.push('x');
-    assert_eq!(input.validate().unwrap_err().code, "SUPPLIER_PROMISE_INPUT_INVALID");
+    assert_eq!(
+        input.validate().unwrap_err().code,
+        "SUPPLIER_PROMISE_INPUT_INVALID"
+    );
 }
 
 #[test]

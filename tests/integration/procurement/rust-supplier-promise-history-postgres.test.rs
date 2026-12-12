@@ -6,15 +6,15 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
-use erpx_procurement_server::public::supplier_promise_history::{
-    PgSupplierPromiseHistoryRead, SupplierPromiseReadActor, supplier_promise_history,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{
     BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
+};
+use erpx_procurement_server::public::supplier_promise_history::{
+    PgSupplierPromiseHistoryRead, SupplierPromiseReadActor, supplier_promise_history,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -32,7 +32,8 @@ fn actor(company: &str) -> SupplierPromiseReadActor {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

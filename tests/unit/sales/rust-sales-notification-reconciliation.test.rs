@@ -3,13 +3,13 @@
 //! Pure input/provider/outcome rules plus the use case with recording fakes.
 //! The provider port is read-only and must be consulted exactly once on the
 //! first command and never on replay; the immutable attempt is never rewritten.
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::sales_notification_execution::NotificationSource;
 use erpx_sales_server::public::sales_notification_reconciliation::{
     NotificationReconciliationRepository, ProviderEvent, ProviderObservation,
     ProviderObservationPort, ReconcileActor, ReconcileAttempt, ReconcileFuture, ReconcileInput,
     ReconcilePlan, ReconcileReceiptSnapshot, reconcile_customer_notification,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use std::sync::{Arc, Mutex};
 
 const NOW: i64 = 1_800_000_000_000;
@@ -74,7 +74,11 @@ fn actor(user: &str) -> ReconcileActor {
         role: Some("sales_manager".into()),
         session_id: Some("session".into()),
         assignment_version: Some(1),
-        permissions: vec!["commerce.read".into(), "commerce.sales".into(), "commerce.approve".into()],
+        permissions: vec![
+            "commerce.read".into(),
+            "commerce.sales".into(),
+            "commerce.approve".into(),
+        ],
     }
 }
 
@@ -190,8 +194,7 @@ impl NotificationReconciliationRepository for FakeRepository {
         history: bool,
         _: i64,
     ) -> ReconcileFuture<'a, (), Self::Error> {
-        self.capability
-            .push((company_id.to_owned(), history));
+        self.capability.push((company_id.to_owned(), history));
         Box::pin(async { Ok(()) })
     }
 
@@ -211,7 +214,10 @@ impl NotificationReconciliationRepository for FakeRepository {
     ) -> ReconcileFuture<'a, (), Self::Error> {
         if self.fail_authority_on_commit {
             return Box::pin(async move {
-                Err(erpx_sales_server::public::sales_notification_reconciliation::authority_changed())
+                Err(
+                    erpx_sales_server::public::sales_notification_reconciliation::authority_changed(
+                    ),
+                )
             });
         }
         self.commits.push((
@@ -248,19 +254,69 @@ fn run<'a>(
     >,
 > {
     Box::pin(reconcile_customer_notification(
-        actor, "notice", input(), KEY, repo, provider, NOW,
+        actor,
+        "notice",
+        input(),
+        KEY,
+        repo,
+        provider,
+        NOW,
     ))
 }
 
 #[test]
 fn input_requires_exact_version_attempt_and_reason_bounds() {
     assert!(input().validate().is_ok());
-    assert!(ReconcileInput { expected_version: 0, ..input() }.validate().is_err());
-    assert!(ReconcileInput { attempt_id: "  ".into(), ..input() }.validate().is_err());
-    assert!(ReconcileInput { attempt_id: "a".repeat(257), ..input() }.validate().is_err());
-    assert!(ReconcileInput { reason: "tiny".into(), ..input() }.validate().is_err());
-    assert!(ReconcileInput { reason: "x".repeat(1001), ..input() }.validate().is_err());
-    assert_eq!(ReconcileInput { reason: " padded ".into(), ..input() }.validate().unwrap().reason, "padded");
+    assert!(
+        ReconcileInput {
+            expected_version: 0,
+            ..input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ReconcileInput {
+            attempt_id: "  ".into(),
+            ..input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ReconcileInput {
+            attempt_id: "a".repeat(257),
+            ..input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ReconcileInput {
+            reason: "tiny".into(),
+            ..input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ReconcileInput {
+            reason: "x".repeat(1001),
+            ..input()
+        }
+        .validate()
+        .is_err()
+    );
+    assert_eq!(
+        ReconcileInput {
+            reason: " padded ".into(),
+            ..input()
+        }
+        .validate()
+        .unwrap()
+        .reason,
+        "padded"
+    );
 }
 
 #[test]
@@ -296,7 +352,10 @@ fn provider_outcomes_and_exact_identity_are_enforced() {
         "CUSTOMER_NOTIFICATION_PROVIDER_MISMATCH"
     );
     let mut duplicate = observation();
-    duplicate.to = vec!["customer@example.invalid".into(), "customer@example.invalid".into()];
+    duplicate.to = vec![
+        "customer@example.invalid".into(),
+        "customer@example.invalid".into(),
+    ];
     assert_eq!(
         duplicate.validate(&source(), &attempt()).unwrap_err().code,
         "CUSTOMER_NOTIFICATION_PROVIDER_UNCONFIRMED"
@@ -344,7 +403,10 @@ async fn reconciles_once_and_replays_without_another_provider_read() {
     let receipt = run(&mut repo, &provider, &reviewer).await.unwrap();
     assert_eq!(receipt.status, "sent");
     assert_eq!(receipt.version, 3);
-    assert_eq!(receipt.reconciliation_id, format!("sales-notification-reconciliation-{KEY}"));
+    assert_eq!(
+        receipt.reconciliation_id,
+        format!("sales-notification-reconciliation-{KEY}")
+    );
     assert_eq!(calls.lock().unwrap().as_slice(), ["provider-message-0001"]);
     assert_eq!(repo.commits.len(), 1);
     assert_eq!(repo.capability, [("company".into(), false)]);
@@ -352,16 +414,13 @@ async fn reconciles_once_and_replays_without_another_provider_read() {
     repo.committed = true;
     repo.witness = true;
     repo.receipt = Some(ReconcileReceiptSnapshot {
-        request_hash: format!(
-            "{:064x}",
-            {
-                use std::collections::hash_map::DefaultHasher;
-                use std::hash::{Hash, Hasher};
-                let mut hasher = DefaultHasher::new();
-                input().identity(&reviewer, "notice", KEY).hash(&mut hasher);
-                hasher.finish()
-            }
-        ),
+        request_hash: format!("{:064x}", {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut hasher = DefaultHasher::new();
+            input().identity(&reviewer, "notice", KEY).hash(&mut hasher);
+            hasher.finish()
+        }),
         result_json: receipt.wire().to_string(),
         operation: "commerce.customer-notification.reconcile".into(),
         actor_id: "reviewer".into(),
@@ -385,7 +444,10 @@ async fn missing_identity_unconfirmed_and_mismatch_never_commit() {
         calls: calls.clone(),
     };
     assert_eq!(
-        run(&mut missing, &provider, &reviewer).await.unwrap_err().code,
+        run(&mut missing, &provider, &reviewer)
+            .await
+            .unwrap_err()
+            .code,
         "CUSTOMER_NOTIFICATION_PROVIDER_ID_REQUIRED"
     );
     assert!(calls.lock().unwrap().is_empty());
@@ -400,18 +462,26 @@ async fn missing_identity_unconfirmed_and_mismatch_never_commit() {
         calls: calls.clone(),
     };
     assert_eq!(
-        run(&mut mismatch, &provider, &reviewer).await.unwrap_err().code,
+        run(&mut mismatch, &provider, &reviewer)
+            .await
+            .unwrap_err()
+            .code,
         "CUSTOMER_NOTIFICATION_PROVIDER_MISMATCH"
     );
     assert!(mismatch.commits.is_empty());
 
     let mut unconfirmed = repository();
     let provider = FakeProvider {
-        observation: Err(erpx_sales_server::public::sales_notification_reconciliation::provider_unconfirmed()),
+        observation: Err(
+            erpx_sales_server::public::sales_notification_reconciliation::provider_unconfirmed(),
+        ),
         calls: calls.clone(),
     };
     assert_eq!(
-        run(&mut unconfirmed, &provider, &reviewer).await.unwrap_err().code,
+        run(&mut unconfirmed, &provider, &reviewer)
+            .await
+            .unwrap_err()
+            .code,
         "CUSTOMER_NOTIFICATION_PROVIDER_UNCONFIRMED"
     );
     assert!(unconfirmed.commits.is_empty());
@@ -462,7 +532,12 @@ async fn version_and_attempt_state_guards_refuse_before_provider_read() {
         mutate(&mut repo);
         let error = run(&mut repo, &provider, &reviewer).await.unwrap_err();
         assert!(
-            matches!(error.code, "VERSION_CONFLICT" | "CUSTOMER_NOTIFICATION_NOT_UNCERTAIN" | "SALES_NOTIFICATION_SOURCE_CHANGED"),
+            matches!(
+                error.code,
+                "VERSION_CONFLICT"
+                    | "CUSTOMER_NOTIFICATION_NOT_UNCERTAIN"
+                    | "SALES_NOTIFICATION_SOURCE_CHANGED"
+            ),
             "{label}: {}",
             error.code
         );
@@ -482,7 +557,10 @@ async fn foreign_scope_and_release_are_refused() {
     let mut foreign = repository();
     foreign.source.as_mut().unwrap().company_id = "other-company".into();
     assert_eq!(
-        run(&mut foreign, &provider, &reviewer).await.unwrap_err().code,
+        run(&mut foreign, &provider, &reviewer)
+            .await
+            .unwrap_err()
+            .code,
         "CUSTOMER_NOTIFICATION_NOT_FOUND"
     );
     let mut branch = actor("reviewer");
@@ -496,7 +574,10 @@ async fn foreign_scope_and_release_are_refused() {
     let mut release = repository();
     release.source.as_mut().unwrap().release_ready = false;
     assert_eq!(
-        run(&mut release, &provider, &reviewer).await.unwrap_err().code,
+        run(&mut release, &provider, &reviewer)
+            .await
+            .unwrap_err()
+            .code,
         "PRODUCTION_MODULE_DISABLED"
     );
     assert!(calls.lock().unwrap().is_empty());
@@ -520,7 +601,10 @@ async fn late_authority_change_leaves_no_commit_and_retries_with_the_same_truth(
     assert!(!repo.committed);
 
     repo.fail_authority_on_commit = false;
-    assert_eq!(run(&mut repo, &provider, &reviewer).await.unwrap().status, "sent");
+    assert_eq!(
+        run(&mut repo, &provider, &reviewer).await.unwrap().status,
+        "sent"
+    );
     assert_eq!(repo.commits.len(), 1);
     assert_eq!(calls.lock().unwrap().len(), 2);
 }

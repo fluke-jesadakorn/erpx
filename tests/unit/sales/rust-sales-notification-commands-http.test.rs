@@ -20,13 +20,26 @@ impl NotificationHttpBackend for Probe {
             let (data, label) = match &request.command {
                 NotificationHttpCommand::Settings { input } => (
                     serde_json::json!({"companyId": "company", "adapter": input.adapter.as_str(), "version": input.expected_version + 1}),
-                    format!("settings|{}|{}", input.expected_version, input.adapter.as_str()),
+                    format!(
+                        "settings|{}|{}",
+                        input.expected_version,
+                        input.adapter.as_str()
+                    ),
                 ),
-                NotificationHttpCommand::Queue { fulfillment_id, input } => (
+                NotificationHttpCommand::Queue {
+                    fulfillment_id,
+                    input,
+                } => (
                     serde_json::json!({"id": format!("customer-notification-{}", request.idempotency_key), "orderId": "order-1", "status": "pending", "version": 1}),
-                    format!("queue|{fulfillment_id}|{}|{}", input.expected_version, input.note),
+                    format!(
+                        "queue|{fulfillment_id}|{}|{}",
+                        input.expected_version, input.note
+                    ),
                 ),
-                NotificationHttpCommand::Retry { notification_id, input } => (
+                NotificationHttpCommand::Retry {
+                    notification_id,
+                    input,
+                } => (
                     serde_json::json!({"id": notification_id, "orderId": "order-1", "status": "pending", "version": input.expected_version + 1}),
                     format!("retry|{notification_id}|{}", input.expected_version),
                 ),
@@ -56,7 +69,10 @@ fn target(seen: Arc<Mutex<Vec<String>>>) -> NotificationHttpTarget {
 fn target_configuration_requires_distinct_exact_holdings() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     assert!(sales_notification_commands_router(vec![target(seen.clone())]).is_ok());
-    assert!(sales_notification_commands_router(vec![target(seen.clone()), target(seen.clone())]).is_err());
+    assert!(
+        sales_notification_commands_router(vec![target(seen.clone()), target(seen.clone())])
+            .is_err()
+    );
     assert!(
         sales_notification_commands_router(vec![NotificationHttpTarget {
             origin: "http://acme.example.test".into(),

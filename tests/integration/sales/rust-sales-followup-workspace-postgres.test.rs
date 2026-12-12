@@ -1,15 +1,20 @@
 //! Scoped Sales follow-up workspace reads on disposable PostgreSQL.
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
-use erpx_platform_runtime_server::public::postgres::{DatabasePool, MigrationTrack, load_migrations, migrate_database};
-use erpx_sales_server::public::native_r3_followup_workspace::{read_workspace_on_connection, WorkspaceInput};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, load_migrations, migrate_database,
+};
+use erpx_sales_server::public::native_r3_followup_workspace::{
+    WorkspaceInput, read_workspace_on_connection,
+};
 const OWNER: &str = "owner";
 const MANAGER: &str = "manager";
 const OTHER: &str = "other";
 const ORDER: &str = "order-1";
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -90,7 +95,6 @@ async fn seed(pool: &DatabasePool) {
     .await
     .unwrap();
 }
-
 
 #[tokio::test]
 async fn scoped_workspace_filters_mixed_history_and_revalidates_recipient_sources() {

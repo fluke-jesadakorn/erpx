@@ -1,4 +1,5 @@
 //! Native Sales confirmed sales-order cancellation unit rules.
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, TimestampMillis};
 use erpx_sales_server::public::sales_order_cancellation::{
     CancellationAuditEntry, CancellationOutboxEntry, CancellationReceiptEntry,
     CancellationReceiptRecord, SalesCancellationActor, SalesCancellationCommand,
@@ -6,7 +7,6 @@ use erpx_sales_server::public::sales_order_cancellation::{
     SalesCancellationRepository, SalesCancellationRow, authorize_confirmed_cancellation,
     cancel_confirmed_sales_order, validate_receipt_shape,
 };
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, TimestampMillis};
 use std::collections::VecDeque;
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);

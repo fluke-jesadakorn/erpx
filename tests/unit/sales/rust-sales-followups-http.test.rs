@@ -1,10 +1,10 @@
 //! Owner-local HTTP router tests for native Sales customer follow-up commands.
 use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::customer_followup_commands::{
     FollowupHttpBackend, FollowupHttpCommand, FollowupHttpFuture, FollowupHttpRequest,
     FollowupHttpResponse, FollowupHttpTarget, customer_followups_router,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use std::sync::{Arc, Mutex};
 
 struct Probe {
@@ -22,7 +22,10 @@ impl FollowupHttpBackend for Probe {
                     format!("followup-{}", request.idempotency_key),
                     1,
                     "open",
-                    format!("{}|{}|{}|{}", input.order_id, input.owner_id, input.due_date, input.next_action),
+                    format!(
+                        "{}|{}|{}|{}",
+                        input.order_id, input.owner_id, input.due_date, input.next_action
+                    ),
                 ),
                 FollowupHttpCommand::Change { id, input } => (
                     id.clone(),
@@ -94,13 +97,7 @@ async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Valu
     )
 }
 
-fn post(
-    path: &str,
-    host: &str,
-    key: Option<&str>,
-    origin: Option<&str>,
-    body: &str,
-) -> String {
+fn post(path: &str, host: &str, key: Option<&str>, origin: Option<&str>, body: &str) -> String {
     let mut headers = format!("Host: {host}\r\nConnection: close\r\n");
     if let Some(key) = key {
         headers.push_str(&format!("Idempotency-Key: {key}\r\n"));

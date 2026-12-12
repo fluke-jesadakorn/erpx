@@ -12,13 +12,13 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CommandKey, CompanyId, RecordId, TimestampMillis, UserId,
+};
 use erpx_sales_server::public::sales_price_lists::{
     PgPriceLists, PriceListActor, PriceListCommandRepository, PriceListDecision,
     PriceListDecisionAction, PriceListInput, PriceListItemInput, PriceListReceipt, PriceListUpdate,
     create_price_list, decide_price_list, update_price_list,
-};
-use erpx_platform_shared_server::public::{
-    AssignmentId, BusinessError, CommandKey, CompanyId, RecordId, TimestampMillis, UserId,
 };
 use sqlx::Row;
 
@@ -118,7 +118,8 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -977,16 +978,51 @@ async fn transaction_and_serializable_guards_fail_before_owner_sql() {
 
 #[tokio::test]
 async fn commerce_price_guard_matches_actual_typescript_sql() {
-    use erpx_sales_server::public::commerce_order_price_guard::{lock_commerce_order_price_source,observe_commerce_order_price_guard};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let source=root.join("modules/sales/server/src/adapters/commerce-facts.ts");
-    let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const db={prepare(sql){return{bind(...values){return{sql,values}}}}};const s=m.CommerceSalesFacts(db).guardRule18({key:'price-oracle',guardId:'price-list',values:['list','company',3,'2026-11-01','2026-11-01']});process.stdout.write(JSON.stringify(s));"#;
-    let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(source).output().unwrap();
-    assert!(oracle.status.success(),"actual Sales TS oracle: {}",String::from_utf8_lossy(&oracle.stderr));
-    let step:serde_json::Value=serde_json::from_slice(&oracle.stdout).unwrap();
-    assert_eq!(step["values"],serde_json::json!(["price-oracle","price-list","list","company",3,"2026-11-01","2026-11-01"]));
-    let raw=step["sql"].as_str().unwrap();assert_eq!(raw.matches('?').count(),7);
-    let mut n=0;let sql:String=raw.chars().flat_map(|ch|if ch=='?'{n+=1;format!("${n}").chars().collect::<Vec<_>>()}else{vec![ch]}).collect();
+    use erpx_sales_server::public::commerce_order_price_guard::{
+        lock_commerce_order_price_source, observe_commerce_order_price_guard,
+    };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let source = root.join("modules/sales/server/src/adapters/commerce-facts.ts");
+    let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const db={prepare(sql){return{bind(...values){return{sql,values}}}}};const s=m.CommerceSalesFacts(db).guardRule18({key:'price-oracle',guardId:'price-list',values:['list','company',3,'2026-11-01','2026-11-01']});process.stdout.write(JSON.stringify(s));"#;
+    let oracle =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .args(["--conditions=react-server", "-e", script])
+            .arg(source)
+            .output()
+            .unwrap();
+    assert!(
+        oracle.status.success(),
+        "actual Sales TS oracle: {}",
+        String::from_utf8_lossy(&oracle.stderr)
+    );
+    let step: serde_json::Value = serde_json::from_slice(&oracle.stdout).unwrap();
+    assert_eq!(
+        step["values"],
+        serde_json::json!([
+            "price-oracle",
+            "price-list",
+            "list",
+            "company",
+            3,
+            "2026-11-01",
+            "2026-11-01"
+        ])
+    );
+    let raw = step["sql"].as_str().unwrap();
+    assert_eq!(raw.matches('?').count(), 7);
+    let mut n = 0;
+    let sql: String = raw
+        .chars()
+        .flat_map(|ch| {
+            if ch == '?' {
+                n += 1;
+                format!("${n}").chars().collect::<Vec<_>>()
+            } else {
+                vec![ch]
+            }
+        })
+        .collect();
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;
         sqlx::raw_sql("INSERT INTO sales_price_lists(id,company_id,name,currency,customer_id,valid_from,valid_until,status,version,created_by,prepared_by,approved_by,approval_reason,activated_at,created_at,updated_at) VALUES('list','company','List','THB','customer','2026-11-01','2026-11-30','active',3,'creator','creator','reviewer','Approved',1,1,1),('foreign-list','foreign','Foreign','USD','customer-foreign','2026-11-01','2026-11-30','active',3,'creator','creator','reviewer','Approved',1,1,1),('draft-list','company','Draft','THB',NULL,'2026-11-01','2026-11-30','draft',1,'creator','creator',NULL,NULL,NULL,1,1)").execute(pool.raw()).await.unwrap();
@@ -1015,9 +1051,11 @@ async fn commerce_price_guard_matches_actual_typescript_sql() {
 
 #[tokio::test]
 async fn commerce_selected_pricing_matches_actual_typescript_and_retains_absence() {
-    use erpx_sales_server::public::commerce_selected_pricing::{inspect_commerce_selected_pricing,lock_commerce_selected_pricing};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let script=r#"
+    use erpx_sales_server::public::commerce_selected_pricing::{
+        inspect_commerce_selected_pricing, lock_commerce_selected_pricing,
+    };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let script = r#"
 if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');
 const {commercialOwnerProjectionSources:commerceProjectionSources}=await import('./modules/commerce/server/src/adapters/commercial-owner-projection-sources.ts');
 const transpiler=new Bun.Transpiler({loader:'ts'});
@@ -1036,9 +1074,35 @@ const statements=[];
 const db={prepare(sql){return{bind(...args){return{first(){statements.push({sql,args});return Promise.resolve({id:'specific',max_auto_discount_bps:0})},all(){statements.push({sql,args});return Promise.resolve({results:[]})}}}}}};
 for(const id of [undefined,'specific'])await resolveSalesPricing(db,{companyId:'company'},{kind:'quote',partyId:'customer',orderDate:'2026-11-15',priceListId:id,lines:[]});process.stdout.write(JSON.stringify(statements));
 "#;
-    let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).output().unwrap();assert!(out.status.success(),"actual Sales TS oracle unavailable: {}",String::from_utf8_lossy(&out.stderr));let oracle:Vec<serde_json::Value>=serde_json::from_slice(&out.stdout).unwrap();assert_eq!(oracle.len(),4);
-    let positional=|s:&str|{let mut n=0;s.chars().flat_map(|ch|if ch=='?'{n+=1;format!("${n}").chars().collect::<Vec<_>>()}else{vec![ch]}).collect::<String>()};
-    let default_sql=positional(oracle[0]["sql"].as_str().unwrap());let explicit_sql=positional(oracle[2]["sql"].as_str().unwrap());let items_sql=positional(oracle[3]["sql"].as_str().unwrap());
+    let out =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .args(["--conditions=react-server", "-e", script])
+            .output()
+            .unwrap();
+    assert!(
+        out.status.success(),
+        "actual Sales TS oracle unavailable: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let oracle: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(oracle.len(), 4);
+    let positional = |s: &str| {
+        let mut n = 0;
+        s.chars()
+            .flat_map(|ch| {
+                if ch == '?' {
+                    n += 1;
+                    format!("${n}").chars().collect::<Vec<_>>()
+                } else {
+                    vec![ch]
+                }
+            })
+            .collect::<String>()
+    };
+    let default_sql = positional(oracle[0]["sql"].as_str().unwrap());
+    let explicit_sql = positional(oracle[2]["sql"].as_str().unwrap());
+    let items_sql = positional(oracle[3]["sql"].as_str().unwrap());
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;
         sqlx::raw_sql("INSERT INTO sales_price_lists(id,company_id,name,currency,customer_id,valid_from,valid_until,status,version,created_by,prepared_by,approved_by,approval_reason,activated_at,created_at,updated_at) VALUES('generic','company','Generic','THB',NULL,'2026-11-01','2026-11-30','draft',1,'creator','creator',NULL,NULL,NULL,1,1),('specific','company','Specific','THB','customer','2026-11-01','2026-11-30','draft',1,'creator','creator',NULL,NULL,NULL,1,1),('foreign-list','foreign','Foreign','USD','customer-foreign','2026-11-01','2026-11-30','draft',1,'creator','creator',NULL,NULL,NULL,1,1); INSERT INTO sales_price_list_items(id,price_list_id,product_id,price_minor,tax_bps,ordinal) VALUES('item-g','generic','product-1',9000,700,0),('item-s','specific','product-1',10000,700,0),('item-s2','specific','product-2',20000,700,1); UPDATE sales_price_lists SET status='active',approved_by='reviewer',approval_reason='Approved',activated_at=2 WHERE id IN ('generic','specific','foreign-list')").execute(pool.raw()).await.unwrap();
