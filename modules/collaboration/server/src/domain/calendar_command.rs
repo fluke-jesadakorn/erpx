@@ -120,9 +120,91 @@ impl AppointmentScope {
     }
 }
 
+/// The retained `appointment.status` enum.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AppointmentStatus {
+    Cancelled,
+    Completed,
+    NoShow,
+}
+
+impl AppointmentStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AppointmentStatus::Cancelled => "cancelled",
+            AppointmentStatus::Completed => "completed",
+            AppointmentStatus::NoShow => "no_show",
+        }
+    }
+}
+
+/// The retained reschedule/status `scope` enum. Unlike the respond
+/// scope it has no zod default: absent stays absent, including in
+/// the receipt fingerprint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChangeScope {
+    Single,
+    Future,
+    Series,
+}
+
+impl ChangeScope {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ChangeScope::Single => "single",
+            ChangeScope::Future => "future",
+            ChangeScope::Series => "series",
+        }
+    }
+}
+
+/// The retained save `attendees[].attendance` enum.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AppointmentAttendance {
+    Required,
+    Optional,
+}
+
+impl AppointmentAttendance {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AppointmentAttendance::Required => "required",
+            AppointmentAttendance::Optional => "optional",
+        }
+    }
+}
+
+/// One validated save attendee entry (`attendees[]` member).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppointmentAttendeeInput {
+    pub user_id: String,
+    pub attendance: AppointmentAttendance,
+}
+
+/// One validated save guest entry (`guests[]` member).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct AppointmentGuest {
+    pub name: String,
+    pub email: String,
+    pub phone: String,
+}
+
+/// The retained save `recurrence` object with its zod defaults
+/// materialized (`intervalCount`, `weekdays`, `endKind`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppointmentRecurrence {
+    pub frequency: RecurrenceFrequency,
+    pub interval_count: i64,
+    pub weekdays: Vec<i64>,
+    pub end_kind: RecurrenceEndKind,
+    pub occurrence_count: Option<i64>,
+    pub until_date: Option<String>,
+}
+
 /// One validated calendar command (Slice 1 announcements, Slice 2
-/// invitation responses). Every other calendar action stays with the
-/// retained TypeScript `calendarCommand` until its own slice lands.
+/// invitation responses, Slice 3 appointment lifecycle). Every other
+/// calendar action stays with the retained TypeScript
+/// `calendarCommand` until its own slice lands.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CalendarCommandKind {
     AnnouncementSave {
