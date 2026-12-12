@@ -3951,6 +3951,7 @@
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/explorer-detail/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/hr-settings/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/roster/route.ts";
+@source "../../../../platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/relationships-page.tsx";
 @source "../../../../products/people/ui/src/routes/holdings/[holdingSlug]/@record/people-organization/benefits/[id]/[recordSection]/page.tsx";
 @source "../../../../products/people/ui/src/routes/holdings/[holdingSlug]/@record/people-organization/benefits/[id]/page.tsx";
 @source "../../../../products/people/ui/src/routes/holdings/[holdingSlug]/@record/people-organization/benefits/records/benefit_plan/[id]/[recordSection]/page.tsx";
