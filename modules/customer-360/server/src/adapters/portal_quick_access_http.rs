@@ -6,8 +6,9 @@
 //! responsibilities behind the application ports; this router never resolves
 //! a cookie, mints a session or falls back to TypeScript.
 use crate::application::portal_quick_access::{
-    PortalQuickAccessAuthority, PortalQuickAccessPreferences, PortalQuickAccessReadRequest,
-    PortalQuickAccessSaveRequest, PortalQuickAccessSource, portal_quick_access_get,
+    PortalQuickAccessAuthority, PortalQuickAccessFuture, PortalQuickAccessPreferences,
+    PortalQuickAccessReadRequest, PortalQuickAccessSaveRequest, PortalQuickAccessSource,
+    PortalQuickAccessVerified, PortalQuickAccessVerifyRequest, portal_quick_access_get,
     portal_quick_access_post,
 };
 use crate::domain::portal_quick_access::{BODY_LIMIT, QuickAccessPreferenceWire, valid_slug};
@@ -23,8 +24,8 @@ const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 
 /// One registered portal target. `origin` is the exact public origin checked
 /// on POST; `context_key` is the Holding binding id the preference owner is
-/// scoped to (composition must register the same binding its authority
-/// verifies).
+/// scoped to, enforced against the authority's verified `context_key` on
+/// every request (see [`ScopedAuthority`]).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortalQuickAccessTarget {
     pub host: String,
@@ -35,6 +36,32 @@ pub struct PortalQuickAccessTarget {
 
 struct Entry {
     origin: String,
+    context_key: String,
+}
+
+/// The authority composition supplies must verify the same Holding binding
+/// the target registered: the retired TS derived `contextKey` from
+/// `holdingBindingBySlug(slug).id` in the same request, so a divergent
+/// composition binding is a configuration error, never a silent re-scope.
+struct ScopedAuthority {
+    inner: Arc<dyn PortalQuickAccessAuthority>,
+    expected: Arc<BTreeMap<(String, String), String>>,
+}
+
+impl PortalQuickAccessAuthority for ScopedAuthority {
+    fn verify<'a>(
+        &'a self,
+        request: PortalQuickAccessVerifyRequest<'a>,
+    ) -> PortalQuickAccessFuture<'a, PortalQuickAccessVerified> {
+        Box::pin(async move {
+            let key = (request.host.to_owned(), request.holding_slug.to_owned());
+            let verified = self.inner.verify(request).await?;
+            match self.expected.get(&key) {
+                Some(expected) if *expected == verified.context_key => Ok(verified),
+                _ => Err(configuration_invalid()),
+            }
+        })
+    }
 }
 
 struct PortalQuickAccessHttpState {
@@ -63,8 +90,16 @@ fn origin_forbidden() -> BusinessError {
 fn key_required() -> BusinessError {
     BusinessError::invalid("COMMAND_KEY_REQUIRED", "A command key is required.")
 }
-fn too_large() -> BusinessError {
-    BusinessError::invalid("INPUT_TOO_LARGE", "Shorten the content before saving.")
+/// The retired route read the body with `boundedBody(request, 4096)`, whose
+/// excess error is this exact 413 (`readBoundedLegalBody`); `FailureKind`
+/// has no payload-too-large kind, so the response is built directly, as in
+/// `portal_attachments_http`.
+fn body_too_large_response() -> Response {
+    (
+        StatusCode::PAYLOAD_TOO_LARGE,
+        Json(serde_json::json!({"error":{"code":"BODY_TOO_LARGE","message":"Request exceeds 4 KB."}})),
+    )
+        .into_response()
 }
 fn valid_origin(origin: &str) -> bool {
     origin.strip_prefix("https://").is_some_and(|rest| {
@@ -165,31 +200,41 @@ async fn quick_command(
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
-    let result: Result<QuickAccessPreferenceWire, BusinessError> = async {
-        let (host, entry) = target(&state, &headers, &slug)?;
-        if unique_header(&headers, header::ORIGIN)? != Some(entry.origin.as_str()) {
-            return Err(origin_forbidden());
-        }
-        let key = unique_header(&headers, KEY_HEADER.clone())?
-            .filter(|value| !value.is_empty())
-            .ok_or_else(key_required)?;
-        let bytes = to_bytes(request.into_body(), BODY_LIMIT + 1)
-            .await
-            .map_err(|_| too_large())?;
-        portal_quick_access_post(
-            state.authority.as_ref(),
-            state.source.as_ref(),
-            state.preferences.as_ref(),
-            PortalQuickAccessSaveRequest {
-                host: &host,
-                holding_slug: &slug,
-                headers: &headers,
-                body: &bytes,
-                key,
-            },
-        )
-        .await
+    let (host, entry) = match target(&state, &headers, &slug) {
+        Ok(found) => found,
+        Err(error) => return error_response(error),
+    };
+    match unique_header(&headers, header::ORIGIN) {
+        Ok(origin) if origin == Some(entry.origin.as_str()) => {}
+        Ok(_) => return error_response(origin_forbidden()),
+        Err(error) => return error_response(error),
     }
+    let key = match unique_header(&headers, KEY_HEADER.clone()) {
+        Ok(value) => match value.filter(|value| !value.is_empty()) {
+            Some(key) => key,
+            None => return error_response(key_required()),
+        },
+        Err(error) => return error_response(error),
+    };
+    let bytes = match to_bytes(request.into_body(), BODY_LIMIT + 1).await {
+        Ok(bytes) => bytes,
+        Err(_) => return body_too_large_response(),
+    };
+    if bytes.len() > BODY_LIMIT {
+        return body_too_large_response();
+    }
+    let result = portal_quick_access_post(
+        state.authority.as_ref(),
+        state.source.as_ref(),
+        state.preferences.as_ref(),
+        PortalQuickAccessSaveRequest {
+            host: &host,
+            holding_slug: &slug,
+            headers: &headers,
+            body: &bytes,
+            key,
+        },
+    )
     .await;
     match result {
         Ok(preference) => private_json(serde_json::json!({"data": preference})),
@@ -218,6 +263,7 @@ pub fn customer_portal_quick_access_http_router(
                     (target.host, target.holding_slug),
                     Entry {
                         origin: target.origin,
+                        context_key: target.context_key,
                     },
                 )
                 .is_some()
@@ -228,6 +274,14 @@ pub fn customer_portal_quick_access_http_router(
     if configured.is_empty() {
         return Err(configuration_invalid());
     }
+    let expected: BTreeMap<(String, String), String> = configured
+        .iter()
+        .map(|((host, slug), entry)| ((host.clone(), slug.clone()), entry.context_key.clone()))
+        .collect();
+    let authority: Arc<dyn PortalQuickAccessAuthority> = Arc::new(ScopedAuthority {
+        inner: authority,
+        expected: Arc::new(expected),
+    });
     Ok(Router::new()
         .route(
             "/api/customer-portal/{holding_slug}/quick-access",
@@ -400,7 +454,7 @@ mod tests {
         .await;
         assert!(get.starts_with("HTTP/1.1 200"), "{get}");
         assert!(get.contains("cache-control: private, no-store"), "{get}");
-        assert!(get.contains(r#""pinnedIds":null"#), "{get}");
+        assert_eq!(body_of(&get), r#"{"data":{"pinnedIds":null,"version":0}}"#);
 
         let payload = r#"{"pinnedIds":["order:b-9"],"expectedVersion":0}"#;
         let post = raw(
@@ -412,8 +466,11 @@ mod tests {
         )
         .await;
         assert!(post.starts_with("HTTP/1.1 200"), "{post}");
-        assert!(post.contains(r#""pinnedIds":["order:b-9"]"#), "{post}");
-        assert!(post.contains(r#""version":1"#), "{post}");
+        assert!(post.contains("cache-control: private, no-store"), "{post}");
+        assert_eq!(
+            body_of(&post),
+            r#"{"data":{"pinnedIds":["order:b-9"],"version":1}}"#
+        );
 
         let bad_origin = raw(
             addr,
@@ -424,7 +481,10 @@ mod tests {
         )
         .await;
         assert!(bad_origin.starts_with("HTTP/1.1 403"), "{bad_origin}");
-        assert!(bad_origin.contains("ORIGIN_FORBIDDEN"), "{bad_origin}");
+        assert_eq!(
+            body_of(&bad_origin),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
 
         let no_key = raw(
             addr,
@@ -435,6 +495,102 @@ mod tests {
         )
         .await;
         assert!(no_key.starts_with("HTTP/1.1 422"), "{no_key}");
-        assert!(no_key.contains("COMMAND_KEY_REQUIRED"), "{no_key}");
+        assert_eq!(
+            body_of(&no_key),
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"A command key is required."}}"#
+        );
+
+        let unknown = raw(
+            addr,
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: unknown.example.test\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(unknown.starts_with("HTTP/1.1 404"), "{unknown}");
+        assert_eq!(
+            body_of(&unknown),
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        // The retired route read the body with `boundedBody(request, 4096)`:
+        // excess bytes are the exact 413 below, at and above the limit.
+        for size in [BODY_LIMIT + 1, BODY_LIMIT + 64] {
+            let oversized = "x".repeat(size);
+            let response = raw(
+                addr,
+                format!(
+                    "POST {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nIdempotency-Key: cmd-1\r\ncontent-type: application/json\r\ncontent-length: {size}\r\nConnection: close\r\n\r\n{oversized}"
+                ),
+            )
+            .await;
+            assert!(response.starts_with("HTTP/1.1 413"), "{response}");
+            assert_eq!(
+                body_of(&response),
+                r#"{"error":{"code":"BODY_TOO_LARGE","message":"Request exceeds 4 KB."}}"#
+            );
+        }
+    }
+
+    fn body_of(response: &str) -> &str {
+        response.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    struct MismatchedAuthority;
+    impl PortalQuickAccessAuthority for MismatchedAuthority {
+        fn verify<'a>(
+            &'a self,
+            _: PortalQuickAccessVerifyRequest<'a>,
+        ) -> PortalQuickAccessFuture<'a, PortalQuickAccessVerified> {
+            Box::pin(async move {
+                Ok(PortalQuickAccessVerified {
+                    actor: PortalQuickAccessActor {
+                        user_id: "u1".into(),
+                        email: "reader@example.test".into(),
+                        session_id: "s1".into(),
+                    },
+                    context_key: "binding-other".into(),
+                    audience: None,
+                    environment: None,
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn authority_binding_mismatch_against_the_target_is_rejected() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let addr = listener.local_addr().expect("addr");
+        let mismatched = customer_portal_quick_access_http_router(
+            vec![target()],
+            Arc::new(MismatchedAuthority),
+            Arc::new(Source),
+            Arc::new(Preferences),
+        )
+        .expect("router");
+        let _server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, mismatched)
+                .await;
+        });
+        let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stream
+            .write_all(
+                format!(
+                    "GET /api/customer-portal/{SLUG}/quick-access HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .expect("write");
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.expect("read");
+        let response = String::from_utf8_lossy(&bytes).into_owned();
+        assert!(response.starts_with("HTTP/1.1 422"), "{response}");
+        assert_eq!(
+            body_of(&response),
+            r#"{"error":{"code":"CUSTOMER_PORTAL_QUICK_ACCESS_CONFIGURATION_INVALID","message":"Use exact distinct registered portal targets."}}"#
+        );
     }
 }
