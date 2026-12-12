@@ -65,6 +65,34 @@ fn configuration_invalid() -> BusinessError {
         "Use exact distinct registered Holding targets.",
     )
 }
+fn command_key_required() -> BusinessError {
+    invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
+}
+fn too_large() -> Response {
+    (
+        StatusCode::PAYLOAD_TOO_LARGE,
+        Json(serde_json::json!({"error":{"code":"MESSAGE_TOO_LARGE","message":"Shorten this message."}})),
+    )
+        .into_response()
+}
+fn single_header(headers: &HeaderMap, name: HeaderName) -> Option<&str> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next()?.to_str().ok()?;
+    if values.next().is_some() {
+        return None;
+    }
+    Some(first)
+}
+fn length_limit(error: &dyn std::error::Error) -> bool {
+    let mut source = error.source();
+    while let Some(current) = source {
+        if current.to_string() == "length limit exceeded" {
+            return true;
+        }
+        source = current.source();
+    }
+    false
+}
 
 fn valid_slug(value: &str) -> bool {
     !value.is_empty()
@@ -158,8 +186,28 @@ async fn ask(
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
-    let body = match to_bytes(request.into_body(), BODY_LIMIT).await {
-        Ok(body) => body,
+    // Retained-route order: exact target, registered Origin, Idempotency-Key,
+    // then the bounded body. Content-Type is not consulted, as in the route.
+    let host = match unique_header(&headers, header::HOST) {
+        Ok(Some(host)) if !host.is_empty() => host.to_owned(),
+        Ok(_) => return respond(Err(missing())),
+        Err(error) => return respond(Err(error)),
+    };
+    let Some(target) = state.targets.get(&(host.clone(), slug.clone())) else {
+        return respond(Err(missing()));
+    };
+    if single_header(&headers, ORIGIN_HEADER.clone()) != Some(target.origin.as_str()) {
+        return respond(Err(origin_forbidden()));
+    }
+    let Some(key) = single_header(&headers, IDEMPOTENCY_HEADER.clone())
+        .filter(|value| valid_key(value))
+    else {
+        return respond(Err(command_key_required()));
+    };
+    let body = match to_bytes(request.into_body(), BODY_LIMIT + 1).await {
+        Ok(body) if body.len() <= BODY_LIMIT => body,
+        Ok(_) => return too_large(),
+        Err(error) if length_limit(&error) => return too_large(),
         Err(_) => {
             return respond(Err(invalid(
                 "VALIDATION_FAILED",
@@ -167,36 +215,17 @@ async fn ask(
             )));
         }
     };
-    let result: Result<Value, BusinessError> = async {
-        let host = unique_header(&headers, header::HOST)?
-            .filter(|value| !value.is_empty())
-            .ok_or_else(missing)?;
-        let target = state
-            .targets
-            .get(&(host.to_owned(), slug.clone()))
-            .ok_or_else(missing)?;
-        let origin = unique_header(&headers, ORIGIN_HEADER.clone())?;
-        if origin != Some(target.origin.as_str()) {
-            return Err(origin_forbidden());
-        }
-        let key = unique_header(&headers, IDEMPOTENCY_HEADER.clone())?
-            .filter(|value| valid_key(value))
-            .ok_or_else(|| invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key."))?;
-        if unique_header(&headers, header::CONTENT_TYPE)?
-            .is_none_or(|value| !value.starts_with("application/json"))
-        {
-            return Err(invalid(
-                "VALIDATION_FAILED",
-                "Use a valid assistant question.",
-            ));
-        }
+    if body.is_empty() {
+        return respond(Err(invalid("INVALID_JSON", "A message is required.")));
+    }
+    let result = async {
         let value: Value = serde_json::from_slice(&body)
-            .map_err(|_| invalid("VALIDATION_FAILED", "Use valid JSON."))?;
+            .map_err(|_| invalid("INVALID_JSON", "Use valid JSON."))?;
         let ask = parse_ask_body(&value)?;
         target
             .backend
             .ask(AssistantAskHttpRequest {
-                host,
+                host: &host,
                 holding_slug: &slug,
                 holding_id: &target.holding_id,
                 headers: &headers,
@@ -276,6 +305,179 @@ mod tests {
                 ..target()
             }])
             .is_err()
+        );
+    }
+
+    struct Failing;
+    impl AssistantAskHttpBackend for Failing {
+        fn ask<'a>(&'a self, _: AssistantAskHttpRequest<'a>) -> AssistantAskHttpFuture<'a> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "AI_SOURCE_CHANGED",
+                    "The source changed while AI was working. Review and ask again.",
+                ))
+            })
+        }
+    }
+
+    async fn serve_router(router: Router) -> std::net::SocketAddr {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn raw(addr: std::net::SocketAddr, request: &str) -> (u16, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body)
+    }
+
+    fn request(path: &str, host: &str, headers: &str, body: &str) -> String {
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn padded(len: usize) -> String {
+        let mut body = r#"{"path":"/work","question":"What next?"}"#.to_owned();
+        while body.len() < len {
+            body.push(' ');
+        }
+        body
+    }
+
+    #[tokio::test]
+    async fn router_pins_exact_retained_bytes() {
+        let router = assistant_ask_router_for_holdings(vec![
+            target(),
+            AssistantAskHttpTarget {
+                host: "fail.example.test".into(),
+                holding_slug: "fail".into(),
+                holding_id: "holding-2".into(),
+                origin: "https://fail.example.test".into(),
+                backend: Arc::new(Failing),
+            },
+        ])
+        .unwrap();
+        let addr = serve_router(router).await;
+        let path = "/api/v1/holdings/acme/assistant";
+        let good = "Origin: https://acme.example.test\r\nIdempotency-Key: key-12345678\r\nContent-Type: application/json\r\n";
+        let payload = r#"{"path":"/work","question":"What next?"}"#;
+
+        // Success envelope and the exact 24_000-byte boundary.
+        for body in [payload.to_owned(), padded(24_000)] {
+            let (status, text) = raw(addr, &request(path, "acme.example.test", good, &body)).await;
+            assert_eq!((status, text.as_str()), (200, r#"{"data":{"id":"x"}}"#));
+        }
+        // One byte over, and well over, both pin the retained 413 bytes.
+        for body in [padded(24_001), padded(30_000)] {
+            let (status, text) = raw(addr, &request(path, "acme.example.test", good, &body)).await;
+            assert_eq!(
+                (status, text.as_str()),
+                (
+                    413,
+                    r#"{"error":{"code":"MESSAGE_TOO_LARGE","message":"Shorten this message."}}"#
+                )
+            );
+        }
+        // Bad JSON and an absent body pin the retained INVALID_JSON pair.
+        let (status, text) = raw(addr, &request(path, "acme.example.test", good, "not-json")).await;
+        assert_eq!(
+            (status, text.as_str()),
+            (422, r#"{"error":{"code":"INVALID_JSON","message":"Use valid JSON."}}"#)
+        );
+        let (status, text) = raw(addr, &request(path, "acme.example.test", good, "")).await;
+        assert_eq!(
+            (status, text.as_str()),
+            (
+                422,
+                r#"{"error":{"code":"INVALID_JSON","message":"A message is required."}}"#
+            )
+        );
+        // The retained route never consults Content-Type.
+        let no_type = "Origin: https://acme.example.test\r\nIdempotency-Key: key-12345678\r\n";
+        let (status, text) = raw(addr, &request(path, "acme.example.test", no_type, payload)).await;
+        assert_eq!((status, text.as_str()), (200, r#"{"data":{"id":"x"}}"#));
+        // Wrong and duplicated Origin both pin the retained 403 bytes.
+        for headers in [
+            "Origin: https://evil.example.test\r\nIdempotency-Key: key-12345678\r\n",
+            "Origin: https://acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: key-12345678\r\n",
+        ] {
+            let (status, text) = raw(addr, &request(path, "acme.example.test", headers, payload)).await;
+            assert_eq!(
+                (status, text.as_str()),
+                (
+                    403,
+                    r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+                )
+            );
+        }
+        // Missing and duplicated Idempotency-Key both pin the retained 422 bytes.
+        for headers in [
+            "Origin: https://acme.example.test\r\n",
+            "Origin: https://acme.example.test\r\nIdempotency-Key: key-12345678\r\nIdempotency-Key: key-12345678\r\n",
+        ] {
+            let (status, text) = raw(addr, &request(path, "acme.example.test", headers, payload)).await;
+            assert_eq!(
+                (status, text.as_str()),
+                (
+                    422,
+                    r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key."}}"#
+                )
+            );
+        }
+        // Header failures precede the body: oversize with no key is not a 413.
+        let (status, text) =
+            raw(addr, &request(path, "acme.example.test", "Origin: https://acme.example.test\r\n", &padded(24_001))).await;
+        assert_eq!(
+            (status, text.as_str()),
+            (
+                422,
+                r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Use a valid Idempotency-Key."}}"#
+            )
+        );
+        // Unknown target, schema violation and backend failure bytes.
+        let (status, text) = raw(addr, &request(path, "other.example.test", good, payload)).await;
+        assert_eq!(
+            (status, text.as_str()),
+            (404, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#)
+        );
+        let (status, text) =
+            raw(addr, &request(path, "acme.example.test", good, r#"{"path":"/work","question":"x","extra":1}"#)).await;
+        assert_eq!(
+            (status, text.as_str()),
+            (
+                422,
+                r#"{"error":{"code":"VALIDATION_FAILED","message":"Use a valid assistant question."}}"#
+            )
+        );
+        let fail_headers =
+            "Origin: https://fail.example.test\r\nIdempotency-Key: key-12345678\r\nContent-Type: application/json\r\n";
+        let (status, text) =
+            raw(addr, &request("/api/v1/holdings/fail/assistant", "fail.example.test", fail_headers, payload)).await;
+        assert_eq!(
+            (status, text.as_str()),
+            (
+                409,
+                r#"{"error":{"code":"AI_SOURCE_CHANGED","message":"The source changed while AI was working. Review and ask again."}}"#
+            )
         );
     }
 }
