@@ -586,3 +586,754 @@ async fn decide_cost_request(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use std::sync::Mutex;
+
+    const HOST: &str = "acme.example.test";
+    const ORIGIN: &str = "https://acme.example.test";
+    const KEY: &str = "command-key-1";
+    const NOT_FOUND_BODY: &[u8] = br#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const REQUEST_INVALID_BODY: &[u8] = br#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Projects command request."}}"#;
+    const ORIGIN_BODY: &[u8] =
+        br#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#;
+    const KEY_REQUIRED_BODY: &[u8] =
+        br#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#;
+
+    #[derive(Default)]
+    struct Fake {
+        seen: Arc<Mutex<Vec<String>>>,
+    }
+
+    fn reply(
+        data: serde_json::Value,
+    ) -> ProjectActualsHttpFuture<'static, ProjectActualsHttpResponse> {
+        Box::pin(async move {
+            Ok(ProjectActualsHttpResponse {
+                data,
+                context: serde_json::json!({"userId": "user-1"}),
+            })
+        })
+    }
+
+    impl ProjectActualsHttpBackend for Fake {
+        fn list_actual_rows<'a>(
+            &'a self,
+            host: &'a str,
+            project_id: &'a str,
+            _headers: &'a HeaderMap,
+            costs: bool,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push(format!("list-rows:{host}:{project_id}:{costs}"));
+            reply(serde_json::json!([{"id": if costs { "allocation-1" } else { "work-log-1" } }]))
+        }
+
+        fn list_cost_sources<'a>(
+            &'a self,
+            host: &'a str,
+            project_id: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push(format!("cost-sources:{host}:{project_id}"));
+            reply(serde_json::json!([{"source_line_id": "line-1"}]))
+        }
+
+        fn list_finance_cost_sources<'a>(
+            &'a self,
+            host: &'a str,
+            origin: &'a str,
+            query: Option<&'a str>,
+            _headers: &'a HeaderMap,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen.lock().unwrap().push(format!(
+                "finance-sources:{host}:{origin}:{}",
+                query.unwrap_or("<none>")
+            ));
+            match query {
+                None => Box::pin(async {
+                    Err(BusinessError::invalid(
+                        "PROJECT_ID_REQUIRED",
+                        "Select a project for posted cost sources.",
+                    ))
+                }),
+                Some(_) => reply(serde_json::json!([{"debit_minor": "9223372036854775807"}])),
+            }
+        }
+
+        fn save_work_log<'a>(
+            &'a self,
+            request: ProjectWorkLogHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen.lock().unwrap().push(format!(
+                "save-work-log:{}:{}:{}",
+                request.project_id, request.key, request.input.work_date
+            ));
+            reply(
+                serde_json::json!({"id": "project-time-test", "version": 1, "state": "submitted"}),
+            )
+        }
+
+        fn decide_work_log<'a>(
+            &'a self,
+            request: ProjectWorkLogDecisionHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen.lock().unwrap().push(format!(
+                "decide-work-log:{}:{}:{}",
+                request.project_id, request.log_id, request.key
+            ));
+            reply(serde_json::json!({"id": "work-log-1", "version": 2, "state": "approved"}))
+        }
+
+        fn create_cost<'a>(
+            &'a self,
+            request: ProjectCostAllocationHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen.lock().unwrap().push(format!(
+                "create-cost:{}:{}:{}",
+                request.project_id, request.key, request.input.amount
+            ));
+            reply(serde_json::json!({"id": "project-cost-test", "version": 1, "state": "draft"}))
+        }
+
+        fn decide_cost<'a>(
+            &'a self,
+            request: ProjectCostAllocationDecisionHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            self.seen.lock().unwrap().push(format!(
+                "decide-cost:{}:{}",
+                request.allocation_id, request.key
+            ));
+            reply(serde_json::json!({"id": "allocation-1", "version": 2, "state": "approved"}))
+        }
+    }
+
+    fn target(backend: Arc<Fake>) -> ProjectActualsHttpTarget {
+        ProjectActualsHttpTarget {
+            host: HOST.into(),
+            holding_slug: "acme".into(),
+            origin: ORIGIN.into(),
+            backend,
+        }
+    }
+
+    fn fake_state() -> (Arc<Mutex<Vec<String>>>, Arc<ProjectActualsHttpState>) {
+        let fake = Arc::new(Fake::default());
+        let seen = fake.seen.clone();
+        let mut targets = BTreeMap::new();
+        let registered = target(fake);
+        targets.insert(
+            (registered.host.clone(), registered.holding_slug.clone()),
+            registered,
+        );
+        (seen, Arc::new(ProjectActualsHttpState { targets }))
+    }
+
+    fn get_request(uri: &str, headers: &[(&str, &str)]) -> Request {
+        let mut builder = Request::builder().method("GET").uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::empty()).unwrap()
+    }
+
+    fn post_request(uri: &str, headers: &[(&str, &str)], body: &str) -> Request {
+        let mut builder = Request::builder().method("POST").uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    const GOOD_GET: [(&str, &str); 2] = [("host", HOST), ("origin", ORIGIN)];
+    const GOOD_POST: [(&str, &str); 4] = [
+        ("host", HOST),
+        ("origin", ORIGIN),
+        ("content-type", "application/json"),
+        ("idempotency-key", KEY),
+    ];
+
+    async fn call(response: Response) -> (StatusCode, Vec<u8>) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, bytes.to_vec())
+    }
+
+    fn assert_bounded_headers(response: &Response) {
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_TYPE, "application/json"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn actuals_router_configuration_pins_exact_error() {
+        let expected = BusinessError::invalid(
+            "PROJECTS_CONFIGURATION_INVALID",
+            "Use exact distinct registered Holding targets.",
+        );
+        let fake = || Arc::new(Fake::default());
+        assert_eq!(
+            project_actuals_router(vec![target(fake()), target(fake())])
+                .err()
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_actuals_router(vec![ProjectActualsHttpTarget {
+                host: String::new(),
+                ..target(fake())
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_actuals_router(vec![ProjectActualsHttpTarget {
+                holding_slug: String::new(),
+                ..target(fake())
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+        assert_eq!(
+            project_actuals_router(vec![ProjectActualsHttpTarget {
+                origin: "http://acme.example.test".into(),
+                ..target(fake())
+            }])
+            .err()
+            .unwrap(),
+            expected
+        );
+    }
+
+    #[test]
+    fn actuals_router_origin_matrix_pins_exact() {
+        assert!(valid_origin("https://acme.example.test"));
+        assert!(valid_origin("https://acme.example.test:8443"));
+        assert!(!valid_origin("http://acme.example.test"));
+        assert!(!valid_origin("https://acme.example.test/path"));
+        assert!(!valid_origin("https://acme.example.test?view=all"));
+        assert!(!valid_origin("https://acme.example.test#frag"));
+        assert!(!valid_origin("https://acme.example.test:0"));
+        assert!(!valid_origin("https://acme.example.test:"));
+        assert!(!valid_origin("https://acme.example.test:99999"));
+        assert!(!valid_origin("https://user@acme.example.test"));
+        assert!(!valid_origin("https://"));
+        assert!(!valid_origin("HTTPS://acme.example.test"));
+    }
+
+    #[tokio::test]
+    async fn actuals_router_error_bodies_are_byte_exact() {
+        let (status, bytes) = call(error_response(missing())).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let (status, bytes) = call(error_response(request_invalid())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let (status, bytes) = call(error_response(origin_forbidden())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_BODY);
+
+        let (status, bytes) = call(error_response(command_key_required())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), KEY_REQUIRED_BODY);
+    }
+
+    #[test]
+    fn actuals_router_every_failure_kind_has_its_retained_status() {
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            status(FailureKind::Unauthenticated),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
+        assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
+        assert_eq!(status(FailureKind::Conflict), StatusCode::CONFLICT);
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[tokio::test]
+    async fn actuals_router_success_body_is_byte_exact() {
+        let response = bounded(
+            ProjectActualsHttpResponse {
+                data: serde_json::json!({"id": "project-time-test", "version": 1, "state": "submitted"}),
+                context: serde_json::json!({"userId": "user-1"}),
+            }
+            .value(),
+        );
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_bounded_headers(&response);
+        let (status, bytes) = call(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"id":"project-time-test","state":"submitted","version":1}}"#
+                as &[u8]
+        );
+    }
+
+    const WORK_LOGS_URI: &str = "/api/v1/holdings/acme/projects/project-1/work-logs";
+    const COSTS_URI: &str = "/api/v1/holdings/acme/projects/project-1/cost-allocations";
+    const SOURCES_URI: &str = "/api/v1/holdings/acme/projects/project-1/cost-sources";
+    const FINANCE_URI: &str = "/api/v1/holdings/acme/finance/project-cost-sources/browser-ingress";
+
+    #[tokio::test]
+    async fn actuals_router_list_reads_pin_exact_bodies() {
+        let (seen, state) = fake_state();
+        let response = list_work_logs(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            get_request(WORK_LOGS_URI, &GOOD_GET),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_bounded_headers(&response);
+        let (_, bytes) = call(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":[{"id":"work-log-1"}]}"# as &[u8]
+        );
+
+        let response = list_cost_allocations(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            get_request(COSTS_URI, &[("host", HOST)]),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let (_, bytes) = call(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":[{"id":"allocation-1"}]}"# as &[u8]
+        );
+
+        let response = list_cost_sources(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            get_request(SOURCES_URI, &GOOD_GET),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let (_, bytes) = call(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":[{"source_line_id":"line-1"}]}"# as &[u8]
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                format!("list-rows:{HOST}:project-1:false"),
+                format!("list-rows:{HOST}:project-1:true"),
+                format!("cost-sources:{HOST}:project-1"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn actuals_router_list_rejections_pin_exact_bodies() {
+        let (seen, state) = fake_state();
+        let work_logs = async |uri: &str, headers: &[(&str, &str)]| {
+            list_work_logs(
+                State(state.clone()),
+                Path(("acme".into(), "project-1".into())),
+                get_request(uri, headers),
+            )
+            .await
+        };
+
+        let (status, bytes) = call(
+            work_logs(
+                WORK_LOGS_URI,
+                &[("host", "other.example.test"), ("origin", ORIGIN)],
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let other_slug = list_work_logs(
+            State(state.clone()),
+            Path(("other".into(), "project-1".into())),
+            get_request(
+                "/api/v1/holdings/other/projects/project-1/work-logs",
+                &GOOD_GET,
+            ),
+        )
+        .await;
+        let (status, bytes) = call(other_slug).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let (status, bytes) = call(work_logs(WORK_LOGS_URI, &[]).await).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let dup_host: [(&str, &str); 3] = [
+            ("host", HOST),
+            ("host", "other.example.test"),
+            ("origin", ORIGIN),
+        ];
+        let (status, bytes) = call(work_logs(WORK_LOGS_URI, &dup_host).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let query_uri = format!("{WORK_LOGS_URI}?view=all");
+        let (status, bytes) = call(work_logs(&query_uri, &GOOD_GET).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let wrong_origin: [(&str, &str); 2] =
+            [("host", HOST), ("origin", "https://other.example.test")];
+        let (status, bytes) = call(work_logs(WORK_LOGS_URI, &wrong_origin).await).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_BODY);
+
+        let bad_id = list_work_logs(
+            State(state.clone()),
+            Path(("acme".into(), "bad\u{1}id".into())),
+            get_request(WORK_LOGS_URI, &GOOD_GET),
+        )
+        .await;
+        let (status, bytes) = call(bad_id).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let long_id = "a".repeat(201);
+        let long = list_cost_sources(
+            State(state.clone()),
+            Path(("acme".into(), long_id)),
+            get_request(SOURCES_URI, &GOOD_GET),
+        )
+        .await;
+        let (status, bytes) = call(long).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        // Cost sources require the exact Origin; absent Origin is forbidden.
+        let no_origin = list_cost_sources(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            get_request(SOURCES_URI, &[("host", HOST)]),
+        )
+        .await;
+        let (status, bytes) = call(no_origin).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_BODY);
+
+        let wrong_origin_sources = list_cost_sources(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            get_request(SOURCES_URI, &wrong_origin),
+        )
+        .await;
+        let (status, bytes) = call(wrong_origin_sources).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_BODY);
+
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn actuals_router_finance_alias_pins_data_only_body() {
+        let (seen, state) = fake_state();
+        let public: [(&str, &str); 2] = [("host", HOST), ("x-erpx-api-transport", "public")];
+
+        let missing_transport = list_finance_cost_sources(
+            State(state.clone()),
+            Path("acme".into()),
+            get_request(FINANCE_URI, &[("host", HOST)]),
+        )
+        .await;
+        let (status, bytes) = call(missing_transport).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let private = list_finance_cost_sources(
+            State(state.clone()),
+            Path("acme".into()),
+            get_request(
+                FINANCE_URI,
+                &[("host", HOST), ("x-erpx-api-transport", "private")],
+            ),
+        )
+        .await;
+        let (status, bytes) = call(private).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes.as_slice(), NOT_FOUND_BODY);
+
+        let no_query = list_finance_cost_sources(
+            State(state.clone()),
+            Path("acme".into()),
+            get_request(FINANCE_URI, &public),
+        )
+        .await;
+        let (status, bytes) = call(no_query).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"error":{"code":"PROJECT_ID_REQUIRED","message":"Select a project for posted cost sources."}}"#
+                as &[u8]
+        );
+
+        let finance_query = format!("{FINANCE_URI}?projectId=project-1");
+        let response = list_finance_cost_sources(
+            State(state.clone()),
+            Path("acme".into()),
+            get_request(&finance_query, &public),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_bounded_headers(&response);
+        let (_, bytes) = call(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"data":[{"debit_minor":"9223372036854775807"}]}"# as &[u8]
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                format!("finance-sources:{HOST}:{ORIGIN}:<none>"),
+                format!("finance-sources:{HOST}:{ORIGIN}:projectId=project-1"),
+            ]
+        );
+    }
+
+    const SAVE_BODY: &str = r#"{"workDate":"2026-11-04","minutes":60}"#;
+    const DECISION_BODY: &str =
+        r#"{"action":"approve","expectedVersion":1,"reason":"Reviewed the entry."}"#;
+    const CREATE_BODY: &str =
+        r#"{"projectId":"project-1","sourceLineId":"line-1","amount":"12.34"}"#;
+
+    #[tokio::test]
+    async fn actuals_router_command_facts_pin_exact_bodies() {
+        let (seen, state) = fake_state();
+        let save = async |uri: &str, headers: &[(&str, &str)], body: &str| {
+            save_work_log(
+                State(state.clone()),
+                Path(("acme".into(), "project-1".into())),
+                post_request(uri, headers, body),
+            )
+            .await
+        };
+
+        let no_key: [(&str, &str); 3] = [
+            ("host", HOST),
+            ("origin", ORIGIN),
+            ("content-type", "application/json"),
+        ];
+        let (status, bytes) = call(save(WORK_LOGS_URI, &no_key, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), KEY_REQUIRED_BODY);
+
+        let no_origin: [(&str, &str); 3] = [
+            ("host", HOST),
+            ("content-type", "application/json"),
+            ("idempotency-key", KEY),
+        ];
+        let (status, bytes) = call(save(WORK_LOGS_URI, &no_origin, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_BODY);
+
+        let wrong_origin: [(&str, &str); 4] = [
+            ("host", HOST),
+            ("origin", "https://other.example.test"),
+            ("content-type", "application/json"),
+            ("idempotency-key", KEY),
+        ];
+        let (status, bytes) = call(save(WORK_LOGS_URI, &wrong_origin, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(bytes.as_slice(), ORIGIN_BODY);
+
+        let no_type: [(&str, &str); 3] =
+            [("host", HOST), ("origin", ORIGIN), ("idempotency-key", KEY)];
+        let (status, bytes) = call(save(WORK_LOGS_URI, &no_type, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let wrong_type: [(&str, &str); 4] = [
+            ("host", HOST),
+            ("origin", ORIGIN),
+            ("content-type", "text/plain"),
+            ("idempotency-key", KEY),
+        ];
+        let (status, bytes) = call(save(WORK_LOGS_URI, &wrong_type, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let dup_key: [(&str, &str); 5] = [
+            ("host", HOST),
+            ("origin", ORIGIN),
+            ("content-type", "application/json"),
+            ("idempotency-key", KEY),
+            ("idempotency-key", "command-key-2"),
+        ];
+        let (status, bytes) = call(save(WORK_LOGS_URI, &dup_key, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let query_uri = format!("{WORK_LOGS_URI}?view=all");
+        let (status, bytes) = call(save(&query_uri, &GOOD_POST, SAVE_BODY).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let (status, bytes) = call(save(WORK_LOGS_URI, &GOOD_POST, "not-json").await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let unknown_field = r#"{"workDate":"2026-11-04","minutes":60,"extra":1}"#;
+        let (status, bytes) = call(save(WORK_LOGS_URI, &GOOD_POST, unknown_field).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let invalid_minutes = r#"{"workDate":"2026-11-04","minutes":0}"#;
+        let (status, bytes) = call(save(WORK_LOGS_URI, &GOOD_POST, invalid_minutes).await).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"error":{"code":"PROJECT_WORK_LOG_INVALID","message":"Review the work date, minutes and current version."}}"#
+                as &[u8]
+        );
+        assert!(seen.lock().unwrap().is_empty());
+
+        let charset_type: [(&str, &str); 4] = [
+            ("host", HOST),
+            ("origin", ORIGIN),
+            ("content-type", "application/json; charset=utf-8"),
+            ("idempotency-key", KEY),
+        ];
+        let response = save(WORK_LOGS_URI, &charset_type, SAVE_BODY).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_bounded_headers(&response);
+        let (_, bytes) = call(response).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"id":"project-time-test","state":"submitted","version":1}}"#
+                as &[u8]
+        );
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [format!("save-work-log:project-1:{KEY}:2026-11-04")]
+        );
+    }
+
+    #[tokio::test]
+    async fn actuals_router_cost_and_decision_paths_pin_exact_bodies() {
+        let (seen, state) = fake_state();
+
+        let mismatch = r#"{"projectId":"other-project","sourceLineId":"line-1","amount":"12.34"}"#;
+        let rejected = create_cost(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            post_request(COSTS_URI, &GOOD_POST, mismatch),
+        )
+        .await;
+        let (status, bytes) = call(rejected).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bytes.as_slice(), REQUEST_INVALID_BODY);
+
+        let created = create_cost(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into())),
+            post_request(COSTS_URI, &GOOD_POST, CREATE_BODY),
+        )
+        .await;
+        assert_eq!(created.status(), StatusCode::OK);
+        let (_, bytes) = call(created).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"id":"project-cost-test","state":"draft","version":1}}"#
+                as &[u8]
+        );
+
+        let decided_work = decide_work_log(
+            State(state.clone()),
+            Path(("acme".into(), "project-1".into(), "work-log-1".into())),
+            post_request(
+                "/api/v1/holdings/acme/projects/project-1/work-logs/work-log-1/decision",
+                &GOOD_POST,
+                DECISION_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(decided_work.status(), StatusCode::OK);
+        let (_, bytes) = call(decided_work).await;
+        assert_eq!(
+            bytes.as_slice(),
+            br#"{"context":{"userId":"user-1"},"data":{"id":"work-log-1","state":"approved","version":2}}"#
+                as &[u8]
+        );
+
+        for (response, uri) in [
+            (
+                decide_cost(
+                    State(state.clone()),
+                    Path(("acme".into(), "project-1".into(), "allocation-1".into())),
+                    post_request(
+                        "/api/v1/holdings/acme/projects/project-1/cost-allocations/allocation-1/decision",
+                        &GOOD_POST,
+                        DECISION_BODY,
+                    ),
+                )
+                .await,
+                "project-scoped",
+            ),
+            (
+                decide_cost_by_id(
+                    State(state.clone()),
+                    Path(("acme".into(), "allocation-1".into())),
+                    post_request(
+                        "/api/v1/holdings/acme/projects/cost-allocations/allocation-1/decision",
+                        &GOOD_POST,
+                        DECISION_BODY,
+                    ),
+                )
+                .await,
+                "allocation-only",
+            ),
+        ] {
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            let (_, bytes) = call(response).await;
+            assert_eq!(
+                bytes.as_slice(),
+                br#"{"context":{"userId":"user-1"},"data":{"id":"allocation-1","state":"approved","version":2}}"#
+                    as &[u8],
+                "{uri}"
+            );
+        }
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                format!("create-cost:project-1:{KEY}:12.34"),
+                format!("decide-work-log:project-1:work-log-1:{KEY}"),
+                format!("decide-cost:allocation-1:{KEY}"),
+                format!("decide-cost:allocation-1:{KEY}"),
+            ]
+        );
+    }
+}
