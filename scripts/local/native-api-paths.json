@@ -748,6 +748,14 @@
     },
     {
       "method": "POST",
+      "path": "pms/availability"
+    },
+    {
+      "method": "POST",
+      "path": "pms/booking-refunds"
+    },
+    {
+      "method": "POST",
       "path": "iam/roles"
     },
     {
