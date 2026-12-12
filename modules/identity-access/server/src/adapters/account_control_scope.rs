@@ -128,3 +128,24 @@ pub async fn verify_holding_account_control(
     scope.require_current(c, now).await?;
     Ok(scope)
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// TS oracle refusal (`platform-commercial-authority-oracle.ts`:
+    /// `ApiError(401, "SESSION_REVOKED", "Sign in again to continue.")`),
+    /// also pinned through the consumer in `platform_commercial_authority`.
+    #[test]
+    fn changed_is_exact_ts_session_revoked_refusal() {
+        let PgTransactionError::Business(error) = changed() else {
+            panic!("changed must be a business refusal");
+        };
+        assert_eq!(
+            (error.kind, error.code, error.message),
+            (
+                FailureKind::Unauthenticated,
+                "SESSION_REVOKED",
+                "Sign in again to continue."
+            )
+        );
+    }
+}
