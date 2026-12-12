@@ -11,7 +11,7 @@ use super::domain::{
 use super::postgres::PgNextShiftRead;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, header, routing::get, serde_json,
+    StatusCode, body::to_bytes, header, routing::get, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::json;
@@ -131,20 +131,39 @@ pub fn router_with_reader(
     router(targets)
 }
 
+fn ensure_no_query(request: &Request) -> Result<(), BusinessError> {
+    match request.uri().query() {
+        None | Some("") => Ok(()),
+        Some(_) => Err(invalid()),
+    }
+}
+
+async fn ensure_empty_body(request: Request) -> Result<(), BusinessError> {
+    let bytes = to_bytes(request.into_body(), 0).await.map_err(|_| invalid())?;
+    if bytes.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid())
+    }
+}
+
 async fn summary(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
-    let result = async {
+    let result = async move {
         let host = unique(&headers, header::HOST)?
             .filter(|host| !host.is_empty() && host.len() <= 253)
             .ok_or_else(not_found)?;
         let ports = state
             .targets
             .get(&(host.to_owned(), slug.clone()))
-            .ok_or_else(not_found)?;
+            .ok_or_else(not_found)?
+            .clone();
+        ensure_no_query(&request)?;
+        ensure_empty_body(request).await?;
         let who = actor(&headers)?;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -278,6 +297,23 @@ mod tests {
         let (code, _, body) = serve(Some(1), "GET /api/v1/holdings/other/self-service/summary HTTP/1.1\r\nHost: acme.test\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: u-1\r\nx-erpx-context-assignment: a-1\r\nConnection: close\r\n\r\n".to_owned()).await;
         assert_eq!(code, 404);
         assert_eq!(body["error"]["code"], "NOT_FOUND");
+
+        let base = "Host: acme.test\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: u-1\r\nx-erpx-context-assignment: a-1\r\n";
+        let (code, _, body) = serve(
+            Some(1),
+            format!("GET /api/v1/holdings/acme/self-service/summary?x=1 HTTP/1.1\r\n{base}Connection: close\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(code, 422);
+        assert_eq!(body["error"]["code"], "PEOPLE_PAYROLL_SELF_SERVICE_REQUEST_INVALID");
+
+        let (code, _, body) = serve(
+            Some(1),
+            format!("GET /api/v1/holdings/acme/self-service/summary HTTP/1.1\r\n{base}Content-Length: 2\r\nConnection: close\r\n\r\nxx"),
+        )
+        .await;
+        assert_eq!(code, 422);
+        assert_eq!(body["error"]["code"], "PEOPLE_PAYROLL_SELF_SERVICE_REQUEST_INVALID");
     }
 
     #[allow(dead_code)]

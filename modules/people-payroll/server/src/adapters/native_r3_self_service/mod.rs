@@ -14,7 +14,7 @@ pub use domain::{
     valid_id, valid_slug,
 };
 pub use http::{SummaryPorts, router, router_with_reader};
-pub use postgres::{PgNextShiftRead, SQL_NEXT_SHIFT};
+pub use postgres::{PgNextShiftRead, SQL_NEXT_SHIFT, SQL_NEXT_SHIFT_ENFORCED, next_shift_sql};
 
 #[cfg(test)]
 mod tests {
