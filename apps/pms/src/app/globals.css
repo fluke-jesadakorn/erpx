@@ -4003,7 +4003,6 @@
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/hospitality-tax-documents/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/hospitality/setup/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/money/[[...path]]/route.ts";

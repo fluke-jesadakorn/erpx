@@ -3309,7 +3309,6 @@
 @source "../../../../modules/sales/ui/src/public/native-sales-notification-reconciliation.ts";
 @source "../../../../modules/sales/ui/src/public/native-sales-pricing.ts";
 @source "../../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/crm/route.ts";
-@source "../../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-followups/route.ts";
 @source "../../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/ecommerce/route.ts";
 @source "../../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/marketing/route.ts";
 @source "../../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/reports/crm-marketing/route.ts";
@@ -4014,15 +4013,11 @@
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/calendar/[...path]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/calendar/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/commerce/[...path]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/sales/[[...path]]/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/approve/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/revoke/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/order/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/money/[[...path]]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/page-layouts/[pageKey]/route.ts";

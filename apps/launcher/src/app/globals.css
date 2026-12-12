@@ -4200,7 +4200,6 @@
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/derivatives/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/calendar/[...path]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/calendar/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/expenses/[[...path]]/route.ts";
@@ -4211,9 +4210,6 @@
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests/[id]/transition/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests/preview/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/approve/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/revoke/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/order/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/money/[[...path]]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/overtime-requests/[[...path]]/route.ts";
@@ -4317,7 +4313,6 @@
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/task-source/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/task/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/staff/[[...path]]/route.ts";
-@source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/stories/route.ts";
 @source "../../../../products/apps/ui/src/routes/holdings/[holdingSlug]/@record/insights/executive/records/executive_source/[id]/[recordSection]/page.tsx";
 @source "../../../../products/apps/ui/src/routes/holdings/[holdingSlug]/@record/insights/executive/records/executive_source/[id]/page.tsx";
 @source "../../../../products/apps/ui/src/routes/holdings/[holdingSlug]/@record/insights/executive/records/executive_sources/[id]/[recordSection]/page.tsx";
