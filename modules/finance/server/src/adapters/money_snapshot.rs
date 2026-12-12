@@ -106,23 +106,36 @@ fn scale_required() -> BusinessError {
     )
 }
 
-/// Zod `.trim()` then `.min(1).max(limit)` in UTF-16 units, without silently
-/// rewriting the caller's identity.
+/// Zod `.trim()` then `.min(1).max(limit)`, without silently rewriting the
+/// caller's identity. Zod 4 trims with ECMAScript whitespace (so U+FEFF is
+/// trimmed but U+0085 is content, the opposite of Rust `str::trim`) and
+/// counts code points, not UTF-16 units.
 fn bounded_label(value: &str, limit: usize) -> bool {
-    let trimmed = value.trim();
-    !trimmed.is_empty() && trimmed.encode_utf16().count() <= limit
+    let trimmed = crate::domain::money::js_trim(value);
+    !trimmed.is_empty() && trimmed.chars().count() <= limit
 }
 
 fn valid_currency(value: &str) -> bool {
     value.len() == 3 && value.bytes().all(|byte| byte.is_ascii_uppercase())
 }
 
+/// Strict `YYYY-MM-DD` calendar date, mirroring `z.iso.date()`. The
+/// `time` parser alone accepts a signed year (`+2026-…`/`-2026-…`), which
+/// Zod rejects, so pin the exact ten-byte digit-and-dash shape first.
 fn valid_date(value: &str) -> bool {
-    time::Date::parse(
-        value,
-        &time::macros::format_description!("[year]-[month]-[day]"),
-    )
-    .is_ok()
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
+        && time::Date::parse(
+            value,
+            &time::macros::format_description!("[year]-[month]-[day]"),
+        )
+        .is_ok()
 }
 
 /// Validate the retained `moneyIdentitySchema` shape plus the native
@@ -721,5 +734,97 @@ impl<C: Clock + Send + Sync + 'static> PgMoneySnapshotProducer for PgMoneySnapsh
         Box::pin(
             async move { prepare_money_snapshot(connection, company, input, &self.clock).await },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MoneySnapshotInput, valid_date, validate_money_snapshot_input};
+
+    /// `valid_date` must accept exactly the strings `z.iso.date()` accepts:
+    /// ten bytes, unsigned four-digit year, real calendar day.
+    #[test]
+    fn valid_date_matches_z_iso_date() {
+        for accepted in ["2026-07-15", "2024-02-29", "0000-01-01", "9999-12-31"] {
+            assert!(valid_date(accepted), "should accept {accepted:?}");
+        }
+        for rejected in [
+            "+2026-07-15",
+            "-2026-07-15",
+            "-0001-01-01",
+            "+002026-07-15",
+            "026-07-15",
+            "10000-07-15",
+            "2026-7-15",
+            "2026-07-5",
+            "2026-02-29",
+            "2026-02-30",
+            "2026-04-31",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            " 2026-07-15",
+            "2026-07-15 ",
+            "2026/07/15",
+            "2026-07-15T00:00:00Z",
+        ] {
+            assert!(!valid_date(rejected), "should reject {rejected:?}");
+        }
+    }
+
+    fn input_with_source_type(source_type: &str) -> MoneySnapshotInput {
+        MoneySnapshotInput {
+            source_type: source_type.into(),
+            source_id: "listing-1".into(),
+            amount_kind: "unit_price".into(),
+            transaction_date: "2026-07-15".into(),
+            currency: "THB".into(),
+            currency_scale: Some(2),
+            amount_units: 12_345,
+        }
+    }
+
+    /// Labels follow Zod `.trim().min(1).max(n)`: ECMAScript trim (U+FEFF
+    /// trimmed, U+0085 kept as content) and code-point length.
+    #[test]
+    fn labels_use_js_trim_and_code_point_length_like_zod() {
+        assert_eq!(
+            validate_money_snapshot_input(&input_with_source_type("\u{feff}"))
+                .unwrap_err()
+                .code,
+            "MONEY_SNAPSHOT_INVALID"
+        );
+        assert!(
+            validate_money_snapshot_input(&input_with_source_type("\u{feff}vendor\u{feff}"))
+                .is_ok()
+        );
+        assert!(validate_money_snapshot_input(&input_with_source_type("\u{85}")).is_ok());
+        assert!(
+            validate_money_snapshot_input(&input_with_source_type(&"\u{1f600}".repeat(60))).is_ok(),
+            "60 code points fit max(100) even though they are 120 UTF-16 units"
+        );
+        assert!(
+            validate_money_snapshot_input(&input_with_source_type(&"\u{1f600}".repeat(101)))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn signed_year_fails_input_validation_with_snapshot_invalid_code() {
+        let mut input = MoneySnapshotInput {
+            source_type: "ecommerce_listing".into(),
+            source_id: "listing-1".into(),
+            amount_kind: "unit_price".into(),
+            transaction_date: "+2026-07-15".into(),
+            currency: "THB".into(),
+            currency_scale: Some(2),
+            amount_units: 12_345,
+        };
+        assert_eq!(
+            validate_money_snapshot_input(&input).unwrap_err().code,
+            "MONEY_SNAPSHOT_INVALID"
+        );
+        input.transaction_date = "2026-07-15".into();
+        assert!(validate_money_snapshot_input(&input).is_ok());
     }
 }
