@@ -563,11 +563,15 @@ mod tests {
             vec![("profile/avatar-1".into(), b"png-bytes".to_vec())],
         ))
         .await;
+        let (status, _, body) = http(
+            addr,
+            get("other.jesadakorn.com", "acme", "user-1", "avatar"),
+        )
+        .await;
+        assert_eq!(status, 404);
         assert_eq!(
-            http(addr, get("other.jesadakorn.com", "acme", "user-1", "avatar"))
-                .await
-                .0,
-            404
+            body,
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
         );
         let (status, _, body) = http(
             addr,
@@ -575,7 +579,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 404);
-        assert!(body.contains("PROFILE_MEDIA_NOT_FOUND"));
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"PROFILE_MEDIA_NOT_FOUND","message":"Unknown profile image."}}"#
+        );
         let (addr2, server2) = serve(build(Some(row()), vec![])).await;
         let (status, _, body) = http(
             addr2,
@@ -583,9 +590,43 @@ mod tests {
         )
         .await;
         assert_eq!(status, 503);
-        assert!(body.contains("PROFILE_MEDIA_UNAVAILABLE"));
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"PROFILE_MEDIA_UNAVAILABLE","message":"Profile image temporarily unavailable."}}"#
+        );
         server.abort();
         server2.abort();
+    }
+
+    #[tokio::test]
+    async fn missing_row_and_cover_pin_exact_bodies() {
+        // TS domain `assertProfileMedia`: a missing row is the retained
+        // 404 `PROFILE_MEDIA_NOT_FOUND` / "Profile image unavailable.".
+        let (addr, server) = serve(build(
+            None,
+            vec![("profile/avatar-1".into(), b"png-bytes".to_vec())],
+        ))
+        .await;
+        let (status, _, body) = http(addr, get("acme.jesadakorn.com", "acme", "user-1", "avatar"))
+            .await;
+        server.abort();
+        assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"PROFILE_MEDIA_NOT_FOUND","message":"Profile image unavailable."}}"#
+        );
+
+        let (addr, server) = serve(build(
+            Some(row()),
+            vec![("profile/avatar-1".into(), b"png-bytes".to_vec())],
+        ))
+        .await;
+        let (status, head, body) = http(addr, get("acme.jesadakorn.com", "acme", "user-1", "cover"))
+            .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(body, "png-bytes");
+        assert!(head.to_ascii_lowercase().contains("content-type: image/png"));
     }
 
     #[test]
