@@ -1,12 +1,30 @@
 //! Public surface for the native Assets accounting commands.
 //!
-//! Composition mount (`erpx-assets-server`):
+//! Composition mount (`erpx-assets-server`): the real backend is the
+//! Finance-owned unit behind this transport seam:
 //! ```ignore
-//! erpx_assets_server::public::asset_accounting_http::asset_accounting_router(targets)?
+//! use std::sync::Arc;
+//! let backend = Arc::new(
+//!     erpx_finance_server::public::asset_accounting::FinanceAssetAccountingBackend::new(
+//!         authority,
+//!         Arc::new(
+//!             erpx_finance_server::public::asset_accounting::PgAssetAccountingPorts::new(
+//!                 holding_pool,
+//!                 erpx_finance_server::public::asset_accounting::PgAssetAccountingPortsOptions::default(),
+//!             ),
+//!         ),
+//!         prerequisites,
+//!     ),
+//! );
+//! erpx_assets_server::public::asset_accounting_http::asset_accounting_router(vec![
+//!     erpx_assets_server::public::asset_accounting_http::AssetAccountingTarget::new(
+//!         host, holding_slug, company_id, origin, backend,
+//!     ),
+//! ])?
 //! ```
-//! Each target carries its exact Host, Holding slug, Company, Origin and an
-//! `Arc<dyn AssetAccountingBackend>`; the backend owns session, schema
-//! validation and the Finance owner unit. GET reads stay in
+//! Until the Finance authority/ports are wired, mount
+//! [`AssetAccountingTarget::fail_closed`] instead: every command answers
+//! `503 ASSETS_ACCOUNTING_UNAVAILABLE`. GET reads stay in
 //! `financial_assets_http`.
 pub use crate::adapters::asset_accounting_http::{
     AccountingCommand, AssetAccountingBackend, AssetAccountingCommandRequest,

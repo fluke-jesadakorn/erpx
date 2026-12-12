@@ -1,18 +1,15 @@
 //! Fail-closed default for the Assets accounting command backend.
 //!
-//! The W63 router in [`super::asset_accounting_http`] owns transport only;
-//! the nine POST command kinds are Finance-owned writes. No owner-local
-//! Rust plans or SQL for those writes exist in this crate: the retained
-//! `caller_unit_plans` cover only the attachment guard/step and the
-//! physical lock, and `financial_assets_http` implements the GET reads.
-//! The write logic still lives in the TypeScript Finance owner unit
-//! (`modules/finance/server/src/application/assets.ts` `AssetPorts`,
-//! `modules/finance/server/src/adapters/finance-assets.ts` commits, and
-//! `modules/finance/server/src/application/configuration.ts` plus
-//! `domain/assets-posting-prerequisites.ts` for chart/account/period/rate
-//! setup). Porting that unit to a Rust owner backend is the lead blocker;
-//! until composition mounts one, this backend returns `503` for every
-//! command and never touches a pool, a body, or caller-supplied SQL.
+//! The router in [`super::asset_accounting_http`] owns transport only;
+//! the nine POST command kinds are Finance-owned writes. The real owner
+//! backend lives in the Finance crate
+//! (`FinanceAssetAccountingBackend` over `PgAssetAccountingPorts`, serializable
+//! owner unit with the `command_receipts` idempotency ledger, re-exported at
+//! `erpx_finance_server::public::asset_accounting`); this crate cannot
+//! depend on it without a cycle, so composition mounts it on
+//! [`super::asset_accounting_http::AssetAccountingTarget`]. Until then this
+//! backend returns `503` for every command and never touches a pool, a
+//! body, or caller-supplied SQL.
 use super::asset_accounting_http::{
     AssetAccountingBackend, AssetAccountingCommandRequest, AssetAccountingFuture,
 };

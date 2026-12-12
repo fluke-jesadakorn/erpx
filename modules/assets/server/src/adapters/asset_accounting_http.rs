@@ -153,6 +153,44 @@ pub struct AssetAccountingTarget {
     pub backend: Arc<dyn AssetAccountingBackend>,
 }
 
+impl AssetAccountingTarget {
+    /// Register one exact `(host, holding_slug, company, origin)` target.
+    /// Router construction still rejects invalid or duplicate registrations.
+    pub fn new(
+        host: impl Into<String>,
+        holding_slug: impl Into<String>,
+        company_id: impl Into<String>,
+        origin: impl Into<String>,
+        backend: Arc<dyn AssetAccountingBackend>,
+    ) -> Self {
+        Self {
+            host: host.into(),
+            holding_slug: holding_slug.into(),
+            company_id: company_id.into(),
+            origin: origin.into(),
+            backend,
+        }
+    }
+
+    /// Register the fail-closed target: every command answers
+    /// `503 ASSETS_ACCOUNTING_UNAVAILABLE` until composition mounts the
+    /// Finance owner backend (see the public module docs).
+    pub fn fail_closed(
+        host: impl Into<String>,
+        holding_slug: impl Into<String>,
+        company_id: impl Into<String>,
+        origin: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            host,
+            holding_slug,
+            company_id,
+            origin,
+            Arc::new(super::asset_accounting_unavailable::UnavailableAssetAccountingBackend),
+        )
+    }
+}
+
 struct AssetAccountingState {
     targets: BTreeMap<(String, String), AssetAccountingTarget>,
 }
@@ -433,6 +471,52 @@ mod tests {
         let mut bad_origin = target(seen.clone());
         bad_origin.origin = "http://acme.example.test".to_owned();
         assert!(asset_accounting_router(vec![bad_origin]).is_err());
+    }
+
+    #[tokio::test]
+    async fn target_constructors_mount_and_fail_closed_answers_503() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mounted = asset_accounting_router(vec![AssetAccountingTarget::new(
+            "acme.example.test",
+            "acme",
+            "acme:co",
+            "https://acme.example.test",
+            Arc::new(RecordingBackend { seen: seen.clone() }),
+        )])
+        .unwrap();
+        let response = mounted
+            .oneshot(request(
+                "/api/v1/holdings/acme/assets/financial-assets",
+                Some("https://acme.example.test"),
+                Some("command-key-1"),
+                "{}",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        assert_eq!(seen.lock().unwrap().as_slice(), ["Create"]);
+
+        let closed = asset_accounting_router(vec![AssetAccountingTarget::fail_closed(
+            "acme.example.test",
+            "acme",
+            "acme:co",
+            "https://acme.example.test",
+        )])
+        .unwrap();
+        let response = closed
+            .oneshot(request(
+                "/api/v1/holdings/acme/assets/financial-assets/charts",
+                Some("https://acme.example.test"),
+                Some("command-key-1"),
+                "{}",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body_json(response).await["error"]["code"],
+            json!("ASSETS_ACCOUNTING_UNAVAILABLE")
+        );
     }
 
     #[tokio::test]

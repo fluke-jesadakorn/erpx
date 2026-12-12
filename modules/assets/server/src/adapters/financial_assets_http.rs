@@ -11,8 +11,9 @@
 //! Company or another Holding.
 //!
 //! POST commands (create/edit/cancel/recognize/disposals and the reference
-//! setup writes) are deliberately not registered here: they remain with the
-//! TypeScript Finance owner unit and are a lead blocker, not a silent 404.
+//! setup writes) are registered by `asset_accounting_router` in
+//! `asset_accounting_http`; composition mounts the Finance owner backend
+//! there and normally [`PgFinancialAssetsBackend`] here.
 use super::native_asset_read::domain;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
@@ -31,7 +32,7 @@ pub const ASSET_DETAIL_SQL: &str = concat!(
     "SELECT a.id,a.account_id,a.asset_number,a.name,a.status,a.version,a.currency,",
     "a.cost_minor,a.residual_minor,a.useful_life_months,a.in_service_date::text AS in_service_date,",
     "a.accumulated_depreciation_minor,a.depreciation_account_id,",
-    "a.depreciation_expense_account_id,a.activation_journal_id,c.chart_id ",
+    "a.depreciation_expense_account_id,a.activation_journal_id,a.created_by,c.chart_id ",
     "FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id AND c.company_id=a.company_id ",
     "WHERE a.id=$1 AND a.company_id=$2"
 );
@@ -107,7 +108,12 @@ pub const SOURCE_INVALID_SQL: &str = concat!(
     "WHERE a.id=$1 AND a.company_id=$2 AND p.company_id<>a.company_id) ",
     "OR EXISTS(SELECT 1 FROM finance_asset_policy_runs r JOIN finance_assets a ON a.id=r.asset_id ",
     "JOIN finance_asset_policy_editions p ON p.id=r.policy_id WHERE a.id=$1 AND a.company_id=$2 ",
-    "AND (r.company_id<>a.company_id OR p.company_id<>a.company_id OR p.asset_id<>a.id)) AS invalid"
+    "AND (r.company_id<>a.company_id OR p.company_id<>a.company_id OR p.asset_id<>a.id)) ",
+    "OR EXISTS(SELECT 1 FROM operational_asset_finance_links l LEFT JOIN operational_assets a ",
+    "ON a.id=l.asset_id AND a.company_id=$2 AND a.finance_asset_id=$1 ",
+    "WHERE l.finance_asset_id=$1 AND a.id IS NULL) ",
+    "OR EXISTS(SELECT 1 FROM maintenance_work_orders w JOIN operational_assets a ON a.id=w.asset_id ",
+    "WHERE a.company_id=$2 AND a.finance_asset_id=$1 AND w.company_id<>a.company_id) AS invalid"
 );
 
 const RESERVED: [&str; 6] = ["prerequisites", "charts", "accounts", "periods", "rates", "disposals"];
@@ -216,6 +222,109 @@ pub struct PgFinancialAssetsBackend {
     pub can_create_account: bool,
     pub can_create_period: bool,
     pub can_confirm_rate: bool,
+}
+
+/// Composition-resolved authority/purchase predicates for one target actor.
+/// Each flag is the exact equivalent of the predicate the retained TS
+/// handlers derive per request (`finance.write`/`finance.approve`,
+/// purchased `newWork`/`settleExisting`, and the same-person pre-check);
+/// none is ever taken from the request. `independent` arms the per-asset
+/// `created_by != user_id` recognition gate checked in the detail read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PgFinancialAssetsCapabilities {
+    pub can_create: bool,
+    pub can_read_physical_register: bool,
+    pub can_register_physical: bool,
+    pub can_write: bool,
+    pub can_approve: bool,
+    pub independent: bool,
+    pub recognition_settled: bool,
+    pub disposal_settled: bool,
+    pub can_create_chart: bool,
+    pub can_create_account: bool,
+    pub can_create_period: bool,
+    pub can_confirm_rate: bool,
+}
+
+impl PgFinancialAssetsBackend {
+    /// Bind the Holding pool, registered Company and actor user id. Every
+    /// capability starts denied, both unavailable reasons start `None` (the
+    /// live SQL reads run) and no scope node is bound; composition opts in
+    /// through the `with_*` constructors. Opens no connection.
+    pub fn new(
+        pool: DatabasePool,
+        company_id: impl Into<String>,
+        user_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            pool,
+            company_id: company_id.into(),
+            user_id: user_id.into(),
+            context_key: None,
+            workspace_reason: None,
+            prerequisites_reason: None,
+            branch_id: None,
+            department_id: None,
+            can_create: false,
+            can_read_physical_register: false,
+            can_register_physical: false,
+            can_write: false,
+            can_approve: false,
+            independent: false,
+            recognition_settled: false,
+            disposal_settled: false,
+            can_create_chart: false,
+            can_create_account: false,
+            can_create_period: false,
+            can_confirm_rate: false,
+        }
+    }
+
+    /// Apply the composition-resolved predicates for this target actor.
+    pub fn with_capabilities(mut self, capabilities: PgFinancialAssetsCapabilities) -> Self {
+        self.can_create = capabilities.can_create;
+        self.can_read_physical_register = capabilities.can_read_physical_register;
+        self.can_register_physical = capabilities.can_register_physical;
+        self.can_write = capabilities.can_write;
+        self.can_approve = capabilities.can_approve;
+        self.independent = capabilities.independent;
+        self.recognition_settled = capabilities.recognition_settled;
+        self.disposal_settled = capabilities.disposal_settled;
+        self.can_create_chart = capabilities.can_create_chart;
+        self.can_create_account = capabilities.can_create_account;
+        self.can_create_period = capabilities.can_create_period;
+        self.can_confirm_rate = capabilities.can_confirm_rate;
+        self
+    }
+
+    /// Bind the opaque command-context token echoed in live replies.
+    pub fn with_context_key(mut self, context_key: Option<String>) -> Self {
+        self.context_key = context_key;
+        self
+    }
+
+    /// Fail one read family closed with its retained unavailable reason
+    /// (`Some`) or run its live SQL (`None`).
+    pub fn with_unavailable_reasons(
+        mut self,
+        workspace_reason: Option<&'static str>,
+        prerequisites_reason: Option<&'static str>,
+    ) -> Self {
+        self.workspace_reason = workspace_reason;
+        self.prerequisites_reason = prerequisites_reason;
+        self
+    }
+
+    /// Bind the nullable physical-link scope nodes (`None` binds SQL NULL).
+    pub fn with_physical_scope(
+        mut self,
+        branch_id: Option<String>,
+        department_id: Option<String>,
+    ) -> Self {
+        self.branch_id = branch_id;
+        self.department_id = department_id;
+        self
+    }
 }
 
 fn text(row: &sqlx::postgres::PgRow, name: &str) -> String {
@@ -360,7 +469,8 @@ impl PgFinancialAssetsBackend {
             && has_accounts
             && self.can_approve
             && self.recognition_settled
-            && self.independent;
+            && self.independent
+            && text(&row, "created_by") != self.user_id;
         Ok(json!({
             "asset": {
                 "id": text(&row, "id"),
@@ -595,6 +705,24 @@ pub struct FinancialAssetsTarget {
     pub holding_slug: String,
     pub company_id: String,
     pub backend: Arc<dyn FinancialAssetsBackend>,
+}
+
+impl FinancialAssetsTarget {
+    /// Register one exact `(host, holding_slug, company)` triple. Router
+    /// construction still rejects empty or duplicate registrations.
+    pub fn new(
+        host: impl Into<String>,
+        holding_slug: impl Into<String>,
+        company_id: impl Into<String>,
+        backend: Arc<dyn FinancialAssetsBackend>,
+    ) -> Self {
+        Self {
+            host: host.into(),
+            holding_slug: holding_slug.into(),
+            company_id: company_id.into(),
+            backend,
+        }
+    }
 }
 
 struct FinancialAssetsState {
