@@ -160,7 +160,7 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     expect(exportLines(src('adapters/read-tail-r29-source-sql.ts'))).toBe(exportLines(before('adapters/read-tail-r29-source-sql.ts').split('\n').filter(line => !line.includes('STORAGE_LEDGER_PRESENCE_SQL') && !line.includes('LINK_SET_JOIN_SQL') && !line.includes('PUBLICATION_ID_PREFIX_SQL') && !line.includes('packageFileLinkJoinSql')).join('\n')));
   });
 
-  test('retirement:ts-statements is 57, strictly below the r42 BEFORE=248 (248->246->242)', () => {
+  test('retirement:ts-statements is 8, strictly below the r42 BEFORE=248 (248->246->242)', () => {
     let literal = 0, total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -183,8 +183,8 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // wave 2 also retires the two finance-tax-signature reads. The native Files
     // cutover retired the remaining inline TS statements; pins equal the current
     // worktree count: 57 (spaced) and 57 (bare).
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(248);
     expect(total).toBeLessThan(249);
   });

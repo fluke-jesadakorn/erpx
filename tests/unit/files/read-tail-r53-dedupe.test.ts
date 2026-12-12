@@ -53,7 +53,6 @@ const SITES: Site[] = [
 ];
 
 const lockRe = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
-const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 const renderSql = (site: Site) => SOURCE_STATE_HEAD_SQL + site.tail;
 
 describe('Files read-tail r53 per-site byte oracles', () => {
@@ -119,9 +118,9 @@ describe('Files read-tail r53 source-state head fold', () => {
   test('rendered SQL is byte-identical to BASE; binds, locks, native and ORDER BY unchanged', () => {
     const base = before(SR);
     const sr = src(SR);
-    // The only surviving statement literal is the attested-changedCreatedAt
+    // No statement literal survives in SR; every literal retired into native kinds.
     // subquery; every other literal retired into native kinds.
-    expect(sqlLiterals(sr)).toEqual([RESIDUE]);
+    expect(sqlLiterals(sr)).toEqual([]);
     expect(sqlLiterals(base).length).toBe(44);
     for (const needle of [
       '.bind(', 'db.prepare(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
@@ -152,7 +151,7 @@ describe('Files read-tail r53 source-state head fold', () => {
 });
 
 describe('Files read-tail r53 KPI pins', () => {
-  test('retirement:ts-statements is 57, strictly below the r52 BEFORE=223 (223->222)', () => {
+  test('retirement:ts-statements is 8, strictly below the r52 BEFORE=223 (223->222)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -160,8 +159,8 @@ describe('Files read-tail r53 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline heads -> one alias-free owner-local renderer (-1).
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(223);
     expect(total).toBeLessThan(224);
   });

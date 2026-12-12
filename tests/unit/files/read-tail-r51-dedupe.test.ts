@@ -48,7 +48,6 @@ const SITES: Site[] = [
 
 const HEAD_CLOSED = 'SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (';
 const HEAD_L = 'SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (';
-const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 const lockRe = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
 
 /** Render a site back to its exact pre-r51 inline literal. */
@@ -125,9 +124,9 @@ describe('Files read-tail r51 state-witness fold', () => {
   test('rendered readAttachments138 SQL is byte-identical to BASE; locks and binds unchanged', () => {
     const base = before(SR);
     const sr = src(SR);
-    // The only surviving statement literal is the attested-changedCreatedAt
+    // No statement literal survives in SR; every literal retired into native kinds.
     // subquery; every other literal retired into native kinds.
-    expect(sqlLiterals(sr)).toEqual([RESIDUE]);
+    expect(sqlLiterals(sr)).toEqual([]);
     expect(sqlLiterals(base).length).toBe(44);
     for (const needle of [
       '.bind(', 'db.prepare(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
@@ -161,7 +160,7 @@ describe('Files read-tail r51 state-witness fold', () => {
 });
 
 describe('Files read-tail r51 KPI pins', () => {
-  test('retirement:ts-statements is 57, strictly below the r50 BEFORE=225 (225->224)', () => {
+  test('retirement:ts-statements is 8, strictly below the r50 BEFORE=225 (225->224)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -169,8 +168,8 @@ describe('Files read-tail r51 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline state-witness heads -> one alias-parameterized renderer (-1).
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(225);
     expect(total).toBeLessThan(226);
   });

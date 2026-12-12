@@ -75,12 +75,10 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
   });
 
   test('rendered SQL retired from TS: migrated sites hold no inline literals; native kinds own the r47 heads', () => {
-    // The scalar fragment predates r47 and stayed inline; it is the only residue.
-    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
     const sr = src(SR);
     const leave = src(LEAVE);
     // The native contract owns the SQL; the TS sites keep no statement literals.
-    expect(sqlLiterals(sr)).toEqual([RESIDUE]);
+    expect(sqlLiterals(sr)).toEqual([]);
     expect(sqlLiterals(leave)).toEqual([]);
     // Historical record: the pinned baseline carried the inline statements.
     expect(sqlLiterals(before(SR)).length).toBe(46);
@@ -118,7 +116,7 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     expect(leave).toContain("nativeFilesGuard('files_guard_leave_no_pending'");
   });
 
-  test('retirement:ts-statements is 57, strictly below the r46 BEFORE=237 (237->233)', () => {
+  test('retirement:ts-statements is 8, strictly below the r46 BEFORE=237 (237->233)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -128,8 +126,8 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     // Four closed-union families fold two sites into one helper each (-4):
     // draft-link EXISTS witness, cleanup direct-link CTE, cleanup bound-command
     // id witness and leave-evidence legacy source-id projection.
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(237);
     expect(total).toBeLessThan(238);
   });

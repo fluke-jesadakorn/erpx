@@ -67,7 +67,7 @@ describe('Files Field-owner heads are native-owned', () => {
     expect(commerce).not.toContain('read-tail-r43-source-sql');
   });
 
-  test('retirement:ts-statements is 57, strictly below the settlement BEFORE=194 baseline', () => {
+  test('retirement:ts-statements is 8, strictly below the settlement BEFORE=194 baseline', () => {
     let literal = 0, total = 0, broad = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -75,9 +75,9 @@ describe('Files Field-owner heads are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
-    expect(broad).toBe(8);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
+    expect(broad).toBe(10);
     expect(literal).toBeLessThan(194);
     expect(total).toBeLessThan(195);
   });

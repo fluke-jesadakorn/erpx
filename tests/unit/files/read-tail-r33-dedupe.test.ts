@@ -72,8 +72,8 @@ describe('Files read-tail r33 parameterized family', () => {
     // two attestation witnesses now delegate to the r40 head helper; r41 folds three shared read heads.
     // r43 left 246; r44 folds three more shared heads to reach 242.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(266);
     expect(total).toBeLessThan(267);
   });

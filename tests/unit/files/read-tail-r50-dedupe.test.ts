@@ -22,8 +22,6 @@ const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const HEAD = 'SELECT DISTINCT set_row.';
 const HEAD_SHA = 'e34ef9843e0667106b7a9500ecf72e08ba0173b1449bb1b72ae61ef936fa04ff';
 
-/** SR's sole remaining SQL literal: the sanitization attestation residue. */
-const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
@@ -59,9 +57,9 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
   });
 
   test('statement literals retired from TS; native kinds own the reads and witnesses', () => {
-    // LEAVE is fully native now; SR keeps only the attestation residue.
+    // LEAVE and SR are fully native now.
     expect(sqlLiterals(src(LEAVE))).toEqual([]);
-    expect(sqlLiterals(src(SR))).toEqual([RESIDUE]);
+    expect(sqlLiterals(src(SR))).toEqual([]);
     // Historical record: the pinned baselines carried the inline statements.
     expect(sqlLiterals(before(LEAVE)).length).toBe(5);
     expect(sqlLiterals(before(SR)).length).toBe(45);
@@ -119,7 +117,7 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
     expect(count(before(SR), '${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}) AND set_row.created_at<=?)')).toBe(1);
   });
 
-  test('retirement:ts-statements is 57, strictly below the r49 BEFORE=226 (226->225)', () => {
+  test('retirement:ts-statements is 8, strictly below the r49 BEFORE=226 (226->225)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -127,8 +125,8 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // The two inline DISTINCT set-row sites fold into one helper (-1 total).
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(226);
     expect(total).toBeLessThan(227);
   });

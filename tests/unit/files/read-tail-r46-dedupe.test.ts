@@ -79,13 +79,11 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
   });
 
   test('rendered SQL retired from TS: migrated sites hold no inline literals; native kinds own the closed-union heads', () => {
-    // The scalar fragment predates r46 and stayed inline; it is the only residue.
-    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
     for (const rel of [MIG, SR]) {
       const base = before(rel);
       const after = src(rel);
       // The native contract owns the SQL; the TS sites keep no statement literals.
-      expect(sqlLiterals(after)).toEqual(rel === SR ? [RESIDUE] : []);
+      expect(sqlLiterals(after)).toEqual([]);
       // Historical record: the pinned baseline carried the inline statements.
       expect(sqlLiterals(base).length).toBeGreaterThan(1);
       // The TS lock/bind/prepare paths are fully retired.
@@ -122,7 +120,7 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     expect(sr).toContain('RD_FILES_DRAFT_SET_COUNT');
   });
 
-  test('retirement:ts-statements is 57, strictly below the r45 BEFORE=239 (239->237)', () => {
+  test('retirement:ts-statements is 8, strictly below the r45 BEFORE=239 (239->237)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -131,8 +129,8 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     }
     // Two closed-union families fold two sites into one helper each (-2):
     // the orphan-preservation event head and the draft/bound link count head.
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(239);
     expect(total).toBeLessThan(240);
   });

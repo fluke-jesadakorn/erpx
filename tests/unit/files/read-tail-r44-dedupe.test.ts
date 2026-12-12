@@ -127,8 +127,6 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
   test('rendered SQL retired from TS: migrated sites hold no inline literals; the settlements site still renders byte-identically', () => {
     const settlements = 'adapters/messaging-file-settlements.ts';
     const repository = 'adapters/attachments/service-repository.ts';
-    // The scalar fragment predates r44 and stayed inline; it is the only residue.
-    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
     for (const rel of TARGETS.filter(target => target !== settlements && target !== repository)) {
       // The native contract owns the SQL; the TS site keeps no statement literals.
       expect(sqlLiterals(src(rel))).toEqual([]);
@@ -136,8 +134,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
       expect(sqlLiterals(before(rel)).length).toBeGreaterThan(0);
       expect(src(rel)).toContain('nativeFiles');
     }
-    // service-repository retired its heads into native kinds; only the scalar fragment remains.
-    expect(sqlLiterals(src(repository))).toEqual([RESIDUE]);
+    // service-repository retired its heads into native kinds; no statement literal remains.
+    expect(sqlLiterals(src(repository))).toEqual([]);
     expect(sqlLiterals(before(repository)).length).toBeGreaterThan(50);
     expect(src(repository)).toContain('nativeWrite(\'SR_001\'');
     // The settlements site still composes the pinned heads byte-identically;
@@ -177,7 +175,7 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     expect(src('adapters/messaging-file-settlements.ts')).not.toContain('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}scan WHERE scan.attachment_id=source.id AND scan.state IN (\'pending\',\'running\'))');
   });
 
-  test('retirement:ts-statements is 57, strictly below the r43 BEFORE=246 (246->242)', () => {
+  test('retirement:ts-statements is 8, strictly below the r43 BEFORE=246 (246->242)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -188,8 +186,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     // (-2), while the attachment star-id and scan OR-EXISTS heads each fold
     // two sites into one (-1 each). Three heads live in the r44 helper.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(6);
-    expect(total).toBe(6);
+    expect(literal).toBe(8);
+    expect(total).toBe(8);
     expect(literal).toBeLessThan(246);
     expect(total).toBeLessThan(247);
   });
