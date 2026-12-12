@@ -161,7 +161,21 @@ fn candidate_from_image(
     id: &str,
 ) -> Result<FieldInboxCandidate, Error> {
     let v: serde_json::Value = serde_json::from_str(image).map_err(|_| changed())?;
+    // A misshapen witness is a source-changed conflict, never a panic or a
+    // silently re-identified candidate: the retained reader requires object
+    // rows whose id/Company/user equal the requested candidate.
+    let event = v["event"].as_object().ok_or_else(changed)?;
     let mut value = v["delivery"].clone();
+    let delivery = value.as_object().ok_or_else(changed)?;
+    if delivery.get("id").and_then(serde_json::Value::as_str) != Some(id)
+        || delivery
+            .get("company_id")
+            .and_then(serde_json::Value::as_str)
+            != Some(company.as_str())
+        || delivery.get("user_id").and_then(serde_json::Value::as_str) != Some(user.as_str())
+    {
+        return Err(changed());
+    }
     for key in [
         "source_type",
         "source_id",
@@ -169,11 +183,15 @@ fn candidate_from_image(
         "category",
         "preview",
     ] {
-        value[key] = v["event"][key].clone();
+        value[key] = event.get(key).cloned().unwrap_or(serde_json::Value::Null);
     }
     let candidate = FieldInboxCandidate {
         id: id.into(),
-        event_id: value["event_id"].as_str().ok_or_else(changed)?.into(),
+        event_id: value["event_id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(changed)?
+            .into(),
         company_id: company.as_str().into(),
         user_id: user.as_str().into(),
         delivered_at: value["delivered_at"].as_i64().ok_or_else(changed)?,
@@ -210,9 +228,12 @@ pub async fn read_field_inbox_delivery(
     })
 }
 fn optional_time(v: &serde_json::Value, key: &str) -> Result<Option<i64>, Error> {
-    match &v[key] {
-        serde_json::Value::Null => Ok(None),
-        v => v.as_i64().map(Some).ok_or_else(changed),
+    // Retained nullable-integer: explicit null or a safe integer only. A
+    // missing key is a misshapen witness, not a null timestamp.
+    match v.as_object().and_then(|o| o.get(key)) {
+        Some(serde_json::Value::Null) => Ok(None),
+        Some(v) => v.as_i64().map(Some).ok_or_else(changed),
+        None => Err(changed()),
     }
 }
 /// The exact image the writes must produce: delivery state always, and the
@@ -335,10 +356,20 @@ mod tests {
         assert!(delivery_id(&"a".repeat(512)).is_ok());
     }
 
+    fn assert_changed(error: Error) {
+        let error = business(error);
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "INBOX_SOURCE_CHANGED");
+        assert_eq!(error.message, "Refresh the Inbox and retry.");
+    }
+
     #[test]
     fn optional_time_is_the_retained_nullable_integer() {
         assert_eq!(optional_time(&serde_json::json!({"v": null}), "v").unwrap(), None);
-        assert_eq!(optional_time(&serde_json::json!({}), "v").unwrap(), None);
+        // Retained nullableNumber rejects undefined: a missing key is a
+        // misshapen witness (source-changed), never a null timestamp.
+        assert_changed(optional_time(&serde_json::json!({}), "v").unwrap_err());
+        assert_changed(optional_time(&serde_json::json!([1]), "v").unwrap_err());
         assert_eq!(
             optional_time(&serde_json::json!({"v": 0}), "v").unwrap(),
             Some(0)
@@ -441,5 +472,78 @@ mod tests {
         assert_eq!(expected["delivery"]["read_at"], 9);
         assert_eq!(expected["delivery"]["archived_at"], serde_json::Value::Null);
         assert_eq!(expected["staff"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn candidate_from_image_rejects_misshapen_witness_shapes_as_changed() {
+        // Retained reader: object rows only. Every misshapen witness shape is
+        // the exact source-changed conflict, never a panic (a non-object
+        // delivery used to panic in serde_json IndexMut).
+        let company = CompanyId::new("co-1").unwrap();
+        let user = UserId::new("u-1").unwrap();
+        for img in [
+            serde_json::json!({"delivery": "x", "event": event(), "staff": null}).to_string(),
+            serde_json::json!({"delivery": [1], "event": event(), "staff": null}).to_string(),
+            serde_json::json!({"delivery": 1, "event": event(), "staff": null}).to_string(),
+            serde_json::json!({"delivery": null, "event": event(), "staff": null}).to_string(),
+            serde_json::json!({"event": event(), "staff": null}).to_string(),
+            serde_json::json!({"delivery": delivery(), "event": "x", "staff": null}).to_string(),
+            serde_json::json!({"delivery": delivery(), "event": [1], "staff": null}).to_string(),
+            serde_json::json!({"delivery": delivery(), "event": null, "staff": null}).to_string(),
+            serde_json::json!({"delivery": delivery(), "staff": null}).to_string(),
+            "[]".into(),
+            "null".into(),
+            "\"x\"".into(),
+            "1".into(),
+        ] {
+            assert_changed(candidate_from_image(&img, &company, &user, "d-1").unwrap_err());
+        }
+    }
+
+    #[test]
+    fn candidate_from_image_binds_the_witness_identity() {
+        // Retained reader requires the row id/Company/user to equal the
+        // requested candidate; a witness for another row (or missing its
+        // identity) is source-changed, never silently re-identified.
+        let company = CompanyId::new("co-1").unwrap();
+        let user = UserId::new("u-1").unwrap();
+        for (key, other) in [
+            ("id", "other"),
+            ("company_id", "other-co"),
+            ("user_id", "other-u"),
+        ] {
+            let mut d = delivery();
+            d[key] = serde_json::json!(other);
+            assert_changed(
+                candidate_from_image(&image(d, event()), &company, &user, "d-1").unwrap_err(),
+            );
+        }
+        for key in ["id", "company_id", "user_id", "event_id", "delivered_at"] {
+            let mut d = delivery();
+            d.as_object_mut().unwrap().remove(key);
+            assert_changed(
+                candidate_from_image(&image(d, event()), &company, &user, "d-1").unwrap_err(),
+            );
+        }
+    }
+
+    #[test]
+    fn candidate_from_image_rejects_missing_times_and_empty_event_id() {
+        // Retained text and nullable-integer shapes: missing read or archived
+        // keys and an empty event id are misshapen witnesses, not nulls.
+        let company = CompanyId::new("co-1").unwrap();
+        let user = UserId::new("u-1").unwrap();
+        for key in ["read_at", "archived_at"] {
+            let mut d = delivery();
+            d.as_object_mut().unwrap().remove(key);
+            assert_changed(
+                candidate_from_image(&image(d, event()), &company, &user, "d-1").unwrap_err(),
+            );
+        }
+        let mut d = delivery();
+        d["event_id"] = serde_json::json!("");
+        assert_changed(
+            candidate_from_image(&image(d, event()), &company, &user, "d-1").unwrap_err(),
+        );
     }
 }
