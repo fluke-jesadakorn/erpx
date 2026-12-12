@@ -214,8 +214,8 @@ async fn resolve_flow(
     request: Request,
 ) -> Response {
     let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
         let kind = parse_flow_kind(&kind)?;
+        let target = target(&state, request.headers(), &slug)?;
         let headers = request.headers().clone();
         target
             .backend
@@ -242,8 +242,8 @@ async fn assign_flow(
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
         ensure_origin(target, request.headers())?;
-        let key = command_key(request.headers())?;
         let kind = parse_flow_kind(&kind)?;
+        let key = command_key(request.headers())?;
         let headers = request.headers().clone();
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
@@ -378,7 +378,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, 200);
-        assert_eq!(body["data"]["kind"], "order");
+        assert_eq!(body, serde_json::json!({"data": {"kind": "order", "id": "ord-1"}}));
         let (status, body) = http(
             addr,
             &post(
@@ -389,7 +389,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, 200);
-        assert_eq!(body["data"]["version"], 5);
+        assert_eq!(body, serde_json::json!({"data": {"id": "leave-1", "version": 5}}));
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             ["resolve:order:ord-1", "assign:leave:leave-1:review:u2:3:k1"]
@@ -407,7 +407,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "COMMAND_KEY_REQUIRED", "message": "Idempotency-Key is required."}})
+        );
         // Unparseable JSON.
         let (status, body) = http(
             addr,
@@ -419,7 +422,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "INVALID_JSON");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "INVALID_JSON", "message": "Use valid JSON."}})
+        );
         // Unknown kind.
         let (status, body) = http(
             addr,
@@ -427,7 +433,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "VALIDATION_FAILED");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "VALIDATION_FAILED", "message": "Invalid input."}})
+        );
         // Schema violations: recordVersion 0 and untrimmed-short reason.
         for bad in [
             "{\"stepKey\":\"review\",\"userId\":\"u2\",\"expectedVersion\":4,\"recordVersion\":0,\"reason\":\"Approver left\"}",
@@ -443,7 +452,10 @@ mod tests {
             )
             .await;
             assert_eq!(status, 422);
-            assert_eq!(body["error"]["code"], "VALIDATION_FAILED");
+            assert_eq!(
+                body,
+                serde_json::json!({"error": {"code": "VALIDATION_FAILED", "message": "Invalid input."}})
+            );
         }
         // Cross-origin POST.
         let (status, body) = http(
@@ -459,7 +471,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 403);
-        assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "ORIGIN_FORBIDDEN", "message": "Use the application origin."}})
+        );
         // Unknown Holding target.
         let (status, body) = http(
             addr,
@@ -467,7 +482,39 @@ mod tests {
         )
         .await;
         assert_eq!(status, 404);
-        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}})
+        );
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn kind_is_validated_before_target_and_key() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = start(seen.clone()).await;
+        // Retained TS route parses kind before holding resolution (GET)
+        // and before the Idempotency-Key check (POST): bad kind wins.
+        let (status, body) = http(
+            addr,
+            "GET /api/v1/holdings/other/flows/bogus/x HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "VALIDATION_FAILED", "message": "Invalid input."}})
+        );
+        let (status, body) = http(
+            addr,
+            &post("/api/v1/holdings/acme/flows/bogus/o1", &[], GOOD),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "VALIDATION_FAILED", "message": "Invalid input."}})
+        );
         assert!(seen.lock().unwrap().is_empty());
     }
 
