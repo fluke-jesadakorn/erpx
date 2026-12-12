@@ -16979,6 +16979,51 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 "transition",
             ],
         ) if !slug.is_empty() && !order_id.is_empty() => state.policy.audience(host).is_some(),
+        (
+            &axum::http::Method::GET | &axum::http::Method::HEAD | &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "sales-service-products",
+            ],
+        ) => state
+            .policy
+            .audience(host)
+            .is_some_and(|_| !slug.is_empty()),
+        (
+            &axum::http::Method::GET | &axum::http::Method::HEAD | &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "posting-setup",
+            ],
+        ) => state
+            .policy
+            .audience(host)
+            .is_some_and(|_| !slug.is_empty()),
+        (
+            &axum::http::Method::GET | &axum::http::Method::HEAD | &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "commerce",
+                "sales-goods-posting-setup",
+            ],
+        ) => state
+            .policy
+            .audience(host)
+            .is_some_and(|_| !slug.is_empty()),
         _ => false,
     };
     let pos_owner_write = match (
@@ -19078,3 +19123,60 @@ mod directory_configuration_tests {
         }
     }
 }
+        let mut commerce_sales_service_products_targets = Vec::new();
+        let mut commerce_posting_setup_targets = Vec::new();
+                commerce_sales_service_products_targets.push(
+                    erpx_commerce_server::public::sales_service_products_http::SalesServiceProductsHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: crate::commerce_sales_service_products::commerce_sales_service_products_backend(
+                            pools[i + 1].clone(),
+                            Arc::new(HoldingWorkAuthorizer::new(pools[0].clone(), pools[i + 1].clone(), holding.registration.holding_id.clone(), (*config.policy).clone(), clock.clone(), config.holdings_registry.clone()).map_err(|_| "PRIVATE_API_COMMERCE_SALES_SERVICE_PRODUCTS_CONFIGURATION_INVALID")?),
+                            config.policy.clone(),
+                            holding.registration.holding_id.clone(),
+                        ),
+                    },
+                );
+                commerce_posting_setup_targets.push(
+                    erpx_commerce_server::public::posting_setup_http::PostingSetupHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: crate::commerce_posting_setup::commerce_posting_setup_backend(
+                            pools[i + 1].clone(),
+                            clock.clone(),
+                            Arc::new(
+                                HoldingWorkAuthorizer::new(
+                                    pools[0].clone(),
+                                    pools[i + 1].clone(),
+                                    holding.registration.holding_id.clone(),
+                                    (*config.policy).clone(),
+                                    clock.clone(),
+                                    config.holdings_registry.clone(),
+                                )
+                                .map_err(
+                                    |_| "PRIVATE_API_COMMERCE_POSTING_SETUP_CONFIGURATION_INVALID",
+                                )?,
+                            ),
+                            config.policy.clone(),
+                            holding.registration.holding_id.clone(),
+                        ),
+                    },
+                );
+        if !commerce_sales_service_products_targets.is_empty() {
+            router = router.merge(
+                erpx_commerce_server::public::sales_service_products_http::commerce_sales_service_products_http_router(
+                    commerce_sales_service_products_targets,
+                )
+                .map_err(|_| "PRIVATE_API_COMMERCE_SALES_SERVICE_PRODUCTS_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !commerce_posting_setup_targets.is_empty() {
+            router = router.merge(
+                erpx_commerce_server::public::posting_setup_http::commerce_posting_setup_http_router(
+                    commerce_posting_setup_targets,
+                )
+                .map_err(|_| "PRIVATE_API_COMMERCE_POSTING_SETUP_CONFIGURATION_INVALID")?,
+            );
+        }
