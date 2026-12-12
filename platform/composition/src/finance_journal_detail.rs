@@ -426,11 +426,12 @@ pub(crate) fn command_actor(
             "The current command authority metadata is unavailable.",
         )
     })?;
+    // `CommandIamProjection` serializes camelCase; read the keys it emits.
     let mut iam_json = String::from("{");
     iam_json.push_str("\"personUserIds\":");
     iam_json.push_str(
         &object
-            .get("person_user_ids")
+            .get("personUserIds")
             .cloned()
             .unwrap_or(serde_json::json!([]))
             .to_string(),
@@ -438,7 +439,7 @@ pub(crate) fn command_actor(
     iam_json.push_str(",\"emergencyUntil\":");
     iam_json.push_str(
         &object
-            .get("emergency_until")
+            .get("emergencyUntil")
             .cloned()
             .unwrap_or(serde_json::Value::Null)
             .to_string(),
@@ -446,7 +447,7 @@ pub(crate) fn command_actor(
     iam_json.push_str(",\"roleRevision\":");
     iam_json.push_str(
         &object
-            .get("role_revision")
+            .get("roleRevision")
             .cloned()
             .unwrap_or(serde_json::json!(0))
             .to_string(),
@@ -454,7 +455,7 @@ pub(crate) fn command_actor(
     iam_json.push_str(",\"identityVersion\":");
     iam_json.push_str(
         &object
-            .get("identity_version")
+            .get("identityVersion")
             .cloned()
             .unwrap_or(serde_json::json!(0))
             .to_string(),
@@ -467,14 +468,14 @@ pub(crate) fn command_actor(
             .unwrap_or(serde_json::json!([]))
             .to_string(),
     );
-    if let Some(value) = object.get("hr_appointment_version") {
+    if let Some(value) = object.get("hrAppointmentVersion") {
         iam_json.push_str(",\"hrAppointmentVersion\":");
         iam_json.push_str(&value.to_string());
     }
     iam_json.push_str(",\"grantablePermissions\":");
     iam_json.push_str(
         &object
-            .get("grantable_permissions")
+            .get("grantablePermissions")
             .cloned()
             .unwrap_or(serde_json::json!([]))
             .to_string(),
@@ -482,7 +483,7 @@ pub(crate) fn command_actor(
     iam_json.push_str(",\"principalId\":");
     iam_json.push_str(
         &object
-            .get("principal_id")
+            .get("principalId")
             .cloned()
             .unwrap_or(serde_json::json!(""))
             .to_string(),
@@ -490,7 +491,7 @@ pub(crate) fn command_actor(
     iam_json.push_str(",\"personId\":");
     iam_json.push_str(
         &object
-            .get("person_id")
+            .get("personId")
             .cloned()
             .unwrap_or(serde_json::Value::Null)
             .to_string(),
@@ -498,7 +499,7 @@ pub(crate) fn command_actor(
     iam_json.push_str(",\"freshUntil\":");
     iam_json.push_str(
         &object
-            .get("fresh_until")
+            .get("freshUntil")
             .cloned()
             .unwrap_or(serde_json::Value::Null)
             .to_string(),
