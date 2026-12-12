@@ -499,6 +499,14 @@
       "path": "commerce/reorder-policies"
     },
     {
+      "method": "POST",
+      "path": "commerce/reorder-policies"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/reorder-policies/{id}/{action}"
+    },
+    {
       "method": "GET",
       "path": "commerce/sales-service-products"
     },
