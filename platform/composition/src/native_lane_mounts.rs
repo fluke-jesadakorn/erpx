@@ -2404,6 +2404,9 @@ pub fn mount(
     // People & Payroll L02: leave summary + leave-request owner routes.
     router = crate::leave_r3::mount(router, config, pools)?;
 
+    // People & Payroll: native expenses owner routes (OC596 bridges).
+    router = crate::expenses_r3::mount(router, config, pools)?;
+
     // Files R3: sanitization attestation (authority-hardened per attestation-w25.md §6).
     router = crate::attestation_r3::mount(router, config, pools)?;
 
