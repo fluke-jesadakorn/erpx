@@ -98,6 +98,10 @@ fn persistence_denied<T>(result: Result<T, PgTransactionError<BusinessError>>, c
 
 #[tokio::test]
 async fn inserts_retains_and_rejects_replay_of_the_exact_money_source() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping money_snapshot_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -221,6 +225,10 @@ async fn inserts_retains_and_rejects_replay_of_the_exact_money_source() {
 
 #[tokio::test]
 async fn scale_rate_and_company_rules_fail_closed_without_partial_rows() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping money_snapshot_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -345,6 +353,10 @@ async fn scale_rate_and_company_rules_fail_closed_without_partial_rows() {
 
 #[tokio::test]
 async fn effective_dates_company_scales_fallback_and_usd_are_exact() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping money_snapshot_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -407,6 +419,10 @@ async fn effective_dates_company_scales_fallback_and_usd_are_exact() {
 
 #[tokio::test]
 async fn lock_statements_cover_the_retained_tables_in_order() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping money_snapshot_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         let mut writer = pool.raw().begin().await.unwrap();
@@ -432,6 +448,10 @@ async fn lock_statements_cover_the_retained_tables_in_order() {
 
 #[tokio::test]
 async fn insert_money_snapshot_commits_owner_evidence_on_the_caller_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping money_snapshot_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();

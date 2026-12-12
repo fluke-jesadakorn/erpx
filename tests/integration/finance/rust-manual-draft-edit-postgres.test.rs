@@ -231,6 +231,10 @@ async fn edit_as(
 }
 #[tokio::test]
 async fn actual_edit_retains_original_edition_and_rolls_back_failed_final_retain() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping manual_draft_edit_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
  source::review::setup(&pool,false).await;source::create(&pool,"writer-root",false,false).await.unwrap();
  let before:(serde_json::Value,serde_json::Value,String)=sqlx::query_as("SELECT (SELECT to_jsonb(j) FROM finance_journals j WHERE id='journal-writer-root'),(SELECT jsonb_agg(to_jsonb(l) ORDER BY ordinal,id) FROM finance_journal_lines l WHERE journal_id='journal-writer-root'),(SELECT request_hash FROM command_receipts WHERE command_id='writer-root')").fetch_one(pool.raw()).await.unwrap();
@@ -250,6 +254,10 @@ async fn actual_edit_retains_original_edition_and_rolls_back_failed_final_retain
 
 #[tokio::test]
 async fn dimensioned_edit_retains_both_versions_and_posts_through_independent_native_review() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping manual_draft_edit_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|pool|async move{
         source::review::setup(&pool,false).await;
         source::create(&pool,"writer-root",false,false).await.unwrap();

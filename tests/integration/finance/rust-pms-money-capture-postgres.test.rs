@@ -114,6 +114,10 @@ async fn money_count(c: &mut PgConnection) -> i64 {
 
 #[tokio::test]
 async fn capture_writes_pms_quotes_in_order_scoped_to_the_company() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping pms_money_capture_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -187,6 +191,10 @@ async fn capture_writes_pms_quotes_in_order_scoped_to_the_company() {
 
 #[tokio::test]
 async fn capture_denies_duplicates_invalid_scope_and_missing_fences() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping pms_money_capture_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         // An empty batch captures nothing and needs no unit or fences.

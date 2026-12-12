@@ -145,6 +145,10 @@ fn entries() -> Vec<PmsEntryMoneyInput> {
 
 #[tokio::test]
 async fn entry_phase_writes_carry_reversal_and_plain_legs_in_order() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping pms_entry_money_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -237,6 +241,10 @@ async fn entry_phase_writes_carry_reversal_and_plain_legs_in_order() {
 
 #[tokio::test]
 async fn entry_phase_denies_funding_night_source_and_unit_failures() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping pms_entry_money_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         // An empty phase captures nothing and needs no unit or fences.

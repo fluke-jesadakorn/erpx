@@ -35,6 +35,10 @@ fn denied<T>(r: Result<T, PgTransactionError<BusinessError>>, code: &str) {
 }
 #[tokio::test]
 async fn count_nowait_fence_retries_only_contended_units_and_releases_locks() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         // Both protected lock groups must fail fast when an actual writer
@@ -66,6 +70,10 @@ async fn count_nowait_fence_retries_only_contended_units_and_releases_locks() {
 
 #[tokio::test]
 async fn unique_current_period_and_full_source_witness_are_transaction_bound() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         let h = HoldingId::new("h001").unwrap();
@@ -134,6 +142,10 @@ fn actor() -> erpx_finance_server::public::FinanceActor {
 }
 #[tokio::test]
 async fn original_journal_effects_zero_and_transaction_rollback() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         for (key, delta) in [("gain-count",125), ("loss-count",-125), ("zero-count",0)] {
@@ -162,6 +174,10 @@ async fn original_journal_effects_zero_and_transaction_rollback() {
 
 #[tokio::test]
 async fn deferred_book_projection_rejects_inactive_mapping_and_rolls_back() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         sqlx::raw_sql("INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES('secondary','company','Secondary','THB','fixture',0,0); INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,created_at,updated_at) VALUES('inventory2','company','secondary','100','Inventory','asset','THB',0,0),('variance2','company','secondary','5400','Variance','expense','THB',0,0); INSERT INTO finance_book_rules(id,company_id,primary_chart_id,secondary_chart_id,effective_date,prepared_by,reason,opening_json,opening_hash,created_at) VALUES('rule','company','chart','secondary','2020-01-01','author','fixture','{}','hash',0); INSERT INTO finance_book_account_mappings(rule_id,primary_account_id,secondary_account_id) VALUES('rule','inventory','inventory2'),('rule','variance','variance2'); UPDATE finance_book_rules SET status='approved',reviewed_by='reviewer' WHERE id='rule'; SET CONSTRAINTS ALL IMMEDIATE; UPDATE finance_accounts SET status='inactive' WHERE id='variance2'").execute(p.raw()).await.unwrap();
@@ -181,6 +197,10 @@ async fn deferred_book_projection_rejects_inactive_mapping_and_rolls_back() {
 
 #[tokio::test]
 async fn approved_book_uses_mapped_accounts_and_captures_both_events() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         sqlx::raw_sql("INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES('secondary','company','Secondary','THB','fixture',0,0); INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,created_at,updated_at) VALUES('inventory2','company','secondary','100','Inventory','asset','THB',0,0),('variance2','company','secondary','5400','Variance','expense','THB',0,0); INSERT INTO finance_book_rules(id,company_id,primary_chart_id,secondary_chart_id,effective_date,prepared_by,reason,opening_json,opening_hash,created_at) VALUES('rule','company','chart','secondary','2020-01-01','author','fixture','{}','hash',0); INSERT INTO finance_book_account_mappings(rule_id,primary_account_id,secondary_account_id) VALUES('rule','inventory','inventory2'),('rule','variance','variance2'); UPDATE finance_book_rules SET status='approved',reviewed_by='reviewer' WHERE id='rule'").execute(p.raw()).await.unwrap();
@@ -201,6 +221,10 @@ async fn approved_book_uses_mapped_accounts_and_captures_both_events() {
 
 #[tokio::test]
 async fn oversized_finance_witness_is_rejected_before_transfer() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         let mut tx = p.raw().begin().await.unwrap();
@@ -219,6 +243,10 @@ async fn oversized_finance_witness_is_rejected_before_transfer() {
 
 #[tokio::test]
 async fn trigger_timestamp_tampering_is_rejected_and_rolls_back() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         sqlx::raw_sql("INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES('secondary','company','Secondary','THB','fixture',0,0); INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,created_at,updated_at) VALUES('inventory2','company','secondary','100','Inventory','asset','THB',0,0),('variance2','company','secondary','5400','Variance','expense','THB',0,0); INSERT INTO finance_book_rules(id,company_id,primary_chart_id,secondary_chart_id,effective_date,prepared_by,reason,opening_json,opening_hash,created_at) VALUES('rule','company','chart','secondary','2020-01-01','author','fixture','{}','hash',0); INSERT INTO finance_book_account_mappings(rule_id,primary_account_id,secondary_account_id) VALUES('rule','inventory','inventory2'),('rule','variance','variance2'); UPDATE finance_book_rules SET status='approved',reviewed_by='reviewer' WHERE id='rule'").execute(p.raw()).await.unwrap();
@@ -248,6 +276,10 @@ async fn trigger_timestamp_tampering_is_rejected_and_rolls_back() {
 
 #[tokio::test]
 async fn waiting_finance_lock_precedes_serializable_snapshot() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use sqlx::Connection;
     use std::time::Duration;
     fixture::with_database(3, |p| async move {
@@ -352,6 +384,10 @@ async fn current_period_ids(c: &mut sqlx::PgConnection) -> Vec<String> {
 }
 #[tokio::test]
 async fn discovery_matches_retained_images_and_reports_period_readiness() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|p|async move{
     setup(&p).await;let mut tx=p.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();lock_initial_count_finance_sources(&mut tx).await.unwrap();
     let h=HoldingId::new("h001").unwrap();let company=CompanyId::new("company").unwrap();
@@ -372,6 +408,10 @@ async fn discovery_matches_retained_images_and_reports_period_readiness() {
 
 #[tokio::test]
 async fn native_service_customer_creation_keeps_the_original_reference_delta_and_full_row() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping initial_count_finance_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::{ServiceCustomerInput, field_service_customer::*};
     fixture::with_database(2,|p|async move{
         setup(&p).await;

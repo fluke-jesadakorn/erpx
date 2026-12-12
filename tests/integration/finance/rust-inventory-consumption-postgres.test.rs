@@ -71,6 +71,10 @@ fn corpus() -> Value {
 
 #[tokio::test]
 async fn config_is_finance_base_currency_and_mapping_validation_remains_a_separate_phase() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|p|async move{setup(&p).await;let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;
  sqlx::query("INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id)VALUES('company','chart','USD','inventory','inventory','inventory','inventory','inventory','expense','inventory','inventory','inventory')").execute(&mut *tx).await.unwrap();
  let source=read(&mut tx).await;
@@ -87,6 +91,10 @@ async fn config_is_finance_base_currency_and_mapping_validation_remains_a_separa
 
 #[tokio::test]
 async fn actual_dated_rates_and_utf16_source_oracle_preserve_quote_and_exact_rounding() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |p| async move {
         setup(&p).await;
         let data = corpus();
@@ -197,12 +205,20 @@ async fn actual_dated_rates_and_utf16_source_oracle_preserve_quote_and_exact_rou
 
 #[tokio::test]
 async fn money_is_immutable_exact_and_does_not_escape_its_owner_transaction() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(1,|p|async move{setup(&p).await;let mut c=p.raw().acquire().await.unwrap();assert!(read_inventory_consumption_finance(&mut c,&holding(),&mapping(),"2026-01-01").await.is_err());let mut tx=c.begin().await.unwrap();serial(&mut tx).await;rate(&mut tx,"rate","2026-01-01","2",1).await;let source=read(&mut tx).await;let plan=prepare_consumption_stock_cost_money(&mut tx,&source,id("operational-part-owned"),101,&TestClock).await.unwrap();assert_eq!(plan.usd_units(),"51");let retained=plan.persist(&mut tx).await.unwrap();assert_eq!(retained.usd_units(),"51");retained.require_current(&mut tx).await.unwrap();tx.commit().await.unwrap();
  let mut tx=c.begin().await.unwrap();serial(&mut tx).await;denied(retained.require_current(&mut tx).await,"INVENTORY_FINANCE_SOURCE_CHANGED");let error=sqlx::query("UPDATE money_transaction_snapshots SET usd_units=0 WHERE source_id='operational-part-owned'").execute(&mut *tx).await.unwrap_err();assert_eq!(error.as_database_error().unwrap().code().as_deref(),Some("23514"));tx.rollback().await.unwrap();}).await;
 }
 
 #[tokio::test]
 async fn final_quote_source_and_real_audit_denial_roll_back_money_without_success_evidence() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|p|async move{setup(&p).await;
  let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;rate(&mut tx,"old","2026-01-01","2",1).await;let source=read(&mut tx).await;let plan=prepare_consumption_stock_cost_money(&mut tx,&source,id("operational-part-change"),100,&TestClock).await.unwrap();rate(&mut tx,"new","2026-01-01","3",2).await;denied(plan.persist(&mut tx).await,"INVENTORY_FINANCE_SOURCE_CHANGED");tx.rollback().await.unwrap();
  sqlx::raw_sql("CREATE FUNCTION deny_actual_stock_cost_audit()RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'synthetic audit failure' USING ERRCODE='23514';END$$;CREATE TRIGGER deny_actual_stock_cost_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION deny_actual_stock_cost_audit()").execute(p.raw()).await.unwrap();
@@ -212,12 +228,20 @@ async fn final_quote_source_and_real_audit_denial_roll_back_money_without_succes
 
 #[tokio::test]
 async fn utility_lock_observes_a_period_closed_before_the_first_snapshot() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(3,|p|async move{setup(&p).await;let mut writer=p.raw().begin().await.unwrap();let pid:i32=sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *writer).await.unwrap();sqlx::query("UPDATE finance_periods SET state='closed'WHERE id='period'").execute(&mut *writer).await.unwrap();let reader=p.clone();let task=tokio::spawn(async move{let mut tx=reader.raw().begin().await.unwrap();serial(&mut tx).await;let facts=read(&mut tx).await;assert!(facts.period_ids().is_empty());tx.rollback().await.unwrap();});let waiting=tokio::time::timeout(Duration::from_secs(5),async{loop{let blocked:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()AND $1=ANY(pg_blocking_pids(pid)))").bind(pid).fetch_one(p.raw()).await.unwrap();if blocked{break;}tokio::time::sleep(Duration::from_millis(10)).await;}}).await;writer.commit().await.unwrap();waiting.expect("actual Finance utility lock wait not observed");tokio::time::timeout(Duration::from_secs(10),task).await.unwrap().unwrap();}).await;
 }
 
 #[tokio::test]
 async fn scoped_resource_caps_and_late_scale_validation_reject_before_retaining_unbounded_sources()
 {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|p|async move{setup(&p).await;let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;sqlx::query("UPDATE finance_charts SET base_currency='JPY'WHERE id='chart'").execute(&mut *tx).await.unwrap();sqlx::query("UPDATE finance_accounts SET currency='JPY'").execute(&mut *tx).await.unwrap();let source=read(&mut tx).await;denied(prepare_consumption_stock_cost_money(&mut tx,&source,id("operational-part-scale"),100,&TestClock).await,"CURRENCY_SCALE_MISMATCH");tx.rollback().await.unwrap();
  let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;rate(&mut tx,"oversize","2026-01-01","2",1).await;sqlx::query("UPDATE finance_charts SET name=repeat('x',70000)WHERE id='chart'").execute(&mut *tx).await.unwrap();let source=read(&mut tx).await;source.require_posting_mapping(&mut tx).await.unwrap();sqlx::query("UPDATE finance_accounts SET name=repeat('ignored private description',1500000)").execute(&mut *tx).await.unwrap();source.require_current(&mut tx).await.unwrap();tx.rollback().await.unwrap();
  let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;sqlx::query("INSERT INTO company_fx_rates(id,company_id,currency,effective_date,currency_per_usd,confirmed_by,confirmed_at,note)SELECT 'budget-'||i,'company','THB','2026-01-01',2,'fixture',i,'irrelevant note'FROM generate_series(1,20001)i").execute(&mut *tx).await.unwrap();let source=read(&mut tx).await;denied(prepare_consumption_stock_cost_money(&mut tx,&source,id("operational-part-budget"),100,&TestClock).await,"INVENTORY_FINANCE_SOURCE_LIMIT");tx.rollback().await.unwrap();}).await;
@@ -225,6 +249,10 @@ async fn scoped_resource_caps_and_late_scale_validation_reject_before_retaining_
 
 #[tokio::test]
 async fn exact_numeric_evidence_rejects_a_one_unit_insert_mutation_beyond_f64_precision() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2,|p|async move{
   setup(&p).await;
   sqlx::raw_sql("CREATE FUNCTION mutate_stock_cost_money()RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.source_type='operational_inventory_consumption'THEN NEW.usd_units:=NEW.usd_units+1;END IF;RETURN NEW;END$$;CREATE TRIGGER mutate_stock_cost_money BEFORE INSERT ON money_transaction_snapshots FOR EACH ROW EXECUTE FUNCTION mutate_stock_cost_money()").execute(p.raw()).await.unwrap();
@@ -241,6 +269,10 @@ async fn exact_numeric_evidence_rejects_a_one_unit_insert_mutation_beyond_f64_pr
 
 #[tokio::test]
 async fn service_parts_finance_witness_checks_mapping_defaults_and_same_unit_drift() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::service_parts_posting::{
         ServicePartsPostingMapping, lock_service_parts_posting_references,
         read_service_parts_posting_references,
@@ -299,6 +331,10 @@ async fn service_parts_finance_witness_checks_mapping_defaults_and_same_unit_dri
 
 #[tokio::test]
 async fn service_parts_prerequisite_witness_preserves_original_ordered_sources_and_drift() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::service_parts_prerequisites::*;
     use sqlx::Row;
     fixture::with_database(2,|p|async move {
@@ -334,6 +370,10 @@ async fn service_parts_prerequisite_witness_preserves_original_ordered_sources_a
 
 #[tokio::test]
 async fn service_parts_prerequisite_lock_waits_before_serializable_snapshot() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::service_parts_prerequisites::*;
     use erpx_platform_runtime_server::public::postgres::{PgUnitOfWork, TransactionOptions};
     fixture::with_database(3,|p|async move {
@@ -351,6 +391,10 @@ async fn service_parts_prerequisite_lock_waits_before_serializable_snapshot() {
 
 #[tokio::test]
 async fn service_prerequisite_finance_writers_verify_insert_and_unrelated_source_drift() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::{
         service_parts_posting::{
             lock_service_parts_prerequisite_finance, read_service_parts_prerequisite_finance,
@@ -384,6 +428,10 @@ async fn service_prerequisite_finance_writers_verify_insert_and_unrelated_source
 
 #[tokio::test]
 async fn service_prerequisite_finance_ignores_unrelated_sales_defaults() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::service_parts_posting::*;
     fixture::with_database(1,|p|async move {
         setup(&p).await;let mut tx=p.raw().begin().await.unwrap();serial(&mut tx).await;
@@ -396,6 +444,10 @@ async fn service_prerequisite_finance_ignores_unrelated_sales_defaults() {
 
 #[tokio::test]
 async fn stock_master_finance_witness_and_product_money_preserve_owner_sources() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::stock_master_money::*;
     fixture::with_database(2, |p| async move {
         setup(&p).await;
@@ -516,6 +568,10 @@ async fn stock_master_finance_witness_and_product_money_preserve_owner_sources()
 
 #[tokio::test]
 async fn asset_acquisition_money_snapshots_use_acquired_date_scale_and_same_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping inventory_consumption_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::asset_acquisition_money::*;
     fixture::with_database(2, |p| async move {
         setup(&p).await;

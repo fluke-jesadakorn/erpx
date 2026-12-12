@@ -135,6 +135,10 @@ async fn decide(
 
 #[tokio::test]
 async fn schedule_resolves_the_retained_record_and_receipt() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let result = schedule(&pool, "idem-potent-key-1", "contract-active", "{}")
@@ -161,6 +165,10 @@ async fn schedule_resolves_the_retained_record_and_receipt() {
 
 #[tokio::test]
 async fn replay_on_the_same_key_returns_the_retained_result() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let first = schedule(&pool, "idem-potent-key-2", "contract-active", "{}")
@@ -182,6 +190,10 @@ async fn replay_on_the_same_key_returns_the_retained_result() {
 
 #[tokio::test]
 async fn unknown_inactive_and_stale_sources_keep_the_oracle_denial() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         assert_eq!(
@@ -229,6 +241,10 @@ async fn unknown_inactive_and_stale_sources_keep_the_oracle_denial() {
 
 #[tokio::test]
 async fn retry_reopens_the_draft_at_the_next_version() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let created = schedule(&pool, "decide-schedule-1", "contract-active", "{}")
@@ -265,6 +281,10 @@ async fn retry_reopens_the_draft_at_the_next_version() {
 
 #[tokio::test]
 async fn cancel_closes_the_draft_at_the_next_version() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let created = schedule(&pool, "decide-schedule-2", "contract-active", "{}")
@@ -283,6 +303,10 @@ async fn cancel_closes_the_draft_at_the_next_version() {
 
 #[tokio::test]
 async fn stale_closed_and_missing_decisions_keep_the_oracle_denial() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let created = schedule(&pool, "decide-schedule-3", "contract-active", "{}")
@@ -328,6 +352,10 @@ async fn stale_closed_and_missing_decisions_keep_the_oracle_denial() {
 
 #[tokio::test]
 async fn branch_scope_cannot_decide_a_company_wide_draft() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let created = schedule(&pool, "decide-schedule-4", "contract-active", "{}")
@@ -368,6 +396,10 @@ async fn branch_scope_cannot_decide_a_company_wide_draft() {
 
 #[tokio::test]
 async fn port_writes_nothing_outside_the_caller_transaction() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping due_draft_schedule_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
         let rolled_back: Result<Option<DueDraftScheduleResult>, _> =

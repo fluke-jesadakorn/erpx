@@ -79,6 +79,10 @@ fn denied<T>(result: Result<T, PgTransactionError<BusinessError>>, code: &str) {
 
 #[tokio::test]
 async fn credit_guard_matches_the_retained_exposure_formula() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales_order_credit_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -124,6 +128,10 @@ async fn credit_guard_matches_the_retained_exposure_formula() {
 
 #[tokio::test]
 async fn credit_guard_requires_the_serializable_owner_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales_order_credit_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
@@ -137,6 +145,10 @@ async fn credit_guard_requires_the_serializable_owner_unit() {
 
 #[tokio::test]
 async fn legacy_sales_approval_orders_credit_assertion_before_version_guard() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales_order_credit_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     // Invoke the actual TS application and Finance statement builder. Only the
     // statement capture is substituted; credit assertions execute against real
     // migrated PostgreSQL below, without changing production guards.
@@ -206,6 +218,10 @@ async fn legacy_sales_approval_orders_credit_assertion_before_version_guard() {
 
 #[tokio::test]
 async fn commerce_order_party_guard_matches_actual_typescript_sql() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping sales_order_credit_postgres: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     use erpx_finance_server::public::commerce_order_party_guard::{
         CommerceOrderPartyKind, lock_commerce_order_party_source,
         observe_commerce_order_party_guard,
