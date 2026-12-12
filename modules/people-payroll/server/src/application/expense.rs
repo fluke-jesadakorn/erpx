@@ -100,14 +100,30 @@ impl ExpenseStaffPort for NoExpenseStaffPort {
     }
 }
 
+/// One resolved route step: field-for-field mirror of the retained
+/// `RouteStepFact` (`expense_route.rs`). `label()` is the stage the
+/// retained v2 stage machine records (stage, else authority).
 #[derive(Clone, Debug, Default)]
 pub struct ExpenseRouteStep {
-    pub stage: String,
+    pub user_id: String,
+    pub authority: String,
+    pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
+    pub stage: Option<String>,
+    pub snapshot: Option<Value>,
+}
+
+impl ExpenseRouteStep {
+    pub fn label(&self) -> String {
+        self.stage.clone().unwrap_or_else(|| self.authority.clone())
+    }
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct ExpenseRoute {
     pub steps: Vec<ExpenseRouteStep>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
     pub blocked_reason: Option<String>,
 }
 
@@ -162,7 +178,10 @@ pub struct ExpenseApprovalView {
 
 /// Workflow-owned approval instance/decision/payer port. The implementation
 /// writes and re-reads Workflow rows inside the caller's transaction; the
-/// default fails closed for every mutation and for the payer set.
+/// default fails closed for every mutation and for the payer set. Every
+/// method carries the sealed actor (company/user/assignment/role) and the
+/// command clock, mirroring the leave application port 1:1 — Workflow owner
+/// calls cannot be made from record id alone.
 pub trait ExpenseApprovalPort: Send {
     #[allow(clippy::too_many_arguments)]
     fn open<'a>(
@@ -174,6 +193,8 @@ pub trait ExpenseApprovalPort: Send {
         requester: &'a str,
         route: &'a ExpenseRoute,
         version: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, ExpenseApprovalInstance, BusinessError>;
 
     #[allow(clippy::too_many_arguments)]
@@ -187,6 +208,8 @@ pub trait ExpenseApprovalPort: Send {
         note: &'a str,
         expected_version: i64,
         override_decision: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, ExpenseApprovalDecision, BusinessError>;
 
     #[allow(clippy::too_many_arguments)]
@@ -200,8 +223,11 @@ pub trait ExpenseApprovalPort: Send {
         note: &'a str,
         expected_version: i64,
         override_decision: bool,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, (), BusinessError>;
 
+    #[allow(clippy::too_many_arguments)]
     fn close<'a>(
         &'a mut self,
         unit: Option<&'a mut PgConnection>,
@@ -210,6 +236,8 @@ pub trait ExpenseApprovalPort: Send {
         record_id: &'a str,
         reason: &'a str,
         expected_version: i64,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, (), BusinessError>;
 
     /// Read-only current approval view. `None` means composition has not
@@ -220,6 +248,7 @@ pub trait ExpenseApprovalPort: Send {
         record_type: &'a str,
         record_id: &'a str,
         actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, Option<ExpenseApprovalView>, BusinessError>;
 
     /// Current independent Treasury payers for an approved claim.
@@ -228,6 +257,8 @@ pub trait ExpenseApprovalPort: Send {
         unit: Option<&'a mut PgConnection>,
         company_id: &'a str,
         record_id: &'a str,
+        actor: &'a WorkforceCommandActor,
+        now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, Vec<String>, BusinessError>;
 }
 
@@ -243,6 +274,8 @@ impl ExpenseApprovalPort for NoExpenseApprovalPort {
         _requester: &'a str,
         _route: &'a ExpenseRoute,
         _version: i64,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, ExpenseApprovalInstance, BusinessError> {
         Box::pin(async { Err(expense_approval_port_unavailable()) })
     }
@@ -257,6 +290,8 @@ impl ExpenseApprovalPort for NoExpenseApprovalPort {
         _note: &'a str,
         _expected_version: i64,
         _override_decision: bool,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, ExpenseApprovalDecision, BusinessError> {
         Box::pin(async { Err(expense_approval_port_unavailable()) })
     }
@@ -271,6 +306,8 @@ impl ExpenseApprovalPort for NoExpenseApprovalPort {
         _note: &'a str,
         _expected_version: i64,
         _override_decision: bool,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, (), BusinessError> {
         Box::pin(async { Err(expense_approval_port_unavailable()) })
     }
@@ -283,6 +320,8 @@ impl ExpenseApprovalPort for NoExpenseApprovalPort {
         _record_id: &'a str,
         _reason: &'a str,
         _expected_version: i64,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, (), BusinessError> {
         Box::pin(async { Err(expense_approval_port_unavailable()) })
     }
@@ -293,6 +332,7 @@ impl ExpenseApprovalPort for NoExpenseApprovalPort {
         _record_type: &'a str,
         _record_id: &'a str,
         _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, Option<ExpenseApprovalView>, BusinessError> {
         Box::pin(async { Ok(None) })
     }
@@ -302,6 +342,8 @@ impl ExpenseApprovalPort for NoExpenseApprovalPort {
         _unit: Option<&'a mut PgConnection>,
         _company_id: &'a str,
         _record_id: &'a str,
+        _actor: &'a WorkforceCommandActor,
+        _now: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, Vec<String>, BusinessError> {
         Box::pin(async { Err(expense_approval_port_unavailable()) })
     }
@@ -1325,11 +1367,12 @@ where
     let Some(first_stage) = resolved_route.steps.first() else {
         return Err(route_required().into());
     };
+    let first_label = first_stage.label();
     let version = input.expected_version + 1;
     let result = ExpenseWriteResult {
         id: id.to_owned(),
         status: "in_review".to_owned(),
-        stage: Some(first_stage.stage.clone()),
+        stage: Some(first_label.clone()),
         version,
     };
     let text = result_json(&result)?;
@@ -1342,7 +1385,7 @@ where
             version,
             request_hash: &request_hash,
             result: &text,
-            state: &first_stage.stage,
+            state: &first_label,
             now: now.get(),
         })
         .await?;
@@ -1355,6 +1398,8 @@ where
             &staff_facts.person_id,
             &resolved_route,
             version,
+            actor,
+            now,
         )
         .await?;
     repository
@@ -1366,7 +1411,7 @@ where
             engagement_id: &staff_facts.engagement_id,
             branch_id: staff_facts.branch_id.as_deref(),
             department_id: staff_facts.department_id.as_deref(),
-            stage: &first_stage.stage,
+            stage: &first_label,
             expected_version: input.expected_version,
             now: now.get(),
         })
@@ -1458,6 +1503,8 @@ where
             &input.reason,
             input.expected_version,
             input.override_decision,
+            actor,
+            now,
         )
         .await?;
     let plan = plan_decision(
@@ -1498,6 +1545,8 @@ where
             &input.reason,
             input.expected_version,
             input.override_decision,
+            actor,
+            now,
         )
         .await?;
     repository
@@ -1589,6 +1638,8 @@ where
             id,
             &input.reason,
             input.expected_version,
+            actor,
+            now,
         )
         .await?;
     repository
@@ -1648,6 +1699,7 @@ where
             EXPENSE_APPROVAL_RECORD_TYPE,
             id,
             actor,
+            now,
         )
         .await?
         .unwrap_or_default();
@@ -1954,7 +2006,7 @@ where
         .await?
         .ok_or_else(expense_not_found)?;
     let payers = approval
-        .payers(repository.connection(), actor.company_id.as_str(), id)
+        .payers(repository.connection(), actor.company_id.as_str(), id, actor, now)
         .await?;
     plan_payment_prepare(actor, &input, &row, &payers)?;
     let draft_id = format!("expense-payment-{}", key.as_str());
@@ -2039,6 +2091,8 @@ where
             repository.connection(),
             actor.company_id.as_str(),
             expense_id,
+            actor,
+            now,
         )
         .await?;
     let plan: ExpensePaymentPlan = plan_payment_save(
@@ -2149,6 +2203,8 @@ where
             repository.connection(),
             actor.company_id.as_str(),
             &expense.id,
+            actor,
+            now,
         )
         .await?;
     let plan: ExpensePaymentPlan = plan_payment_confirm(
@@ -2265,6 +2321,8 @@ where
             repository.connection(),
             actor.company_id.as_str(),
             expense_id,
+            actor,
+            now,
         )
         .await?;
     plan_payment_cancellation(actor, &input, &draft, &expense, &payers)?;
@@ -2551,6 +2609,7 @@ where
             EXPENSE_APPROVAL_RECORD_TYPE,
             id,
             actor,
+            now,
         )
         .await?
         .unwrap_or_default();

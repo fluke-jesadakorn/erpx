@@ -12,6 +12,7 @@
 //! are supplied by composition as ports.
 
 mod application;
+mod bridges;
 mod command;
 mod cross_ports;
 mod domain;
@@ -34,6 +35,12 @@ pub use domain::{
     not_found, origin_forbidden, payment_changed, person_not_found, receipt_missing_message,
     ts_permitted_actions, unavailable, valid_id, valid_segment, valid_slug,
     validate_preview_input, vbool, vnum, vstr,
+};
+pub use bridges::{
+    ExpenseApprovalOpenStep, ExpenseEvidenceRemovePort, ExpenseEvidenceRemoveRequest,
+    ExpenseWorkflowApprovalPort, ExpenseWorkflowCloseRequest, ExpenseWorkflowDecisionOutcome,
+    ExpenseWorkflowOpenRequest, ExpenseWorkflowPrepareRequest, NoExpenseEvidenceRemovePort,
+    NoExpenseWorkflowApprovalPort, PgExpenseApprovalBridge, PgExpenseEvidenceBridge,
 };
 pub use command::{
     ExpenseActorResolver, PgExpenseCommandPort, PgExpenseCommandPortDefault,

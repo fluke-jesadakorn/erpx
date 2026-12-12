@@ -495,9 +495,11 @@ impl Default for FakeRoute {
     fn default() -> Self {
         Self(ExpenseRoute {
             steps: vec![ExpenseRouteStep {
-                stage: "department_approval".into(),
+                stage: Some("department_approval".into()),
+                ..Default::default()
             }],
             blocked_reason: None,
+            ..Default::default()
         })
     }
 }
@@ -551,6 +553,8 @@ impl ExpenseApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a ExpenseRoute,
         _: i64,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, ExpenseApprovalInstance, BusinessError> {
         Box::pin(async move {
             self.opens += 1;
@@ -569,6 +573,8 @@ impl ExpenseApprovalPort for FakeApproval {
         _: &'a str,
         _: i64,
         _: bool,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, ExpenseApprovalDecision, BusinessError> {
         Box::pin(async move {
             Ok(ExpenseApprovalDecision {
@@ -588,6 +594,8 @@ impl ExpenseApprovalPort for FakeApproval {
         _: &'a str,
         _: i64,
         _: bool,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, (), BusinessError> {
         Box::pin(async move {
             self.decisions += 1;
@@ -602,6 +610,8 @@ impl ExpenseApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a str,
         _: i64,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, (), BusinessError> {
         Box::pin(async move {
             self.closes += 1;
@@ -614,6 +624,7 @@ impl ExpenseApprovalPort for FakeApproval {
         _: &'a str,
         _: &'a str,
         _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, Option<ExpenseApprovalView>, BusinessError> {
         Box::pin(async move {
             Ok(Some(ExpenseApprovalView {
@@ -629,6 +640,8 @@ impl ExpenseApprovalPort for FakeApproval {
         _: Option<&'a mut PgConnection>,
         _: &'a str,
         _: &'a str,
+        _: &'a WorkforceCommandActor,
+        _: TimestampMillis,
     ) -> ExpenseCommandFuture<'a, Vec<String>, BusinessError> {
         Box::pin(async move { Ok(self.payers.clone()) })
     }
@@ -957,9 +970,11 @@ async fn submit_requires_owner_setup_receipt_and_route() {
     let mut repo = FakeRepo::with_row(row());
     let blocked = FakeRoute(ExpenseRoute {
         steps: vec![ExpenseRouteStep {
-            stage: "department_approval".into(),
+            stage: Some("department_approval".into()),
+            ..Default::default()
         }],
         blocked_reason: Some("No independent reviewer".into()),
+        ..Default::default()
     });
     let error = submit_expense(
         &actor(),

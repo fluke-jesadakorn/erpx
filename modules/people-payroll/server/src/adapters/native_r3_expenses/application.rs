@@ -9,6 +9,7 @@ use super::domain::{
     current_ai_proposal, expense_locked, is_incomplete_document, may_edit_value,
     person_not_found, unavailable, validate_preview_input, vstr,
 };
+use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Value, json};
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -168,10 +169,15 @@ pub struct ExpenseCrossPorts {
 
 /// All POST command branches of the catch-all route. Writes stay with the
 /// retired TypeScript handlers; composition backs this port with them. The
-/// key is the validated Idempotency-Key.
+/// key is the validated Idempotency-Key. `host`/`headers` travel with the
+/// call (the leave backend trait shape) so composition can resolve sealed
+/// Account authority over the authorizer connection; the pool-owning
+/// `PgExpenseCommandPort` ignores them and uses its resolver instead.
 pub trait ExpenseCommandPort: Send + Sync {
     fn execute<'a>(
         &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
         actor: &'a ExpenseActor,
         path: &'a ExpensePath,
         body: &'a Value,

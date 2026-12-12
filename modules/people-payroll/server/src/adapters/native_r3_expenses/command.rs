@@ -226,9 +226,16 @@ impl app::ExpenseRoutePort for PgExpenseCommandRoute {
                     .steps
                     .into_iter()
                     .map(|step| app::ExpenseRouteStep {
-                        stage: step.stage.unwrap_or_else(|| step.authority.clone()),
+                        user_id: step.user_id,
+                        authority: step.authority,
+                        candidate_user_ids: step.candidate_user_ids,
+                        required_role: step.required_role,
+                        stage: step.stage,
+                        snapshot: step.snapshot,
                     })
                     .collect(),
+                branch_id: route.scope.branch_id,
+                department_id: route.scope.department_id,
                 blocked_reason: route.blocked_reason,
             })
         })
@@ -302,56 +309,64 @@ fn write_json<T: serde::Serialize>(result: T) -> Result<Value, BusinessError> {
     serde_json::to_value(result).map_err(|_| invalid())
 }
 
-impl<A, E, T> ExpenseCommandPort for PgExpenseCommandPort<A, E, T>
+impl<A, E, T> PgExpenseCommandPort<A, E, T>
 where
     A: app::ExpenseApprovalPort + 'static,
     E: app::ExpenseEvidencePort + 'static,
     T: app::ExpenseSettlementPort + 'static,
 {
-    fn execute<'a>(
-        &'a self,
-        actor: &'a ExpenseActor,
-        path: &'a ExpensePath,
-        body: &'a Value,
-        key: &'a str,
-    ) -> OwnerFuture<'a, Value> {
-        let actor = actor.clone();
-        let path = path.clone();
-        let body = body.clone();
-        let key = key.to_owned();
-        let pool = self.pool.clone();
-        let resolve_actor = self.resolve_actor.clone();
-        let approval = self.approval.clone();
-        let evidence = self.evidence.clone();
-        let settlement = self.settlement.clone();
-        Box::pin(async move {
-            // AI request is diverted to `ExpenseAiPort` by the router
-            // and AI status is a GET read; neither is a command.
-            if matches!(path, ExpensePath::AiStatus(_) | ExpensePath::RequestAi(_)) {
-                return Err(not_found());
-            }
-            let now = TimestampMillis::new(now_ms());
-            let workforce = resolve_actor(&actor, now.get())?;
-            let command_key = CommandKey::new(key)?;
-            let unit = PgUnitOfWork::new(pool);
-            business(
-                unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
-                    let workforce = workforce.clone();
-                    let path = path.clone();
-                    let body = body.clone();
-                    let command_key = command_key.clone();
-                    let approval = approval.clone();
-                    let evidence = evidence.clone();
-                    let settlement = settlement.clone();
-                    Box::pin(async move {
-                        use app::ExpenseCommandRepository as _;
-                        let mut repo = PgExpenseCommand::new(connection, &workforce);
-                        let mut staff = PgExpenseCommandStaff::new();
-                        let mut route = PgExpenseCommandRoute::new();
-                        let mut approval_port = approval();
-                        let mut evidence_port = evidence();
-                        let mut settlement_port = settlement();
-                        let value = match &path {
+    /// Command on a caller-owned connection with a sealed actor already
+    /// resolved by composition (the authorizer path; the leave
+    /// `command_on` twin). The caller owns the serializable transaction.
+    pub async fn execute_on(
+        &self,
+        connection: &mut PgConnection,
+        workforce: &WorkforceCommandActor,
+        path: &ExpensePath,
+        body: &Value,
+        key: &str,
+    ) -> Result<Value, BusinessError> {
+        business(
+            Self::run_on(
+                &self.approval,
+                &self.evidence,
+                &self.settlement,
+                connection,
+                workforce,
+                path,
+                body,
+                key,
+            )
+            .await,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run_on(
+        approval: &Arc<dyn Fn() -> A + Send + Sync>,
+        evidence: &Arc<dyn Fn() -> E + Send + Sync>,
+        settlement: &Arc<dyn Fn() -> T + Send + Sync>,
+        connection: &mut PgConnection,
+        workforce: &WorkforceCommandActor,
+        path: &ExpensePath,
+        body: &Value,
+        key: &str,
+    ) -> Result<Value, PgTransactionError<BusinessError>> {
+        // AI request is diverted to `ExpenseAiPort` by the router
+        // and AI status is a GET read; neither is a command.
+        if matches!(path, ExpensePath::AiStatus(_) | ExpensePath::RequestAi(_)) {
+            return Err(not_found().into());
+        }
+        let now = TimestampMillis::new(now_ms());
+        let command_key = CommandKey::new(key)?;
+        use app::ExpenseCommandRepository as _;
+        let mut repo = PgExpenseCommand::new(connection, workforce);
+        let mut staff = PgExpenseCommandStaff::new();
+        let mut route = PgExpenseCommandRoute::new();
+        let mut approval_port = approval();
+        let mut evidence_port = evidence();
+        let mut settlement_port = settlement();
+        let value = match path {
                             ExpensePath::Root => write_json(
                                 app::save_expense(
                                     &workforce,
@@ -575,10 +590,69 @@ where
                             ExpensePath::AiStatus(_) | ExpensePath::RequestAi(_) => {
                                 return Err(not_found().into());
                             }
-                        };
-                        Ok(value)
-                    })
-                })
+        };
+        Ok(value)
+    }
+}
+
+impl<A, E, T> ExpenseCommandPort for PgExpenseCommandPort<A, E, T>
+where
+    A: app::ExpenseApprovalPort + 'static,
+    E: app::ExpenseEvidencePort + 'static,
+    T: app::ExpenseSettlementPort + 'static,
+{
+    /// Pool-owning path: the resolver mints the sealed actor from the
+    /// header actor, then the command runs in its own serializable
+    /// unit. `host`/`headers` are unused here (the authorizer-backed
+    /// composition wrapper calls `execute_on` instead).
+    fn execute<'a>(
+        &'a self,
+        _host: &'a str,
+        _headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        actor: &'a ExpenseActor,
+        path: &'a ExpensePath,
+        body: &'a Value,
+        key: &'a str,
+    ) -> OwnerFuture<'a, Value> {
+        let actor = actor.clone();
+        let path = path.clone();
+        let body = body.clone();
+        let key = key.to_owned();
+        let pool = self.pool.clone();
+        let resolve_actor = self.resolve_actor.clone();
+        let approval = self.approval.clone();
+        let evidence = self.evidence.clone();
+        let settlement = self.settlement.clone();
+        Box::pin(async move {
+            let now = TimestampMillis::new(now_ms());
+            let workforce = resolve_actor(&actor, now.get())?;
+            let unit = PgUnitOfWork::new(pool);
+            business(
+                unit.run::<_, BusinessError, _>(
+                    TransactionOptions::default(),
+                    move |connection| {
+                        let workforce = workforce.clone();
+                        let path = path.clone();
+                        let body = body.clone();
+                        let key = key.clone();
+                        let approval = approval.clone();
+                        let evidence = evidence.clone();
+                        let settlement = settlement.clone();
+                        Box::pin(async move {
+                            PgExpenseCommandPort::<A, E, T>::run_on(
+                                &approval,
+                                &evidence,
+                                &settlement,
+                                connection,
+                                &workforce,
+                                &path,
+                                &body,
+                                &key,
+                            )
+                            .await
+                        })
+                    },
+                )
                 .await,
             )
         })

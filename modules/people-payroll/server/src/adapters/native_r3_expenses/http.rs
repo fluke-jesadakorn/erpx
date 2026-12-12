@@ -121,6 +121,16 @@ fn actor(headers: &HeaderMap) -> Result<ExpenseActor, BusinessError> {
     })
 }
 
+/// The exact request Host for the sealed-authority command path
+/// (same parse `target` performs; the command port receives it with
+/// the headers so composition never re-derives it from the URI).
+fn host_of(headers: &HeaderMap) -> Result<String, BusinessError> {
+    unique(headers, header::HOST)?
+        .filter(|v| !v.is_empty() && v.len() <= 253)
+        .map(str::to_owned)
+        .ok_or_else(not_found)
+}
+
 fn target<'a>(
     state: &'a AppState,
     headers: &HeaderMap,
@@ -270,9 +280,13 @@ async fn root_post(
         let ports = target(&state, &headers, &slug, true)?;
         let who = actor(&headers)?;
         let key = key(&headers)?;
+        let host = host_of(&headers)?;
         let payload = body(request).await?;
         let path = ExpensePath::Root;
-        let data = ports.commands.execute(&who, &path, &payload, &key).await?;
+        let data = ports
+            .commands
+            .execute(&host, &headers, &who, &path, &payload, &key)
+            .await?;
         Ok::<_, BusinessError>(data)
     }
     .await;
@@ -329,11 +343,15 @@ async fn path_post(
         if parsed == ExpensePath::Root {
             return Err(not_found());
         }
+        let host = host_of(&headers)?;
         let payload = body(request).await?;
         let data = if let ExpensePath::RequestAi(id) = &parsed {
             ports.ai.request(&who, id, &payload, &key).await?
         } else {
-            ports.commands.execute(&who, &parsed, &payload, &key).await?
+            ports
+                .commands
+                .execute(&host, &headers, &who, &parsed, &payload, &key)
+                .await?
         };
         Ok::<_, BusinessError>(data)
     }
@@ -491,7 +509,7 @@ mod tests {
 
     probe!(OptionsProbe: ExpenseOptionsPort::fn options<'a>(&'a self, _: &'a ExpenseActor));
     probe!(PreviewProbe: ExpensePreviewPort::fn preview<'a>(&'a self, _: &'a ExpenseActor, _: &'a Value, _: Option<&'a str>));
-    probe!(CommandProbe: ExpenseCommandPort::fn execute<'a>(&'a self, _: &'a ExpenseActor, _: &'a ExpensePath, _: &'a Value, _: &'a str));
+    probe!(CommandProbe: ExpenseCommandPort::fn execute<'a>(&'a self, _: &'a str, _: &'a HeaderMap, _: &'a ExpenseActor, _: &'a ExpensePath, _: &'a Value, _: &'a str));
     struct AiProbe;
     impl ExpenseAiPort for AiProbe {
         fn status<'a>(&'a self, _: &'a ExpenseActor, _: &'a str, _: Option<&'a str>) -> OwnerFuture<'a, Value> {
