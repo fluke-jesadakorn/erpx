@@ -341,7 +341,7 @@ impl HoldingWorkSourcePreparation for SelectedActualsReadSources {
     }
 }
 
-fn project_actuals_purchase_mode() -> Result<PackageEnforcementMode, BusinessError> {
+pub(crate) fn project_actuals_purchase_mode() -> Result<PackageEnforcementMode, BusinessError> {
     let mode = match std::env::var("ERPX_PROJECTS_PACKAGE_ENFORCEMENT").as_deref() {
         Ok("disabled") | Err(std::env::VarError::NotPresent) => PackageEnforcementMode::Disabled,
         Ok("shadow") => PackageEnforcementMode::Shadow,

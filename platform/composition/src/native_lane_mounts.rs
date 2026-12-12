@@ -438,7 +438,16 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_LEGAL_LANE26_INVALID")?,
     );
 
-    // Projects lane 27: actuals list.
+    // Projects lane 27: actuals list. The visible reads enforce the
+    // mode-aware `projects.wbs` retained-history gate in the owner reader,
+    // so the mount binds each Holding id, the shared catalogue and the
+    // resolved purchase mode.
+    let projects_catalogue = Arc::new(
+        erpx_commercial_server::public::purchases::current_package_catalogue()
+            .map_err(|_| "PRIVATE_API_PROJECTS_LANE27_INVALID")?,
+    );
+    let projects_purchase_mode = crate::projects::project_actuals_purchase_mode()
+        .map_err(|_| "PRIVATE_API_PROJECTS_LANE27_INVALID")?;
     router = router.merge(
         erpx_projects_server::public::native_lane_27::router_for_holdings(
             config
@@ -450,11 +459,14 @@ pub fn mount(
                         erpx_projects_server::public::native_lane_27::LaneTarget {
                             host: holding.host.clone(),
                             holding_slug: holding.registration.slug.clone(),
+                            holding_id: holding.registration.holding_id.clone(),
                         },
                         pools[i + 1].clone(),
                     )
                 })
                 .collect(),
+            projects_catalogue,
+            projects_purchase_mode,
         )
         .map_err(|_| "PRIVATE_API_PROJECTS_LANE27_INVALID")?,
     );

@@ -7168,6 +7168,10 @@ async fn assemble_checked(
                         backend: Arc::new(crate::project_read::ProjectReadBackend::new(
                             pools[i + 1].clone(),
                             Arc::new(SharedClock(clock.clone())),
+                            holding.registration.holding_id.clone(),
+                            catalogue.clone(),
+                            crate::projects::project_actuals_purchase_mode()
+                                .map_err(|_| "PRIVATE_API_PROJECTS_CONFIGURATION_INVALID")?,
                         )),
                     },
                 );
