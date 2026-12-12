@@ -8,7 +8,9 @@
 //! candidate equal to `key` reduces to `matches && ordinal-in-range
 //! && duration-in-range`. DST-gap validity of the key itself is not
 //! decided here (the caller validates it against PostgreSQL
-//! `AT TIME ZONE`); full series expansion is Slice 3 work.
+//! `AT TIME ZONE`); the Slice 3 future-split ordinal below counts
+//! matching dates with the same pure predicates (DST-gap occurrence
+//! skipping under Intl is the accepted Slice 2 conversion deviation).
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +26,27 @@ pub enum RecurrenceEndKind {
     Never,
     Count,
     Until,
+}
+
+impl RecurrenceFrequency {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RecurrenceFrequency::Daily => "daily",
+            RecurrenceFrequency::Weekly => "weekly",
+            RecurrenceFrequency::Monthly => "monthly",
+            RecurrenceFrequency::Yearly => "yearly",
+        }
+    }
+}
+
+impl RecurrenceEndKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RecurrenceEndKind::Never => "never",
+            RecurrenceEndKind::Count => "count",
+            RecurrenceEndKind::Until => "until",
+        }
+    }
 }
 
 /// The `ruleFrom(row)` shape of `calendar/commands.ts`.
@@ -77,7 +100,7 @@ impl RecurrenceRule {
 
 /// Days since 1970-01-01 (Hinnant `days_from_civil`, the inverse of
 /// the `civil_from_days` the application already uses).
-fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let yoe = year.rem_euclid(400);
@@ -243,7 +266,7 @@ pub fn occurrence_key_matches(
         return false;
     }
     let delta = candidate.days - start.days;
-    if delta < 0 || delta >= MAX_EXAMINED_DAYS {
+    if !(0..MAX_EXAMINED_DAYS).contains(&delta) {
         return false;
     }
     if rule.end_kind == RecurrenceEndKind::Until
@@ -253,14 +276,7 @@ pub fn occurrence_key_matches(
         return false;
     }
     let (start_year, start_month, start_day) = civil_from_days(start.days);
-    if !date_matches_days(
-        candidate.days,
-        start.days,
-        start_year,
-        start_month,
-        start_day,
-        rule,
-    ) {
+    if !date_matches(&key[0..10], &start_local[0..10], rule) {
         return false;
     }
     // Ordinal of the candidate among matching dates from the series
@@ -282,6 +298,70 @@ pub fn occurrence_key_matches(
         day += 1;
     }
     true
+}
+
+/// The Slice 3 `appointment.reschedule` future-split ordinal: how
+/// many occurrences `expandCalendarSeries(start, end, rule,
+/// window=[series_start, instant(key)+1ms), limit=1000)` returns,
+/// for a candidate at the series start time-of-day. Returns `None`
+/// when `key` is not an in-range occurrence (the caller then mirrors
+/// TS expanding an empty window), and caps the count at the TS
+/// limit of 1000.
+pub fn occurrence_ordinal(
+    start_local: &str,
+    end_local: &str,
+    rule: &RecurrenceRule,
+    key: &str,
+) -> Option<i64> {
+    let (Some(start), Some(end), Some(candidate)) = (
+        parse_local(start_local),
+        parse_local(end_local),
+        parse_local(key),
+    ) else {
+        return None;
+    };
+    let duration = (end.days - start.days) * 1440 + (end.minutes - start.minutes);
+    if duration <= 0 || duration > 31 * 1440 || candidate.minutes != start.minutes {
+        return None;
+    }
+    let delta = candidate.days - start.days;
+    if !(0..MAX_EXAMINED_DAYS).contains(&delta) {
+        return None;
+    }
+    if rule.end_kind == RecurrenceEndKind::Until
+        && let Some(until) = rule.until_date.as_deref()
+        && &key[0..10] > until
+    {
+        return None;
+    }
+    let (start_year, start_month, start_day) = civil_from_days(start.days);
+    let mut ordinal = 0i64;
+    let mut day = start.days;
+    while day <= candidate.days {
+        if date_matches_days(day, start.days, start_year, start_month, start_day, rule) {
+            ordinal += 1;
+            if ordinal >= 1000 {
+                return Some(1000);
+            }
+            if rule.end_kind == RecurrenceEndKind::Count
+                && let Some(count) = rule.occurrence_count
+                && count != 0
+                && ordinal > count
+            {
+                return None;
+            }
+        }
+        day += 1;
+    }
+    let is_candidate = date_matches_days(
+        candidate.days,
+        start.days,
+        start_year,
+        start_month,
+        start_day,
+        rule,
+    );
+    is_candidate.then_some(ordinal)
 }
 
 #[cfg(test)]
@@ -607,6 +687,76 @@ mod tests {
         assert_eq!(
             RecurrenceRule::from_series_row(&empty).map(|rule| rule.weekdays),
             Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn ordinal_counts_occurrences_through_the_candidate() {
+        let counted = rule(
+            RecurrenceFrequency::Daily,
+            1,
+            Vec::new(),
+            RecurrenceEndKind::Count,
+            Some(10),
+            None,
+        );
+        assert_eq!(
+            occurrence_ordinal(
+                "2026-01-01T09:00",
+                "2026-01-01T10:00",
+                &counted,
+                "2026-01-01T09:00"
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            occurrence_ordinal(
+                "2026-01-01T09:00",
+                "2026-01-01T10:00",
+                &counted,
+                "2026-01-04T09:00"
+            ),
+            Some(4)
+        );
+        // A non-matching candidate and a count-exceeded candidate
+        // expand to nothing at that key.
+        let every_other = daily(2);
+        assert_eq!(
+            occurrence_ordinal(
+                "2026-01-01T09:00",
+                "2026-01-01T10:00",
+                &every_other,
+                "2026-01-02T09:00"
+            ),
+            None
+        );
+        let two_only = rule(
+            RecurrenceFrequency::Daily,
+            1,
+            Vec::new(),
+            RecurrenceEndKind::Count,
+            Some(2),
+            None,
+        );
+        assert_eq!(
+            occurrence_ordinal(
+                "2026-01-01T09:00",
+                "2026-01-01T10:00",
+                &two_only,
+                "2026-01-03T09:00"
+            ),
+            None
+        );
+        // The retained expansion limit caps the count at 1000.
+        let never = daily(1);
+        assert_eq!(
+            occurrence_ordinal(
+                "2026-01-01T09:00",
+                "2026-01-01T10:00",
+                &never,
+                "2028-09-27T09:00"
+            ),
+            Some(1000)
         );
     }
 

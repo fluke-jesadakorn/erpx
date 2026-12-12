@@ -1,8 +1,9 @@
 //! Native HTTP write ingress for the workplace calendar: Slice 1
 //! announcement commands (`announcement.save`,
-//! `announcement.reschedule`, `announcement.status`) and Slice 2
+//! `announcement.reschedule`, `announcement.status`), Slice 2
 //! invitation responses (`appointment.respond`,
-//! `appointment.reminder.set`).
+//! `appointment.reminder.set`) and Slice 3 appointment lifecycle
+//! (`appointment.save`, `appointment.reschedule`, `appointment.status`).
 //!
 //! Mirrors the retained Next POST contract in the workplace calendar
 //! handlers (`calendar/route.ts` POST and `calendar/[...path]/route.ts`
@@ -17,12 +18,13 @@
 //! catch-all 404 for any other POST subpath (the TypeScript
 //! `[...path]` handler answers that 404 before delegating). The
 //! task and shift subpaths and the bare `POST …/calendar` stay on
-//! TypeScript, as do `appointment.save/reschedule/status` (Slice 3):
-//! the gateway templates in `scripts/local/native-api-paths.json`
-//! are the real switch, and a template for an uncovered subpath must
-//! never be routed here. Slice 2 registers the appointments route
-//! behind the existing bare-route TypeScript handler without any
-//! template flip.
+//! TypeScript: the gateway templates in
+//! `scripts/local/native-api-paths.json` are the real switch, and a
+//! template for an uncovered subpath must never be routed here.
+//! Slices 2–3 register the appointments route behind the existing
+//! bare-route TypeScript handler without any template flip; the
+//! single `{POST, calendar/appointments}` flip lands only after
+//! Slice 3 (W24 §5–6).
 //!
 //! The composition backend resolves the actor, opens the Holding
 //! serializable unit and runs the manual purchase boundary; this
@@ -234,9 +236,9 @@ pub async fn write_announcements(
     write_calendar_post(state, slug, request, "announcement.").await
 }
 
-/// Slice 2 invitation responses. `appointment.save`, `reschedule`
-/// and `status` pass this prefix guard and fail the domain parse
-/// with the same 422 `INVALID_CALENDAR_ACTION` until Slice 3.
+/// Slice 2 invitation responses and Slice 3 lifecycle commands.
+/// Actions outside the admitted set pass this prefix guard and fail
+/// the domain parse with the same 422 classes as retained.
 pub async fn write_appointments(
     State(state): State<Arc<CalendarPostState>>,
     Path(slug): Path<String>,
@@ -421,6 +423,9 @@ mod tests {
         assert!(!CalendarProduct::People.allows_action(Some("announcement.save")));
         assert!(!CalendarProduct::People.allows_action(Some("appointment.respond")));
         assert!(!CalendarProduct::People.allows_action(Some("appointment.reminder.set")));
+        assert!(!CalendarProduct::People.allows_action(Some("appointment.save")));
+        assert!(!CalendarProduct::People.allows_action(Some("appointment.reschedule")));
+        assert!(!CalendarProduct::People.allows_action(Some("appointment.status")));
         assert!(!CalendarProduct::People.allows_action(None));
         assert!(CalendarProduct::Other.allows_action(None));
         assert!(CalendarProduct::Other.allows_action(Some("announcement.save")));
@@ -489,6 +494,21 @@ mod tests {
                 "key-1004",
                 "appointment.reminder.set:key-1004",
             ),
+            (
+                r#"{"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00"}"#,
+                "key-1011",
+                "appointment.save:key-1011",
+            ),
+            (
+                r#"{"action":"appointment.reschedule","id":"appt-1","expectedVersion":1,"startLocal":"2026-12-02T09:00","endLocal":"2026-12-02T10:00","timezone":"Asia/Bangkok"}"#,
+                "key-1012",
+                "appointment.reschedule:key-1012",
+            ),
+            (
+                r#"{"action":"appointment.status","id":"appt-1","expectedVersion":1,"status":"cancelled"}"#,
+                "key-1013",
+                "appointment.status:key-1013",
+            ),
         ] {
             let response = write_appointments(
                 State(state.clone()),
@@ -505,15 +525,12 @@ mod tests {
             assert_eq!(value["data"]["id"], "ann-1", "{payload}");
             assert_eq!(backend.writes.lock().unwrap().last().unwrap().0, label);
         }
-        // Wrong-prefix actions fail at the prefix guard, and the
-        // not-yet-native lifecycle actions fail at the domain parse;
-        // the backend is untouched either way.
+        // Wrong-prefix actions fail at the prefix guard; the backend
+        // is untouched. Bare lifecycle payloads pass the prefix guard
+        // and fail domain member validation instead (Slice 3).
         for payload in [
             r#"{"action":"announcement.status","id":"ann-1","expectedVersion":1,"status":"published"}"#,
             r#"{"action":"task.plan"}"#,
-            r#"{"action":"appointment.save"}"#,
-            r#"{"action":"appointment.reschedule"}"#,
-            r#"{"action":"appointment.status"}"#,
         ] {
             let (status, value) = body(
                 write_appointments(
@@ -530,7 +547,24 @@ mod tests {
                 "{payload}"
             );
         }
-        assert_eq!(backend.writes.lock().unwrap().len(), 4);
+        for payload in [
+            r#"{"action":"appointment.save"}"#,
+            r#"{"action":"appointment.reschedule"}"#,
+            r#"{"action":"appointment.status"}"#,
+        ] {
+            let (status, value) = body(
+                write_appointments(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(payload, Some("key-1005")),
+                )
+                .await,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{payload}");
+            assert_eq!(value["error"]["code"], "VALIDATION_FAILED", "{payload}");
+        }
+        assert_eq!(backend.writes.lock().unwrap().len(), 7);
 
         // People hosts 404 every appointment before the prefix guard.
         let people = test_state(make_target(

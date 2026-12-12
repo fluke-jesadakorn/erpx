@@ -1,5 +1,6 @@
 //! Native calendar POST ingress (Slice 1: announcements; Slice 2:
-//! appointment invitation responses) and the write port. Composition
+//! appointment invitation responses; Slice 3: appointment lifecycle)
+//! and the write port. Composition
 //! mounts the router beside the calendar GET router and supplies the
 //! backend (the same `CalendarBackend` object, additionally bound
 //! with the Holding id via `with_purchase_holding`); the gateway
@@ -13,6 +14,7 @@ pub use crate::adapters::calendar_post_http::{
     write_announcements, write_appointments, write_unknown,
 };
 pub use crate::domain::calendar_command::{
-    AnnouncementStatus, AppointmentResponse, AppointmentScope, CalendarCommandKind,
-    CalendarCommandReceipt, parse_calendar_command,
+    AnnouncementStatus, AppointmentAttendance, AppointmentAttendeeInput, AppointmentGuest,
+    AppointmentRecurrence, AppointmentResponse, AppointmentScope, AppointmentStatus,
+    CalendarCommandKind, CalendarCommandReceipt, ChangeScope, parse_calendar_command,
 };

@@ -22,23 +22,32 @@
 //! typed helpers below are the proven building blocks those layer ports
 //! compose. Slice 1 announcement writes dispatch in this service
 //! (`write_announcement`), as do the Slice 2 invitation responses
-//! (`write_appointment_invitation`); every other write stays with the
-//! retained TypeScript `calendarCommand` handler.
+//! (`write_appointment_invitation`) and the Slice 3 appointment
+//! lifecycle (`write_appointment_lifecycle`); every other write stays
+//! with the retained TypeScript `calendarCommand` handler.
 use crate::adapters::calendar_http::{CalendarHttpReadReply, CalendarReadKind};
 use crate::adapters::calendar_read_pg::{
-    CalendarReadCommand, READ_01, READ_03, READ_12, READ_23, READ_37, READ_38, READ_42, READ_53,
-    READ_60, READ_61, READ_62, READ_63, READ_64, READ_66, READ_68, READ_69, execute_calendar_read,
+    CalendarReadCommand, READ_01, READ_03, READ_04, READ_12, READ_13, READ_23, READ_26, READ_30,
+    READ_37, READ_38, READ_42, READ_53, READ_60, READ_61, READ_62, READ_63, READ_64, READ_66,
+    READ_68, READ_69, execute_calendar_read,
 };
 use crate::adapters::calendar_write_pg::{
-    CalendarNode, WriteError, announcement_dates, announcement_status, announcement_upsert,
-    appointment_version_bump, attendee_reminder_update, attendee_response_update, history_insert,
-    occurrence_response_upsert, publish_calendar_notice, reminder_delivery_delete, replay_receipt,
-    role_allows, write_command_receipt,
+    CalendarNode, EligiblePerson, WriteError, absence_witness, active_recipient_ids,
+    actor_staff_persons, announcement_dates, announcement_status, announcement_upsert,
+    appointment_clone, appointment_status_write, appointment_update, appointment_upsert,
+    appointment_version_bump, attendee_clone, attendee_conflict, attendee_delete, attendee_insert,
+    attendee_reminder_update, attendee_response_update, eligible_persons, history_insert,
+    occurrence_exception_cancel, occurrence_exception_upsert, occurrence_response_upsert,
+    participant_clone, participant_conflict, participant_delete, participant_insert,
+    publish_calendar_notice, reminder_delivery_delete, replay_receipt, role_allows, series_delete,
+    series_insert, series_until, series_upsert, unlinked_user_person, write_command_receipt,
 };
 use crate::domain::calendar_command::{
-    AnnouncementStatus, AppointmentScope, CalendarCommandKind, CalendarCommandReceipt,
+    AnnouncementStatus, AppointmentScope, CalendarCommandKind, CalendarCommandReceipt, ChangeScope,
 };
-use crate::domain::calendar_recurrence::{RecurrenceRule, occurrence_key_matches};
+use crate::domain::calendar_recurrence::{
+    RecurrenceRule, days_from_civil, occurrence_key_matches, occurrence_ordinal,
+};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use serde_json::{Value, json};
@@ -114,11 +123,13 @@ impl CalendarActor {
         !self.company_id.is_empty() && !self.user_id.is_empty()
     }
 
-    /// Retained `hasPermission` for the Slice 1 permission: the
+    /// Retained `hasPermission` for the Slice 1/3 permissions: the
     /// snapshot list when present, else the catalogued built-in roles
-    /// for `calendar.announcements.publish` (`holding_owner`,
-    /// `hr_admin`, `people_manager`, `operations_manager`). The
-    /// database `iam_role_allows` half still gates every command.
+    /// for `calendar.announcements.publish` and
+    /// `calendar.appointments.manage` (`holding_owner`, `hr_admin`,
+    /// `people_manager`, `operations_manager` — the same live catalog
+    /// role set for both). The database `iam_role_allows` half still
+    /// gates every command.
     pub fn has_permission(&self, permission: &str) -> bool {
         if self.permissions.contains(&permission.to_owned()) {
             return true;
@@ -126,11 +137,13 @@ impl CalendarActor {
         if !self.permissions.is_empty() {
             return false;
         }
-        permission == "calendar.announcements.publish"
-            && matches!(
-                self.role.as_deref(),
-                Some("holding_owner" | "hr_admin" | "people_manager" | "operations_manager")
-            )
+        matches!(
+            permission,
+            "calendar.announcements.publish" | "calendar.appointments.manage"
+        ) && matches!(
+            self.role.as_deref(),
+            Some("holding_owner" | "hr_admin" | "people_manager" | "operations_manager")
+        )
     }
 }
 
@@ -202,14 +215,16 @@ fn expected(actual: i64, supplied: Option<i64>) -> Result<(), BusinessError> {
 }
 
 /// Organization scope for one actor: the retained node list plus the
-/// descendant scope ids of the selected workspace root. Staff facts
-/// are not computed: the retained access shape carries them only for
-/// appointment lifecycle arms (Slice 3+); the Slice 2 invitation arms
-/// run `access()` for its beta/node-limit gates and use nothing else.
+/// descendant scope ids of the selected workspace root, and the
+/// actor's single active-staff person id when exactly one engagement
+/// resolves (the retained `staff` fact, of which the lifecycle arms
+/// consume only `person_id`). The Slice 2 invitation arms run
+/// `access()` for its beta/node-limit gates and use nothing else.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CalendarAccess {
     pub nodes: Vec<CalendarNode>,
     pub scope_ids: Vec<String>,
+    pub staff_person_id: Option<String>,
 }
 
 /// Retained `descendants(nodes, root)` from
@@ -379,6 +394,28 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month, day)
 }
 
+/// Retained roster `addDays(date, delta)` on an ISO calendar date
+/// (proleptic Gregorian civil arithmetic, no timezone shift).
+fn add_days(date: &str, delta: i64) -> String {
+    let year: i64 = date[0..4].parse().unwrap_or(1970);
+    let month: u32 = date[5..7].parse().unwrap_or(1);
+    let day: u32 = date[8..10].parse().unwrap_or(1);
+    let (next_year, next_month, next_day) =
+        civil_from_days(days_from_civil(year, month, day) + delta);
+    format!("{next_year:04}-{next_month:02}-{next_day:02}")
+}
+
+/// Dedupe keeping first-seen order (the retained JS `Set` spread).
+fn dedup_nonempty(values: impl Iterator<Item = String>) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for value in values {
+        if !found.contains(&value) {
+            found.push(value);
+        }
+    }
+    found
+}
+
 fn row_version(row: &Value) -> Result<i64, BusinessError> {
     row.get("version")
         .and_then(Value::as_i64)
@@ -468,12 +505,27 @@ impl<'a> CalendarService<'a> {
     }
 
     /// Retained organization scope for this actor (nodes + descendant
-    /// scope ids). The beta gate and the 5000-node calendar limit fail
-    /// before any row is read, exactly as in `calendarAccess`.
+    /// scope ids + single active-staff person). The beta gate fires
+    /// first, then the staff read (`STAFF_LINK_REQUIRED` degrades to
+    /// a null staff fact, as retained), then the 5000-node calendar
+    /// limit, exactly as in `calendarAccess`.
     pub async fn access(&mut self) -> Result<CalendarAccess, BusinessError> {
         if self.actor.beta {
             return Err(forbidden("Calendar is unavailable in this workspace."));
         }
+        let staff_persons = actor_staff_persons(
+            &mut *self.connection,
+            &self.actor.company_id,
+            &self.actor.user_id,
+            self.clock.now().get(),
+        )
+        .await
+        .map_err(write_err)?;
+        let staff_person_id = if staff_persons.len() == 1 {
+            staff_persons.into_iter().next()
+        } else {
+            None
+        };
         let nodes =
             crate::adapters::calendar_write_pg::organization_nodes(&mut *self.connection, &self.actor.company_id)
                 .await
@@ -491,7 +543,11 @@ impl<'a> CalendarService<'a> {
             .or(self.actor.branch_id.as_deref())
             .unwrap_or(&self.actor.company_id);
         let scope_ids = descendants(&nodes, root);
-        Ok(CalendarAccess { nodes, scope_ids })
+        Ok(CalendarAccess {
+            nodes,
+            scope_ids,
+            staff_person_id,
+        })
     }
 
     /// Retained `requirePlacement`: the record's placement must land
@@ -940,6 +996,7 @@ impl<'a> CalendarService<'a> {
                     &format!("response:{}:{key}", actor.user_id),
                     &format!("Meeting response: {}", response.as_str()),
                     &users,
+                    "calendar_appointment",
                     now,
                 )
                 .await?;
@@ -993,6 +1050,966 @@ impl<'a> CalendarService<'a> {
             .await
     }
 
+    /// Retained `manageAppointment`: placement, creator/organizer or
+    /// manage permission, then the scheduled-only gate.
+    async fn manage_appointment(
+        &mut self,
+        access: &CalendarAccess,
+        row: &Value,
+    ) -> Result<(), BusinessError> {
+        Self::require_placement(
+            access,
+            &self.actor.company_id,
+            row.get("branch_id").and_then(Value::as_str),
+            row.get("department_id").and_then(Value::as_str),
+        )?;
+        let created_by = row
+            .get("created_by")
+            .and_then(Value::as_str)
+            .ok_or_else(invalid_row)?;
+        let organizer = match row.get("organizer_person_id") {
+            Some(Value::String(text)) => Some(text.as_str()),
+            _ => None,
+        };
+        if created_by != self.actor.user_id
+            && organizer != access.staff_person_id.as_deref()
+        {
+            self.need_permission("calendar.appointments.manage").await?;
+        }
+        if row_status_text(row)? != "scheduled" {
+            return Err(conflict(
+                "INVALID_TRANSITION",
+                "Only scheduled appointments can be changed.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Retained `eligiblePerson`: exactly one active engagement and
+    /// account row, optionally placement-scoped.
+    async fn eligible_person(
+        &mut self,
+        access: &CalendarAccess,
+        person_id: &str,
+        scope_required: bool,
+    ) -> Result<EligiblePerson, BusinessError> {
+        let found = eligible_persons(
+            &mut *self.connection,
+            &self.actor.company_id,
+            self.clock.now().get(),
+            person_id,
+        )
+        .await
+        .map_err(write_err)?;
+        if found.len() != 1 {
+            return Err(BusinessError::invalid(
+                "CALENDAR_STAFF",
+                "Choose a colleague with one active engagement and account.",
+            ));
+        }
+        let person = found.into_iter().next().unwrap_or_else(|| EligiblePerson {
+            person_id: String::new(),
+            user_id: String::new(),
+            branch_id: None,
+            department_id: None,
+        });
+        if scope_required {
+            Self::require_placement(
+                access,
+                &self.actor.company_id,
+                person.branch_id.as_deref(),
+                person.department_id.as_deref(),
+            )?;
+        }
+        Ok(person)
+    }
+
+    /// Retained `localInterval` (`wp_cal_read_01` round-trip legs):
+    /// both wall times must render back unchanged at a duration in
+    /// `(0, 31 days]`, else `CALENDAR_TIME`.
+    async fn local_interval(
+        &mut self,
+        start: &str,
+        end: &str,
+        zone: &str,
+    ) -> Result<(i64, i64), BusinessError> {
+        let calendar_time = || {
+            BusinessError::invalid(
+                "CALENDAR_TIME",
+                "Choose valid local times, with the end after the start (up to 31 days).",
+            )
+        };
+        let result = self
+            .read_kind(
+                READ_01,
+                vec![
+                    json!(start),
+                    json!(zone),
+                    json!(end),
+                    json!(zone),
+                    json!(start),
+                    json!(zone),
+                    json!(zone),
+                    json!(end),
+                    json!(zone),
+                    json!(zone),
+                ],
+            )
+            .await?;
+        if result.is_null() {
+            return Err(calendar_time());
+        }
+        let starts_at = result
+            .get("starts_at")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| calendar_time())?;
+        let ends_at = result
+            .get("ends_at")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| calendar_time())?;
+        let start_local = result
+            .get("start_local")
+            .and_then(Value::as_str)
+            .ok_or_else(|| calendar_time())?;
+        let end_local = result
+            .get("end_local")
+            .and_then(Value::as_str)
+            .ok_or_else(|| calendar_time())?;
+        if start_local != start
+            || end_local != end
+            || ends_at <= starts_at
+            || ends_at - starts_at > 31 * DAY_MS
+        {
+            return Err(calendar_time());
+        }
+        Ok((starts_at, ends_at))
+    }
+
+    /// Retained `appointmentWarningMessages`: participant and
+    /// attendee overlap probes plus the approved-absence witness, in
+    /// retained message order. The lane-29 transport recipient bound
+    /// (64) is retained as the probe failure it is under TS.
+    async fn warnings(
+        &mut self,
+        person_ids: &[String],
+        starts_at: i64,
+        ends_at: i64,
+        zone: &str,
+        except_id: &str,
+        user_ids: &[String],
+    ) -> Result<Vec<String>, BusinessError> {
+        if person_ids.len() > 64 || user_ids.len() > 64 {
+            return Err(BusinessError::invalid(
+                "LANE29_CONFLICT_REQUEST_INVALID",
+                "Use at most 64 bounded recipients.",
+            ));
+        }
+        let overlap = participant_conflict(
+            &mut *self.connection,
+            &self.actor.company_id,
+            except_id,
+            ends_at,
+            starts_at,
+            person_ids,
+        )
+        .await
+        .map_err(write_err)?;
+        let account_overlap = if user_ids.is_empty() {
+            false
+        } else {
+            attendee_conflict(
+                &mut *self.connection,
+                &self.actor.company_id,
+                except_id,
+                ends_at,
+                starts_at,
+                user_ids,
+            )
+            .await
+            .map_err(write_err)?
+        };
+        let leave = absence_witness(
+            &mut *self.connection,
+            &self.actor.company_id,
+            person_ids,
+            ends_at,
+            zone,
+            starts_at,
+        )
+        .await
+        .map_err(write_err)?;
+        let mut found = Vec::new();
+        if overlap || account_overlap {
+            found.push("An attendee is unavailable during this time.".to_owned());
+        }
+        if leave {
+            found.push("An attendee has approved absence during this time.".to_owned());
+        }
+        Ok(found)
+    }
+
+    /// Slice 3 dispatch: `appointment.save`, `appointment.reschedule`
+    /// and `appointment.status`, in the retained order — receipt
+    /// replay first, then access, then the per-action branch, the
+    /// `write57` history row, and the shared receipt commit. One
+    /// `now` per dispatch (the Slice 1 clock deviation). The caller
+    /// owns the transaction (and, outside disabled purchase mode,
+    /// the manual purchase boundary that wraps this method).
+    pub async fn write_appointment_lifecycle(
+        &mut self,
+        kind: &CalendarCommandKind,
+        key: &str,
+    ) -> Result<CalendarCommandReceipt, BusinessError> {
+        let operation = kind.operation();
+        let record_id = kind.record_id(key);
+        let now = self.clock.now().get();
+        let actor = self.actor.clone();
+        let fingerprint = command_fingerprint(&actor, &operation, &record_id, kind);
+        if let Some(receipt) = self.stored_receipt(key, &fingerprint).await? {
+            return Ok(receipt);
+        }
+        let access = self.access().await?;
+        let result = match kind {
+            CalendarCommandKind::AppointmentReschedule {
+                id,
+                expected_version,
+                start_local,
+                end_local,
+                timezone,
+                occurrence_id,
+                scope,
+            } => {
+                let Some(old) = self.appointment_row_with(id, READ_12).await? else {
+                    return Err(not_found("Appointment not found."));
+                };
+                self.manage_appointment(&access, &old).await?;
+                expected(row_version(&old)?, Some(*expected_version))?;
+                let (starts_at, ends_at) =
+                    self.local_interval(start_local, end_local, timezone).await?;
+                let series = self.series_row(id).await?;
+                if occurrence_id.is_some() && series.is_some() {
+                    // Both present by the guard above.
+                    let occurrence = occurrence_id.as_deref().unwrap_or_default();
+                    let series_row = series.as_ref().unwrap_or(&Value::Null);
+                    self.assert_occurrence(&old, series_row, occurrence).await?;
+                }
+                let participants = self.participant_rows(id).await?;
+                let person_ids: Vec<String> = participants
+                    .iter()
+                    .filter_map(|row| {
+                        row.get("person_id")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .collect();
+                let warnings = self
+                    .warnings(&person_ids, starts_at, ends_at, timezone, id, &[])
+                    .await?;
+                let old_status = row_status_text(&old)?.to_owned();
+                let old_title = old
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let old_all_day = old
+                    .get("all_day")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let result = CalendarCommandReceipt {
+                    id: id.clone(),
+                    version: row_version(&old)? + 1,
+                    status: old_status,
+                    warnings,
+                };
+                let mut future_split_id: Option<String> = None;
+                if series.is_some()
+                    && occurrence_id.is_some()
+                    && *scope == Some(ChangeScope::Single)
+                {
+                    let occurrence = occurrence_id.as_deref().unwrap_or_default();
+                    occurrence_exception_upsert(
+                        &mut *self.connection,
+                        &actor.company_id,
+                        id,
+                        occurrence,
+                        start_local,
+                        end_local,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    appointment_version_bump(
+                        &mut *self.connection,
+                        now,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                } else if series.is_some()
+                    && occurrence_id.is_some()
+                    && *scope == Some(ChangeScope::Future)
+                {
+                    let occurrence = occurrence_id.as_deref().unwrap_or_default();
+                    let new_id = format!("calendar-{key}");
+                    future_split_id = Some(new_id.clone());
+                    let before = add_days(&occurrence[0..10], -1);
+                    let series_row = series.as_ref().unwrap_or(&Value::Null);
+                    let mut remaining = series_row
+                        .get("occurrence_count")
+                        .and_then(Value::as_i64);
+                    if series_row.get("end_kind").and_then(Value::as_str) == Some("count")
+                        && remaining.is_some()
+                    {
+                        let old_starts = old
+                            .get("starts_at")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(invalid_row)?;
+                        let old_ends = old
+                            .get("ends_at")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(invalid_row)?;
+                        let old_zone = old
+                            .get("timezone")
+                            .and_then(Value::as_str)
+                            .ok_or_else(invalid_row)?;
+                        let (old_start_local, old_end_local) = self
+                            .local_start_end(old_starts, old_ends, old_zone)
+                            .await?;
+                        let rule = RecurrenceRule::from_series_row(series_row)
+                            .ok_or_else(invalid_row)?;
+                        let ordinal = occurrence_ordinal(
+                            &old_start_local,
+                            &old_end_local,
+                            &rule,
+                            occurrence,
+                        )
+                        .unwrap_or(0);
+                        remaining = Some((remaining.unwrap_or(0) - ordinal + 1).max(1));
+                    }
+                    series_until(&mut *self.connection, &before, id)
+                        .await
+                        .map_err(write_err)?;
+                    appointment_version_bump(
+                        &mut *self.connection,
+                        now,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    appointment_clone(
+                        &mut *self.connection,
+                        &new_id,
+                        starts_at,
+                        ends_at,
+                        timezone,
+                        now,
+                        old_all_day,
+                        old_all_day.then_some(start_local[0..10].as_ref()),
+                        old_all_day.then_some(end_local[0..10].as_ref()),
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    series_insert(
+                        &mut *self.connection,
+                        &new_id,
+                        &actor.company_id,
+                        series_row
+                            .get("frequency")
+                            .and_then(Value::as_str)
+                            .ok_or_else(invalid_row)?,
+                        series_row
+                            .get("interval_count")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(invalid_row)?,
+                        series_row
+                            .get("weekdays")
+                            .and_then(Value::as_str)
+                            .ok_or_else(invalid_row)?,
+                        series_row
+                            .get("end_kind")
+                            .and_then(Value::as_str)
+                            .ok_or_else(invalid_row)?,
+                        if series_row.get("end_kind").and_then(Value::as_str) == Some("count") {
+                            remaining
+                        } else {
+                            None
+                        },
+                        series_row
+                            .get("until_date")
+                            .and_then(Value::as_str),
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    attendee_clone(
+                        &mut *self.connection,
+                        &new_id,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    participant_clone(
+                        &mut *self.connection,
+                        &new_id,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                } else {
+                    appointment_update(
+                        &mut *self.connection,
+                        starts_at,
+                        ends_at,
+                        timezone,
+                        old_all_day.then_some(start_local[0..10].as_ref()),
+                        old_all_day.then_some(end_local[0..10].as_ref()),
+                        now,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                }
+                let users = self.appointment_users(id).await?;
+                self.calendar_notice(
+                    id,
+                    result.version,
+                    "moved",
+                    &format!("Meeting time changed: {old_title}"),
+                    &users,
+                    "calendar_appointment",
+                    now,
+                )
+                .await?;
+                if let Some(split_id) = &future_split_id {
+                    let split_users = self.appointment_users(split_id).await?;
+                    self.calendar_notice(
+                        split_id,
+                        1,
+                        "invited",
+                        &format!("Meeting invitation: {old_title}"),
+                        &split_users,
+                        "calendar_appointment",
+                        now,
+                    )
+                    .await?;
+                }
+                result
+            }
+            CalendarCommandKind::AppointmentSave {
+                id,
+                expected_version,
+                organizer_person_id,
+                participant_ids,
+                attendees,
+                title,
+                description,
+                start_local,
+                end_local,
+                all_day,
+                start_date,
+                end_date,
+                recurrence,
+                timezone,
+                location,
+                meeting_url,
+                private,
+                guests,
+            } => {
+                let old = match id {
+                    Some(id) => self.appointment_row_with(id, READ_26).await?,
+                    None => None,
+                };
+                if id.is_some() && old.is_none() {
+                    return Err(not_found("Appointment not found."));
+                }
+                if let Some(old_row) = &old {
+                    self.manage_appointment(&access, old_row).await?;
+                    expected(row_version(old_row)?, *expected_version)?;
+                }
+                let organizer = match organizer_person_id {
+                    Some(person_id) => Some(
+                        self.eligible_person(&access, person_id, true).await?,
+                    ),
+                    None => None,
+                };
+                if organizer_person_id.is_some()
+                    && organizer_person_id.as_deref() != access.staff_person_id.as_deref()
+                {
+                    self.need_permission("calendar.appointments.manage").await?;
+                }
+                // Retained `chosen` map: first-insertion order, a
+                // later write for the same user replaces the entry
+                // in place (JS Map semantics).
+                struct Chosen {
+                    user_id: String,
+                    person_id: Option<String>,
+                    attendance: String,
+                }
+                let organizer_user = organizer
+                    .as_ref()
+                    .map(|row| row.user_id.clone())
+                    .unwrap_or_else(|| actor.user_id.clone());
+                let mut chosen: Vec<Chosen> = vec![Chosen {
+                    user_id: organizer_user.clone(),
+                    person_id: organizer_person_id
+                        .clone()
+                        .or_else(|| access.staff_person_id.clone()),
+                    attendance: "organizer".to_owned(),
+                }];
+                let mut put = |chosen: &mut Vec<Chosen>, entry: Chosen| {
+                    if let Some(existing) =
+                        chosen.iter_mut().find(|slot| slot.user_id == entry.user_id)
+                    {
+                        *existing = entry;
+                    } else {
+                        chosen.push(entry);
+                    }
+                };
+                let mut eligible_ids: Vec<&String> = Vec::new();
+                if let Some(organizer_id) = organizer_person_id {
+                    eligible_ids.push(organizer_id);
+                }
+                eligible_ids.extend(participant_ids.iter());
+                // The retained helper dedupes person ids before the
+                // eligible reads (`[...new Set(ids)]`).
+                let mut seen_persons: Vec<&String> = Vec::new();
+                for person_id in eligible_ids {
+                    if seen_persons.contains(&person_id) {
+                        continue;
+                    }
+                    seen_persons.push(person_id);
+                    let person = self.eligible_person(&access, person_id, false).await?;
+                    put(
+                        &mut chosen,
+                        Chosen {
+                            user_id: person.user_id.clone(),
+                            person_id: Some((*person_id).clone()),
+                            attendance: if person.user_id == organizer_user {
+                                "organizer".to_owned()
+                            } else {
+                                "required".to_owned()
+                            },
+                        },
+                    );
+                }
+                for attendee in attendees.as_deref().unwrap_or(&[]) {
+                    let linked = unlinked_user_person(
+                        &mut *self.connection,
+                        &actor.company_id,
+                        &attendee.user_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    put(
+                        &mut chosen,
+                        Chosen {
+                            user_id: attendee.user_id.clone(),
+                            person_id: linked,
+                            attendance: if attendee.user_id == organizer_user {
+                                "organizer".to_owned()
+                            } else {
+                                attendee.attendance.as_str().to_owned()
+                            },
+                        },
+                    );
+                }
+                if chosen.len() > 100 {
+                    return Err(BusinessError::invalid(
+                        "TOO_MANY_ATTENDEES",
+                        "Choose up to 100 attendees.",
+                    ));
+                }
+                let user_ids: Vec<String> =
+                    chosen.iter().map(|entry| entry.user_id.clone()).collect();
+                let active = active_recipient_ids(
+                    &mut *self.connection,
+                    &actor.company_id,
+                    &user_ids,
+                    now,
+                )
+                .await
+                .map_err(write_err)?;
+                if active.len() != user_ids.len() {
+                    return Err(BusinessError::invalid(
+                        "CALENDAR_ATTENDEE_UNAVAILABLE",
+                        "Choose active accounts in this Company.",
+                    ));
+                }
+                let start_text = if *all_day {
+                    format!("{}T00:00", start_date.as_deref().unwrap_or_default())
+                } else {
+                    start_local.clone().unwrap_or_default()
+                };
+                let end_text = if *all_day {
+                    format!("{}T00:00", end_date.as_deref().unwrap_or_default())
+                } else {
+                    end_local.clone().unwrap_or_default()
+                };
+                let (starts_at, ends_at) =
+                    self.local_interval(&start_text, &end_text, timezone).await?;
+                let person_ids: Vec<String> = dedup_nonempty(
+                    chosen
+                        .iter()
+                        .filter_map(|entry| entry.person_id.clone()),
+                );
+                let warnings = self
+                    .warnings(
+                        &person_ids,
+                        starts_at,
+                        ends_at,
+                        timezone,
+                        &record_id,
+                        &user_ids,
+                    )
+                    .await?;
+                let result = CalendarCommandReceipt {
+                    id: record_id.clone(),
+                    version: old
+                        .as_ref()
+                        .map(|row| row_version(row).unwrap_or(0))
+                        .unwrap_or(0)
+                        + 1,
+                    status: "scheduled".to_owned(),
+                    warnings,
+                };
+                let guests_json = serde_json::to_string(guests).map_err(|_| {
+                    conflict(
+                        "COLLABORATION_RECEIPT_INVALID",
+                        "The owner result could not be encoded.",
+                    )
+                })?;
+                appointment_upsert(
+                    &mut *self.connection,
+                    &record_id,
+                    &actor.company_id,
+                    organizer
+                        .as_ref()
+                        .map(|row| row.branch_id.as_deref())
+                        .unwrap_or(actor.branch_id.as_deref()),
+                    organizer
+                        .as_ref()
+                        .map(|row| row.department_id.as_deref())
+                        .unwrap_or(actor.department_id.as_deref()),
+                    organizer_person_id.as_deref(),
+                    title,
+                    description,
+                    starts_at,
+                    ends_at,
+                    timezone,
+                    location,
+                    meeting_url,
+                    *private,
+                    &guests_json,
+                    result.version,
+                    old.as_ref()
+                        .and_then(|row| row.get("created_by").and_then(Value::as_str))
+                        .unwrap_or(&actor.user_id),
+                    old.as_ref()
+                        .and_then(|row| row.get("created_at").and_then(Value::as_i64))
+                        .unwrap_or(now),
+                    now,
+                    *all_day,
+                    if *all_day {
+                        start_date.as_deref()
+                    } else {
+                        None
+                    },
+                    if *all_day { end_date.as_deref() } else { None },
+                )
+                .await
+                .map_err(write_err)?;
+                let old_attendees = self.attendee_state(&record_id).await?;
+                attendee_delete(
+                    &mut *self.connection,
+                    &record_id,
+                    &actor.company_id,
+                )
+                .await
+                .map_err(write_err)?;
+                for entry in &chosen {
+                    let previous = old_attendees
+                        .iter()
+                        .find(|row| row.get("user_id").and_then(Value::as_str) == Some(entry.user_id.as_str()));
+                    let response = if entry.attendance == "organizer" {
+                        "accepted"
+                    } else {
+                        previous
+                            .and_then(|row| row.get("response").and_then(Value::as_str))
+                            .unwrap_or("pending")
+                    };
+                    // Retained: a missing previous row defaults the
+                    // reminder to 15; a stored null stays null.
+                    let reminder_minutes = match previous {
+                        None => Some(15),
+                        Some(row) => {
+                            row.get("reminder_minutes").and_then(Value::as_i64)
+                        }
+                    };
+                    let response_at = previous
+                        .and_then(|row| row.get("response_at").and_then(Value::as_i64));
+                    attendee_insert(
+                        &mut *self.connection,
+                        &actor.company_id,
+                        &record_id,
+                        &entry.user_id,
+                        entry.person_id.as_deref(),
+                        &entry.attendance,
+                        response,
+                        reminder_minutes,
+                        response_at,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                }
+                participant_delete(
+                    &mut *self.connection,
+                    &record_id,
+                    &actor.company_id,
+                )
+                .await
+                .map_err(write_err)?;
+                for person_id in &person_ids {
+                    participant_insert(
+                        &mut *self.connection,
+                        &actor.company_id,
+                        &record_id,
+                        person_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                }
+                match recurrence {
+                    None => {}
+                    Some(None) => {
+                        series_delete(
+                            &mut *self.connection,
+                            &record_id,
+                            &actor.company_id,
+                        )
+                        .await
+                        .map_err(write_err)?;
+                    }
+                    Some(Some(rule)) => {
+                        if rule.end_kind.as_str() == "until"
+                            && rule
+                                .until_date
+                                .as_deref()
+                                .unwrap_or_default()
+                                < &start_text[0..10]
+                        {
+                            return Err(BusinessError::invalid(
+                                "CALENDAR_RECURRENCE_END",
+                                "Recurrence must end on or after the first event.",
+                            ));
+                        }
+                        series_upsert(
+                            &mut *self.connection,
+                            &record_id,
+                            &actor.company_id,
+                            rule.frequency.as_str(),
+                            rule.interval_count,
+                            &rule
+                                .weekdays
+                                .iter()
+                                .map(|day| day.to_string())
+                                .collect::<Vec<_>>()
+                                .join(","),
+                            rule.end_kind.as_str(),
+                            if rule.end_kind.as_str() == "count" {
+                                rule.occurrence_count
+                            } else {
+                                None
+                            },
+                            if rule.end_kind.as_str() == "until" {
+                                rule.until_date.as_deref()
+                            } else {
+                                None
+                            },
+                        )
+                        .await
+                        .map_err(write_err)?;
+                    }
+                }
+                let old_users: Vec<String> = old_attendees
+                    .iter()
+                    .filter_map(|row| {
+                        row.get("user_id")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .collect();
+                let added: Vec<String> = user_ids
+                    .iter()
+                    .filter(|user| !old_users.contains(user) && **user != actor.user_id)
+                    .cloned()
+                    .collect();
+                let retained: Vec<String> = user_ids
+                    .iter()
+                    .filter(|user| old_users.contains(user) && **user != actor.user_id)
+                    .cloned()
+                    .collect();
+                let removed: Vec<String> = old_users
+                    .iter()
+                    .filter(|user| !user_ids.contains(user) && **user != actor.user_id)
+                    .cloned()
+                    .collect();
+                self.calendar_notice(
+                    &record_id,
+                    result.version,
+                    "invited",
+                    &format!("Meeting invitation: {title}"),
+                    &added,
+                    "calendar_appointment",
+                    now,
+                )
+                .await?;
+                self.calendar_notice(
+                    &record_id,
+                    result.version,
+                    "updated",
+                    &format!("Meeting updated: {title}"),
+                    &retained,
+                    "calendar_appointment",
+                    now,
+                )
+                .await?;
+                self.calendar_notice(
+                    &record_id,
+                    result.version,
+                    "removed",
+                    "A meeting invitation was withdrawn.",
+                    &removed,
+                    "calendar_removed",
+                    now,
+                )
+                .await?;
+                result
+            }
+            CalendarCommandKind::AppointmentStatusChange {
+                id,
+                expected_version,
+                status,
+                occurrence_id,
+                scope,
+            } => {
+                let Some(row) = self.appointment_row_with(id, READ_12).await? else {
+                    return Err(not_found("Appointment not found."));
+                };
+                self.manage_appointment(&access, &row).await?;
+                expected(row_version(&row)?, Some(*expected_version))?;
+                let series = self.series_row(id).await?;
+                if occurrence_id.is_some() && series.is_some() {
+                    let occurrence = occurrence_id.as_deref().unwrap_or_default();
+                    let series_row = series.as_ref().unwrap_or(&Value::Null);
+                    self.assert_occurrence(&row, series_row, occurrence).await?;
+                }
+                let starts_at = row
+                    .get("starts_at")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(invalid_row)?;
+                if *status != crate::domain::calendar_command::AppointmentStatus::Cancelled
+                    && starts_at > now
+                {
+                    return Err(conflict(
+                        "INVALID_TRANSITION",
+                        "Record completion or a no-show after the appointment starts.",
+                    ));
+                }
+                if *status
+                    == crate::domain::calendar_command::AppointmentStatus::Cancelled
+                    && series.is_some()
+                    && occurrence_id.is_some()
+                    && *scope == Some(ChangeScope::Single)
+                {
+                    occurrence_exception_cancel(
+                        &mut *self.connection,
+                        &actor.company_id,
+                        id,
+                        occurrence_id.as_deref().unwrap_or_default(),
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    appointment_version_bump(
+                        &mut *self.connection,
+                        now,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                } else if *status
+                    == crate::domain::calendar_command::AppointmentStatus::Cancelled
+                    && series.is_some()
+                    && occurrence_id.is_some()
+                    && *scope == Some(ChangeScope::Future)
+                {
+                    let occurrence = occurrence_id.as_deref().unwrap_or_default();
+                    series_until(
+                        &mut *self.connection,
+                        &add_days(&occurrence[0..10], -1),
+                        id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                    appointment_version_bump(
+                        &mut *self.connection,
+                        now,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                } else {
+                    appointment_status_write(
+                        &mut *self.connection,
+                        status.as_str(),
+                        now,
+                        id,
+                        &actor.company_id,
+                    )
+                    .await
+                    .map_err(write_err)?;
+                }
+                let scoped = matches!(scope, Some(ChangeScope::Single | ChangeScope::Future));
+                let result = CalendarCommandReceipt {
+                    id: id.clone(),
+                    version: row_version(&row)? + 1,
+                    status: if scoped {
+                        row_status_text(&row)?.to_owned()
+                    } else {
+                        status.as_str().to_owned()
+                    },
+                    warnings: Vec::new(),
+                };
+                let title = row
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let users = self.appointment_users(id).await?;
+                self.calendar_notice(
+                    id,
+                    result.version,
+                    status.as_str(),
+                    &format!("Meeting {}: {title}", status.as_str()),
+                    &users,
+                    "calendar_appointment",
+                    now,
+                )
+                .await?;
+                result
+            }
+            _ => return Err(invalid_action()),
+        };
+        self.finish_command(kind, key, &operation, &record_id, &fingerprint, result, now)
+            .await
+    }
+
     /// Retained `calendarNotice`: no users means no inbox event at
     /// all; the actor is filtered out of the recipients.
     async fn calendar_notice(
@@ -1002,6 +2019,7 @@ impl<'a> CalendarService<'a> {
         kind: &str,
         preview: &str,
         users: &[String],
+        source_type: &str,
         now: i64,
     ) -> Result<(), BusinessError> {
         if users.is_empty() {
@@ -1021,6 +2039,7 @@ impl<'a> CalendarService<'a> {
             &self.actor.user_id,
             preview,
             &recipients,
+            source_type,
             now,
         )
         .await
@@ -1214,6 +2233,59 @@ impl<'a> CalendarService<'a> {
         Ok(if result.is_null() { None } else { Some(result) })
     }
 
+    /// Every attendee user id of an appointment (`wp_cal_read_04`).
+    pub async fn appointment_users(
+        &mut self,
+        appointment_id: &str,
+    ) -> Result<Vec<String>, BusinessError> {
+        let result = self
+            .read_kind(
+                READ_04,
+                vec![json!(appointment_id), json!(self.actor.company_id)],
+            )
+            .await?;
+        let rows = result.as_array().cloned().ok_or_else(invalid_row)?;
+        let mut users = Vec::with_capacity(rows.len());
+        for row in &rows {
+            users.push(
+                row.get("user_id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(invalid_row)?
+                    .to_owned(),
+            );
+        }
+        Ok(users)
+    }
+
+    /// Every attendee state row of an appointment (`wp_cal_read_30`).
+    pub async fn attendee_state(
+        &mut self,
+        appointment_id: &str,
+    ) -> Result<Vec<Value>, BusinessError> {
+        let result = self
+            .read_kind(
+                READ_30,
+                vec![json!(appointment_id), json!(self.actor.company_id)],
+            )
+            .await?;
+        result.as_array().cloned().ok_or_else(invalid_row)
+    }
+
+    /// Every participant person row of an appointment
+    /// (`wp_cal_read_13`).
+    pub async fn participant_rows(
+        &mut self,
+        appointment_id: &str,
+    ) -> Result<Vec<Value>, BusinessError> {
+        let result = self
+            .read_kind(
+                READ_13,
+                vec![json!(appointment_id), json!(self.actor.company_id)],
+            )
+            .await?;
+        result.as_array().cloned().ok_or_else(invalid_row)
+    }
+
     /// The exact reminder-configuration image for one attendee
     /// (`wp_cal_read_66`), or `None` when no joined row exists.
     pub async fn reminder_configuration(
@@ -1395,6 +2467,7 @@ mod tests {
         let access = CalendarAccess {
             nodes: nodes.clone(),
             scope_ids: descendants(&nodes, "branch-1"),
+            staff_person_id: None,
         };
         assert!(within_scope(&access, "company-1", None, Some("dept-1")));
         assert!(within_scope(&access, "company-1", Some("branch-1"), None));
@@ -1407,7 +2480,9 @@ mod tests {
         let mut actor = actor();
         actor.role = Some("hr_admin".into());
         assert!(actor.has_permission("calendar.announcements.publish"));
-        assert!(!actor.has_permission("calendar.appointments.manage"));
+        // Same live catalog role set grants manage when the
+        // snapshot carries no permission list.
+        assert!(actor.has_permission("calendar.appointments.manage"));
         actor.permissions = vec!["something.else".into()];
         assert!(!actor.has_permission("calendar.announcements.publish"));
         actor.permissions = vec!["calendar.announcements.publish".into()];
@@ -1456,6 +2531,15 @@ mod tests {
         // Leap day and year boundary stay on their civil dates.
         assert_eq!(bangkok_today(1_835_438_400_000), "2028-02-29");
         assert_eq!(bangkok_today(1_767_225_600_000), "2026-01-01");
+    }
+
+    #[test]
+    fn add_days_matches_roster_calendar_arithmetic() {
+        assert_eq!(add_days("2026-12-01", -1), "2026-11-30");
+        assert_eq!(add_days("2026-01-01", -1), "2025-12-31");
+        assert_eq!(add_days("2028-02-28", 1), "2028-02-29");
+        assert_eq!(add_days("2026-02-28", 1), "2026-03-01");
+        assert_eq!(add_days("1970-01-01", 0), "1970-01-01");
     }
 
     #[test]

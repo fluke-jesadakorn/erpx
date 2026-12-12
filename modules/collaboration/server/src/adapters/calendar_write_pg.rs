@@ -1,6 +1,7 @@
 //! PostgreSQL execution for the Slice 1 calendar announcement commands,
-//! the Slice 2 invitation-response commands, and the manual purchase
-//! boundary plans they run inside.
+//! the Slice 2 invitation-response commands, the Slice 3 appointment
+//! lifecycle commands, and the manual purchase boundary plans they run
+//! inside.
 //!
 //! Every statement here is byte-identical to the retained Work owner
 //! port it replaces, re-executed on the Holding connection the calendar
@@ -836,6 +837,7 @@ pub(crate) async fn publish_calendar_notice(
     actor_user_id: &str,
     preview: &str,
     recipient_ids: &[String],
+    source_type: &str,
     now: i64,
 ) -> Result<(), WriteError> {
     let event_id = format!(
@@ -846,7 +848,7 @@ pub(crate) async fn publish_calendar_notice(
         .bind(&event_id)
         .bind(company_id)
         .bind(event_key)
-        .bind("calendar_appointment")
+        .bind(source_type)
         .bind(source_id)
         .bind(source_version)
         .bind(actor_user_id)
@@ -883,6 +885,636 @@ pub(crate) async fn publish_calendar_notice(
             .await?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Slice 3 appointment-lifecycle writes (owner_write_postgres verbatim).
+// ---------------------------------------------------------------------------
+
+const OCCURRENCE_EXCEPTION_UPSERT_SQL: &str = "INSERT INTO calendar_occurrence_exceptions(company_id,appointment_id,occurrence_key,start_local,end_local) VALUES($1,$2,$3,$4,$5) ON CONFLICT(appointment_id,occurrence_key) DO UPDATE SET start_local=excluded.start_local,end_local=excluded.end_local,cancelled=false,version=calendar_occurrence_exceptions.version+1";
+const SERIES_UNTIL_SQL: &str = "UPDATE calendar_series SET end_kind='until',until_date=$1,occurrence_count=NULL,version=version+1 WHERE appointment_id=$2";
+const APPOINTMENT_CLONE_SQL: &str = "INSERT INTO calendar_appointments(id,company_id,branch_id,department_id,organizer_person_id,title,description,starts_at,ends_at,timezone,location,meeting_url,private,guests,status,version,created_by,created_at,updated_at,all_day,start_date,end_date) SELECT $1,company_id,branch_id,department_id,organizer_person_id,title,description,$2,$3,$4,location,meeting_url,private,guests,status,1,created_by,$5,$6,$7,$8,$9 FROM calendar_appointments WHERE id=$10 AND company_id=$11";
+const SERIES_INSERT_SQL: &str = "INSERT INTO calendar_series(appointment_id,company_id,frequency,interval_count,weekdays,end_kind,occurrence_count,until_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8)";
+const ATTENDEE_CLONE_SQL: &str = "INSERT INTO calendar_attendees(company_id,appointment_id,user_id,person_id,attendance,response,reminder_minutes) SELECT company_id,$1,user_id,person_id,attendance,CASE WHEN attendance='organizer' THEN 'accepted' ELSE 'pending' END,reminder_minutes FROM calendar_attendees WHERE appointment_id=$2 AND company_id=$3";
+const PARTICIPANT_CLONE_SQL: &str = "INSERT INTO calendar_appointment_participants(company_id,appointment_id,person_id) SELECT company_id,$1,person_id FROM calendar_appointment_participants WHERE appointment_id=$2 AND company_id=$3";
+const APPOINTMENT_UPDATE_SQL: &str = "UPDATE calendar_appointments SET starts_at=$1,ends_at=$2,timezone=$3,start_date=$4,end_date=$5,version=version+1,updated_at=$6 WHERE id=$7 AND company_id=$8";
+const APPOINTMENT_UPSERT_SQL: &str = "INSERT INTO calendar_appointments(id,company_id,branch_id,department_id,organizer_person_id,title,description,starts_at,ends_at,timezone,location,meeting_url,private,guests,status,version,created_by,created_at,updated_at,all_day,start_date,end_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,'scheduled',$15,$16,$17,$18,$19,$20,$21) ON CONFLICT(id) DO UPDATE SET branch_id=excluded.branch_id,department_id=excluded.department_id,organizer_person_id=excluded.organizer_person_id,title=excluded.title,description=excluded.description,starts_at=excluded.starts_at,ends_at=excluded.ends_at,timezone=excluded.timezone,location=excluded.location,meeting_url=excluded.meeting_url,private=excluded.private,guests=excluded.guests,version=excluded.version,updated_at=excluded.updated_at,all_day=excluded.all_day,start_date=excluded.start_date,end_date=excluded.end_date";
+const ATTENDEE_DELETE_SQL: &str = "DELETE FROM calendar_attendees WHERE appointment_id=$1 AND company_id=$2";
+const ATTENDEE_INSERT_SQL: &str = "INSERT INTO calendar_attendees(company_id,appointment_id,user_id,person_id,attendance,response,reminder_minutes,response_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)";
+const PARTICIPANT_DELETE_SQL: &str = "DELETE FROM calendar_appointment_participants WHERE appointment_id=$1 AND company_id=$2";
+const PARTICIPANT_INSERT_SQL: &str = "INSERT INTO calendar_appointment_participants(company_id,appointment_id,person_id) VALUES($1,$2,$3)";
+const SERIES_DELETE_SQL: &str = "DELETE FROM calendar_series WHERE appointment_id=$1 AND company_id=$2";
+const SERIES_UPSERT_SQL: &str = "INSERT INTO calendar_series(appointment_id,company_id,frequency,interval_count,weekdays,end_kind,occurrence_count,until_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(appointment_id) DO UPDATE SET frequency=excluded.frequency,interval_count=excluded.interval_count,weekdays=excluded.weekdays,end_kind=excluded.end_kind,occurrence_count=excluded.occurrence_count,until_date=excluded.until_date,version=calendar_series.version+1";
+const OCCURRENCE_EXCEPTION_CANCEL_SQL: &str = "INSERT INTO calendar_occurrence_exceptions(company_id,appointment_id,occurrence_key,cancelled) VALUES($1,$2,$3,true) ON CONFLICT(appointment_id,occurrence_key) DO UPDATE SET cancelled=true,version=calendar_occurrence_exceptions.version+1";
+const APPOINTMENT_STATUS_SQL: &str = "UPDATE calendar_appointments SET status=$1,version=version+1,updated_at=$2 WHERE id=$3 AND company_id=$4";
+
+pub(crate) async fn occurrence_exception_upsert(
+    connection: &mut PgConnection,
+    company_id: &str,
+    appointment_id: &str,
+    occurrence_key: &str,
+    start_local: &str,
+    end_local: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(OCCURRENCE_EXCEPTION_UPSERT_SQL)
+        .bind(company_id)
+        .bind(appointment_id)
+        .bind(occurrence_key)
+        .bind(start_local)
+        .bind(end_local)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn series_until(
+    connection: &mut PgConnection,
+    until_date: &str,
+    appointment_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(SERIES_UNTIL_SQL)
+        .bind(until_date)
+        .bind(appointment_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn appointment_clone(
+    connection: &mut PgConnection,
+    new_id: &str,
+    starts_at: i64,
+    ends_at: i64,
+    timezone: &str,
+    now: i64,
+    all_day: bool,
+    start_date: Option<&str>,
+    end_date: Option<&str>,
+    source_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(APPOINTMENT_CLONE_SQL)
+        .bind(new_id)
+        .bind(starts_at)
+        .bind(ends_at)
+        .bind(timezone)
+        .bind(now)
+        .bind(now)
+        .bind(all_day)
+        .bind(start_date)
+        .bind(end_date)
+        .bind(source_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn series_insert(
+    connection: &mut PgConnection,
+    appointment_id: &str,
+    company_id: &str,
+    frequency: &str,
+    interval_count: i64,
+    weekdays: &str,
+    end_kind: &str,
+    occurrence_count: Option<i64>,
+    until_date: Option<&str>,
+) -> Result<(), WriteError> {
+    sqlx::query(SERIES_INSERT_SQL)
+        .bind(appointment_id)
+        .bind(company_id)
+        .bind(frequency)
+        .bind(interval_count)
+        .bind(weekdays)
+        .bind(end_kind)
+        .bind(occurrence_count)
+        .bind(until_date)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn attendee_clone(
+    connection: &mut PgConnection,
+    new_id: &str,
+    source_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(ATTENDEE_CLONE_SQL)
+        .bind(new_id)
+        .bind(source_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn participant_clone(
+    connection: &mut PgConnection,
+    new_id: &str,
+    source_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(PARTICIPANT_CLONE_SQL)
+        .bind(new_id)
+        .bind(source_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn appointment_update(
+    connection: &mut PgConnection,
+    starts_at: i64,
+    ends_at: i64,
+    timezone: &str,
+    start_date: Option<&str>,
+    end_date: Option<&str>,
+    now: i64,
+    appointment_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(APPOINTMENT_UPDATE_SQL)
+        .bind(starts_at)
+        .bind(ends_at)
+        .bind(timezone)
+        .bind(start_date)
+        .bind(end_date)
+        .bind(now)
+        .bind(appointment_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn appointment_upsert(
+    connection: &mut PgConnection,
+    id: &str,
+    company_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    organizer_person_id: Option<&str>,
+    title: &str,
+    description: &str,
+    starts_at: i64,
+    ends_at: i64,
+    timezone: &str,
+    location: &str,
+    meeting_url: &str,
+    private: bool,
+    guests_json: &str,
+    version: i64,
+    created_by: &str,
+    created_at: i64,
+    now: i64,
+    all_day: bool,
+    start_date: Option<&str>,
+    end_date: Option<&str>,
+) -> Result<(), WriteError> {
+    sqlx::query(APPOINTMENT_UPSERT_SQL)
+        .bind(id)
+        .bind(company_id)
+        .bind(branch_id)
+        .bind(department_id)
+        .bind(organizer_person_id)
+        .bind(title)
+        .bind(description)
+        .bind(starts_at)
+        .bind(ends_at)
+        .bind(timezone)
+        .bind(location)
+        .bind(meeting_url)
+        .bind(private)
+        .bind(guests_json)
+        .bind(version)
+        .bind(created_by)
+        .bind(created_at)
+        .bind(now)
+        .bind(all_day)
+        .bind(start_date)
+        .bind(end_date)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn attendee_delete(
+    connection: &mut PgConnection,
+    appointment_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(ATTENDEE_DELETE_SQL)
+        .bind(appointment_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn attendee_insert(
+    connection: &mut PgConnection,
+    company_id: &str,
+    appointment_id: &str,
+    user_id: &str,
+    person_id: Option<&str>,
+    attendance: &str,
+    response: &str,
+    reminder_minutes: Option<i64>,
+    response_at: Option<i64>,
+) -> Result<(), WriteError> {
+    sqlx::query(ATTENDEE_INSERT_SQL)
+        .bind(company_id)
+        .bind(appointment_id)
+        .bind(user_id)
+        .bind(person_id)
+        .bind(attendance)
+        .bind(response)
+        .bind(reminder_minutes)
+        .bind(response_at)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn participant_delete(
+    connection: &mut PgConnection,
+    appointment_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(PARTICIPANT_DELETE_SQL)
+        .bind(appointment_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn participant_insert(
+    connection: &mut PgConnection,
+    company_id: &str,
+    appointment_id: &str,
+    person_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(PARTICIPANT_INSERT_SQL)
+        .bind(company_id)
+        .bind(appointment_id)
+        .bind(person_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn series_delete(
+    connection: &mut PgConnection,
+    appointment_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(SERIES_DELETE_SQL)
+        .bind(appointment_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn series_upsert(
+    connection: &mut PgConnection,
+    appointment_id: &str,
+    company_id: &str,
+    frequency: &str,
+    interval_count: i64,
+    weekdays: &str,
+    end_kind: &str,
+    occurrence_count: Option<i64>,
+    until_date: Option<&str>,
+) -> Result<(), WriteError> {
+    sqlx::query(SERIES_UPSERT_SQL)
+        .bind(appointment_id)
+        .bind(company_id)
+        .bind(frequency)
+        .bind(interval_count)
+        .bind(weekdays)
+        .bind(end_kind)
+        .bind(occurrence_count)
+        .bind(until_date)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn occurrence_exception_cancel(
+    connection: &mut PgConnection,
+    company_id: &str,
+    appointment_id: &str,
+    occurrence_key: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(OCCURRENCE_EXCEPTION_CANCEL_SQL)
+        .bind(company_id)
+        .bind(appointment_id)
+        .bind(occurrence_key)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn appointment_status_write(
+    connection: &mut PgConnection,
+    status: &str,
+    now: i64,
+    appointment_id: &str,
+    company_id: &str,
+) -> Result<(), WriteError> {
+    sqlx::query(APPOINTMENT_STATUS_SQL)
+        .bind(status)
+        .bind(now)
+        .bind(appointment_id)
+        .bind(company_id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Slice 3 boundary plans (native_read_registry verbatim, $?->$n).
+// ---------------------------------------------------------------------------
+
+const ROLE_MANAGE_SQL: &str =
+    "SELECT iam_role_allows($1,$2,'calendar.appointments.manage') allowed";
+const ORGANIZER_PERSON_SQL: &str = "SELECT 1 FROM (SELECT id,user_id,company_id,legal_name,merged_into_id FROM hr_people) person WHERE person.id=$1 AND person.company_id=$2 AND iam_same_person(person.user_id,$3,person.company_id)";
+const APPOINTMENT_EXISTS_SQL: &str =
+    "SELECT 1 FROM calendar_appointments WHERE id=$1 AND company_id=$2";
+const REMINDER_RECIPIENTS_SQL: &str = "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=$1 AND a.company_id=$2 AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL";
+
+/// The retained role-manage plan (`WP_RD_CALENDAR_ROLE_MANAGE`).
+pub(crate) async fn role_manage_allowed(
+    connection: &mut PgConnection,
+    role: Option<&str>,
+    company_id: &str,
+) -> Result<bool, WriteError> {
+    let allowed: bool = sqlx::query_scalar(ROLE_MANAGE_SQL)
+        .bind(role)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?
+        .unwrap_or(false);
+    Ok(allowed)
+}
+
+/// The retained organizer-person probe (`WP_RD_CALENDAR_ORGANIZER_PERSON`).
+pub(crate) async fn organizer_person_exists(
+    connection: &mut PgConnection,
+    organizer_person_id: Option<&str>,
+    company_id: &str,
+    user_id: &str,
+) -> Result<bool, WriteError> {
+    let found: Option<i32> = sqlx::query_scalar(ORGANIZER_PERSON_SQL)
+        .bind(organizer_person_id)
+        .bind(company_id)
+        .bind(user_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// The retained future-split child probe
+/// (`WP_RD_CALENDAR_APPOINTMENT_EXISTS`).
+pub(crate) async fn appointment_exists(
+    connection: &mut PgConnection,
+    id: &str,
+    company_id: &str,
+) -> Result<bool, WriteError> {
+    let found: Option<i32> = sqlx::query_scalar(APPOINTMENT_EXISTS_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// Every scheduled reminder recipient of one appointment with its
+/// version (`WP_RD_CALENDAR_REMINDER_RECIPIENTS`), in stored order.
+pub(crate) async fn reminder_recipients(
+    connection: &mut PgConnection,
+    appointment_id: &str,
+    company_id: &str,
+) -> Result<Vec<(String, i64)>, WriteError> {
+    let rows = sqlx::query(REMINDER_RECIPIENTS_SQL)
+        .bind(appointment_id)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut recipients = Vec::with_capacity(rows.len());
+    for row in &rows {
+        recipients.push((
+            row.try_get::<String, _>("user_id")?,
+            i64::from(row.try_get::<i32, _>("version")?),
+        ));
+    }
+    Ok(recipients)
+}
+
+// ---------------------------------------------------------------------------
+// Slice 3 lifecycle people/conflict facts (owner native successors
+// verbatim, $?->$n; binds in retained order).
+// ---------------------------------------------------------------------------
+
+const ELIGIBLE_PERSON_SQL: &str = r#"SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=$1 AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=$2 AND a.valid_until>$3) AND p.id=$4"#;
+
+const ACTOR_STAFF_SQL: &str = r#"SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=$1 AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=$2 AND a.valid_until>$3) AND iam_same_person(p.user_id,$4,p.company_id)"#;
+
+const UNLINKED_USER_SQL: &str =
+    "SELECT id FROM hr_people WHERE company_id=$1 AND user_id=$2 AND merged_into_id IS NULL LIMIT 1";
+const ACTIVE_RECIPIENTS_SQL: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=$1 AND user_id = ANY(string_to_array($2::text,',')) AND revoked_at IS NULL AND iam_assignment_active(id,$3) AND iam_principal_active(user_id,company_id,$4)";
+const CONFLICT_PARTICIPANT_SQL: &str = "SELECT 1 FROM calendar_appointments a JOIN calendar_appointment_participants p ON p.appointment_id=a.id WHERE a.company_id=$1 AND a.status='scheduled' AND a.id!=$2 AND a.starts_at<$3 AND a.ends_at>$4 AND p.person_id IN (SELECT jsonb_array_elements_text($5::jsonb)) LIMIT 1";
+const CONFLICT_ATTENDEE_SQL: &str = "SELECT 1 FROM calendar_appointments a JOIN calendar_attendees p ON p.appointment_id=a.id WHERE a.company_id=$1 AND a.status='scheduled' AND a.id!=$2 AND a.starts_at<$3 AND a.ends_at>$4 AND p.response!='declined' AND p.user_id IN (SELECT jsonb_array_elements_text($5::jsonb)) LIMIT 1";
+const ABSENCE_WITNESS_SQL: &str = "SELECT 1 FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=$1 AND l.state='approved' AND coalesce(l.person_id,e.person_id) IN (SELECT jsonb_array_elements_text($2::jsonb)) AND EXISTS(SELECT 1 FROM ( SELECT s.leave_date::date absence_date FROM leave_day_segments s WHERE s.request_id=l.id AND s.company_id=l.company_id UNION ALL SELECT generate_series(l.start_date::date,coalesce(l.end_date::date,l.start_date::date+l.days::int-1),interval '1 day')::date WHERE NOT EXISTS(SELECT 1 FROM leave_day_segments s WHERE s.request_id=l.id) ) absence WHERE absence_date<=(to_timestamp(($3::bigint-1)/1000.0) AT TIME ZONE $4)::date AND absence_date>=(to_timestamp($5::bigint/1000.0) AT TIME ZONE $6)::date) LIMIT 1";
+
+/// One eligible-person row (`eligiblePerson`): the active engagement
+/// and account for a person id in the actor's Company.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EligiblePerson {
+    pub person_id: String,
+    pub user_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+}
+
+pub(crate) async fn eligible_persons(
+    connection: &mut PgConnection,
+    company_id: &str,
+    now: i64,
+    person_id: &str,
+) -> Result<Vec<EligiblePerson>, WriteError> {
+    let rows = sqlx::query(ELIGIBLE_PERSON_SQL)
+        .bind(company_id)
+        .bind(now)
+        .bind(now)
+        .bind(person_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut found = Vec::with_capacity(rows.len());
+    for row in &rows {
+        found.push(EligiblePerson {
+            person_id: row.try_get("person_id")?,
+            user_id: row.try_get("user_id")?,
+            branch_id: row.try_get("branch_id")?,
+            department_id: row.try_get("department_id")?,
+        });
+    }
+    Ok(found)
+}
+
+/// The actor's own active-staff person ids (`pc_staff_active_person`):
+/// the retained access keeps a staff row only when exactly one
+/// engagement resolves, else null.
+pub(crate) async fn actor_staff_persons(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<Vec<String>, WriteError> {
+    let rows = sqlx::query(ACTOR_STAFF_SQL)
+        .bind(company_id)
+        .bind(now)
+        .bind(now)
+        .bind(user_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut found = Vec::with_capacity(rows.len());
+    for row in &rows {
+        found.push(row.try_get::<String, _>("person_id")?);
+    }
+    Ok(found)
+}
+
+/// The unlinked person id for a user id (`read27`), if any.
+pub(crate) async fn unlinked_user_person(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+) -> Result<Option<String>, WriteError> {
+    let found: Option<String> = sqlx::query_scalar(UNLINKED_USER_SQL)
+        .bind(company_id)
+        .bind(user_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found)
+}
+
+/// Active recipient user ids among `user_ids` (`read28`): the caller
+/// compares the count against its chosen set.
+pub(crate) async fn active_recipient_ids(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_ids: &[String],
+    now: i64,
+) -> Result<Vec<String>, WriteError> {
+    let joined = user_ids.join(",");
+    let rows = sqlx::query_scalar::<_, String>(ACTIVE_RECIPIENTS_SQL)
+        .bind(company_id)
+        .bind(joined)
+        .bind(now)
+        .bind(now)
+        .fetch_all(&mut *connection)
+        .await?;
+    Ok(rows)
+}
+
+fn json_id_list(ids: &[String]) -> String {
+    serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// Participant overlap probe (warnings `read6`): a scheduled
+/// appointment other than `exclude_id` covering any listed person.
+pub(crate) async fn participant_conflict(
+    connection: &mut PgConnection,
+    company_id: &str,
+    exclude_id: &str,
+    ends_at: i64,
+    starts_at: i64,
+    person_ids: &[String],
+) -> Result<bool, WriteError> {
+    let ids = json_id_list(person_ids);
+    let found: Option<i32> = sqlx::query_scalar(CONFLICT_PARTICIPANT_SQL)
+        .bind(company_id)
+        .bind(exclude_id)
+        .bind(ends_at)
+        .bind(starts_at)
+        .bind(ids)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// Attendee overlap probe (warnings `read8`): as the participant
+/// probe, over non-declined attendee rows for the listed users.
+pub(crate) async fn attendee_conflict(
+    connection: &mut PgConnection,
+    company_id: &str,
+    exclude_id: &str,
+    ends_at: i64,
+    starts_at: i64,
+    user_ids: &[String],
+) -> Result<bool, WriteError> {
+    let ids = json_id_list(user_ids);
+    let found: Option<i32> = sqlx::query_scalar(CONFLICT_ATTENDEE_SQL)
+        .bind(company_id)
+        .bind(exclude_id)
+        .bind(ends_at)
+        .bind(starts_at)
+        .bind(ids)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// Approved-absence witness probe (warnings `read7`): any listed
+/// person absent on a local date inside `[starts_at, ends_at)`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn absence_witness(
+    connection: &mut PgConnection,
+    company_id: &str,
+    person_ids: &[String],
+    ends_at: i64,
+    timezone: &str,
+    starts_at: i64,
+) -> Result<bool, WriteError> {
+    let ids = json_id_list(person_ids);
+    let found: Option<i32> = sqlx::query_scalar(ABSENCE_WITNESS_SQL)
+        .bind(company_id)
+        .bind(ids)
+        .bind(ends_at)
+        .bind(timezone)
+        .bind(starts_at)
+        .bind(timezone)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(found.is_some())
 }
 
 #[cfg(test)]
@@ -1032,5 +1664,150 @@ mod tests {
                 "INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id,user_id) DO NOTHING"
             )
         );
+    }
+
+    #[test]
+    fn lifecycle_write_sql_matches_the_owner_write_bridge() {
+        assert_eq!(
+            hash(OCCURRENCE_EXCEPTION_UPSERT_SQL),
+            hash(
+                "INSERT INTO calendar_occurrence_exceptions(company_id,appointment_id,occurrence_key,start_local,end_local) VALUES($1,$2,$3,$4,$5) ON CONFLICT(appointment_id,occurrence_key) DO UPDATE SET start_local=excluded.start_local,end_local=excluded.end_local,cancelled=false,version=calendar_occurrence_exceptions.version+1"
+            )
+        );
+        assert_eq!(
+            hash(SERIES_UNTIL_SQL),
+            hash(
+                "UPDATE calendar_series SET end_kind='until',until_date=$1,occurrence_count=NULL,version=version+1 WHERE appointment_id=$2"
+            )
+        );
+        assert!(APPOINTMENT_CLONE_SQL.starts_with("INSERT INTO calendar_appointments"));
+        assert!(APPOINTMENT_CLONE_SQL.contains("SELECT $1,company_id"));
+        assert!(APPOINTMENT_CLONE_SQL.ends_with("WHERE id=$10 AND company_id=$11"));
+        assert_eq!(APPOINTMENT_CLONE_SQL.matches('$').count(), 11);
+        assert_eq!(
+            hash(SERIES_INSERT_SQL),
+            hash(
+                "INSERT INTO calendar_series(appointment_id,company_id,frequency,interval_count,weekdays,end_kind,occurrence_count,until_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8)"
+            )
+        );
+        assert_eq!(
+            hash(ATTENDEE_CLONE_SQL),
+            hash(
+                "INSERT INTO calendar_attendees(company_id,appointment_id,user_id,person_id,attendance,response,reminder_minutes) SELECT company_id,$1,user_id,person_id,attendance,CASE WHEN attendance='organizer' THEN 'accepted' ELSE 'pending' END,reminder_minutes FROM calendar_attendees WHERE appointment_id=$2 AND company_id=$3"
+            )
+        );
+        assert_eq!(
+            hash(PARTICIPANT_CLONE_SQL),
+            hash(
+                "INSERT INTO calendar_appointment_participants(company_id,appointment_id,person_id) SELECT company_id,$1,person_id FROM calendar_appointment_participants WHERE appointment_id=$2 AND company_id=$3"
+            )
+        );
+        assert_eq!(
+            hash(APPOINTMENT_UPDATE_SQL),
+            hash(
+                "UPDATE calendar_appointments SET starts_at=$1,ends_at=$2,timezone=$3,start_date=$4,end_date=$5,version=version+1,updated_at=$6 WHERE id=$7 AND company_id=$8"
+            )
+        );
+        assert!(APPOINTMENT_UPSERT_SQL.contains("VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,'scheduled',$15"));
+        assert!(APPOINTMENT_UPSERT_SQL.contains("ON CONFLICT(id) DO UPDATE"));
+        assert_eq!(APPOINTMENT_UPSERT_SQL.matches('$').count(), 21);
+        assert_eq!(
+            hash(ATTENDEE_DELETE_SQL),
+            hash("DELETE FROM calendar_attendees WHERE appointment_id=$1 AND company_id=$2")
+        );
+        assert_eq!(
+            hash(ATTENDEE_INSERT_SQL),
+            hash(
+                "INSERT INTO calendar_attendees(company_id,appointment_id,user_id,person_id,attendance,response,reminder_minutes,response_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)"
+            )
+        );
+        assert_eq!(
+            hash(PARTICIPANT_DELETE_SQL),
+            hash(
+                "DELETE FROM calendar_appointment_participants WHERE appointment_id=$1 AND company_id=$2"
+            )
+        );
+        assert_eq!(
+            hash(PARTICIPANT_INSERT_SQL),
+            hash(
+                "INSERT INTO calendar_appointment_participants(company_id,appointment_id,person_id) VALUES($1,$2,$3)"
+            )
+        );
+        assert_eq!(
+            hash(SERIES_DELETE_SQL),
+            hash("DELETE FROM calendar_series WHERE appointment_id=$1 AND company_id=$2")
+        );
+        assert!(SERIES_UPSERT_SQL.contains("ON CONFLICT(appointment_id) DO UPDATE"));
+        assert_eq!(
+            hash(OCCURRENCE_EXCEPTION_CANCEL_SQL),
+            hash(
+                "INSERT INTO calendar_occurrence_exceptions(company_id,appointment_id,occurrence_key,cancelled) VALUES($1,$2,$3,true) ON CONFLICT(appointment_id,occurrence_key) DO UPDATE SET cancelled=true,version=calendar_occurrence_exceptions.version+1"
+            )
+        );
+        assert_eq!(
+            hash(APPOINTMENT_STATUS_SQL),
+            hash(
+                "UPDATE calendar_appointments SET status=$1,version=version+1,updated_at=$2 WHERE id=$3 AND company_id=$4"
+            )
+        );
+    }
+
+    #[test]
+    fn lifecycle_boundary_and_fact_sql_keep_the_registered_shapes() {
+        assert_eq!(
+            hash(ROLE_MANAGE_SQL),
+            hash(
+                "SELECT iam_role_allows($1,$2,'calendar.appointments.manage') allowed"
+            )
+        );
+        assert_eq!(
+            hash(ORGANIZER_PERSON_SQL),
+            hash(
+                "SELECT 1 FROM (SELECT id,user_id,company_id,legal_name,merged_into_id FROM hr_people) person WHERE person.id=$1 AND person.company_id=$2 AND iam_same_person(person.user_id,$3,person.company_id)"
+            )
+        );
+        assert_eq!(
+            hash(APPOINTMENT_EXISTS_SQL),
+            hash("SELECT 1 FROM calendar_appointments WHERE id=$1 AND company_id=$2")
+        );
+        assert_eq!(
+            hash(REMINDER_RECIPIENTS_SQL),
+            hash(
+                "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=$1 AND a.company_id=$2 AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL"
+            )
+        );
+        assert_eq!(
+            hash(UNLINKED_USER_SQL),
+            hash(
+                "SELECT id FROM hr_people WHERE company_id=$1 AND user_id=$2 AND merged_into_id IS NULL LIMIT 1"
+            )
+        );
+        assert_eq!(
+            hash(ACTIVE_RECIPIENTS_SQL),
+            hash(
+                "SELECT DISTINCT user_id FROM assignments WHERE company_id=$1 AND user_id = ANY(string_to_array($2::text,',')) AND revoked_at IS NULL AND iam_assignment_active(id,$3) AND iam_principal_active(user_id,company_id,$4)"
+            )
+        );
+        assert_eq!(
+            hash(CONFLICT_PARTICIPANT_SQL),
+            hash(
+                "SELECT 1 FROM calendar_appointments a JOIN calendar_appointment_participants p ON p.appointment_id=a.id WHERE a.company_id=$1 AND a.status='scheduled' AND a.id!=$2 AND a.starts_at<$3 AND a.ends_at>$4 AND p.person_id IN (SELECT jsonb_array_elements_text($5::jsonb)) LIMIT 1"
+            )
+        );
+        assert_eq!(
+            hash(CONFLICT_ATTENDEE_SQL),
+            hash(
+                "SELECT 1 FROM calendar_appointments a JOIN calendar_attendees p ON p.appointment_id=a.id WHERE a.company_id=$1 AND a.status='scheduled' AND a.id!=$2 AND a.starts_at<$3 AND a.ends_at>$4 AND p.response!='declined' AND p.user_id IN (SELECT jsonb_array_elements_text($5::jsonb)) LIMIT 1"
+            )
+        );
+        // The two staff-select literals differ only in the final
+        // person predicate (by id vs by same-person user).
+        assert!(ELIGIBLE_PERSON_SQL.ends_with("AND p.id=$4"));
+        assert!(ACTOR_STAFF_SQL.ends_with("AND iam_same_person(p.user_id,$4,p.company_id)"));
+        assert_eq!(ELIGIBLE_PERSON_SQL.matches('$').count(), 4);
+        assert_eq!(ACTOR_STAFF_SQL.matches('$').count(), 4);
+        assert!(ABSENCE_WITNESS_SQL.contains("l.state='approved'"));
+        assert!(ABSENCE_WITNESS_SQL.contains("absence_date<=(to_timestamp(($3::bigint-1)/1000.0) AT TIME ZONE $4)::date"));
+        assert!(ABSENCE_WITNESS_SQL.contains("absence_date>=(to_timestamp($5::bigint/1000.0) AT TIME ZONE $6)::date) LIMIT 1"));
     }
 }

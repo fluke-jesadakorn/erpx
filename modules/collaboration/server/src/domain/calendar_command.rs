@@ -2,8 +2,10 @@
 //! migration (`.scratch/dev/rust-migration-baseline-20261212/
 //! calendar-post-w24.md` §3.2), Slice 1 announcements
 //! (`announcement.save`, `announcement.reschedule`,
-//! `announcement.status`) plus Slice 2 invitation responses
-//! (`appointment.respond`, `appointment.reminder.set`).
+//! `announcement.status`), Slice 2 invitation responses
+//! (`appointment.respond`, `appointment.reminder.set`) plus Slice 3
+//! appointment lifecycle (`appointment.save`, `appointment.reschedule`,
+//! `appointment.status`).
 //!
 //! Parsing mirrors the retained zod members in
 //! `modules/work-projection/ui/src/lib/calendar-domain.ts`
@@ -16,6 +18,7 @@
 //! Unknown fields are stripped, exactly like the non-strict zod objects.
 //! Every failure is the retained envelope's `VALIDATION_FAILED` (422)
 //! with the first issue's message class.
+use crate::domain::calendar_recurrence::{RecurrenceEndKind, RecurrenceFrequency};
 use erpx_platform_shared_server::public::BusinessError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -240,6 +243,44 @@ pub enum CalendarCommandKind {
         expected_version: Option<i64>,
         minutes: Option<i64>,
     },
+    AppointmentSave {
+        id: Option<String>,
+        expected_version: Option<i64>,
+        organizer_person_id: Option<String>,
+        participant_ids: Vec<String>,
+        attendees: Option<Vec<AppointmentAttendeeInput>>,
+        title: String,
+        description: String,
+        start_local: Option<String>,
+        end_local: Option<String>,
+        all_day: bool,
+        start_date: Option<String>,
+        end_date: Option<String>,
+        /// Outer `None` is an absent member, inner `None` is the
+        /// retained JSON `null` (delete the series row).
+        recurrence: Option<Option<AppointmentRecurrence>>,
+        timezone: String,
+        location: String,
+        meeting_url: String,
+        private: bool,
+        guests: Vec<AppointmentGuest>,
+    },
+    AppointmentReschedule {
+        id: String,
+        expected_version: i64,
+        start_local: String,
+        end_local: String,
+        timezone: String,
+        occurrence_id: Option<String>,
+        scope: Option<ChangeScope>,
+    },
+    AppointmentStatusChange {
+        id: String,
+        expected_version: i64,
+        status: AppointmentStatus,
+        occurrence_id: Option<String>,
+        scope: Option<ChangeScope>,
+    },
 }
 
 impl CalendarCommandKind {
@@ -250,6 +291,9 @@ impl CalendarCommandKind {
             CalendarCommandKind::AnnouncementStatus { .. } => "announcement.status",
             CalendarCommandKind::AppointmentRespond { .. } => "appointment.respond",
             CalendarCommandKind::AppointmentReminderSet { .. } => "appointment.reminder.set",
+            CalendarCommandKind::AppointmentSave { .. } => "appointment.save",
+            CalendarCommandKind::AppointmentReschedule { .. } => "appointment.reschedule",
+            CalendarCommandKind::AppointmentStatusChange { .. } => "appointment.status",
         }
     }
 
@@ -260,11 +304,14 @@ impl CalendarCommandKind {
 
     pub fn supplied_id(&self) -> Option<&str> {
         match self {
-            CalendarCommandKind::AnnouncementSave { id, .. } => id.as_deref(),
+            CalendarCommandKind::AnnouncementSave { id, .. }
+            | CalendarCommandKind::AppointmentSave { id, .. } => id.as_deref(),
             CalendarCommandKind::AnnouncementReschedule { id, .. }
             | CalendarCommandKind::AnnouncementStatus { id, .. }
             | CalendarCommandKind::AppointmentRespond { id, .. }
-            | CalendarCommandKind::AppointmentReminderSet { id, .. } => Some(id.as_str()),
+            | CalendarCommandKind::AppointmentReminderSet { id, .. }
+            | CalendarCommandKind::AppointmentReschedule { id, .. }
+            | CalendarCommandKind::AppointmentStatusChange { id, .. } => Some(id.as_str()),
         }
     }
 
@@ -284,23 +331,29 @@ impl CalendarCommandKind {
             CalendarCommandKind::AnnouncementStatus { status, .. } => {
                 format!("{}.{}", self.action(), status.as_str())
             }
+            CalendarCommandKind::AppointmentStatusChange { status, .. } => {
+                format!("{}.{}", self.action(), status.as_str())
+            }
             _ => self.action().to_owned(),
         }
     }
 
     /// Purchase purpose from the retained `calendarCommandPurpose`
-    /// rule: `announcement.save`, a publish transition and a non-null
-    /// reminder set are `new-work`; everything else here settles
-    /// existing work.
+    /// rule: `announcement.save`, `appointment.save`, a publish
+    /// transition and a non-null reminder set are `new-work`;
+    /// everything else here settles existing work.
     pub fn is_new_work(&self) -> bool {
         match self {
-            CalendarCommandKind::AnnouncementSave { .. } => true,
+            CalendarCommandKind::AnnouncementSave { .. }
+            | CalendarCommandKind::AppointmentSave { .. } => true,
             CalendarCommandKind::AnnouncementStatus { status, .. } => {
                 *status == AnnouncementStatus::Published
             }
             CalendarCommandKind::AppointmentReminderSet { minutes, .. } => minutes.is_some(),
             CalendarCommandKind::AnnouncementReschedule { .. }
-            | CalendarCommandKind::AppointmentRespond { .. } => false,
+            | CalendarCommandKind::AppointmentRespond { .. }
+            | CalendarCommandKind::AppointmentReschedule { .. }
+            | CalendarCommandKind::AppointmentStatusChange { .. } => false,
         }
     }
 
@@ -384,6 +437,151 @@ impl CalendarCommandKind {
                 match minutes {
                     Some(minutes) => fields.push(format!("\"minutes\":{minutes}")),
                     None => fields.push("\"minutes\":null".to_owned()),
+                }
+            }
+            CalendarCommandKind::AppointmentSave {
+                id,
+                expected_version,
+                organizer_person_id,
+                participant_ids,
+                attendees,
+                title,
+                description,
+                start_local,
+                end_local,
+                all_day,
+                start_date,
+                end_date,
+                recurrence,
+                timezone,
+                location,
+                meeting_url,
+                private,
+                guests,
+            } => {
+                if let Some(id) = id {
+                    fields.push(format!("\"id\":{}", text(id)));
+                }
+                if let Some(version) = expected_version {
+                    fields.push(format!("\"expectedVersion\":{version}"));
+                }
+                if let Some(organizer) = organizer_person_id {
+                    fields.push(format!("\"organizerPersonId\":{}", text(organizer)));
+                }
+                let participants = participant_ids
+                    .iter()
+                    .map(|id| text(id))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                fields.push(format!("\"participantIds\":[{participants}]"));
+                if let Some(attendees) = attendees {
+                    let entries = attendees
+                        .iter()
+                        .map(|attendee| {
+                            format!(
+                                "{{\"userId\":{},\"attendance\":{}}}",
+                                text(&attendee.user_id),
+                                text(attendee.attendance.as_str())
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    fields.push(format!("\"attendees\":[{entries}]"));
+                }
+                fields.push(format!("\"title\":{}", text(title)));
+                fields.push(format!("\"description\":{}", text(description)));
+                if let Some(start) = start_local {
+                    fields.push(format!("\"startLocal\":{}", text(start)));
+                }
+                if let Some(end) = end_local {
+                    fields.push(format!("\"endLocal\":{}", text(end)));
+                }
+                fields.push(format!("\"allDay\":{all_day}"));
+                if let Some(start) = start_date {
+                    fields.push(format!("\"startDate\":{}", text(start)));
+                }
+                if let Some(end) = end_date {
+                    fields.push(format!("\"endDate\":{}", text(end)));
+                }
+                match recurrence {
+                    None => {}
+                    Some(None) => fields.push("\"recurrence\":null".to_owned()),
+                    Some(Some(rule)) => {
+                        let weekdays = rule
+                            .weekdays
+                            .iter()
+                            .map(|day| day.to_string())
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        let mut members = vec![
+                            format!("\"frequency\":{}", text(rule.frequency.as_str())),
+                            format!("\"intervalCount\":{}", rule.interval_count),
+                            format!("\"weekdays\":[{weekdays}]"),
+                            format!("\"endKind\":{}", text(rule.end_kind.as_str())),
+                        ];
+                        if let Some(count) = rule.occurrence_count {
+                            members.push(format!("\"occurrenceCount\":{count}"));
+                        }
+                        if let Some(until) = &rule.until_date {
+                            members.push(format!("\"untilDate\":{}", text(until)));
+                        }
+                        fields.push(format!("\"recurrence\":{{{}}}", members.join(",")));
+                    }
+                }
+                fields.push(format!("\"timezone\":{}", text(timezone)));
+                fields.push(format!("\"location\":{}", text(location)));
+                fields.push(format!("\"meetingUrl\":{}", text(meeting_url)));
+                fields.push(format!("\"private\":{private}"));
+                let guest_entries = guests
+                    .iter()
+                    .map(|guest| {
+                        format!(
+                            "{{\"name\":{},\"email\":{},\"phone\":{}}}",
+                            text(&guest.name),
+                            text(&guest.email),
+                            text(&guest.phone)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                fields.push(format!("\"guests\":[{guest_entries}]"));
+            }
+            CalendarCommandKind::AppointmentReschedule {
+                id,
+                expected_version,
+                start_local,
+                end_local,
+                timezone,
+                occurrence_id,
+                scope,
+            } => {
+                fields.push(format!("\"id\":{}", text(id)));
+                fields.push(format!("\"expectedVersion\":{expected_version}"));
+                fields.push(format!("\"startLocal\":{}", text(start_local)));
+                fields.push(format!("\"endLocal\":{}", text(end_local)));
+                fields.push(format!("\"timezone\":{}", text(timezone)));
+                if let Some(occurrence) = occurrence_id {
+                    fields.push(format!("\"occurrenceId\":{}", text(occurrence)));
+                }
+                if let Some(scope) = scope {
+                    fields.push(format!("\"scope\":{}", text(scope.as_str())));
+                }
+            }
+            CalendarCommandKind::AppointmentStatusChange {
+                id,
+                expected_version,
+                status,
+                occurrence_id,
+                scope,
+            } => {
+                fields.push(format!("\"id\":{}", text(id)));
+                fields.push(format!("\"expectedVersion\":{expected_version}"));
+                fields.push(format!("\"status\":{}", text(status.as_str())));
+                if let Some(occurrence) = occurrence_id {
+                    fields.push(format!("\"occurrenceId\":{}", text(occurrence)));
+                }
+                if let Some(scope) = scope {
+                    fields.push(format!("\"scope\":{}", text(scope.as_str())));
                 }
             }
         }
@@ -543,6 +741,238 @@ fn required_minutes(
     }
 }
 
+fn int_in_range(value: &Value, min: i64, max: i64) -> Option<i64> {
+    let number = value.as_i64().or_else(|| {
+        value
+            .as_f64()
+            .filter(|float| float.fract() == 0.0 && float.abs() <= 9_007_199_254_740_991.0)
+            .map(|float| float as i64)
+    })?;
+    (min..=max).contains(&number).then_some(number)
+}
+
+/// The retained timezone member without an Intl lookup: a bounded
+/// IANA-shaped name. An unknown-but-shaped name still fails at the
+/// dispatch interval read, where PostgreSQL `AT TIME ZONE` is the
+/// authority (the Slice 2 conversion deviation).
+fn timezone_value(value: &Value) -> Option<String> {
+    let text = value.as_str()?;
+    let shaped = !text.is_empty()
+        && utf16_len(text) <= 80
+        && text.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'+' | b'/' | b':' | b'.')
+        });
+    shaped.then(|| text.to_owned())
+}
+
+fn required_timezone(
+    object: &serde_json::Map<String, Value>,
+    fallback: Option<&str>,
+) -> Result<String, BusinessError> {
+    match object.get("timezone") {
+        None => fallback
+            .map(str::to_owned)
+            .ok_or_else(|| validation("Required")),
+        Some(value) => timezone_value(value)
+            .ok_or_else(|| validation("Choose an IANA timezone.")),
+    }
+}
+
+fn bool_with_default(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+    fallback: bool,
+) -> Result<bool, BusinessError> {
+    match object.get(name) {
+        None => Ok(fallback),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(_) => Err(validation("Required")),
+    }
+}
+
+fn trimmed_with_default(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+    max_utf16: usize,
+) -> Result<String, BusinessError> {
+    match object.get(name) {
+        None => Ok(String::new()),
+        Some(value) => {
+            let text = value.as_str().ok_or_else(|| validation("Required"))?;
+            let trimmed = js_trim(text);
+            if utf16_len(trimmed) > max_utf16 {
+                return Err(validation("Required"));
+            }
+            Ok(trimmed.to_owned())
+        }
+    }
+}
+
+fn guest_trimmed(
+    member: &serde_json::Map<String, Value>,
+    name: &'static str,
+    max_utf16: usize,
+    required: bool,
+) -> Result<String, BusinessError> {
+    match member.get(name) {
+        None if !required => Ok(String::new()),
+        _ => {
+            let text = member
+                .get(name)
+                .and_then(Value::as_str)
+                .ok_or_else(|| validation("Required"))?;
+            let trimmed = js_trim(text);
+            if (required && trimmed.is_empty()) || utf16_len(trimmed) > max_utf16 {
+                return Err(validation("Required"));
+            }
+            Ok(trimmed.to_owned())
+        }
+    }
+}
+
+/// Retained guest email shape (`""` or a zod email). Zod permits a
+/// single-label domain; the check here only refuses whitespace,
+/// controls and a missing or repeated `@` separator.
+fn is_email_shape(text: &str) -> bool {
+    !text.is_empty()
+        && !text.bytes().any(|byte| byte <= b' ' || byte == 0x7f)
+        && text.bytes().filter(|byte| *byte == b'@').count() == 1
+        && text
+            .split_once('@')
+            .is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty())
+}
+
+fn meeting_url_value(object: &serde_json::Map<String, Value>) -> Result<String, BusinessError> {
+    match object.get("meetingUrl") {
+        None => Ok(String::new()),
+        Some(Value::String(text)) if text.is_empty() => Ok(String::new()),
+        Some(Value::String(text)) => {
+            let rest = text
+                .strip_prefix("https://")
+                .or_else(|| text.strip_prefix("http://"));
+            let valid = rest.is_some_and(|host| {
+                !host.is_empty()
+                    && !text.bytes().any(|byte| byte <= b' ' || byte == 0x7f)
+                    && !host.starts_with('/')
+            });
+            if valid {
+                Ok(text.clone())
+            } else {
+                Err(validation("Use an HTTP or HTTPS link."))
+            }
+        }
+        Some(_) => Err(validation("Required")),
+    }
+}
+
+fn required_local_date_time(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+) -> Result<String, BusinessError> {
+    object
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|text| is_local_date_time(text))
+        .map(str::to_owned)
+        .ok_or_else(|| validation("Required"))
+}
+
+fn optional_change_scope(
+    object: &serde_json::Map<String, Value>,
+) -> Result<Option<ChangeScope>, BusinessError> {
+    match object.get("scope") {
+        None => Ok(None),
+        Some(value) => match value.as_str() {
+            Some("single") => Ok(Some(ChangeScope::Single)),
+            Some("future") => Ok(Some(ChangeScope::Future)),
+            Some("series") => Ok(Some(ChangeScope::Series)),
+            _ => Err(validation("Required")),
+        },
+    }
+}
+
+fn id_list(
+    object: &serde_json::Map<String, Value>,
+    name: &'static str,
+    max_items: usize,
+) -> Result<Vec<String>, BusinessError> {
+    match object.get(name) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) if items.len() <= max_items => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .filter(|text| is_calendar_id(text))
+                    .map(str::to_owned)
+                    .ok_or_else(|| validation("Required"))
+            })
+            .collect(),
+        Some(_) => Err(validation("Required")),
+    }
+}
+
+fn parse_recurrence(raw: &Value) -> Result<AppointmentRecurrence, BusinessError> {
+    let object = raw.as_object().ok_or_else(|| validation("Required"))?;
+    let frequency = match object.get("frequency").and_then(Value::as_str) {
+        Some("daily") => RecurrenceFrequency::Daily,
+        Some("weekly") => RecurrenceFrequency::Weekly,
+        Some("monthly") => RecurrenceFrequency::Monthly,
+        Some("yearly") => RecurrenceFrequency::Yearly,
+        _ => return Err(validation("Required")),
+    };
+    let interval_count = match object.get("intervalCount") {
+        None => 1,
+        Some(value) => int_in_range(value, 1, 99).ok_or_else(|| validation("Required"))?,
+    };
+    let weekdays = match object.get("weekdays") {
+        None => Vec::new(),
+        Some(Value::Array(items)) if items.len() <= 7 => items
+            .iter()
+            .map(|item| int_in_range(item, 1, 7).ok_or_else(|| validation("Required")))
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err(validation("Required")),
+    };
+    let end_kind = match object.get("endKind") {
+        None => RecurrenceEndKind::Never,
+        Some(value) => match value.as_str() {
+            Some("never") => RecurrenceEndKind::Never,
+            Some("count") => RecurrenceEndKind::Count,
+            Some("until") => RecurrenceEndKind::Until,
+            _ => return Err(validation("Required")),
+        },
+    };
+    let occurrence_count = match object.get("occurrenceCount") {
+        None => None,
+        Some(value) => Some(
+            int_in_range(value, 1, 1000).ok_or_else(|| validation("Required"))?,
+        ),
+    };
+    let until_date = match object.get("untilDate") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|text| is_iso_date(text))
+                .map(str::to_owned)
+                .ok_or_else(|| validation("Required"))?,
+        ),
+    };
+    if end_kind == RecurrenceEndKind::Count && occurrence_count.is_none() {
+        return Err(validation("Choose the number of occurrences."));
+    }
+    if end_kind == RecurrenceEndKind::Until && until_date.is_none() {
+        return Err(validation("Choose a final date."));
+    }
+    Ok(AppointmentRecurrence {
+        frequency,
+        interval_count,
+        weekdays,
+        end_kind,
+        occurrence_count,
+        until_date,
+    })
+}
+
 fn date_range(start: &str, end: &str) -> Result<(), BusinessError> {
     if end < start {
         return Err(validation(
@@ -554,7 +984,7 @@ fn date_range(start: &str, end: &str) -> Result<(), BusinessError> {
 
 /// Parse one calendar command object. The caller has already run
 /// the transport guards (product policy, then the per-resource prefix
-/// check); an action outside Slices 1–2 fails closed here as
+/// check); an action outside Slices 1–3 fails closed here as
 /// `INVALID_CALENDAR_ACTION` rather than dispatching.
 pub fn parse_calendar_command(raw: &Value) -> Result<CalendarCommandKind, BusinessError> {
     let object = raw.as_object().ok_or_else(|| {
@@ -644,6 +1074,162 @@ pub fn parse_calendar_command(raw: &Value) -> Result<CalendarCommandKind, Busine
                 id,
                 expected_version,
                 minutes,
+            })
+        }
+        Some("appointment.save") => {
+            let id = optional_id(object, "id")?;
+            let expected_version = optional_version(object)?;
+            let organizer_person_id = optional_id(object, "organizerPersonId")?;
+            let participant_ids = id_list(object, "participantIds", 100)?;
+            let attendees = match object.get("attendees") {
+                None => None,
+                Some(Value::Array(items)) if items.len() <= 100 => Some(
+                    items
+                        .iter()
+                        .map(|item| {
+                            let member =
+                                item.as_object().ok_or_else(|| validation("Required"))?;
+                            let user_id = required_id(member, "userId")?;
+                            let attendance = match member.get("attendance").and_then(Value::as_str)
+                            {
+                                Some("required") => AppointmentAttendance::Required,
+                                Some("optional") => AppointmentAttendance::Optional,
+                                _ => return Err(validation("Required")),
+                            };
+                            Ok(AppointmentAttendeeInput {
+                                user_id,
+                                attendance,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                ),
+                Some(_) => return Err(validation("Required")),
+            };
+            let title = required_trimmed(object, "title", 160, "Required")?;
+            let description = trimmed_with_default(object, "description", 3000)?;
+            let start_local = optional_local_date_time(object, "startLocal")?;
+            let end_local = optional_local_date_time(object, "endLocal")?;
+            let all_day = bool_with_default(object, "allDay", false)?;
+            let start_date = match object.get("startDate") {
+                None => None,
+                Some(value) => Some(
+                    value
+                        .as_str()
+                        .filter(|text| is_iso_date(text))
+                        .map(str::to_owned)
+                        .ok_or_else(|| validation("Required"))?,
+                ),
+            };
+            let end_date = match object.get("endDate") {
+                None => None,
+                Some(value) => Some(
+                    value
+                        .as_str()
+                        .filter(|text| is_iso_date(text))
+                        .map(str::to_owned)
+                        .ok_or_else(|| validation("Required"))?,
+                ),
+            };
+            let recurrence = match object.get("recurrence") {
+                None => None,
+                Some(Value::Null) => Some(None),
+                Some(value) => Some(Some(parse_recurrence(value)?)),
+            };
+            let timezone = required_timezone(object, Some("Asia/Bangkok"))?;
+            let location = trimmed_with_default(object, "location", 300)?;
+            let meeting_url = meeting_url_value(object)?;
+            let private = bool_with_default(object, "private", true)?;
+            let guests = match object.get("guests") {
+                None => Vec::new(),
+                Some(Value::Array(items)) if items.len() <= 30 => items
+                    .iter()
+                    .map(|item| {
+                        let member =
+                            item.as_object().ok_or_else(|| validation("Required"))?;
+                        let name = guest_trimmed(member, "name", 120, true)?;
+                        let email = match member.get("email") {
+                            None => String::new(),
+                            Some(Value::String(text)) if text.is_empty() => String::new(),
+                            Some(Value::String(text)) if is_email_shape(text) => {
+                                text.clone()
+                            }
+                            Some(_) => return Err(validation("Required")),
+                        };
+                        let phone = guest_trimmed(member, "phone", 80, false)?;
+                        Ok(AppointmentGuest {
+                            name,
+                            email,
+                            phone,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => return Err(validation("Required")),
+            };
+            let timed_valid = start_local.is_some() && end_local.is_some();
+            let all_day_valid = matches!(
+                (&start_date, &end_date),
+                (Some(start), Some(end)) if end.as_str() > start.as_str()
+            );
+            if if all_day { all_day_valid } else { timed_valid } {
+                Ok(CalendarCommandKind::AppointmentSave {
+                    id,
+                    expected_version,
+                    organizer_person_id,
+                    participant_ids,
+                    attendees,
+                    title,
+                    description,
+                    start_local,
+                    end_local,
+                    all_day,
+                    start_date,
+                    end_date,
+                    recurrence,
+                    timezone,
+                    location,
+                    meeting_url,
+                    private,
+                    guests,
+                })
+            } else {
+                Err(validation("Choose a valid start and end."))
+            }
+        }
+        Some("appointment.reschedule") => {
+            let id = required_id(object, "id")?;
+            let expected_version = required_version(object)?;
+            let start_local = required_local_date_time(object, "startLocal")?;
+            let end_local = required_local_date_time(object, "endLocal")?;
+            let timezone = required_timezone(object, None)?;
+            let occurrence_id = optional_local_date_time(object, "occurrenceId")?;
+            let scope = optional_change_scope(object)?;
+            Ok(CalendarCommandKind::AppointmentReschedule {
+                id,
+                expected_version,
+                start_local,
+                end_local,
+                timezone,
+                occurrence_id,
+                scope,
+            })
+        }
+        Some("appointment.status") => {
+            let id = required_id(object, "id")?;
+            let expected_version = required_version(object)?;
+            let status = match object.get("status").and_then(Value::as_str) {
+                Some("cancelled") => AppointmentStatus::Cancelled,
+                Some("completed") => AppointmentStatus::Completed,
+                Some("no_show") => AppointmentStatus::NoShow,
+                _ => return Err(validation("Required")),
+            };
+            let occurrence_id = optional_local_date_time(object, "occurrenceId")?;
+            let scope = optional_change_scope(object)?;
+            Ok(CalendarCommandKind::AppointmentStatusChange {
+                id,
+                expected_version,
+                status,
+                occurrence_id,
+                scope,
             })
         }
         _ => Err(BusinessError::invalid(
@@ -797,9 +1383,8 @@ mod tests {
         }))
         .unwrap_err();
         assert_eq!(error.code, "VALIDATION_FAILED");
-        // Non-Slice-1 actions never dispatch from the domain parser.
+        // Non-Slice-1/2/3 actions never dispatch from the domain parser.
         for raw in [
-            json!({"action":"appointment.save"}),
             json!({"action":"task.plan"}),
             json!({"id":"a1"}),
             json!(["announcement.save"]),
@@ -927,10 +1512,185 @@ mod tests {
             "occurrenceId":"2026-03-08T02:30","scope":"single"
         }))
         .is_ok());
-        // Non-Slice-2 appointment actions still fail closed at parse.
+        // Slice 3 appointment actions reach member validation instead
+        // of the action fence (their full parses are pinned below).
         for action in ["appointment.save", "appointment.reschedule", "appointment.status"] {
             let error = parse_calendar_command(&json!({"action": action})).unwrap_err();
-            assert_eq!(error.code, "INVALID_CALENDAR_ACTION", "{action}");
+            assert_eq!(error.code, "VALIDATION_FAILED", "{action}");
+        }
+    }
+
+    #[test]
+    fn save_parses_timed_defaults_and_materialized_fingerprint() {
+        let kind = parse_calendar_command(&json!({
+            "action": "appointment.save",
+            "title": "  Planning  ",
+            "startLocal": "2026-12-01T09:00",
+            "endLocal": "2026-12-01T10:00",
+            "surprise": true
+        }))
+        .unwrap();
+        assert_eq!(kind.action(), "appointment.save");
+        assert_eq!(kind.operation(), "calendar.appointment.save");
+        assert_eq!(kind.supplied_id(), None);
+        assert_eq!(kind.record_id("key-0001"), "calendar-key-0001");
+        assert!(kind.is_new_work());
+        assert_eq!(kind.history_action(), "appointment.save");
+        // Zod defaults materialize participantIds, description,
+        // allDay, timezone, location, meetingUrl, private, guests.
+        assert_eq!(
+            kind.fingerprint_input_json(),
+            r#"{"action":"appointment.save","participantIds":[],"title":"Planning","description":"","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","allDay":false,"timezone":"Asia/Bangkok","location":"","meetingUrl":"","private":true,"guests":[]}"#
+        );
+    }
+
+    #[test]
+    fn save_parses_all_day_recurrence_guests_and_attendees() {
+        let kind = parse_calendar_command(&json!({
+            "action": "appointment.save",
+            "id": "appt-1",
+            "expectedVersion": 2,
+            "organizerPersonId": "person-1",
+            "participantIds": ["person-2"],
+            "attendees": [{"userId": "user-9", "attendance": "optional", "extra": 1}],
+            "title": "Retreat",
+            "description": " Offsite ",
+            "allDay": true,
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-03",
+            "recurrence": {"frequency": "weekly", "weekdays": [1, 3], "endKind": "count", "occurrenceCount": 4},
+            "timezone": "Asia/Bangkok",
+            "location": " Campus ",
+            "meetingUrl": "https://meet.example.test/abc",
+            "private": false,
+            "guests": [{"name": " Guest One ", "email": "guest@example.test"}]
+        }))
+        .unwrap();
+        assert_eq!(kind.supplied_id(), Some("appt-1"));
+        assert_eq!(
+            kind.fingerprint_input_json(),
+            r#"{"action":"appointment.save","id":"appt-1","expectedVersion":2,"organizerPersonId":"person-1","participantIds":["person-2"],"attendees":[{"userId":"user-9","attendance":"optional"}],"title":"Retreat","description":"Offsite","allDay":true,"startDate":"2026-12-01","endDate":"2026-12-03","recurrence":{"frequency":"weekly","intervalCount":1,"weekdays":[1,3],"endKind":"count","occurrenceCount":4},"timezone":"Asia/Bangkok","location":"Campus","meetingUrl":"https://meet.example.test/abc","private":false,"guests":[{"name":"Guest One","email":"guest@example.test","phone":""}]}"#
+        );
+        // Explicit null recurrence materializes as null; absent stays absent.
+        let null_kind = parse_calendar_command(&json!({
+            "action": "appointment.save",
+            "title": "T",
+            "startLocal": "2026-12-01T09:00",
+            "endLocal": "2026-12-01T10:00",
+            "recurrence": null
+        }))
+        .unwrap();
+        assert!(null_kind
+            .fingerprint_input_json()
+            .contains(r#""recurrence":null"#));
+    }
+
+    #[test]
+    fn lifecycle_reschedule_and_status_parse_with_purposes() {
+        let reschedule = parse_calendar_command(&json!({
+            "action": "appointment.reschedule",
+            "id": "appt-1",
+            "expectedVersion": 3,
+            "startLocal": "2026-12-02T09:00",
+            "endLocal": "2026-12-02T10:00",
+            "timezone": "Asia/Bangkok",
+            "occurrenceId": "2026-12-01T09:00",
+            "scope": "future"
+        }))
+        .unwrap();
+        assert_eq!(reschedule.action(), "appointment.reschedule");
+        assert!(!reschedule.is_new_work());
+        assert_eq!(reschedule.history_action(), "appointment.reschedule");
+        assert_eq!(
+            reschedule.fingerprint_input_json(),
+            r#"{"action":"appointment.reschedule","id":"appt-1","expectedVersion":3,"startLocal":"2026-12-02T09:00","endLocal":"2026-12-02T10:00","timezone":"Asia/Bangkok","occurrenceId":"2026-12-01T09:00","scope":"future"}"#
+        );
+
+        let status = parse_calendar_command(&json!({
+            "action": "appointment.status",
+            "id": "appt-1",
+            "expectedVersion": 4,
+            "status": "no_show"
+        }))
+        .unwrap();
+        assert!(!status.is_new_work());
+        assert_eq!(status.history_action(), "appointment.status.no_show");
+        // No zod default here: absent scope is omitted, unlike respond.
+        assert_eq!(
+            status.fingerprint_input_json(),
+            r#"{"action":"appointment.status","id":"appt-1","expectedVersion":4,"status":"no_show"}"#
+        );
+    }
+
+    #[test]
+    fn lifecycle_rejects_invalid_members() {
+        let cases = [
+            // Timed save without locals hits the retained refine.
+            (
+                json!({"action":"appointment.save","title":"T"}),
+                "Choose a valid start and end.",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","allDay":true,"startDate":"2026-12-03","endDate":"2026-12-03"}),
+                "Choose a valid start and end.",
+            ),
+            (
+                json!({"action":"appointment.save","title":" ","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00"}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","meetingUrl":"ftp://example.test"}),
+                "Use an HTTP or HTTPS link.",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","timezone":"Not A Zone"}),
+                "Choose an IANA timezone.",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","participantIds":["bad id"]}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","attendees":[{"userId":"u1","attendance":"organizer"}]}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","guests":[{"name":"G","email":"not-an-email"}]}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","recurrence":{"frequency":"daily","endKind":"count"}}),
+                "Choose the number of occurrences.",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","recurrence":{"frequency":"daily","endKind":"until"}}),
+                "Choose a final date.",
+            ),
+            (
+                json!({"action":"appointment.save","title":"T","startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","recurrence":{"frequency":"hourly"}}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.reschedule","id":"a1","expectedVersion":1,"startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00"}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.reschedule","id":"a1","expectedVersion":1,"startLocal":"2026-12-01T09:00","endLocal":"2026-12-01T10:00","timezone":"Asia/Bangkok","scope":"single "}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.status","id":"a1","expectedVersion":1,"status":"scheduled"}),
+                "Required",
+            ),
+            (
+                json!({"action":"appointment.status","id":"a1","expectedVersion":0,"status":"cancelled"}),
+                "Required",
+            ),
+        ];
+        for (raw, message) in cases {
+            let error = parse_calendar_command(&raw).unwrap_err();
+            assert_eq!(error.code, "VALIDATION_FAILED", "{raw}");
+            assert_eq!(error.message, message, "{raw}");
         }
     }
 
