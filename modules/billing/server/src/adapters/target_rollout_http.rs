@@ -319,6 +319,18 @@ mod tests {
 
     struct Fake {
         seen: Mutex<Vec<String>>,
+        data: Value,
+        error: Option<BusinessError>,
+    }
+
+    impl Fake {
+        fn ok() -> Self {
+            Self {
+                seen: Mutex::new(Vec::new()),
+                data: json!({"ok": true}),
+                error: None,
+            }
+        }
     }
 
     impl BillingTargetRolloutHttpBackend for Fake {
@@ -327,37 +339,58 @@ mod tests {
             request: BillingTargetRolloutHttpRequest<'a>,
         ) -> BillingTargetRolloutHttpFuture<'a, BillingTargetRolloutHttpResponse> {
             Box::pin(async move {
-                let action = request.command.action();
-                let version = request.command.expected_version();
+                let (month, margin) = match &request.command {
+                    BillingTargetEvidenceCommand::Rollout(command) => {
+                        (command.target_month.as_str(), command.minimum_margin_bps)
+                    }
+                    _ => unreachable!("rollout ingress builds only the rollout command"),
+                };
                 self.seen.lock().unwrap().push(format!(
-                    "{}:{}:{}:{}",
-                    request.host, request.holding_slug, action, version
+                    "{}:{}:{}:{}:{}:{}:{}",
+                    request.host,
+                    request.holding_slug,
+                    request.command.action(),
+                    request.command.expected_version(),
+                    request.command.key().as_str(),
+                    month,
+                    margin
                 ));
+                if let Some(error) = self.error.clone() {
+                    return Err(error);
+                }
                 Ok(BillingTargetRolloutHttpResponse {
-                    data: json!({"ok": true}),
+                    data: self.data.clone(),
                     context: json!({"companyId": "acme-co"}),
                 })
             })
         }
     }
 
-    fn state() -> (BillingTargetRolloutHttpState, Arc<Fake>) {
-        let fake = Arc::new(Fake {
-            seen: Mutex::new(Vec::new()),
-        });
-        let state = BillingTargetRolloutHttpState::new(vec![BillingTargetRolloutHttpTarget {
-            host: "holding.erpxbrowser.test:3102".into(),
+    const HOST: &str = "holding.erpxbrowser.test:3102";
+    const ORIGIN: &str = "http://127.0.0.1:3102";
+    const KEY: &str = "billing:rollout:1";
+
+    fn target(backend: Arc<Fake>) -> BillingTargetRolloutHttpTarget {
+        BillingTargetRolloutHttpTarget {
+            host: HOST.into(),
             holding_slug: "acme".into(),
-            origin: "http://127.0.0.1:3102".into(),
-            backend: fake.clone(),
-        }])
-        .unwrap();
-        (state, fake)
+            origin: ORIGIN.into(),
+            backend,
+        }
+    }
+
+    fn state_with(fake: Arc<Fake>) -> BillingTargetRolloutHttpState {
+        BillingTargetRolloutHttpState::new(vec![target(fake)]).unwrap()
+    }
+
+    fn state() -> (BillingTargetRolloutHttpState, Arc<Fake>) {
+        let fake = Arc::new(Fake::ok());
+        (state_with(fake.clone()), fake)
     }
 
     fn headers(origin: Option<&str>, key: Option<&str>) -> HeaderMap {
         let mut headers = HeaderMap::new();
-        headers.insert("host", "holding.erpxbrowser.test:3102".parse().unwrap());
+        headers.insert("host", HOST.parse().unwrap());
         if let Some(origin) = origin {
             headers.insert("origin", origin.parse().unwrap());
         }
@@ -372,76 +405,280 @@ mod tests {
         tokio::runtime::Runtime::new().unwrap().block_on(future)
     }
 
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const ORIGIN_FORBIDDEN: (&str, &str) = ("ORIGIN_FORBIDDEN", "Use the application origin.");
+    const COMMAND_KEY_REQUIRED: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    const REQUEST_INVALID: (&str, &str) = (
+        "VALIDATION_FAILED",
+        "Use a valid rollout approval request.",
+    );
+    const SOURCE_INVALID: (&str, &str) = (
+        "BILLING_TARGET_ROLLOUT_SOURCE_INVALID",
+        "The native rollout approval response is unavailable.",
+    );
+    const CONFIGURATION_INVALID: (&str, &str) = (
+        "BILLING_TARGET_ROLLOUT_HTTP_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding targets.",
+    );
+    const ROLLOUT_REVIEW_REQUIRED: (&str, &str) = (
+        "ROLLOUT_REVIEW_REQUIRED",
+        "Future month and required gross-margin threshold are required.",
+    );
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    fn assert_secured(response: &Response) {
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+
+    fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let bytes = block_on(to_bytes(response.into_body(), 64 * 1024)).unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn assert_error(response: Response, status: StatusCode, error: (&str, &str)) {
+        assert_secured(&response);
+        let (actual, body) = body_of(response);
+        assert_eq!(actual, status);
+        assert_eq!(body, exact_error(error.0, error.1));
+    }
+
+    const OK_BODY: &str = r#"{"context":{"companyId":"acme-co"},"data":{"ok":true}}"#;
     const BODY: &[u8] = br#"{"version":2,"reason":"Approved rollout after two shadow cycles","targetMonth":"2026-12","minimumMarginBps":5000}"#;
 
     #[test]
     fn approve_forwards_exact_command_and_target() {
         let (state, fake) = state();
-        let response = block_on(state.approve(
-            &headers(Some("http://127.0.0.1:3102"), Some("billing:rollout:1")),
-            "acme",
-            None,
-            BODY,
-        ));
-        assert_eq!(response.status(), StatusCode::OK);
+        let response = block_on(state.approve(&headers(Some(ORIGIN), Some(KEY)), "acme", None, BODY));
+        assert_secured(&response);
+        let (status, body) = body_of(response);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, OK_BODY);
         assert_eq!(
             fake.seen.lock().unwrap().as_slice(),
-            ["holding.erpxbrowser.test:3102:acme:approve-target-rollout:2"]
+            [format!("{HOST}:acme:approve-target-rollout:2:{KEY}:2026-12:5000")]
         );
+    }
+
+    #[test]
+    fn approve_without_origin_forwards_like_retained_ts_client() {
+        // native-billing.ts ownerCall rejects only a present mismatched
+        // Origin and always stamps the registered Holding origin itself.
+        let (state, fake) = state();
+        let response = block_on(state.approve(&headers(None, Some(KEY)), "acme", None, BODY));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(fake.seen.lock().unwrap().len(), 1);
     }
 
     #[test]
     fn rejects_wrong_origin_unknown_holding_key_and_body() {
         let (state, _) = state();
-        assert_eq!(
+        assert_error(
             block_on(state.approve(
-                &headers(Some("https://evil.test"), Some("billing:rollout:1")),
+                &headers(Some("https://evil.test"), Some(KEY)),
                 "acme",
                 None,
-                BODY
-            ))
-            .status(),
-            StatusCode::FORBIDDEN
+                BODY,
+            )),
+            StatusCode::FORBIDDEN,
+            ORIGIN_FORBIDDEN,
         );
-        assert_eq!(
-            block_on(state.approve(
-                &headers(Some("http://127.0.0.1:3102"), Some("billing:rollout:1")),
-                "other",
-                None,
-                BODY
-            ))
-            .status(),
-            StatusCode::NOT_FOUND
+        assert_error(
+            block_on(state.approve(&headers(Some(ORIGIN), Some(KEY)), "other", None, BODY)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
         );
-        assert_eq!(
+        assert_error(
+            block_on(state.approve(&headers(Some(ORIGIN), None), "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            COMMAND_KEY_REQUIRED,
+        );
+        assert_error(
             block_on(state.approve(
-                &headers(Some("http://127.0.0.1:3102"), None),
+                &headers(Some(ORIGIN), Some(KEY)),
                 "acme",
                 None,
-                BODY
-            ))
-            .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+                br#"{"version":2,"reason":"Approved rollout","targetMonth":"2026-12","minimumMarginBps":5000,"extra":true}"#,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
         );
-        assert_eq!(
+        assert_error(
             block_on(state.approve(
-                &headers(Some("http://127.0.0.1:3102"), Some("billing:rollout:1")),
-                "acme",
-                None,
-                br#"{"version":2,"reason":"Approved rollout","targetMonth":"2026-12","minimumMarginBps":5000,"extra":true}"#
-            ))
-            .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
-        );
-        assert_eq!(
-            block_on(state.approve(
-                &headers(Some("http://127.0.0.1:3102"), Some("billing:rollout:1")),
+                &headers(Some(ORIGIN), Some(KEY)),
                 "acme",
                 Some("debug=1"),
-                BODY
-            ))
-            .status(),
-            StatusCode::UNPROCESSABLE_ENTITY
+                BODY,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+    }
+
+    #[test]
+    fn rejects_missing_host_bad_content_type_and_bad_keys() {
+        let (state, _) = state();
+        let mut no_host = headers(Some(ORIGIN), Some(KEY));
+        no_host.remove("host");
+        assert_error(
+            block_on(state.approve(&no_host, "acme", None, BODY)),
+            StatusCode::NOT_FOUND,
+            NOT_FOUND,
+        );
+        let mut wrong_type = headers(Some(ORIGIN), Some(KEY));
+        wrong_type.insert("content-type", "text/plain".parse().unwrap());
+        assert_error(
+            block_on(state.approve(&wrong_type, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        for key in ["short", "billing rollout 1", ""] {
+            assert_error(
+                block_on(state.approve(
+                    &headers(Some(ORIGIN), Some(key)),
+                    "acme",
+                    None,
+                    BODY,
+                )),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                COMMAND_KEY_REQUIRED,
+            );
+        }
+        let mut duplicate = headers(Some(ORIGIN), Some(KEY));
+        duplicate.append("idempotency-key", KEY.parse().unwrap());
+        assert_error(
+            block_on(state.approve(&duplicate, "acme", None, BODY)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_missing_oversized_and_domain_invalid_bodies() {
+        let (state, _) = state();
+        for body in [
+            br#"{"version":2,"reason":"Approved rollout","targetMonth":"2026-12"}"#.as_slice(),
+            br#"{"version":2,"reason":"Approved rollout","targetMonth":"2026-12","minimumMarginBps":5000"#.as_slice(),
+            br#"{"version":"2","reason":"Approved rollout","targetMonth":"2026-12","minimumMarginBps":5000}"#.as_slice(),
+        ] {
+            assert_error(
+                block_on(state.approve(&headers(Some(ORIGIN), Some(KEY)), "acme", None, body)),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                REQUEST_INVALID,
+            );
+        }
+        let oversized = vec![b'x'; BODY_LIMIT + 1];
+        assert_error(
+            block_on(state.approve(
+                &headers(Some(ORIGIN), Some(KEY)),
+                "acme",
+                None,
+                &oversized,
+            )),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            REQUEST_INVALID,
+        );
+        for body in [
+            br#"{"version":2,"reason":"Approved rollout after two shadow cycles","targetMonth":"2026-13","minimumMarginBps":5000}"#.as_slice(),
+            br#"{"version":2,"reason":"Approved rollout after two shadow cycles","targetMonth":"2026-12","minimumMarginBps":10001}"#.as_slice(),
+            br#"{"version":-1,"reason":"Approved rollout after two shadow cycles","targetMonth":"2026-12","minimumMarginBps":5000}"#.as_slice(),
+            br#"{"version":2,"reason":"no","targetMonth":"2026-12","minimumMarginBps":5000}"#.as_slice(),
+        ] {
+            assert_error(
+                block_on(state.approve(&headers(Some(ORIGIN), Some(KEY)), "acme", None, body)),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ROLLOUT_REVIEW_REQUIRED,
+            );
+        }
+    }
+
+    #[test]
+    fn backend_errors_pass_through_and_bad_receipts_become_source_invalid() {
+        let conflict = Arc::new(Fake {
+            error: Some(BusinessError::new(
+                FailureKind::Conflict,
+                "ROLLOUT_ALREADY_APPROVED",
+                "This rollout decision is already recorded.",
+            )),
+            ..Fake::ok()
+        });
+        assert_error(
+            block_on(state_with(conflict).approve(
+                &headers(Some(ORIGIN), Some(KEY)),
+                "acme",
+                None,
+                BODY,
+            )),
+            StatusCode::CONFLICT,
+            (
+                "ROLLOUT_ALREADY_APPROVED",
+                "This rollout decision is already recorded.",
+            ),
+        );
+        for data in [json!({"ok": false}), json!({"ok": true, "extra": 1}), json!(null)] {
+            let fake = Arc::new(Fake {
+                data,
+                ..Fake::ok()
+            });
+            assert_error(
+                block_on(state_with(fake).approve(
+                    &headers(Some(ORIGIN), Some(KEY)),
+                    "acme",
+                    None,
+                    BODY,
+                )),
+                StatusCode::SERVICE_UNAVAILABLE,
+                SOURCE_INVALID,
+            );
+        }
+    }
+
+    #[test]
+    fn configuration_requires_exact_distinct_registered_targets() {
+        let fake = Arc::new(Fake::ok());
+        let duplicate = BillingTargetRolloutHttpState::new(vec![
+            target(fake.clone()),
+            target(fake.clone()),
+        ])
+        .err().expect("duplicate target must be rejected");
+        assert_eq!(
+            (duplicate.kind, duplicate.code, duplicate.message),
+            (
+                FailureKind::InvalidInput,
+                CONFIGURATION_INVALID.0,
+                CONFIGURATION_INVALID.1
+            )
+        );
+        for mutate in [
+            (|t: &mut BillingTargetRolloutHttpTarget| t.origin = "https://x.test/path".into())
+                as fn(&mut BillingTargetRolloutHttpTarget),
+            (|t: &mut BillingTargetRolloutHttpTarget| t.holding_slug = "ACME".into()),
+            (|t: &mut BillingTargetRolloutHttpTarget| t.host = String::new()),
+        ] {
+            let mut bad = target(fake.clone());
+            mutate(&mut bad);
+            let error = BillingTargetRolloutHttpState::new(vec![bad]).err().expect("duplicate target must be rejected");
+            assert_eq!(
+                (error.kind, error.code, error.message),
+                (
+                    FailureKind::InvalidInput,
+                    CONFIGURATION_INVALID.0,
+                    CONFIGURATION_INVALID.1
+                )
+            );
+        }
+        assert!(billing_target_rollout_router(vec![target(fake.clone())]).is_ok());
+        assert!(
+            billing_target_rollout_router(vec![target(fake.clone()), target(fake)]).is_err()
         );
     }
 }
