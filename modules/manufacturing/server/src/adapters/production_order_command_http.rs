@@ -450,6 +450,41 @@ mod tests {
                 "{\"error\":{\"code\":\"NATIVE_MANUFACTURING_REQUIRED\",\"message\":\"The native production command is unavailable.\"}}".to_owned()
             )
         );
-        assert_eq!(get.0, 405);
+        assert_eq!(get, (405, String::new()));
+    }
+
+    #[tokio::test]
+    async fn transport_boundaries_have_exact_bodies() {
+        let (addr, server) = serve_probe().await;
+        let invalid =
+            "{\"error\":{\"code\":\"MANUFACTURING_ORDER_REQUEST_INVALID\",\"message\":\"Review the production order command details.\"}}".to_owned();
+        let empty_key = call(addr, post(RESERVE_BODY).replace(KEY, "Idempotency-Key:\r\n")).await;
+        let duplicate_key = call(addr, post(RESERVE_BODY).replace(KEY, &format!("{KEY}{KEY}"))).await;
+        let duplicate_origin =
+            call(addr, post(RESERVE_BODY).replace(ORIGIN, &format!("{ORIGIN}{ORIGIN}"))).await;
+        let long_key = call(
+            addr,
+            post(RESERVE_BODY).replace(KEY, &format!("Idempotency-Key: {}\r\n", "k".repeat(MAX_KEY + 1))),
+        )
+        .await;
+        let oversized_body = call(addr, post(&" ".repeat(BODY_LIMIT + 1))).await;
+        let wrong_slug = call(
+            addr,
+            post(RESERVE_BODY).replace("/holdings/acme/production", "/holdings/other/production"),
+        )
+        .await;
+        server.abort();
+        assert_eq!(
+            empty_key,
+            (422, "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"Idempotency-Key is required.\"}}".to_owned())
+        );
+        assert_eq!(duplicate_key, (422, invalid.clone()));
+        assert_eq!(duplicate_origin, (422, invalid.clone()));
+        assert_eq!(long_key, (422, invalid.clone()));
+        assert_eq!(oversized_body, (422, invalid));
+        assert_eq!(
+            wrong_slug,
+            (404, "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}".to_owned())
+        );
     }
 }
