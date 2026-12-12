@@ -18,8 +18,9 @@
 //! registered; backends are reused by `Arc`, never rebuilt here.
 //!
 //! Gaps deliberately not mounted: the media-publications GET/POST root
-//! (`native_media_publications` still needs a `PublicationFileStore` binding),
-//! assistant POST, assistant/intake and calendar GET/POST (no owner port for the
+//! (`mount_publications` stays behind the OC326 gate until the dispatcher's
+//! named family-port and actor-enrichment gaps close), assistant POST,
+//! assistant/intake and calendar GET/POST (no owner port for the
 //! provider/quota/turn writes or the calendar aggregate/command).
 
 use crate::private_development_api::DevelopmentApiConfiguration;
@@ -28,6 +29,10 @@ use erpx_agent_server::public::{
     assistant_view::AssistantViewHttpTarget,
     native_r3_assistant_get::assistant_get_router_for_holdings,
 };
+use erpx_files_server::public::native_media_publications::{
+    MediaPublicationsTarget, MinioPublicationFileStore, PgPublicationStore, PublicationEnvironment,
+    PublicationFileStore, PublicationManagePort, PublicationStore, media_publications_router,
+};
 use erpx_files_server::public::native_r3_media_commands::{
     CommandTarget, media_commands_router_for_holdings,
 };
@@ -35,8 +40,8 @@ use erpx_files_server::public::native_r3_profile_media::{
     HeaderProfileMediaAuthority, MinioProfileMediaFileStore, PgProfileMediaRowStore,
     ProfileMediaFileStore, ProfileMediaTarget,
 };
-use erpx_platform_shared_server::public::HoldingId;
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::HoldingId;
 use std::{
     collections::BTreeSet,
     sync::{Arc, OnceLock, RwLock},
@@ -264,6 +269,96 @@ pub fn mount(
     Ok(router.merge(commands).merge(assistant).merge(profile_media))
 }
 
+/// Native media-publications GET/POST root, one router per Holding.
+/// Deliberately independent of `mount`: that entry also owns the assistant
+/// GET and fails closed until assistant backends are registered.
+///
+/// The real per-Holding construction (OC326 wiring, OC304 §6 shape) is
+/// built behind `attachment_dispatcher_ports_available()`, which stays
+/// `false` while the aggregate's named gaps are open
+/// (`GAP-STAFF-DISPATCHER-FAMILY-PORTS` and
+/// `GAP-PUBLICATION-ACTOR-ENRICHMENT` in `attachment_dispatcher_ports`):
+/// the slice stays unmounted, boot never fails on it, and the TS route
+/// keeps serving — mirroring profile-media in `mount`. When both gaps
+/// close, flipping the gate mounts the routers built below unchanged:
+/// environment `Arc::new(|k| std::env::var(k).ok())` cloned per Holding,
+/// `PublicationActorEnrichment` + `StaffAttachmentDispatcherPorts` from
+/// the aggregate, `permission_ids()` from `media_publication_manage`, a
+/// per-Holding `MinioPublicationFileStore::from_env` (never the shared
+/// `_for_holdings` store), then `media_publications_router`.
+#[allow(unreachable_code)]
+pub fn mount_publications(
+    router: Router,
+    config: &DevelopmentApiConfiguration,
+    pools: &[DatabasePool],
+) -> Result<Router, &'static str> {
+    if pools.len() != config.holdings.len() + 1 {
+        return Err("PRIVATE_API_MEDIA_PUBLICATIONS_POOL_MISMATCH");
+    }
+    let specs = holdings(config);
+    validate_holdings(&specs)?;
+    if !attachment_dispatcher_ports_available() {
+        return Ok(router);
+    }
+    let environment: PublicationEnvironment = Arc::new(|k: &str| std::env::var(k).ok());
+    let mut publications = Router::new();
+    let mut ready = true;
+    for (index, spec) in specs.iter().enumerate() {
+        let holding = &config.holdings[index];
+        let holding_id = holding.registration.holding_id.as_str().to_owned();
+        let Ok(parsed_holding_id) = HoldingId::new(holding_id.clone()) else {
+            ready = false;
+            break;
+        };
+        let Ok(files) =
+            MinioPublicationFileStore::from_env(config.environment(), &parsed_holding_id)
+        else {
+            ready = false;
+            break;
+        };
+        let files: Arc<dyn PublicationFileStore> = Arc::new(files);
+        let manage: Arc<dyn PublicationManagePort> = Arc::new(
+            crate::media_publication_manage::DispatcherPublicationManagePort::new(
+                pools[index + 1].clone(),
+                holding_id,
+                crate::attachment_dispatcher_ports::PublicationActorEnrichment,
+                crate::attachment_dispatcher_ports::StaffAttachmentDispatcherPorts::new(),
+                crate::media_publication_manage::permission_ids().clone(),
+                environment.clone(),
+            ),
+        );
+        let store: Arc<dyn PublicationStore> =
+            Arc::new(PgPublicationStore::new(pools[index + 1].clone()));
+        let Ok(holding_router) = media_publications_router(
+            store,
+            files,
+            manage,
+            environment.clone(),
+            vec![MediaPublicationsTarget {
+                host: spec.host.clone(),
+                holding_slug: spec.slug.clone(),
+                origin: format!("https://{}", spec.host),
+            }],
+        ) else {
+            ready = false;
+            break;
+        };
+        publications = publications.merge(holding_router);
+    }
+    if !ready {
+        publications = Router::new();
+    }
+    Ok(router.merge(publications))
+}
+
+/// OC326 gate: stays `false` while the aggregate's named gaps are open
+/// (`GAP-STAFF-DISPATCHER-FAMILY-PORTS`, `GAP-PUBLICATION-ACTOR-ENRICHMENT`);
+/// becomes `true` only when both close with real per-family ports and a
+/// real dispatch-actor source.
+fn attachment_dispatcher_ports_available() -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,7 +391,10 @@ mod tests {
     struct Noop;
 
     impl AssistantViewHttpBackend for Noop {
-        fn view<'a>(&'a self, request: AssistantViewHttpRequest<'a>) -> AssistantViewHttpFuture<'a> {
+        fn view<'a>(
+            &'a self,
+            request: AssistantViewHttpRequest<'a>,
+        ) -> AssistantViewHttpFuture<'a> {
             assert_eq!(request.holding_slug, "acme");
             assert_eq!(request.holding_id, "holding-1");
             Box::pin(async { Ok(serde_json::json!({"title":"Today"})) })
@@ -384,12 +482,9 @@ mod tests {
     }
 
     async fn get(path: &str, host: &str) -> Response {
-        let router = assistant_get_router_for_holdings(vec![assistant_spec(
-            "acme.jesadakorn.com",
-            "acme",
-            "holding-1",
-        )
-        .into()])
+        let router = assistant_get_router_for_holdings(vec![
+            assistant_spec("acme.jesadakorn.com", "acme", "holding-1").into(),
+        ])
         .unwrap();
         router
             .oneshot(
@@ -405,9 +500,16 @@ mod tests {
 
     #[tokio::test]
     async fn registered_backend_preserves_the_exact_get() {
-        let response = get("/api/v1/holdings/acme/assistant?path=%2Fwork", "acme.jesadakorn.com").await;
+        let response = get(
+            "/api/v1/holdings/acme/assistant?path=%2Fwork",
+            "acme.jesadakorn.com",
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
         let body = to_bytes(response.into_body(), 8192).await.unwrap();
         assert_eq!(&body[..], br#"{"data":{"title":"Today"}}"#);
     }

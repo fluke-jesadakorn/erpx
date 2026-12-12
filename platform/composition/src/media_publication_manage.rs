@@ -178,6 +178,21 @@ impl<E, P> DispatcherPublicationManagePort<E, P> {
     }
 }
 
+/// Owned context for `PgUnitOfWork::run_with_context`: the closure
+/// borrows it per attempt, so the probe future never captures the
+/// caller's `'a` references directly.
+#[cfg(feature = "existing-business")]
+struct ProbeContext<'a, E, P> {
+    enrichment: &'a E,
+    ports: &'a P,
+    catalogue: Vec<&'a str>,
+    actor: &'a PublicationActor,
+    target_type: &'a str,
+    purpose: &'static str,
+    target_id: &'a str,
+    now: i64,
+}
+
 #[cfg(feature = "existing-business")]
 async fn probe<E, P>(
     connection: &mut PgConnection,
@@ -230,26 +245,36 @@ where
                 Precheck::Probe(purpose) => purpose,
             };
             let unit = PgUnitOfWork::new(self.pool.clone());
-            let enrichment = &self.enrichment;
-            let ports = &self.ports;
-            let catalogue: Vec<&str> = self.catalogue.iter().map(String::as_str).collect();
-            unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
-                let catalogue = catalogue.clone();
-                Box::pin(async move {
-                    probe(
-                        connection,
-                        enrichment,
-                        ports,
-                        &catalogue,
-                        actor,
-                        target_type,
-                        purpose,
-                        target_id,
-                        now,
-                    )
-                    .await
-                })
-            })
+            let mut context = ProbeContext {
+                enrichment: &self.enrichment,
+                ports: &self.ports,
+                catalogue: self.catalogue.iter().map(String::as_str).collect(),
+                actor,
+                target_type,
+                purpose,
+                target_id,
+                now,
+            };
+            unit.run_with_context::<_, BusinessError, _, _>(
+                TransactionOptions::default(),
+                &mut context,
+                |connection, context| {
+                    Box::pin(async move {
+                        probe(
+                            connection,
+                            context.enrichment,
+                            context.ports,
+                            &context.catalogue,
+                            context.actor,
+                            context.target_type,
+                            context.purpose,
+                            context.target_id,
+                            context.now,
+                        )
+                        .await
+                    })
+                },
+            )
             .await
             .map_err(transaction_error)
         })

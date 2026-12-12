@@ -97,6 +97,10 @@ pub mod finance_root_r3;
 #[cfg(feature = "private-field-api")]
 pub mod media_r3;
 #[cfg(feature = "existing-business")]
+pub mod attachment_dispatcher_ports;
+#[cfg(feature = "existing-business")]
+pub mod media_publication_manage;
+#[cfg(feature = "existing-business")]
 pub mod files_link_set;
 // Wave-1 native axum command composition (mounted by private_development_api).
 #[cfg(feature = "existing-business")]
