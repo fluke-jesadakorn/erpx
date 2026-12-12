@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36920,
+    "revision": 36924,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r4",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T14:55:35.394Z",
-      "heartbeatAt": "2026-12-12T15:39:26.106Z",
-      "expiresAt": "2026-12-12T16:09:26.106Z",
+      "heartbeatAt": "2026-12-12T15:40:25.646Z",
+      "expiresAt": "2026-12-12T16:10:25.646Z",
       "generation": 352,
       "tokenHash": "dd975ebd9fd017591439a0e6aad22614938475c5b3af509955ad1a61b4f6a6c2"
     },
@@ -36858,8 +36858,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:11:40.222Z",
-          "heartbeatAt": "2026-12-12T15:39:26.106Z",
-          "expiresAt": "2026-12-12T16:09:26.106Z",
+          "heartbeatAt": "2026-12-12T15:40:25.646Z",
+          "expiresAt": "2026-12-12T16:10:25.646Z",
           "generation": 352
         },
         "baseSha": null,
@@ -119572,8 +119572,8 @@
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
           "claimedAt": "2026-12-12T15:11:37.578Z",
-          "heartbeatAt": "2026-12-12T15:39:26.106Z",
-          "expiresAt": "2026-12-12T16:09:26.106Z",
+          "heartbeatAt": "2026-12-12T15:40:25.646Z",
+          "expiresAt": "2026-12-12T16:10:25.646Z",
           "generation": 352
         },
         "baseSha": null,
@@ -362885,7 +362885,14 @@
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261212-muse-lead-r4",
+          "agentId": "muse-lead",
+          "claimedAt": "2026-12-12T15:40:32.220Z",
+          "heartbeatAt": "2026-12-12T15:40:32.220Z",
+          "expiresAt": "2026-12-12T16:10:32.220Z",
+          "generation": 352
+        },
         "baseSha": null,
         "implementedCommit": "fae38afef5c5131eea127fd78eae21bc819ea674",
         "lastPushedSha": "fae38afef5c5131eea127fd78eae21bc819ea674",
@@ -362898,7 +362905,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261212-muse-lead-r4",
           "agentId": "muse-lead",
@@ -362915,7 +362922,7 @@
         "resources": [
           "owner:commerce"
         ],
-        "nextAction": "OC784 checkpoint: implementation+sole named check PASS at b816c71417 (25 binaries 395 passed); migrated stamp blocked by B1 retirement-KPI rule (no grounded delta; slice changed no TS, deltas claimed by sales-delivery/execute-command-cut). Await grounded retirement entry or plan rule decision, then claim->integrating->migrated at pushed SHA."
+        "nextAction": "N102 checkpoint: prereq POST branches + helper deleted from TS catchall (guards retained), test pins flipped, slice pushed. Remaining B1: posting-setup base + sales-goods still fail-closed guards (not deleted) until PDA setup router runtime proof; branch-only retirement has no route-file delta. Next: PDA setup runtime probe, then delete guards + recount."
       },
       {
         "id": "migrate.collaboration.calendar-announcements",
@@ -363602,7 +363609,7 @@
       }
     },
     "lastCoordinatorGeneration": 352,
-    "updatedAt": "2026-12-12T15:39:26.115Z",
+    "updatedAt": "2026-12-12T15:40:32.850Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
