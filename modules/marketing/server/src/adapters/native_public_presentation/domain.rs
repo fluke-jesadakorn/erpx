@@ -5,7 +5,9 @@
 //! consented form whose exact content revision and approved creative are
 //! present, projected as `{ready,blockers,content,media}` with the route's
 //! bounded nested shapes. No I/O lives here.
-use crate::adapters::native_public_form::domain::{valid_id, FormRow, MAX_SAFE_VERSION};
+use crate::adapters::native_public_form::domain::{
+    valid_id, FormRow, MAX_NAME_LEN, MAX_SAFE_VERSION, MAX_TEXT_LEN,
+};
 use crate::adapters::native_public_submission::domain::Refs;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{json, Value};
@@ -138,10 +140,20 @@ pub fn presentation_value(
     }))
 }
 
-/// Build the inner `data` object of the public GET response. `preview` is
-/// the parsed stored preview and must be a non-array object, exactly as
-/// the Forms route rejected malformed rows as unavailable.
+/// Build the inner `data` object of the public GET response. The emitted
+/// identity fields take the Forms route's own row gate (bounded id, name
+/// and preview text in UTF-16 units, JS-safe version) and `preview` must
+/// parse as a non-array object; any malformed row fails closed as
+/// unavailable, exactly as the route rejected it. The application layer
+/// applies the stricter source-row gate (company/configuration) upstream.
 pub fn form_value(form: &FormRow, presentation: Value) -> Result<Value, BusinessError> {
+    if !valid_id(&form.id)
+        || !(1..=MAX_NAME_LEN).contains(&utf16_len(&form.name))
+        || !(0..=MAX_SAFE_VERSION).contains(&form.version)
+        || !(1..=MAX_TEXT_LEN).contains(&utf16_len(&form.preview_json))
+    {
+        return Err(unavailable());
+    }
     let preview: Value = serde_json::from_str(&form.preview_json).map_err(|_| unavailable())?;
     if !preview.is_object() {
         return Err(unavailable());
