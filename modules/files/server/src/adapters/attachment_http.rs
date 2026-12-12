@@ -352,6 +352,18 @@ fn error_response(error: BusinessError) -> Response {
 fn validation_failed() -> BusinessError {
     BusinessError::invalid("VALIDATION_FAILED", "Invalid file set.")
 }
+// Retained links route fallback message (`Invalid source link.`), distinct
+// from the create-set route's `Invalid file set.`.
+fn link_validation_failed() -> BusinessError {
+    BusinessError::invalid("VALIDATION_FAILED", "Invalid source link.")
+}
+fn json_body_limit() -> BusinessError {
+    BusinessError::invalid("JSON_BODY_LIMIT", "The request body is too large.")
+}
+fn declared_body_too_large(headers: &HeaderMap, limit: usize) -> Result<bool, BusinessError> {
+    Ok(unique_header(headers, header::CONTENT_LENGTH)?
+        .is_some_and(|value| value.trim().parse::<usize>().is_ok_and(|declared| declared > limit)))
+}
 
 fn created(body: Value) -> Response {
     let mut response = (StatusCode::CREATED, Json(body)).into_response();
@@ -1025,6 +1037,11 @@ async fn create_attachment_set(
             ));
         }
         json_content_type(&headers)?;
+        // Retained route: `boundedJsonBody` rejects over-limit bodies with
+        // 413 JSON_BODY_LIMIT before parsing.
+        if declared_body_too_large(&headers, CREATE_SET_BODY_LIMIT)? {
+            return Err(json_body_limit());
+        }
         let bytes = to_bytes(request.into_body(), CREATE_SET_BODY_LIMIT)
             .await
             .map_err(|_| validation_failed())?;
@@ -1051,6 +1068,11 @@ async fn create_attachment_set(
     .await;
     match result {
         Ok(reply) => created(reply.value()),
+        Err(error) if error.code == "JSON_BODY_LIMIT" => {
+            let mut response = error_response(error);
+            *response.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+            response
+        }
         Err(error) => error_response(error),
     }
 }
@@ -1071,7 +1093,7 @@ fn validate_link(body: &LinkBody) -> Result<(), BusinessError> {
     if valid {
         Ok(())
     } else {
-        Err(validation_failed())
+        Err(link_validation_failed())
     }
 }
 
@@ -1096,17 +1118,19 @@ async fn link_existing_attachment(
                 "Use the application origin.",
             ));
         }
+        // Retained route order: Idempotency-Key is proven before the body
+        // schema, so a key failure wins over a body failure.
+        let key = command_key(&headers)?;
         json_content_type(&headers)?;
         let bytes = to_bytes(request.into_body(), COMMAND_BODY_LIMIT)
             .await
-            .map_err(|_| validation_failed())?;
+            .map_err(|_| link_validation_failed())?;
         let body: LinkBody =
-            serde_json::from_slice(&bytes).map_err(|_| validation_failed())?;
+            serde_json::from_slice(&bytes).map_err(|_| link_validation_failed())?;
         validate_link(&body)?;
-        if !valid_link_id(&set_id) {
-            return Err(validation_failed());
-        }
-        let key = command_key(&headers)?;
+        // No router set-id shape gate: the retained route passes `setId` to
+        // the service, which answers 404 ATTACHMENT_SET_NOT_FOUND when the
+        // set does not exist. The backend seam owns that lookup.
         target
             .backend
             .link_existing(AttachmentLinkHttpRequest {
@@ -2173,9 +2197,15 @@ mod tests {
         let (status, headers, body) = http(addr, post(path, "acme.example.test", "", valid_body)).await;
         assert_eq!(status, 201);
         assert!(headers.contains("cache-control: private, no-store"));
+        assert!(headers.contains("referrer-policy: no-referrer"));
+        assert!(headers.contains("x-content-type-options: nosniff"));
+        // Exact-body pin: byte equality with the canonical {data, context}
+        // envelope serialization.
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-            serde_json::json!({"data": {"id": "set-1"}, "context": {"holdingSlug": "acme"}})
+            body,
+            serde_json::to_string(&serde_json::json!({"data": {"id": "set-1"}, "context": {"holdingSlug": "acme"}}))
+                .unwrap()
+                .into_bytes()
         );
         assert_eq!(
             *seen.lock().unwrap(),
@@ -2192,17 +2222,28 @@ mod tests {
             "create|acme.example.test|acme|leave_request|leave-1|line|line-9|evidence|3|command-key-1|erpx=session"
         );
 
-        for (raw, expected) in [
+        const ORIGIN_FORBIDDEN: &str =
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#;
+        const COMMAND_KEY_REQUIRED: &str =
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"A valid Idempotency-Key is required."}}"#;
+        const VALIDATION_FAILED: &str =
+            r#"{"error":{"code":"VALIDATION_FAILED","message":"Invalid file set."}}"#;
+        const REQUEST_INVALID: &str =
+            r#"{"error":{"code":"ATTACHMENT_REQUEST_INVALID","message":"Review the file request."}}"#;
+        const NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        for (raw, expected, expected_body) in [
             // Foreign Origin fails closed before the backend.
             (
                 post(path, "acme.example.test", "", valid_body)
                     .replace("Origin: https://acme.example.test", "Origin: https://evil.example.test"),
                 403,
+                ORIGIN_FORBIDDEN,
             ),
             // Missing Idempotency-Key.
             (
                 post(path, "acme.example.test", "", valid_body).replace("Idempotency-Key: command-key-1\r\n", ""),
                 422,
+                COMMAND_KEY_REQUIRED,
             ),
             // componentKind outside the retained enum.
             (
@@ -2213,6 +2254,7 @@ mod tests {
                     &valid_body.replace("\"record\"", "\"bogus\""),
                 ),
                 422,
+                VALIDATION_FAILED,
             ),
             // expectedTargetVersion must be a positive int.
             (
@@ -2223,6 +2265,7 @@ mod tests {
                     &valid_body.replace(":3}", ":0}"),
                 ),
                 422,
+                VALIDATION_FAILED,
             ),
             // Unknown target fields are denied.
             (
@@ -2233,24 +2276,44 @@ mod tests {
                     &valid_body.replace("\"expectedTargetVersion\"", "\"extra\":1,\"expectedTargetVersion\""),
                 ),
                 422,
+                VALIDATION_FAILED,
+            ),
+            // Missing JSON Content-Type.
+            (
+                post(path, "acme.example.test", "", valid_body)
+                    .replace("Content-Type: application/json\r\n", ""),
+                422,
+                REQUEST_INVALID,
             ),
             // Query strings are not part of the bare-path contract.
             (
                 post(&format!("{path}?targetType=leave_request"), "acme.example.test", "", valid_body),
                 422,
+                REQUEST_INVALID,
+            ),
+            // Declared over-limit body: retained 413 JSON_BODY_LIMIT pin.
+            (
+                format!(
+                    "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: command-key-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{{}}",
+                    CREATE_SET_BODY_LIMIT + 1,
+                ),
+                413,
+                r#"{"error":{"code":"JSON_BODY_LIMIT","message":"The request body is too large."}}"#,
             ),
             // Unregistered Host/Holding pair.
-            (post(path, "foreign.example.test", "", valid_body), 404),
+            (post(path, "foreign.example.test", "", valid_body), 404, NOT_FOUND),
             // Wrong method on the bare path.
             (
                 format!(
                     "GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n"
                 ),
                 405,
+                "",
             ),
         ] {
-            let (status, _, _) = http(addr, raw).await;
+            let (status, _, body) = http(addr, raw).await;
             assert_eq!(status, expected);
+            assert_eq!(body, expected_body.as_bytes());
         }
         // Only the two valid creates reached the backend.
         assert_eq!(seen.lock().unwrap().len(), 2);
@@ -2279,8 +2342,9 @@ mod tests {
         .await;
         assert_eq!(status, 503);
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],
-            "ATTACHMENT_CONTENT_UNAVAILABLE"
+            bytes,
+            br#"{"error":{"code":"ATTACHMENT_CONTENT_UNAVAILABLE","message":"The native file reader is unavailable."}}"#
+                .as_slice()
         );
     }
 
@@ -2308,43 +2372,87 @@ mod tests {
                 body.len(),
             )
         };
-        let (status, _, body) = http(addr, post(path, "acme.example.test", valid_body)).await;
+        let (status, headers, body) = http(addr, post(path, "acme.example.test", valid_body)).await;
         assert_eq!(status, 201);
+        assert!(headers.contains("cache-control: private, no-store"));
+        assert!(headers.contains("referrer-policy: no-referrer"));
+        assert!(headers.contains("x-content-type-options: nosniff"));
+        // Exact-body pin: byte equality with the canonical {data, context}
+        // envelope serialization.
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-            serde_json::json!({"data": {"attachmentLinkId": "link-1", "sourceId": "att-1"}, "context": {"holdingSlug": "acme"}})
+            body,
+            serde_json::to_string(&serde_json::json!({"data": {"attachmentLinkId": "link-1", "sourceId": "att-1"}, "context": {"holdingSlug": "acme"}}))
+                .unwrap()
+                .into_bytes()
         );
         assert_eq!(
             *seen.lock().unwrap(),
             vec!["link|acme.example.test|acme|set-1|link-src-1|cover|command-key-1"]
         );
-        for (raw, expected) in [
+        const ORIGIN_FORBIDDEN: &str =
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#;
+        const COMMAND_KEY_REQUIRED: &str =
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"A valid Idempotency-Key is required."}}"#;
+        const LINK_VALIDATION_FAILED: &str =
+            r#"{"error":{"code":"VALIDATION_FAILED","message":"Invalid source link."}}"#;
+        const REQUEST_INVALID: &str =
+            r#"{"error":{"code":"ATTACHMENT_REQUEST_INVALID","message":"Review the file request."}}"#;
+        const NOT_FOUND: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+        for (raw, expected, expected_body) in [
             (
                 post(path, "acme.example.test", valid_body)
                     .replace("Origin: https://acme.example.test", "Origin: https://evil.example.test"),
                 403,
+                ORIGIN_FORBIDDEN,
             ),
             (
                 post(path, "acme.example.test", valid_body)
                     .replace("Idempotency-Key: command-key-1\r\n", ""),
                 422,
+                COMMAND_KEY_REQUIRED,
+            ),
+            // Retained order: a missing key wins over an invalid body.
+            (
+                post(path, "acme.example.test", r#"{"sourceLinkId":""}"#)
+                    .replace("Idempotency-Key: command-key-1\r\n", ""),
+                422,
+                COMMAND_KEY_REQUIRED,
             ),
             (
                 post(path, "acme.example.test", r#"{"sourceLinkId":"link-src-1","extra":1}"#),
                 422,
+                LINK_VALIDATION_FAILED,
             ),
-            (post(path, "acme.example.test", r#"{"sourceLinkId":""}"#), 422),
-            (post(&format!("{path}?x=1"), "acme.example.test", valid_body), 422),
-            (post(path, "foreign.example.test", valid_body), 404),
+            (post(path, "acme.example.test", r#"{"sourceLinkId":""}"#), 422, LINK_VALIDATION_FAILED),
+            (
+                post(path, "acme.example.test", r#"{"sourceLinkId":"link-src-1","caption":"x"}"#)
+                    .replace("Content-Type: application/json\r\n", ""),
+                422,
+                REQUEST_INVALID,
+            ),
+            (post(&format!("{path}?x=1"), "acme.example.test", valid_body), 422, REQUEST_INVALID),
+            (post(path, "foreign.example.test", valid_body), 404, NOT_FOUND),
             (
                 format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n"),
                 405,
+                "",
             ),
         ] {
-            let (status, _, _) = http(addr, raw).await;
+            let (status, _, body) = http(addr, raw).await;
             assert_eq!(status, expected);
+            assert_eq!(body, expected_body.as_bytes());
         }
         assert_eq!(seen.lock().unwrap().len(), 1);
+        // No router set-id shape gate: an over-long set id reaches the
+        // backend, which owns the 404 ATTACHMENT_SET_NOT_FOUND lookup.
+        let long_set_id = "s".repeat(200);
+        let long_path = format!("/api/v1/holdings/acme/attachment-sets/{long_set_id}/links");
+        let (status, _, _) = http(addr, post(&long_path, "acme.example.test", valid_body)).await;
+        assert_eq!(status, 201);
+        assert_eq!(
+            seen.lock().unwrap().last().unwrap(),
+            &format!("link|acme.example.test|acme|{long_set_id}|link-src-1|cover|command-key-1")
+        );
     }
 
     #[tokio::test]
@@ -2360,7 +2468,7 @@ mod tests {
             let _ = serve(listener, router).await;
         });
         let body = r#"{"sourceLinkId":"link-src-1"}"#;
-        let (status, _, _) = http(
+        let (status, _, bytes) = http(
             addr,
             format!(
                 "POST /api/v1/holdings/acme/attachment-sets/set-1/links HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: command-key-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -2369,5 +2477,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 503);
+        assert_eq!(
+            bytes,
+            br#"{"error":{"code":"ATTACHMENT_CONTENT_UNAVAILABLE","message":"The native file reader is unavailable."}}"#
+                .as_slice()
+        );
     }
 }
