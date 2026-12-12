@@ -301,3 +301,160 @@ async fn save(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn body_text(response: Response) -> String {
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn success_body_is_byte_exact() {
+        let response = bounded(
+            ProjectSaveHttpResponse {
+                data: serde_json::json!({"id": "project-1", "version": 2}),
+                context: serde_json::json!({"userId": "user-1"}),
+            }
+            .value(),
+        );
+        assert_eq!(response.status(), StatusCode::OK);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ] {
+            assert_eq!(
+                response.headers().get(name).unwrap().to_str().unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            body_text(response).await,
+            r#"{"context":{"userId":"user-1"},"data":{"id":"project-1","version":2}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn error_bodies_are_byte_exact() {
+        let response = error_response(missing());
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+        );
+
+        let response = error_response(request_invalid());
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PROJECTS_REQUEST_INVALID","message":"Use one unambiguous Projects command request."}}"#
+        );
+
+        let response = error_response(origin_forbidden());
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}"#
+        );
+
+        let response = error_response(command_key_required());
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}"#
+        );
+    }
+
+    #[test]
+    fn every_failure_kind_has_its_retained_status() {
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            status(FailureKind::Unauthenticated),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
+        assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
+        assert_eq!(status(FailureKind::Conflict), StatusCode::CONFLICT);
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[test]
+    fn only_exact_https_origins_are_registered() {
+        assert!(valid_origin("https://acme.jesadakorn.com"));
+        assert!(valid_origin("https://acme.jesadakorn.com:8443"));
+        assert!(!valid_origin("http://acme.jesadakorn.com"));
+        assert!(!valid_origin("https://acme.jesadakorn.com/path"));
+        assert!(!valid_origin("https://acme.jesadakorn.com?x=1"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:0"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:"));
+        assert!(!valid_origin("https://acme.jesadakorn.com:99999"));
+        assert!(!valid_origin("https://user@acme.jesadakorn.com"));
+        assert!(!valid_origin("HTTPS://acme.jesadakorn.com"));
+        assert!(!valid_origin("https://"));
+    }
+
+    #[test]
+    fn save_body_uses_retained_defaults_and_js_trim() {
+        let body: SaveProjectBody =
+            serde_json::from_slice(br#"{"title":"  Customer delivery  "}"#).unwrap();
+        let command = body.command();
+        assert_eq!(command.title, "Customer delivery");
+        assert_eq!(command.description, "");
+        assert!(command.member_user_ids.is_empty());
+        assert_eq!(command.expected_version, 1);
+
+        // Zod `.trim()` removes U+FEFF but not U+0085 (NEL).
+        let body: SaveProjectBody = serde_json::from_slice(
+            "{\"title\":\"\\ufeffCustomer\\ufeff\",\"description\":\"\\u0085Brief\\u0085\"}"
+                .as_bytes(),
+        )
+        .unwrap();
+        let command = body.command();
+        assert_eq!(command.title, "Customer");
+        assert_eq!(command.description, "\u{85}Brief\u{85}");
+    }
+
+    #[test]
+    fn save_body_rejects_unknown_missing_and_mistyped_fields() {
+        let parse = |raw: &[u8]| serde_json::from_slice::<SaveProjectBody>(raw);
+        assert!(parse(br#"{"title":"Customer","ownerUserId":"intruder"}"#).is_err());
+        assert!(parse(br#"{"description":"Brief"}"#).is_err());
+        assert!(parse(br#"{"title":"Customer","expectedVersion":1.5}"#).is_err());
+        assert!(parse(br#"{"title":"Customer","memberUserIds":"member"}"#).is_err());
+        assert!(parse(br#"{"title":7}"#).is_err());
+    }
+
+    #[test]
+    fn duplicate_or_non_text_headers_are_ambiguous() {
+        let mut headers = HeaderMap::new();
+        headers.append(header::HOST, HeaderValue::from_static("acme.example.test"));
+        assert_eq!(
+            unique_header(&headers, "host").unwrap(),
+            Some("acme.example.test")
+        );
+        headers.append(header::HOST, HeaderValue::from_static("acme.example.test"));
+        let error = unique_header(&headers, "host").unwrap_err();
+        assert_eq!(error.code, "PROJECTS_REQUEST_INVALID");
+
+        let mut headers = HeaderMap::new();
+        headers.append(header::HOST, HeaderValue::from_bytes(&[0xff]).unwrap());
+        let error = unique_header(&headers, "host").unwrap_err();
+        assert_eq!(error.code, "PROJECTS_REQUEST_INVALID");
+
+        assert_eq!(unique_header(&HeaderMap::new(), "host").unwrap(), None);
+    }
+
+    #[test]
+    fn retained_body_bound_is_eight_kibibytes() {
+        assert_eq!(BODY_LIMIT, 8 * 1024);
+    }
+}
