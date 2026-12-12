@@ -997,6 +997,14 @@
     },
     {
       "method": "GET",
+      "path": "assistant"
+    },
+    {
+      "method": "POST",
+      "path": "assistant"
+    },
+    {
+      "method": "GET",
       "path": "calendar"
     },
     {

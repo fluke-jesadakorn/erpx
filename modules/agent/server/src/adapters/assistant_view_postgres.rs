@@ -6,9 +6,13 @@ use crate::application::assistant_view::{
     AssistantGovernanceFacts, AssistantTurnRow, AssistantViewContext, AssistantViewFuture,
     AssistantViewPorts,
 };
+use crate::adapters::native_assistant_sources::{
+    AssistantSourceRef, MAX_SOURCES, SQL_ASSISTANT_SOURCES, guide_reference,
+};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
+use std::collections::BTreeSet;
 
 fn unavailable() -> BusinessError {
     BusinessError::new(
@@ -100,8 +104,8 @@ impl AssistantViewPorts for PgAssistantView<'_> {
     fn verify_authority<'a>(&'a mut self, _key: &'a str) -> AssistantViewFuture<'a, ()> {
         Box::pin(async move {
             let found = sqlx::query(AUTHORITY)
-                .bind(&self.context.company_id)
                 .bind(&self.context.assignment_id)
+                .bind(&self.context.company_id)
                 .bind(&self.context.user_id)
                 .fetch_optional(&mut *self.connection)
                 .await
@@ -230,12 +234,47 @@ impl AssistantViewPorts for PgAssistantView<'_> {
         })
     }
 
-    fn sources<'a>(&'a mut self, _path: &'a str) -> AssistantViewFuture<'a, Value> {
-        // Cross-owner source derivation is bound by the caller: the owner-local
-        // SQL unit carries the approved source policy, and the retained source
-        // readers supply the per-path evidence projection. Returning the empty
-        // projection here keeps the read fail-closed until that binding exists.
-        Box::pin(async { Ok(Value::Array(vec![])) })
+    fn sources<'a>(&'a mut self, path: &'a str) -> AssistantViewFuture<'a, Value> {
+        Box::pin(async move {
+            let rows = sqlx::query(SQL_ASSISTANT_SOURCES)
+                .bind(&self.context.company_id)
+                .bind(&self.context.user_id)
+                .bind(&self.context.assignment_id)
+                .bind(&self.context.scope_key)
+                .bind(path)
+                .fetch_all(&mut *self.connection)
+                .await
+                .map_err(|_| unavailable())?;
+            let mut seen = BTreeSet::new();
+            let mut references = Vec::new();
+            for row in rows {
+                let raw: Option<String> =
+                    row.try_get("sources_json").map_err(|_| unavailable())?;
+                let Some(raw) = raw else { continue };
+                let values: Vec<AssistantSourceRef> =
+                    serde_json::from_str(&raw).map_err(|_| unavailable())?;
+                for value in values {
+                    if value.path == path && seen.insert(value.id.clone()) {
+                        references.push(value);
+                        if references.len() == MAX_SOURCES {
+                            break;
+                        }
+                    }
+                }
+                if references.len() == MAX_SOURCES {
+                    break;
+                }
+            }
+            if references.is_empty() {
+                references.push(guide_reference(path).map_err(|_| unavailable())?);
+            }
+            let values: Vec<Value> = references
+                .iter()
+                .map(serde_json::to_value)
+                .collect::<Result<_, _>>()
+                .map_err(|_| unavailable())?;
+            Ok(Value::Array(values))
+        })
     }
 
     fn english_answer<'a>(&'a mut self, turn_id: &'a str) -> AssistantViewFuture<'a, Option<Value>> {

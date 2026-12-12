@@ -257,6 +257,7 @@ pub mod marketing_read;
 pub mod member_profile_http;
 pub mod operations;
 pub mod guided_intake;
+pub mod assistant;
 #[cfg(feature = "existing-business")]
 pub mod organization_access;
 pub mod organization_nodes;

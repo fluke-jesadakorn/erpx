@@ -2697,6 +2697,10 @@ pub fn mount(
         );
     }
 
+    // Agent: native assistant GET/POST on the exact retained public path
+    // (N166). Authority, governance and turn SQL stay in the Agent owner.
+    router = crate::assistant::mount(router, config, pools)?;
+
     // People & Payroll: ledger-preserving native command router. The owner
     // executes the allow-listed statement in the Holding unit; this composition
     // backend writes the correlated receipt/audit/outbox in the Control unit.
