@@ -639,3 +639,553 @@ async fn cancel_access_review(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::serde_json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    struct Probe {
+        fail: bool,
+        platform: bool,
+    }
+
+    impl Probe {
+        fn reply(
+            &self,
+            command: &IamRolesReviewsHttpCommand,
+        ) -> Result<IamRolesReviewsHttpResponse, BusinessError> {
+            if self.fail {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "ROLE_CHANGED",
+                    "Synthetic changed role.",
+                ));
+            }
+            let data = match command {
+                IamRolesReviewsHttpCommand::SaveRole { .. } => serde_json::json!({
+                    "id": "iam-review-iam-role-key-1",
+                    "status": "pending",
+                    "roleId": "custom_role",
+                    "revision": 2
+                }),
+                IamRolesReviewsHttpCommand::DecideReview { review_id, .. } => {
+                    serde_json::json!({"id": review_id, "status": "approved"})
+                }
+                IamRolesReviewsHttpCommand::StartAccessReview { .. } => serde_json::json!({
+                    "id": "ar-campaign-iam-role-key-1",
+                    "status": "open",
+                    "version": 1,
+                    "itemCount": 1
+                }),
+                IamRolesReviewsHttpCommand::DecideAccessReviewItem { item_id, .. } => {
+                    serde_json::json!({
+                        "id": item_id,
+                        "campaignId": "ar-campaign-iam-role-key-1",
+                        "decision": "keep",
+                        "campaignStatus": "completed",
+                        "campaignVersion": 3
+                    })
+                }
+                IamRolesReviewsHttpCommand::CancelAccessReview { campaign_id, .. } => {
+                    serde_json::json!({
+                        "id": campaign_id,
+                        "status": "cancelled",
+                        "version": 3
+                    })
+                }
+            };
+            Ok(IamRolesReviewsHttpResponse {
+                data,
+                context: serde_json::json!({
+                    "userId": if self.platform { "platform-actor" } else { "actor" }
+                }),
+            })
+        }
+    }
+
+    impl IamRolesReviewsHttpBackend for Probe {
+        fn execute<'a>(
+            &'a self,
+            request: IamRolesReviewsHttpRequest<'a>,
+        ) -> IamRolesReviewsHttpFuture<'a, IamRolesReviewsHttpResponse> {
+            Box::pin(async move { self.reply(&request.command) })
+        }
+
+        fn execute_platform<'a>(
+            &'a self,
+            request: IamPlatformRolesReviewsHttpRequest<'a>,
+        ) -> IamRolesReviewsHttpFuture<'a, IamRolesReviewsHttpResponse> {
+            Box::pin(async move { self.reply(&request.command) })
+        }
+    }
+
+    struct HoldingOnly;
+
+    impl IamRolesReviewsHttpBackend for HoldingOnly {
+        fn execute<'a>(
+            &'a self,
+            _request: IamRolesReviewsHttpRequest<'a>,
+        ) -> IamRolesReviewsHttpFuture<'a, IamRolesReviewsHttpResponse> {
+            Box::pin(async {
+                Ok(IamRolesReviewsHttpResponse {
+                    data: serde_json::json!({"id": "unused"}),
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+    }
+
+    fn exact_error(code: &str, message: &str) -> String {
+        format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#)
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let headers = text
+            .split("\r\n\r\n")
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, headers, body)
+    }
+
+    async fn serve(router: Router) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        (addr, server)
+    }
+
+    fn post(path: &str, host: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{}Content-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            origin
+                .map(|value| format!("Origin: {value}\r\n"))
+                .unwrap_or_default(),
+            key.map(|value| format!("Idempotency-Key: {value}\r\n"))
+                .unwrap_or_default(),
+            body.len()
+        )
+    }
+
+    fn holding_target(host: &str, slug: &str, fail: bool) -> IamRolesReviewsHttpTarget {
+        IamRolesReviewsHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: format!("https://{host}"),
+            backend: Arc::new(Probe {
+                fail,
+                platform: false,
+            }),
+        }
+    }
+
+    fn platform_target(host: &str, fail: bool) -> IamPlatformRolesReviewsHttpTarget {
+        IamPlatformRolesReviewsHttpTarget {
+            host: host.into(),
+            origin: format!("https://{host}"),
+            backend: Arc::new(Probe {
+                fail,
+                platform: true,
+            }),
+        }
+    }
+
+    const ROLE: &str = r#"{"name":"Finance reader","expectedVersion":0,"permissions":["iam.read"],"grantablePermissions":["iam.read"],"scopes":["holding"],"reason":"Independent role revision"}"#;
+    const REVIEW: &str =
+        r#"{"expectedVersion":1,"decision":"approve","reason":"Independent decision"}"#;
+    const START: &str =
+        r#"{"name":"Quarterly certification","dueAt":86400500,"reason":"Quarterly review"}"#;
+    const ITEM: &str =
+        r#"{"expectedCampaignVersion":2,"decision":"keep","reason":"Certify access"}"#;
+    const CANCEL: &str = r#"{"expectedVersion":2,"reason":"Superseded campaign"}"#;
+    const REQUEST_INVALID: (&str, &str) = (
+        "IAM_ROLES_REVIEWS_REQUEST_INVALID",
+        "Review the identity request and try again.",
+    );
+    const NOT_FOUND: (&str, &str) = ("NOT_FOUND", "Not found.");
+    const KEY_MISSING: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Idempotency-Key is required for this identity command.",
+    );
+    const KEY_INVALID: (&str, &str) = (
+        "COMMAND_KEY_REQUIRED",
+        "Use a valid Idempotency-Key for this action.",
+    );
+    #[test]
+    fn configuration_errors_pin_exact_code_and_message() {
+        let duplicate = iam_roles_reviews_http_router(vec![
+            holding_target("acme.example.test", "acme", false),
+            holding_target("acme.example.test", "acme", false),
+        ])
+        .unwrap_err();
+        assert_eq!(
+            duplicate.code,
+            "IAM_ROLES_REVIEWS_HTTP_CONFIGURATION_INVALID"
+        );
+        assert_eq!(
+            duplicate.message,
+            "Use exact distinct registered Holding targets."
+        );
+        let bad_slug = iam_roles_reviews_http_router(vec![IamRolesReviewsHttpTarget {
+            holding_slug: "Acme".into(),
+            ..holding_target("acme.example.test", "acme", false)
+        }])
+        .unwrap_err();
+        assert_eq!(
+            bad_slug.code,
+            "IAM_ROLES_REVIEWS_HTTP_CONFIGURATION_INVALID"
+        );
+        assert_eq!(
+            bad_slug.message,
+            "Use exact distinct registered Holding targets."
+        );
+
+        let duplicate = iam_platform_roles_reviews_http_router(vec![
+            platform_target("erpx-internal.example.test", false),
+            platform_target("erpx-internal.example.test", false),
+        ])
+        .unwrap_err();
+        assert_eq!(
+            duplicate.code,
+            "IAM_PLATFORM_ROLES_REVIEWS_HTTP_CONFIGURATION_INVALID"
+        );
+        assert_eq!(
+            duplicate.message,
+            "Use exact distinct registered Platform Host targets."
+        );
+        let origin_mismatch =
+            iam_platform_roles_reviews_http_router(vec![IamPlatformRolesReviewsHttpTarget {
+                origin: "https://other.example.test".into(),
+                ..platform_target("erpx-internal.example.test", false)
+            }])
+            .unwrap_err();
+        assert_eq!(
+            origin_mismatch.code,
+            "IAM_PLATFORM_ROLES_REVIEWS_HTTP_CONFIGURATION_INVALID"
+        );
+        assert_eq!(
+            origin_mismatch.message,
+            "Use exact distinct registered Platform Host targets."
+        );
+    }
+
+    #[tokio::test]
+    async fn holding_router_pins_exact_success_and_error_bodies() {
+        let router = iam_roles_reviews_http_router(vec![
+            holding_target("acme.example.test", "acme", false),
+            holding_target("fail.example.test", "fail", true),
+        ])
+        .unwrap();
+        let (addr, server) = serve(router).await;
+        let base = "/api/v1/holdings/acme/iam";
+        for (path, key, body, data) in [
+            (
+                format!("{base}/roles"),
+                "iam-role-key-1",
+                ROLE,
+                serde_json::json!({"id":"iam-review-iam-role-key-1","status":"pending","roleId":"custom_role","revision":2}),
+            ),
+            (
+                format!("{base}/reviews/iam-review-iam-role-key-1/decide"),
+                "iam-review-key-1",
+                REVIEW,
+                serde_json::json!({"id":"iam-review-iam-role-key-1","status":"approved"}),
+            ),
+            (
+                format!("{base}/access-reviews"),
+                "iam-campaign-key-1",
+                START,
+                serde_json::json!({"id":"ar-campaign-iam-role-key-1","status":"open","version":1,"itemCount":1}),
+            ),
+            (
+                format!("{base}/access-review-items/ar-item-iam-role-key-1-0/decide"),
+                "iam-item-key-1",
+                ITEM,
+                serde_json::json!({"id":"ar-item-iam-role-key-1-0","campaignId":"ar-campaign-iam-role-key-1","decision":"keep","campaignStatus":"completed","campaignVersion":3}),
+            ),
+            (
+                format!("{base}/access-reviews/ar-campaign-iam-role-key-1/cancel"),
+                "iam-cancel-key-1",
+                CANCEL,
+                serde_json::json!({"id":"ar-campaign-iam-role-key-1","status":"cancelled","version":3}),
+            ),
+        ] {
+            let (status, headers, body) = http(
+                addr,
+                post(&path, "acme.example.test", None, Some(key), body),
+            )
+            .await;
+            let expected = serde_json::json!({"data": data, "context": {"userId": "actor"}});
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, serde_json::to_string(&expected).unwrap(), "{path}");
+            assert!(
+                headers.contains("cache-control: private, no-store"),
+                "{path}"
+            );
+            assert!(headers.contains("referrer-policy: no-referrer"), "{path}");
+            assert!(
+                headers.contains("x-content-type-options: nosniff"),
+                "{path}"
+            );
+        }
+
+        let cases: Vec<(String, u16, String, String)> = vec![
+            (
+                post("/api/v1/holdings/fail/iam/roles", "fail.example.test", None, Some("iam-role-key-2"), ROLE),
+                409,
+                exact_error("ROLE_CHANGED", "Synthetic changed role."),
+                "backend conflict".into(),
+            ),
+            (
+                post("/api/v1/holdings/other/iam/roles", "acme.example.test", None, Some("iam-role-key-1"), ROLE),
+                404,
+                exact_error(NOT_FOUND.0, NOT_FOUND.1),
+                "unknown holding".into(),
+            ),
+            (
+                post("/api/v1/holdings/acme/iam/reviews/bad%21id/decide", "acme.example.test", None, Some("iam-review-key-2"), REVIEW),
+                404,
+                exact_error(NOT_FOUND.0, NOT_FOUND.1),
+                "bad review id".into(),
+            ),
+            (
+                post("/api/v1/holdings/acme/iam/roles?scope=all", "acme.example.test", None, Some("iam-role-key-1"), ROLE),
+                422,
+                exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+                "query".into(),
+            ),
+            (
+                post("/api/v1/holdings/acme/iam/roles", "acme.example.test", None, None, ROLE),
+                422,
+                exact_error(KEY_MISSING.0, KEY_MISSING.1),
+                "missing key".into(),
+            ),
+            (
+                post("/api/v1/holdings/acme/iam/roles", "acme.example.test", None, Some("short"), ROLE),
+                422,
+                exact_error(KEY_INVALID.0, KEY_INVALID.1),
+                "invalid key".into(),
+            ),
+            (
+                "POST /api/v1/holdings/acme/iam/roles HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: text/plain\r\nIdempotency-Key: iam-role-key-3\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_string(),
+                422,
+                exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+                "bad content type".into(),
+            ),
+        ];
+        for (raw, expected_status, expected_body, label) in cases {
+            let (status, _, body) = http(addr, raw).await;
+            assert_eq!(status, expected_status, "{label}");
+            assert_eq!(body, expected_body, "{label}");
+        }
+        server.abort();
+    }
+    #[tokio::test]
+    async fn platform_router_pins_exact_success_and_error_bodies() {
+        const HOST: &str = "erpx-internal.example.test";
+        const ORIGIN: &str = "https://erpx-internal.example.test";
+        let router = iam_platform_roles_reviews_http_router(vec![
+            platform_target(HOST, false),
+            platform_target("fail.example.test", true),
+        ])
+        .unwrap();
+        let (addr, server) = serve(router).await;
+        let base = "/api/v1/platform/iam";
+        for (path, key, body, data) in [
+            (
+                format!("{base}/roles"),
+                "platform-role-key-1",
+                ROLE,
+                serde_json::json!({"id":"iam-review-iam-role-key-1","status":"pending","roleId":"custom_role","revision":2}),
+            ),
+            (
+                format!("{base}/reviews/platform-review-iam-role-key-1/decide"),
+                "platform-review-key-1",
+                REVIEW,
+                serde_json::json!({"id":"platform-review-iam-role-key-1","status":"approved"}),
+            ),
+            (
+                format!("{base}/access-reviews"),
+                "platform-campaign-key-1",
+                START,
+                serde_json::json!({"id":"ar-campaign-iam-role-key-1","status":"open","version":1,"itemCount":1}),
+            ),
+            (
+                format!("{base}/access-review-items/ar-item-platform-key-1-0/decide"),
+                "platform-item-key-1",
+                ITEM,
+                serde_json::json!({"id":"ar-item-platform-key-1-0","campaignId":"ar-campaign-iam-role-key-1","decision":"keep","campaignStatus":"completed","campaignVersion":3}),
+            ),
+            (
+                format!("{base}/access-reviews/ar-campaign-platform-key-1/cancel"),
+                "platform-cancel-key-1",
+                CANCEL,
+                serde_json::json!({"id":"ar-campaign-platform-key-1","status":"cancelled","version":3}),
+            ),
+        ] {
+            let (status, headers, body) =
+                http(addr, post(&path, HOST, Some(ORIGIN), Some(key), body)).await;
+            let expected =
+                serde_json::json!({"data": data, "context": {"userId": "platform-actor"}});
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, serde_json::to_string(&expected).unwrap(), "{path}");
+            assert!(
+                headers.contains("cache-control: private, no-store"),
+                "{path}"
+            );
+            assert!(headers.contains("referrer-policy: no-referrer"), "{path}");
+            assert!(
+                headers.contains("x-content-type-options: nosniff"),
+                "{path}"
+            );
+        }
+
+        let origin_forbidden = exact_error("ORIGIN_FORBIDDEN", "Use the application origin.");
+        let cases: Vec<(String, u16, String, String)> = vec![
+            (
+                post(
+                    "/api/v1/platform/iam/roles",
+                    "fail.example.test",
+                    Some("https://fail.example.test"),
+                    Some("platform-role-key-2"),
+                    ROLE,
+                ),
+                409,
+                exact_error("ROLE_CHANGED", "Synthetic changed role."),
+                "backend conflict".into(),
+            ),
+            (
+                post(
+                    "/api/v1/platform/iam/roles",
+                    HOST,
+                    None,
+                    Some("platform-role-key-1"),
+                    ROLE,
+                ),
+                403,
+                origin_forbidden.clone(),
+                "missing origin".into(),
+            ),
+            (
+                post(
+                    "/api/v1/platform/iam/roles",
+                    HOST,
+                    Some("https://other.example.test"),
+                    Some("platform-role-key-1"),
+                    ROLE,
+                ),
+                403,
+                origin_forbidden.clone(),
+                "wrong origin".into(),
+            ),
+            (
+                post(
+                    "/api/v1/platform/iam/roles",
+                    "unknown.example.test",
+                    Some("https://unknown.example.test"),
+                    Some("platform-role-key-1"),
+                    ROLE,
+                ),
+                404,
+                exact_error(NOT_FOUND.0, NOT_FOUND.1),
+                "unknown host".into(),
+            ),
+            (
+                post(
+                    "/api/v1/platform/iam/reviews/bad%21id/decide",
+                    HOST,
+                    Some(ORIGIN),
+                    Some("platform-review-key-2"),
+                    REVIEW,
+                ),
+                404,
+                exact_error(NOT_FOUND.0, NOT_FOUND.1),
+                "bad review id".into(),
+            ),
+            (
+                post(
+                    "/api/v1/platform/iam/roles?scope=all",
+                    HOST,
+                    Some(ORIGIN),
+                    Some("platform-role-key-1"),
+                    ROLE,
+                ),
+                422,
+                exact_error(REQUEST_INVALID.0, REQUEST_INVALID.1),
+                "query".into(),
+            ),
+            (
+                post("/api/v1/platform/iam/roles", HOST, Some(ORIGIN), None, ROLE),
+                422,
+                exact_error(KEY_MISSING.0, KEY_MISSING.1),
+                "missing key".into(),
+            ),
+            (
+                post(
+                    "/api/v1/platform/iam/roles",
+                    HOST,
+                    Some(ORIGIN),
+                    Some("short"),
+                    ROLE,
+                ),
+                422,
+                exact_error(KEY_INVALID.0, KEY_INVALID.1),
+                "invalid key".into(),
+            ),
+        ];
+        for (raw, expected_status, expected_body, label) in cases {
+            let (status, _, body) = http(addr, raw).await;
+            assert_eq!(status, expected_status, "{label}");
+            assert_eq!(body, expected_body, "{label}");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn platform_default_backend_fails_closed_with_exact_not_found() {
+        let router =
+            iam_platform_roles_reviews_http_router(vec![IamPlatformRolesReviewsHttpTarget {
+                host: "erpx-internal.example.test".into(),
+                origin: "https://erpx-internal.example.test".into(),
+                backend: Arc::new(HoldingOnly),
+            }])
+            .unwrap();
+        let (addr, server) = serve(router).await;
+        let (status, _, body) = http(
+            addr,
+            post(
+                "/api/v1/platform/iam/roles",
+                "erpx-internal.example.test",
+                Some("https://erpx-internal.example.test"),
+                Some("platform-role-key-1"),
+                ROLE,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(body, exact_error(NOT_FOUND.0, NOT_FOUND.1));
+        server.abort();
+    }
+}
