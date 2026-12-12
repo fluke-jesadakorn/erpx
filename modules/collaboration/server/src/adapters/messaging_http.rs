@@ -780,6 +780,14 @@ async fn execute_command(prepared: PreparedCommand, headers: HeaderMap) -> Respo
         input,
         key,
     } = prepared;
+    // The retained team-create reply carries the general channel room id
+    // (`general-{key}`) beside the team receipt; the client acknowledgement
+    // validator requires it on this operation only.
+    let team_create = matches!(
+        command,
+        MessagingHttpCommand::Team(crate::domain::messaging_teams::Change::CreateTeam { .. })
+    );
+    let room_id = team_create.then(|| format!("general-{}", key.as_str()));
     match target
         .backend
         .command(MessagingHttpCommandRequest {
@@ -792,6 +800,15 @@ async fn execute_command(prepared: PreparedCommand, headers: HeaderMap) -> Respo
         })
         .await
     {
+        Ok(MessagingHttpReceipt::Team { receipt }) if room_id.is_some() => {
+            bounded(serde_json::json!({
+                "resource": "team",
+                "id": receipt.id,
+                "version": receipt.version,
+                "status": receipt.status,
+                "roomId": room_id,
+            }))
+        }
         Ok(receipt) => bounded(receipt),
         Err(error) => error_response(error),
     }
@@ -1110,16 +1127,13 @@ pub async fn discard_file(
         check_origin(&target, &headers)?;
         let key = command_key(&headers)?;
         let raw = json_body(request).await?;
-        let reason = raw
-            .get("reason")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty() && value.len() <= 4096)
-            .ok_or_else(|| {
-                BusinessError::invalid(
-                    "MESSAGE_FILE_DISCARD_REASON_REQUIRED",
-                    "Explain why this unsent attachment is being discarded.",
-                )
-            })?;
+        let reason = raw.get("reason").and_then(Value::as_str).ok_or_else(|| {
+            BusinessError::invalid(
+                "MESSAGE_FILE_DISCARD_REASON_REQUIRED",
+                "Explain why this unsent attachment is being discarded.",
+            )
+        })?;
+        let reason = crate::domain::messaging_file_discard::normalize_discard_reason(reason)?;
         target
             .backend
             .discard(MessagingFileDiscardRequest {
@@ -1127,7 +1141,7 @@ pub async fn discard_file(
                 holding_slug: &target.holding_slug,
                 headers: &headers,
                 file_id: &file_id,
-                reason,
+                reason: &reason,
                 key,
             })
             .await
@@ -1146,15 +1160,12 @@ pub async fn read_file(
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
+    // Retained route semantics: only the exact `preview` value selects the
+    // preview variant; every other value (including a missing or unknown
+    // one) serves the original file.
     let variant = match query.variant.as_deref() {
-        None | Some("original") => "original",
         Some(PREVIEW_VARIANT) => PREVIEW_VARIANT,
-        Some(_) => {
-            return error_response(BusinessError::invalid(
-                "MESSAGING_INPUT_INVALID",
-                "Choose an original or preview file.",
-            ));
-        }
+        _ => "original",
     };
     let result = async {
         let target = target(&state, &headers, &slug)?.clone();
@@ -1818,6 +1829,134 @@ mod tests {
         assert_eq!(
             backend.attachments.lock().unwrap().as_slice(),
             ["file-1:preview"]
+        );
+    }
+
+    #[tokio::test]
+    async fn file_variant_coercion_matches_the_retained_route() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone(), true));
+        for (variant, expected) in [
+            (Some("bogus".to_owned()), "file-1:original"),
+            (Some("Preview".to_owned()), "file-1:original"),
+            (None, "file-1:original"),
+            (Some("preview".to_owned()), "file-1:preview"),
+        ] {
+            let response = read_file(
+                State(state.clone()),
+                Path(("acme".into(), "file-1".into())),
+                Query(FileQuery { variant }),
+                get_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "private, no-store"
+            );
+            assert_eq!(
+                response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+                "nosniff"
+            );
+            assert_eq!(
+                response.headers()[header::CONTENT_SECURITY_POLICY],
+                "default-src 'none'; sandbox"
+            );
+            to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            assert_eq!(
+                backend.attachments.lock().unwrap().last().unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn team_create_receipt_carries_the_general_room_id() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone(), false));
+        let response = create_team(
+            State(state.clone()),
+            Path("acme".into()),
+            post_request(
+                r#"{"name":"Team","members":["user-2"]}"#,
+                Some("https://acme.example.test"),
+                Some("messaging-key-0001"),
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["resource"], "team");
+        assert_eq!(value["data"]["id"], "team-key");
+        assert_eq!(value["data"]["roomId"], "general-messaging-key-0001");
+
+        let response = create_channel(
+            State(state),
+            Path(("acme".into(), "team-1".into())),
+            post_request(
+                r#"{"name":"Ops","private":true}"#,
+                Some("https://acme.example.test"),
+                Some("messaging-key-0002"),
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["id"], "team-key");
+        assert!(value["data"].get("roomId").is_none());
+    }
+
+    #[tokio::test]
+    async fn discard_reason_trim_and_bounds_match_the_retained_adapter() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone(), false));
+        let response = discard_file(
+            State(state.clone()),
+            Path(("acme".into(), "file-1".into())),
+            post_request(
+                r#"{"reason":"  ab  "}"#,
+                Some("https://acme.example.test"),
+                Some("messaging-key-0004"),
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            value["error"]["code"],
+            "MESSAGE_FILE_DISCARD_REASON_REQUIRED"
+        );
+
+        let long = format!(r#"{{"reason":"{}"}}"#, "x".repeat(1001));
+        let response = discard_file(
+            State(state.clone()),
+            Path(("acme".into(), "file-1".into())),
+            post_request(
+                &long,
+                Some("https://acme.example.test"),
+                Some("messaging-key-0004"),
+            ),
+        )
+        .await;
+        assert_eq!(body(response).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(backend.discards.lock().unwrap().is_empty());
+
+        let response = discard_file(
+            State(state),
+            Path(("acme".into(), "file-1".into())),
+            post_request(
+                r#"{"reason":"  Unsent duplicate  "}"#,
+                Some("https://acme.example.test"),
+                Some("messaging-key-0004"),
+            ),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["state"], "withdrawn");
+        assert_eq!(
+            backend.discards.lock().unwrap().as_slice(),
+            [("file-1".to_owned(), "Unsent duplicate".to_owned())]
         );
     }
 
