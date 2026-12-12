@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36775,
+    "revision": 36790,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T11:39:22.956Z",
-      "expiresAt": "2026-12-12T12:09:22.956Z",
+      "heartbeatAt": "2026-12-12T12:09:31.489Z",
+      "expiresAt": "2026-12-12T12:39:31.489Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -362802,18 +362802,38 @@
         "owner": "people_payroll",
         "title": "Expenses flow adapters + purchase/approval arms + flow bind",
         "kind": "migration",
-        "status": "pending",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "e841ced478812ca543924874add5b26014354734",
+        "lastPushedSha": "e841ced478812ca543924874add5b26014354734",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-people-payroll-server --locked native_r3_expenses; cargo test -p erpx-people-payroll-server --locked expense_approval",
+            "result": "passed",
+            "sourceSha": "8621ca1f1b276d8142922d0bca303b705dc060ab",
+            "note": "23+8 per 8621ca1f1b body; DB-gated cases env-skipped per body"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --locked",
+            "result": "passed",
+            "sourceSha": "e841ced478812ca543924874add5b26014354734",
+            "note": "Flow bind in work_probe at e841ced478; composition check green both features per body"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261212-muse-lead-r3",
+          "agentId": "muse-lead",
+          "at": "2026-12-12T12:06:14.724Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Adapters + purchase/approval arms + work_probe flow bind landed through e841ced478. Next: integrating claim with fresh retirement delta."
+        },
         "scopeRefinementRequired": false,
         "allowedPaths": [
           "modules/people-payroll/server/src/adapters/native_r3_expenses/**",
@@ -362824,7 +362844,7 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "nextAction": "Adapters at b36ceb013f, purchase + approval view arms at 8621ca1f1b, flow bind in work_probe at e841ced478. Next: integrating claim with fresh retirement delta; DB-gated expense cases were env-skipped in 8621ca1f1b body."
+        "nextAction": "Adapters + purchase/approval arms + work_probe flow bind landed through e841ced478. Next: integrating claim with fresh retirement delta."
       },
       {
         "id": "migrate.collaboration.calendar-appointment-lifecycle",
@@ -363025,9 +363045,9 @@
       "totalPackets": 3354,
       "migratedPackets": 2853,
       "statusCounts": {
-        "pending": 11,
+        "pending": 10,
         "in_progress": 0,
-        "ready_for_integration": 18,
+        "ready_for_integration": 19,
         "integrating": 0,
         "migrated": 2853,
         "blocked": 472,
@@ -363036,7 +363056,7 @@
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T11:39:22.970Z",
+    "updatedAt": "2026-12-12T12:09:31.498Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
