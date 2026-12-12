@@ -35,6 +35,7 @@ fn run() -> PayrollRun {
         version: 1,
         created_by: "owner".into(),
         submitted_by: None,
+        submitted_digest: None,
         approved_by: None,
         posted_by: None,
         adjustment_of_run_id: None,
