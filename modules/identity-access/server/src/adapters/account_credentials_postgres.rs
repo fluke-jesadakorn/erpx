@@ -38,10 +38,7 @@ impl PostgresAccountCredentials {
         holdings: Arc<ConfiguredHoldingRegistry>,
     ) -> Result<Self, BusinessError> {
         if !valid_environment(&environment) {
-            return Err(BusinessError::invalid(
-                "ACCOUNT_ENVIRONMENT_UNAVAILABLE",
-                "The Account environment has not been enabled.",
-            ));
+            return Err(environment_unavailable());
         }
         Ok(Self {
             unit: PgUnitOfWork::new(pool),
@@ -52,6 +49,12 @@ impl PostgresAccountCredentials {
             clock,
         })
     }
+}
+fn environment_unavailable() -> BusinessError {
+    BusinessError::invalid(
+        "ACCOUNT_ENVIRONMENT_UNAVAILABLE",
+        "The Account environment has not been enabled.",
+    )
 }
 async fn locks(connection: &mut PgConnection) -> TxResult<()> {
     lock_session_writes(connection).await?;
@@ -220,9 +223,13 @@ async fn authenticated_credential(
     .await?
     .ok_or_else(denied)?;
     let email = EmailAddress::new(&session.user.email)?;
+    // The presented Account session already gates authentication. Email
+    // verification is a sign-in policy (`require_email_verification`, as in
+    // retained TS `authPolicy`), not a session-holder gate, so an unverified
+    // local user who signed in must still reach current/change credential.
     credential(connection, &email)
         .await?
-        .filter(|value| value.user_id == session.user.id && value.can_authenticate(true))
+        .filter(|value| value.user_id == session.user.id && value.can_authenticate(false))
         .ok_or_else(|| denied().into())
 }
 
@@ -545,5 +552,114 @@ impl AccountCredentialRepository for PostgresAccountCredentials {
             .await;
             finish(result)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_shared_server::public::FailureKind;
+
+    fn snapshot(user_id: &str, email_verified: bool, active: bool) -> CredentialSnapshot {
+        CredentialSnapshot {
+            user_id: user_id.to_owned(),
+            name: "Case".to_owned(),
+            email: "case@example.com".to_owned(),
+            image: None,
+            email_verified,
+            active,
+            password_hash: PasswordHash::new(
+                "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA".to_owned(),
+            )
+            .expect("test password hash"),
+        }
+    }
+
+    #[test]
+    fn session_holder_gate_matches_ts_auth_policy_parity() {
+        // Retained TS (`auth.ts` + `domain/auth.ts`): email verification is a
+        // sign-in policy (`requireEmailVerification: !local || beta ||
+        // invitationEmail`), not a gate on an existing Account session.
+        // `authenticated_credential` therefore uses `can_authenticate(false)`.
+        let unverified = snapshot("usr_1", false, true);
+        assert!(unverified.can_authenticate(false));
+        assert!(!unverified.can_authenticate(true));
+        let verified = snapshot("usr_1", true, true);
+        assert!(verified.can_authenticate(false));
+        assert!(verified.can_authenticate(true));
+        // Directory-only and inactive principals stay denied either way.
+        let directory = snapshot("dir_1", true, true);
+        assert!(!directory.can_authenticate(false));
+        assert!(!directory.can_authenticate(true));
+        let inactive = snapshot("usr_1", true, false);
+        assert!(!inactive.can_authenticate(false));
+        assert!(!inactive.can_authenticate(true));
+    }
+
+    #[test]
+    fn credential_errors_keep_exact_codes_kinds_and_messages() {
+        let environment = environment_unavailable();
+        assert_eq!(environment.kind, FailureKind::InvalidInput);
+        assert_eq!(environment.code, "ACCOUNT_ENVIRONMENT_UNAVAILABLE");
+        assert_eq!(
+            environment.message,
+            "The Account environment has not been enabled."
+        );
+        let proof = invalid_proof();
+        assert_eq!(proof.kind, FailureKind::Unauthenticated);
+        assert_eq!(proof.code, "ACCOUNT_PROOF_UNAVAILABLE");
+        assert_eq!(
+            proof.message,
+            "This link expired, was replaced or was already used. Request a new link."
+        );
+        let denied = denied();
+        assert_eq!(denied.kind, FailureKind::Unauthenticated);
+        assert_eq!(denied.code, "INVALID_EMAIL_OR_PASSWORD");
+        assert_eq!(
+            denied.message,
+            "Check your email, password or approved Directory sign-in."
+        );
+        let signup = signup_unavailable();
+        assert_eq!(signup.kind, FailureKind::Forbidden);
+        assert_eq!(signup.code, "INVITATION_REQUIRED");
+        assert_eq!(
+            signup.message,
+            "Use a current approved invitation to create an Account."
+        );
+        let stale = stale_device();
+        assert_eq!(stale.kind, FailureKind::Conflict);
+        assert_eq!(stale.code, "DEVICE_ACCOUNTS_CHANGED");
+        assert_eq!(
+            stale.message,
+            "Your saved accounts changed. Review the current accounts and try again."
+        );
+    }
+
+    #[test]
+    fn proof_kinds_keep_exact_sql_strings_and_lifetime() {
+        // These strings are bound into native_account_proofs SQL below.
+        assert_eq!(
+            CredentialProofKind::EmailVerification.as_str(),
+            "email_verification"
+        );
+        assert_eq!(
+            CredentialProofKind::PasswordReset.as_str(),
+            "password_reset"
+        );
+        // TS `auth.ts` sets `resetPasswordTokenExpiresIn: 3600` seconds.
+        assert_eq!(CREDENTIAL_PROOF_LIFETIME_MS, 3_600_000);
+    }
+
+    #[test]
+    fn fingerprint_is_plain_sha256_hex_of_the_stored_hash() {
+        let hash = PasswordHash::new(
+            "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzb2FsdHNhbHQ$aGFzaGhhY2VhY2VhY2VhY2VhY2VhY2U"
+                .to_owned(),
+        )
+        .expect("test password hash");
+        assert_eq!(
+            fingerprint(&hash),
+            "ca7137830da584741970880f2f13e111fffca9bcea14fdb8618917a72d4c4176"
+        );
     }
 }
