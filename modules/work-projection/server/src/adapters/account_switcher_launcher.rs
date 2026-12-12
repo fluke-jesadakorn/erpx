@@ -6,11 +6,16 @@
 //! admin-launcher.ts`.
 //!
 //! Split of authority:
-//! - Candidates: the TS organization `productWorkspaceChoices` reader has
-//!   no Rust port in this crate's dependency graph, so enumeration starts
-//!   from the nested [`SwitcherWorkspaceChoicesPort`]. Its fail-closed
-//!   default returns [`workspace_choices_unavailable`] and composition
-//!   injects the real organization reader when that port lands.
+//! - Candidates: [`PgSwitcherLauncherPorts::for_holdings`] binds the real
+//!   pool-backed [`HoldingSwitcherWorkspaceChoicesPort`]: the account
+//!   session verifies on the Control pool, then each registered Holding
+//!   pool executes the Organization owner plans
+//!   (`workspace_choice_assignments`, `workspace_choice_nodes` via
+//!   `owner_statement`) plus the IAM role-scope read, flattened by the
+//!   pure [`workspace_candidates`] port of TS
+//!   `buildWorkspaceHoldingChoice(includeInheritedDepartments=true)` +
+//!   `productWorkspaceCandidates`. [`fail_closed`] keeps the unavailable
+//!   default for tests.
 //! - Access: the Pg adapter reads the existing identity SQL in each
 //!   registered Holding unit (`read_account_work_roles` assignments and
 //!   modules, `workspace_choices` lineages, `require_current`), exactly
@@ -22,6 +27,8 @@
 //!   they are connection-bound nested ports invoked inside the same
 //!   Holding unit, mirroring `ExpenseCreationProbe`. Defaults fail closed:
 //!   no purchases, no module access, never ready, no startup source.
+//!   `for_holdings` stores the owner implementations composition passes
+//!   for these legs and for the product catalogue; it fabricates none.
 //! - Product definitions, office landings, startup landing paths, entry
 //!   capabilities and commercial-admission deferral stay with the
 //!   commercial/product-landings catalogue behind
@@ -39,7 +46,11 @@ use crate::domain::account_switcher::{
     AdminLaunchChoice, AdminWorkspaceTarget, HoldingWorkspaceScope, ProductLaunchChoice,
     admin_workspace_target, component_encode, form_encode, invalid_workspace, workspace_base,
 };
+use erpx_identity_access_server::public::account_holding_bindings::{
+    ConfiguredHoldingRegistry, lock_holding_binding_sources,
+};
 use erpx_identity_access_server::public::account_inbound_http::parse_inbound_account_request;
+use erpx_identity_access_server::public::account_sessions::verify_session_in_transaction;
 use erpx_identity_access_server::public::account_work_roles::{
     lock_account_work_roles, read_account_work_roles,
 };
@@ -48,10 +59,15 @@ use erpx_identity_access_server::public::work_context::{
     HoldingAccountWorkScope, HoldingWorkContextInspector, HoldingWorkspaceRequest,
 };
 use erpx_identity_access_server::public::{AccountPolicy, RequestAudience};
+use erpx_organization_server::public::organization_owner_write::owner_statement;
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
+};
 use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind};
-use sqlx::PgConnection;
+use serde_json::{Value, json};
+use sqlx::postgres::PgArguments;
+use sqlx::{Arguments, PgConnection, Row};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -497,6 +513,629 @@ impl PgSwitcherLauncherPorts {
             products: Arc::new(EmptySwitcherLauncherProductsPort),
             holding_addresses: false,
         }
+    }
+}
+
+fn launcher_configuration_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "ACCOUNT_SWITCHER_LAUNCHER_CONFIGURATION_INVALID",
+        "Use exact distinct registered Holding pools.",
+    )
+}
+
+/// Exact coverage check for `for_holdings` entries: non-empty, distinct,
+/// and exactly the slugs of the configured Holding registry. A missing
+/// Holding pool would silently drop that Holding from enumeration, so it
+/// fails closed at build time instead (legal/finance `for_holdings`
+/// precedent).
+fn validate_holding_entry_slugs(
+    slugs: &[String],
+    configured: &BTreeSet<String>,
+) -> Result<(), BusinessError> {
+    if slugs.is_empty() || slugs.len() > 64 {
+        return Err(launcher_configuration_invalid());
+    }
+    let seen: BTreeSet<&String> = slugs.iter().collect();
+    if seen.len() != slugs.len()
+        || slugs.iter().any(|slug| slug.is_empty())
+        || seen.iter().any(|slug| !configured.contains(*slug))
+        || configured.iter().any(|slug| !seen.contains(slug))
+    {
+        return Err(launcher_configuration_invalid());
+    }
+    Ok(())
+}
+
+/// Real per-Holding admin origins from the configured policy and registry
+/// (TS `configuredProductOrigin('admin', slug)`): the `admin` product
+/// origin registered for that Holding, falling back to the Holding's own
+/// configured origin. Holdings without either stay unavailable.
+#[derive(Clone, Debug, Default)]
+pub struct PolicySwitcherAdminOrigins {
+    by_slug: BTreeMap<String, String>,
+}
+
+impl PolicySwitcherAdminOrigins {
+    pub fn new(policy: &AccountPolicy, registry: &ConfiguredHoldingRegistry) -> Self {
+        let mut by_slug = BTreeMap::new();
+        for entry in registry.configured() {
+            if by_slug.contains_key(&entry.slug) {
+                continue;
+            }
+            let product_origin = policy
+                .products
+                .iter()
+                .find(|product| {
+                    product.audience == "admin" && product.holding_id == entry.holding_id
+                })
+                .map(|product| product.origin.clone());
+            let holding_origin = policy
+                .holdings
+                .iter()
+                .find(|holding| {
+                    holding
+                        .audience
+                        .splitn(4, ':')
+                        .nth(2)
+                        .is_some_and(|id| id == entry.holding_id.as_str())
+                })
+                .map(|holding| holding.origin.clone());
+            if let Some(origin) = product_origin.or(holding_origin) {
+                by_slug.insert(entry.slug.clone(), origin);
+            }
+        }
+        Self { by_slug }
+    }
+}
+
+impl SwitcherAdminOriginPort for PolicySwitcherAdminOrigins {
+    fn admin_origin(&self, holding_slug: &str) -> Option<String> {
+        self.by_slug.get(holding_slug).cloned()
+    }
+}
+
+/// One assignment row of the Organization `workspace_choice_assignments`
+/// plan, after the role-scope filter (`WorkspaceChoiceAssignment`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LauncherChoiceAssignment {
+    pub role: String,
+    pub company_id: String,
+    pub company_name: String,
+    pub scope_kind: String,
+    pub scope_node_id: Option<String>,
+}
+
+/// One branch/department row of the `workspace_choice_nodes` plan
+/// (`WorkspaceChoiceNode`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LauncherChoiceNode {
+    pub id: String,
+    pub kind: String,
+    pub slug: String,
+    pub label: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub branch_slug: Option<String>,
+}
+
+fn label_then_id(label_a: &str, id_a: &str, label_b: &str, id_b: &str) -> std::cmp::Ordering {
+    label_a
+        .to_lowercase()
+        .cmp(&label_b.to_lowercase())
+        .then_with(|| id_a.cmp(id_b))
+}
+
+/// Pure port of TS `buildWorkspaceHoldingChoice` with
+/// `includeInheritedDepartments=true` flattened by
+/// `productWorkspaceCandidates`: Holding grants expose the Company and
+/// every Branch (with its Departments as Department candidates); Branch
+/// grants expose that Branch; direct Department grants expose only the
+/// Department. Companies, branches and departments sort by label, then
+/// id. Brands are presentation-only in TS and no candidate consumes
+/// them, so they are not read here.
+pub fn workspace_candidates(
+    holding_slug: &str,
+    holding_label: &str,
+    assignments: &[LauncherChoiceAssignment],
+    nodes: &[LauncherChoiceNode],
+) -> Vec<LauncherWorkspaceCandidate> {
+    let mut grants_by_company: BTreeMap<&str, Vec<&LauncherChoiceAssignment>> = BTreeMap::new();
+    for assignment in assignments {
+        grants_by_company
+            .entry(assignment.company_id.as_str())
+            .or_default()
+            .push(assignment);
+    }
+    let mut company_rows: Vec<(&str, &str, &Vec<&LauncherChoiceAssignment>)> = grants_by_company
+        .iter()
+        .filter_map(|(company_id, grants)| {
+            grants
+                .first()
+                .filter(|first| !first.company_name.is_empty())
+                .map(|first| (*company_id, first.company_name.as_str(), grants))
+        })
+        .collect();
+    company_rows.sort_by(|a, b| label_then_id(a.1, a.0, b.1, b.0));
+    let mut candidates = Vec::new();
+    for (company_id, company_name, grants) in &company_rows {
+        let holding_grant = grants.iter().any(|g| g.scope_kind == "holding");
+        let branch_grants: BTreeSet<&str> = grants
+            .iter()
+            .filter(|g| g.scope_kind == "branch")
+            .filter_map(|g| g.scope_node_id.as_deref())
+            .collect();
+        let department_grants: BTreeSet<&str> = grants
+            .iter()
+            .filter(|g| g.scope_kind == "department")
+            .filter_map(|g| g.scope_node_id.as_deref())
+            .collect();
+        let company_nodes: Vec<&LauncherChoiceNode> = nodes
+            .iter()
+            .filter(|node| node.company_id == *company_id)
+            .collect();
+        let mut branch_nodes: Vec<&LauncherChoiceNode> = company_nodes
+            .iter()
+            .copied()
+            .filter(|node| node.kind == "branch")
+            .collect();
+        branch_nodes.sort_by(|a, b| label_then_id(&a.label, &a.id, &b.label, &b.id));
+        let visible_branches: BTreeSet<&str> = branch_nodes
+            .iter()
+            .filter(|branch| holding_grant || branch_grants.contains(branch.id.as_str()))
+            .map(|branch| branch.id.as_str())
+            .collect();
+        let mut fallback_departments: Vec<&LauncherChoiceNode> = company_nodes
+            .iter()
+            .copied()
+            .filter(|node| node.kind == "department")
+            .filter(|department| {
+                holding_grant
+                    || department
+                        .branch_id
+                        .as_deref()
+                        .is_some_and(|branch| branch_grants.contains(branch))
+                    || department_grants.contains(department.id.as_str())
+            })
+            .collect();
+        fallback_departments.sort_by(|a, b| label_then_id(&a.label, &a.id, &b.label, &b.id));
+        let fallback_branches: BTreeSet<&str> = fallback_departments
+            .iter()
+            .filter_map(|department| department.branch_id.as_deref())
+            .collect();
+        let candidate =
+            |scope: HoldingWorkspaceScope,
+             workspace_label: String,
+             branch_label: Option<String>| LauncherWorkspaceCandidate {
+                holding_label: holding_label.to_owned(),
+                company_label: (*company_name).to_owned(),
+                company_id: (*company_id).to_owned(),
+                workspace_label,
+                branch_label,
+                scope,
+            };
+        if holding_grant {
+            candidates.push(candidate(
+                HoldingWorkspaceScope::Holding {
+                    holding_slug: holding_slug.to_owned(),
+                },
+                (*company_name).to_owned(),
+                None,
+            ));
+        }
+        for branch in &branch_nodes {
+            if visible_branches.contains(branch.id.as_str()) {
+                candidates.push(candidate(
+                    HoldingWorkspaceScope::Branch {
+                        holding_slug: holding_slug.to_owned(),
+                        branch_slug: branch.slug.clone(),
+                    },
+                    branch.label.clone(),
+                    None,
+                ));
+            } else if !fallback_branches.contains(branch.id.as_str()) {
+                continue;
+            }
+            for department in fallback_departments
+                .iter()
+                .filter(|department| department.branch_id.as_deref() == Some(branch.id.as_str()))
+            {
+                candidates.push(candidate(
+                    HoldingWorkspaceScope::Department {
+                        holding_slug: holding_slug.to_owned(),
+                        branch_slug: Some(
+                            department
+                                .branch_slug
+                                .clone()
+                                .unwrap_or_else(|| branch.slug.clone()),
+                        ),
+                        department_slug: department.slug.clone(),
+                    },
+                    format!("{} / {}", branch.label, department.label),
+                    Some(branch.label.clone()),
+                ));
+            }
+        }
+        for department in fallback_departments
+            .iter()
+            .filter(|department| department.branch_id.is_none())
+        {
+            candidates.push(candidate(
+                HoldingWorkspaceScope::Department {
+                    holding_slug: holding_slug.to_owned(),
+                    branch_slug: None,
+                    department_slug: department.slug.clone(),
+                },
+                department.label.clone(),
+                None,
+            ));
+        }
+    }
+    candidates
+}
+
+/// Translate Organization plan `?` markers to positional `$N` binds
+/// (the `department_step_eligible`/`feature_availability_pg` precedent).
+/// Plan SQL contains no literal `?` beyond its markers.
+fn positional_sql(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn plan_args(values: &[Value]) -> Result<PgArguments, BusinessError> {
+    let mut args = PgArguments::default();
+    for value in values {
+        match value {
+            Value::String(text) => args.add(text.clone()),
+            Value::Number(number) => {
+                if let Some(int) = number.as_i64() {
+                    args.add(int)
+                } else if let Some(float) = number.as_f64() {
+                    args.add(float)
+                } else {
+                    return Err(persistence());
+                }
+            }
+            Value::Bool(flag) => args.add(*flag),
+            Value::Null => args.add(None::<String>),
+            other => args.add(other.to_string()),
+        }
+        .map_err(|_| persistence())?;
+    }
+    Ok(args)
+}
+
+/// Execute one registered Organization owner plan on the caller's Holding
+/// connection. SQL text comes only from `owner_statement`; failures hide
+/// SQL details behind the shared persistence blocker.
+async fn planned_rows(
+    connection: &mut PgConnection,
+    kind: &str,
+    values: &[Value],
+) -> Result<Vec<sqlx::postgres::PgRow>, BusinessError> {
+    let (sql, bound) = owner_statement(kind, values).map_err(|_| persistence())?;
+    sqlx::query_with(
+        sqlx::AssertSqlSafe(positional_sql(&sql)),
+        plan_args(&bound)?,
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|_| persistence())
+}
+
+fn row_text(row: &sqlx::postgres::PgRow, column: &str) -> Result<String, BusinessError> {
+    row.try_get::<String, _>(column).map_err(|_| persistence())
+}
+
+fn row_optional_text(
+    row: &sqlx::postgres::PgRow,
+    column: &str,
+) -> Result<Option<String>, BusinessError> {
+    row.try_get::<Option<String>, _>(column)
+        .map_err(|_| persistence())
+}
+
+/// Published IAM role scopes per role for one Company (TS `iamRoles`
+/// scopes projection, identity `SQL_IAM_ROLES_JSON` column set).
+async fn role_scopes(
+    connection: &mut PgConnection,
+    company_id: &str,
+    roles: &[String],
+) -> Result<BTreeMap<String, Vec<String>>, BusinessError> {
+    if roles.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let rows = sqlx::query(
+        "SELECT r.id, v.scopes_json::text AS scopes_json FROM iam_roles r \
+         JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id \
+         AND v.revision=r.published_revision \
+         WHERE r.company_id IN ('*',$1) AND r.id = ANY($2::text[]) AND r.status='active'",
+    )
+    .bind(company_id)
+    .bind(roles)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|_| persistence())?;
+    let mut scopes = BTreeMap::new();
+    for row in &rows {
+        let role = row_text(row, "id")?;
+        let parsed: Value =
+            serde_json::from_str(&row_text(row, "scopes_json")?).map_err(|_| persistence())?;
+        let values = parsed
+            .as_array()
+            .ok_or_else(persistence)?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        scopes.entry(role).or_insert(values);
+    }
+    Ok(scopes)
+}
+
+async fn choice_assignments(
+    connection: &mut PgConnection,
+    user_id: &str,
+    now: i64,
+) -> Result<Vec<LauncherChoiceAssignment>, BusinessError> {
+    let rows = planned_rows(
+        connection,
+        "workspace_choice_assignments",
+        &[json!(user_id), json!(now), json!(now)],
+    )
+    .await?;
+    let mut wide = Vec::with_capacity(rows.len());
+    for row in &rows {
+        wide.push(LauncherChoiceAssignment {
+            role: row_text(row, "role")?,
+            company_id: row_text(row, "company_id")?,
+            company_name: row_text(row, "company_name")?,
+            scope_kind: row_text(row, "scope_kind")?,
+            scope_node_id: row_optional_text(row, "scope_node_id")?,
+        });
+    }
+    // TS `workspaceChoiceAssignments`: an assignment survives only when
+    // its published role scopes include its scope kind.
+    let mut companies: Vec<String> = wide.iter().map(|a| a.company_id.clone()).collect();
+    companies.sort();
+    companies.dedup();
+    let mut kept = Vec::new();
+    for company_id in &companies {
+        let mut roles: Vec<String> = wide
+            .iter()
+            .filter(|a| &a.company_id == company_id)
+            .map(|a| a.role.clone())
+            .collect();
+        roles.sort();
+        roles.dedup();
+        let scopes = role_scopes(connection, company_id, &roles).await?;
+        for assignment in wide.iter().filter(|a| &a.company_id == company_id) {
+            if scopes
+                .get(&assignment.role)
+                .is_some_and(|kinds| kinds.contains(&assignment.scope_kind))
+            {
+                kept.push(assignment.clone());
+            }
+        }
+    }
+    Ok(kept)
+}
+
+async fn choice_nodes(
+    connection: &mut PgConnection,
+    company_ids: &[String],
+) -> Result<Vec<LauncherChoiceNode>, BusinessError> {
+    if company_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let values: Vec<Value> = company_ids.iter().map(|id| json!(id)).collect();
+    let rows = planned_rows(connection, "workspace_choice_nodes", &values).await?;
+    let mut nodes = Vec::with_capacity(rows.len());
+    for row in &rows {
+        nodes.push(LauncherChoiceNode {
+            id: row_text(row, "id")?,
+            kind: row_text(row, "kind")?,
+            slug: row_text(row, "slug")?,
+            label: row_text(row, "display_name")?,
+            company_id: row_text(row, "company_id")?,
+            branch_id: row_optional_text(row, "branch_id")?,
+            branch_slug: row_optional_text(row, "branch_slug")?,
+        });
+    }
+    Ok(nodes)
+}
+
+fn session_invalid() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "SESSION_INVALID",
+        "Sign in again.",
+    )
+}
+
+/// Real organization workspace-choices enumeration over the registered
+/// Holding pools (TS `productWorkspaceChoices`): the caller's account
+/// session verifies once on Control, Holding display names read from the
+/// current bindings in the same Control unit, then each Holding pool
+/// runs the assignment/role-scope/node reads above. Holdings sort by
+/// label, then slug, as in TS `application().all(true)`.
+pub struct HoldingSwitcherWorkspaceChoicesPort {
+    control: DatabasePool,
+    policy: Arc<AccountPolicy>,
+    registry: Arc<ConfiguredHoldingRegistry>,
+    clock: Arc<dyn Clock + Send + Sync>,
+    pools: BTreeMap<String, DatabasePool>,
+}
+
+impl HoldingSwitcherWorkspaceChoicesPort {
+    pub fn new(
+        control: DatabasePool,
+        policy: Arc<AccountPolicy>,
+        registry: Arc<ConfiguredHoldingRegistry>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        pools: BTreeMap<String, DatabasePool>,
+    ) -> Self {
+        Self {
+            control,
+            policy,
+            registry,
+            clock,
+            pools,
+        }
+    }
+}
+
+impl SwitcherWorkspaceChoicesPort for HoldingSwitcherWorkspaceChoicesPort {
+    fn workspace_choices<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> AccountSwitcherFuture<'a, Vec<LauncherWorkspaceCandidate>> {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, headers)?;
+            let audience = inbound.audience().clone();
+            let proof = inbound.into_proof();
+            let environment = self.policy.environment.clone();
+            let registry = self.registry.clone();
+            let slugs: Vec<String> = self.pools.keys().cloned().collect();
+            let now = self.clock.now().get();
+            let (user_id, labels) = PgUnitOfWork::new(self.control.clone())
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |c| {
+                    let proof = proof.clone();
+                    let audience = audience.clone();
+                    let environment = environment.clone();
+                    let registry = registry.clone();
+                    let slugs = slugs.clone();
+                    Box::pin(async move {
+                        lock_holding_binding_sources(c).await?;
+                        let session = verify_session_in_transaction(
+                            c,
+                            &proof,
+                            &audience,
+                            &environment,
+                            now,
+                            &registry,
+                        )
+                        .await?
+                        .ok_or_else(|| PgTransactionError::Business(session_invalid()))?;
+                        let mut labels = BTreeMap::new();
+                        for slug in &slugs {
+                            let entry = registry
+                                .configured()
+                                .find(|configured| &configured.slug == slug)
+                                .cloned()
+                                .ok_or_else(|| PgTransactionError::Business(persistence()))?;
+                            let binding_audience =
+                                registry.audience_for_holding(&entry.holding_id)?;
+                            let binding = registry.read_current(c, &binding_audience).await?;
+                            labels.insert(slug.clone(), binding.display_name(c).await?);
+                        }
+                        Ok((session.user.id.clone(), labels))
+                    })
+                })
+                .await
+                .map_err(transaction)?;
+            let mut holdings: Vec<(String, String, Vec<LauncherWorkspaceCandidate>)> = Vec::new();
+            for (slug, pool) in &self.pools {
+                let label = labels.get(slug).cloned().ok_or_else(persistence)?;
+                let slug_owned = slug.clone();
+                let user_owned = user_id.clone();
+                let label_owned = label.clone();
+                let candidates = PgUnitOfWork::new(pool.clone())
+                    .run::<_, BusinessError, _>(TransactionOptions::default(), move |c| {
+                        let slug_owned = slug_owned.clone();
+                        let user_owned = user_owned.clone();
+                        let label = label_owned.clone();
+                        Box::pin(async move {
+                            let assignments = choice_assignments(c, &user_owned, now).await?;
+                            let mut company_ids: Vec<String> =
+                                assignments.iter().map(|a| a.company_id.clone()).collect();
+                            company_ids.sort();
+                            company_ids.dedup();
+                            let nodes = choice_nodes(c, &company_ids).await?;
+                            Ok(workspace_candidates(
+                                &slug_owned,
+                                &label,
+                                &assignments,
+                                &nodes,
+                            ))
+                        })
+                    })
+                    .await
+                    .map_err(transaction)?;
+                holdings.push((label, slug.clone(), candidates));
+            }
+            holdings.sort_by(|a, b| label_then_id(&a.0, &a.1, &b.0, &b.1));
+            Ok(holdings
+                .into_iter()
+                .flat_map(|(_, _, candidates)| candidates)
+                .collect())
+        })
+    }
+}
+
+impl PgSwitcherLauncherPorts {
+    /// Composition-ready assembly over the registered Holding pools.
+    ///
+    /// Binds the real pool-backed choices port and real per-Holding
+    /// admin origins from `policy`/`registry`. The purchase,
+    /// module-access, readiness, startup-entry, admin-availability and
+    /// product-catalogue legs stay with their owner crates (no reach
+    /// from this crate, see module docs): composition passes those real
+    /// implementations in as the `Arc<dyn …>` arguments. Entries must
+    /// cover exactly the configured registry slugs, each once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+        control: DatabasePool,
+        policy: Arc<AccountPolicy>,
+        registry: Arc<ConfiguredHoldingRegistry>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        purchase: Arc<dyn SwitcherPurchaseFactsPort>,
+        module_access: Arc<dyn SwitcherModuleAccessPort>,
+        readiness: Arc<dyn SwitcherReadinessPort>,
+        startup: Arc<dyn SwitcherStartupEntriesPort>,
+        admin_availability: Arc<dyn SwitcherAdminAvailabilityPort>,
+        products: Arc<dyn SwitcherLauncherProductsPort>,
+        holding_addresses: bool,
+    ) -> Result<Self, BusinessError> {
+        policy.validate()?;
+        let configured: BTreeSet<String> = registry
+            .configured()
+            .map(|entry| entry.slug.clone())
+            .collect();
+        let slugs: Vec<String> = entries.iter().map(|(slug, _)| slug.clone()).collect();
+        validate_holding_entry_slugs(&slugs, &configured)?;
+        let mut pools = BTreeMap::new();
+        for (slug, pool) in entries {
+            pools.insert(slug, pool);
+        }
+        let choices = Arc::new(HoldingSwitcherWorkspaceChoicesPort::new(
+            control,
+            policy.clone(),
+            registry.clone(),
+            clock,
+            pools,
+        ));
+        Ok(Self {
+            choices,
+            purchase,
+            module_access,
+            readiness,
+            startup,
+            admin_availability,
+            admin_origin: Arc::new(PolicySwitcherAdminOrigins::new(&policy, &registry)),
+            products,
+            holding_addresses,
+        })
     }
 }
 
@@ -1794,5 +2433,208 @@ mod tests {
         let facts = LauncherPurchaseFacts::default();
         assert!(facts.visible_products.is_empty());
         assert!(facts.purpose("people.expenses").is_none());
+    }
+
+    fn choice_assignment(
+        role: &str,
+        company_id: &str,
+        scope_kind: &str,
+        scope_node_id: Option<&str>,
+    ) -> LauncherChoiceAssignment {
+        LauncherChoiceAssignment {
+            role: role.into(),
+            company_id: company_id.into(),
+            company_name: "Acme Co".into(),
+            scope_kind: scope_kind.into(),
+            scope_node_id: scope_node_id.map(str::to_owned),
+        }
+    }
+
+    fn choice_node(
+        id: &str,
+        kind: &str,
+        slug: &str,
+        label: &str,
+        branch_id: Option<&str>,
+        branch_slug: Option<&str>,
+    ) -> LauncherChoiceNode {
+        LauncherChoiceNode {
+            id: id.into(),
+            kind: kind.into(),
+            slug: slug.into(),
+            label: label.into(),
+            company_id: "c1".into(),
+            branch_id: branch_id.map(str::to_owned),
+            branch_slug: branch_slug.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn workspace_candidates_holding_grant_exposes_inherited_tree() {
+        let assignments = vec![choice_assignment("owner", "c1", "holding", None)];
+        let nodes = vec![
+            choice_node("b1", "branch", "main", "Main", None, None),
+            choice_node("d1", "department", "ops", "Ops", Some("b1"), Some("main")),
+            choice_node("d2", "department", "hq", "HQ", None, None),
+        ];
+        let candidates = workspace_candidates("acme", "Acme", &assignments, &nodes);
+        assert_eq!(candidates.len(), 4);
+        assert!(matches!(
+            candidates[0].scope,
+            HoldingWorkspaceScope::Holding { .. }
+        ));
+        assert_eq!(candidates[0].workspace_label, "Acme Co");
+        assert!(matches!(
+            &candidates[1].scope,
+            HoldingWorkspaceScope::Branch { branch_slug, .. } if branch_slug == "main"
+        ));
+        assert!(matches!(
+            &candidates[2].scope,
+            HoldingWorkspaceScope::Department { branch_slug: Some(slug), department_slug, .. }
+                if slug == "main" && department_slug == "ops"
+        ));
+        assert_eq!(candidates[2].workspace_label, "Main / Ops");
+        assert_eq!(candidates[2].branch_label.as_deref(), Some("Main"));
+        assert!(matches!(
+            &candidates[3].scope,
+            HoldingWorkspaceScope::Department { branch_slug: None, department_slug, .. }
+                if department_slug == "hq"
+        ));
+        assert_eq!(candidates[3].holding_label, "Acme");
+        assert_eq!(candidates[3].company_label, "Acme Co");
+    }
+
+    #[test]
+    fn workspace_candidates_branch_and_department_grants() {
+        let nodes = vec![
+            choice_node("b1", "branch", "main", "Main", None, None),
+            choice_node("b2", "branch", "west", "West", None, None),
+            choice_node("d1", "department", "ops", "Ops", Some("b1"), Some("main")),
+            choice_node("d2", "department", "labs", "Labs", Some("b2"), Some("west")),
+        ];
+        let branch_only = vec![choice_assignment("lead", "c1", "branch", Some("b1"))];
+        let candidates = workspace_candidates("acme", "Acme", &branch_only, &nodes);
+        // Branch candidate plus its inherited department; West/Labs stay out.
+        assert_eq!(candidates.len(), 2);
+        assert!(matches!(
+            candidates[0].scope,
+            HoldingWorkspaceScope::Branch { .. }
+        ));
+        assert!(matches!(
+            &candidates[1].scope,
+            HoldingWorkspaceScope::Department { department_slug, .. } if department_slug == "ops"
+        ));
+
+        let department_only = vec![choice_assignment("rep", "c1", "department", Some("d2"))];
+        let candidates = workspace_candidates("acme", "Acme", &department_only, &nodes);
+        // No branch candidate: the department surfaces under its branch label.
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].workspace_label, "West / Labs");
+        assert_eq!(candidates[0].branch_label.as_deref(), Some("West"));
+
+        assert!(workspace_candidates("acme", "Acme", &[], &nodes).is_empty());
+    }
+
+    fn registry_policy() -> (Arc<AccountPolicy>, Arc<ConfiguredHoldingRegistry>) {
+        use erpx_identity_access_server::public::ProductOrigin;
+        use erpx_identity_access_server::public::account_holding_bindings::ConfiguredAccountHolding;
+        use erpx_platform_shared_server::public::HoldingId;
+        let h1 = HoldingId::new("h1").unwrap();
+        let h2 = HoldingId::new("h2").unwrap();
+        let policy = Arc::new(AccountPolicy {
+            account_origin: "https://account.example.test".into(),
+            account_host: "account.example.test".into(),
+            environment: "test".into(),
+            require_email_verification: false,
+            holdings: vec![
+                erpx_identity_access_server::public::HoldingOrigin {
+                    origin: "https://acme.example.test".into(),
+                    host: "acme.example.test".into(),
+                    audience: "holding:test:h1:acme.example.test".into(),
+                },
+                erpx_identity_access_server::public::HoldingOrigin {
+                    origin: "https://north.example.test".into(),
+                    host: "north.example.test".into(),
+                    audience: "holding:test:h2:north.example.test".into(),
+                },
+            ],
+            products: vec![ProductOrigin {
+                origin: "https://admin.acme.example.test".into(),
+                host: "admin.acme.example.test".into(),
+                audience: "admin".into(),
+                holding_id: h1.clone(),
+            }],
+        });
+        let registry = Arc::new(
+            ConfiguredHoldingRegistry::new(
+                &policy,
+                vec![
+                    ConfiguredAccountHolding {
+                        holding_id: h1,
+                        slug: "acme".into(),
+                        write_binding: "acme_write".into(),
+                        read_binding: "acme_read".into(),
+                        files_binding: "acme_files".into(),
+                    },
+                    ConfiguredAccountHolding {
+                        holding_id: h2,
+                        slug: "north".into(),
+                        write_binding: "north_write".into(),
+                        read_binding: "north_read".into(),
+                        files_binding: "north_files".into(),
+                    },
+                ],
+            )
+            .unwrap(),
+        );
+        (policy, registry)
+    }
+
+    #[test]
+    fn admin_origins_prefer_admin_product_then_holding_origin() {
+        let (policy, registry) = registry_policy();
+        let origins = PolicySwitcherAdminOrigins::new(&policy, &registry);
+        assert_eq!(
+            origins.admin_origin("acme").as_deref(),
+            Some("https://admin.acme.example.test")
+        );
+        assert_eq!(
+            origins.admin_origin("north").as_deref(),
+            Some("https://north.example.test")
+        );
+        assert_eq!(origins.admin_origin("ghost"), None);
+    }
+
+    #[test]
+    fn holding_entry_validation_requires_exact_coverage() {
+        let configured: BTreeSet<String> = ["acme".to_owned(), "north".to_owned()]
+            .into_iter()
+            .collect();
+        let ok = vec!["acme".to_owned(), "north".to_owned()];
+        assert!(validate_holding_entry_slugs(&ok, &configured).is_ok());
+        for bad in [
+            Vec::new(),
+            vec!["acme".to_owned()],
+            vec!["acme".to_owned(), "acme".to_owned()],
+            vec!["acme".to_owned(), "ghost".to_owned()],
+            vec!["acme".to_owned(), "north".to_owned(), "ghost".to_owned()],
+            vec![String::new(), "north".to_owned()],
+        ] {
+            let error = validate_holding_entry_slugs(&bad, &configured).unwrap_err();
+            assert_eq!(
+                error.code, "ACCOUNT_SWITCHER_LAUNCHER_CONFIGURATION_INVALID",
+                "{bad:?}"
+            );
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+        }
+    }
+
+    #[test]
+    fn positional_sql_numbers_markers_in_order() {
+        assert_eq!(
+            positional_sql("SELECT ? AND x=? OR ?"),
+            "SELECT $1 AND x=$2 OR $3"
+        );
+        assert_eq!(positional_sql("SELECT 1"), "SELECT 1");
     }
 }

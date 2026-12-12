@@ -10,19 +10,24 @@
 //! constructs for the native work-role targets, plus one
 //! [`PgAccountSwitcherHolding`] per registered Holding inspector, then pass
 //! `Arc<PgAccountSwitcherPorts>` clones as the session/front/work/provider
-//! ports of `LocalAccountSwitcherBackend`.
+//! ports of `LocalAccountSwitcherBackend`. For the launcher leg use
+//! [`PgAccountSwitcherPorts::for_composition`]: it additionally takes one
+//! Holding pool entry per registered Holding plus the owner-crate
+//! purchase/module-access/readiness/startup/admin-availability/products
+//! ports, and binds the real pool-backed choices enumeration and real
+//! per-Holding admin origins. [`PgAccountSwitcherPorts::new`] keeps the
+//! fail-closed launcher for tests and not-yet-bound mounts.
 //!
 //! Launcher enumeration is implemented by
 //! [`PgSwitcherLauncher`](crate::adapters::account_switcher_launcher::PgSwitcherLauncher)
 //! over the same Holding inspectors plus a nested
 //! [`PgSwitcherLauncherPorts`](crate::adapters::account_switcher_launcher::PgSwitcherLauncherPorts)
 //! bundle; `PgAccountSwitcherPorts` implements `SwitcherLauncherPort`
-//! through it. The bundle defaults fully fail-closed (see that module):
-//! the TS-only organization choices reader returns
-//! `ACCOUNT_SWITCHER_WORKSPACE_CHOICES_UNAVAILABLE` until composition
-//! injects it, and purchase/module-access/readiness/startup/admin-
-//! availability/catalogue ports default to no facts. Composition binds
-//! the owner crates there; this crate adds no dependency for them.
+//! through it. `for_composition` binds the bundle's real choices and
+//! admin-origin ports over the Holding pools and stores the owner-crate
+//! purchase/module-access/readiness/startup/admin-availability/catalogue
+//! ports composition passes in (this crate adds no dependency for them);
+//! `new`/`fail_closed` keep every leg fail-closed for tests.
 //!
 //! Exact blockers (fail-closed, never fabricated):
 //! - Product (Work-kind) role choices/selection: identity product
@@ -38,6 +43,10 @@ use crate::adapters::account_switcher_backend::{
 };
 use crate::adapters::account_switcher_http::{
     AccountSwitcherFuture, FrontRoleScope, SwitcherWorkspace, SwitcherWorkspaceKind,
+};
+use crate::adapters::account_switcher_launcher::{
+    SwitcherAdminAvailabilityPort, SwitcherLauncherProductsPort, SwitcherModuleAccessPort,
+    SwitcherPurchaseFactsPort, SwitcherReadinessPort, SwitcherStartupEntriesPort,
 };
 use crate::adapters::identity_selection_preferences::{
     lock_work_role_preferences, read_work_role_preference,
@@ -77,7 +86,7 @@ use erpx_workflow_server::public::work_role_audit::{
 };
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 fn persistence() -> BusinessError {
@@ -461,12 +470,74 @@ impl PgAccountSwitcherPorts {
         })
     }
 
+    /// Composition-ready constructor: the `new` bindings plus the real
+    /// launcher assembly. `holdings` (inspectors) and `holding_pools`
+    /// (choices enumeration) must name exactly the same distinct slugs,
+    /// and the pools must cover exactly the registry slugs (enforced by
+    /// `PgSwitcherLauncherPorts::for_holdings`). The six owner-crate
+    /// ports are passed through unchanged; this crate cannot construct
+    /// them without owner dependencies.
+    #[allow(clippy::too_many_arguments)]
+    pub fn for_composition(
+        control: DatabasePool,
+        policy: Arc<AccountPolicy>,
+        registry: Arc<ConfiguredHoldingRegistry>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        holdings: Vec<PgAccountSwitcherHolding>,
+        holding_pools: Vec<(String, DatabasePool)>,
+        purchase: Arc<dyn SwitcherPurchaseFactsPort>,
+        module_access: Arc<dyn SwitcherModuleAccessPort>,
+        readiness: Arc<dyn SwitcherReadinessPort>,
+        startup: Arc<dyn SwitcherStartupEntriesPort>,
+        admin_availability: Arc<dyn SwitcherAdminAvailabilityPort>,
+        products: Arc<dyn SwitcherLauncherProductsPort>,
+        holding_addresses: bool,
+    ) -> Result<Self, BusinessError> {
+        let inspector_slugs: BTreeSet<String> = holdings
+            .iter()
+            .map(|holding| holding.slug.clone())
+            .collect();
+        let pool_slugs: BTreeSet<String> =
+            holding_pools.iter().map(|(slug, _)| slug.clone()).collect();
+        if holdings.len() != holding_pools.len()
+            || !holding_slug_sets_match(&inspector_slugs, &pool_slugs)
+        {
+            return Err(BusinessError::invalid(
+                "ACCOUNT_SWITCHER_POSTGRES_CONFIGURATION_INVALID",
+                "Use exact distinct registered Holding targets.",
+            ));
+        }
+        let launcher =
+            crate::adapters::account_switcher_launcher::PgSwitcherLauncherPorts::for_holdings(
+                holding_pools,
+                control.clone(),
+                policy.clone(),
+                registry.clone(),
+                clock.clone(),
+                purchase,
+                module_access,
+                readiness,
+                startup,
+                admin_availability,
+                products,
+                holding_addresses,
+            )?;
+        Self::with_launcher(control, policy, registry, clock, holdings, launcher)
+    }
+
     fn inspector(&self, slug: &str) -> Result<Arc<HoldingWorkContextInspector>, BusinessError> {
         self.holdings
             .get(slug)
             .cloned()
             .ok_or_else(holding_unavailable)
     }
+}
+
+/// `for_composition` slug-set equality: inspectors and Holding pools
+/// must name the same registered Holdings (lengths are checked by the
+/// caller so duplicated slugs cannot pass as equal sets).
+fn holding_slug_sets_match(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
+    a == b
 }
 
 fn resolve_work_target(workspace: &SwitcherWorkspace) -> Result<ResolvedWorkTarget, BusinessError> {
@@ -949,7 +1020,8 @@ impl SwitcherLauncherPort for PgAccountSwitcherPorts {
 
 /// Legacy fail-closed launcher port kept for composition that has not yet
 /// bound the nested launcher ports. New composition uses
-/// `PgAccountSwitcherPorts::with_launcher`, whose default choices port
+/// `PgAccountSwitcherPorts::for_composition` (real choices over the
+/// Holding pools); `new` keeps the fail-closed bundle whose choices port
 /// fails closed with `ACCOUNT_SWITCHER_WORKSPACE_CHOICES_UNAVAILABLE`.
 pub struct UnavailableSwitcherLauncherPort;
 
@@ -1179,5 +1251,23 @@ mod tests {
             .as_deref(),
             Some("holding:development:h1:acme.test")
         );
+    }
+
+    #[test]
+    fn composition_slug_sets_must_match_exactly() {
+        let inspectors: BTreeSet<String> = ["acme".to_owned(), "north".to_owned()]
+            .into_iter()
+            .collect();
+        let same: BTreeSet<String> = ["north".to_owned(), "acme".to_owned()]
+            .into_iter()
+            .collect();
+        let missing: BTreeSet<String> = ["acme".to_owned()].into_iter().collect();
+        let extra: BTreeSet<String> = ["acme".to_owned(), "north".to_owned(), "ghost".to_owned()]
+            .into_iter()
+            .collect();
+        assert!(holding_slug_sets_match(&inspectors, &same));
+        assert!(!holding_slug_sets_match(&inspectors, &missing));
+        assert!(!holding_slug_sets_match(&inspectors, &extra));
+        assert!(holding_slug_sets_match(&BTreeSet::new(), &BTreeSet::new()));
     }
 }
