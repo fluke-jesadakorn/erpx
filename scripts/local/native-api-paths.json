@@ -759,6 +759,10 @@
       "path": "pms/availability"
     },
     {
+      "method": "GET",
+      "path": "pms/booking-refunds/context"
+    },
+    {
       "method": "POST",
       "path": "pms/booking-refunds"
     },
