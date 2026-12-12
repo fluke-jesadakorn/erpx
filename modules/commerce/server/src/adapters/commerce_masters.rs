@@ -156,16 +156,35 @@ fn product_canonical(i: &ProductInput) -> Value {
     json!({"itemType":i.item_type,"sku":i.sku,"name":i.name,"unit":i.unit,"trackingMode":i.tracking_mode,"priceMinor":i.price_minor,"taxBps":i.tax_bps,"status":i.status,"expectedVersion":i.expected_version})
 }
 
-/// Create or update one product (`saveMaster('products', id, …)`).
-pub async fn save_product_master(
+/// Replay probe shared with the composition money-snapshot binding.
+/// Mirrors TS `saveMaster` (`application/commerce.ts:2010-2012`): the
+/// receipt probe runs before the snapshot step, so a replay returns the
+/// previous result and no snapshot posts. `amount_minor` is the TS
+/// `decimalToMinor(price|creditLimit)` snapshot amount.
+pub struct MasterProbe {
+    pub record: String,
+    pub version: i64,
+    pub amount_minor: i64,
+    pub replay: Option<Value>,
+}
+
+struct ProductPrepared {
+    input: ProductInput,
+    record: String,
+    version: i64,
+    operation: String,
+    request_hash: String,
+    replay: Option<Value>,
+}
+
+async fn prepare_product(
     c: &mut PgConnection,
     company_id: &str,
     actor_id: &str,
     id: Option<&str>,
     raw: &Value,
     key: &str,
-    now: i64,
-) -> Result<Value, Error> {
+) -> Result<ProductPrepared, Error> {
     let input: ProductInput = parse_product(raw).map_err(Error::from)?;
     serializable(c).await?;
     let record = id.map(str::to_owned).unwrap_or_else(|| master_id("products", key));
@@ -177,12 +196,68 @@ pub async fn save_product_master(
     let operation = format!("commerce.products.{}", if id.is_some() { "update" } else { "create" });
     let request_hash = hash(&product_canonical(&input).to_string());
     let result = json!({"id": record, "version": version});
-    if let Some(r) = receipt(c, key, &operation, &record, actor_id, company_id).await? {
-        if !receipt_matches(&r, &request_hash, &record, version) {
-            return Err(changed());
+    let replay = match receipt(c, key, &operation, &record, actor_id, company_id).await? {
+        Some(r) => {
+            if !receipt_matches(&r, &request_hash, &record, version) {
+                return Err(changed());
+            }
+            Some(result)
         }
+        None => None,
+    };
+    Ok(ProductPrepared {
+        input,
+        record,
+        version,
+        operation,
+        request_hash,
+        replay,
+    })
+}
+
+/// Product replay probe for the composition snapshot step (see
+/// [`MasterProbe`]); runs the same parse + receipt prelude as
+/// `save_product_master` on the caller's serializable unit.
+pub async fn product_master_probe(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+) -> Result<MasterProbe, Error> {
+    let prepared = prepare_product(c, company_id, actor_id, id, raw, key).await?;
+    Ok(MasterProbe {
+        record: prepared.record,
+        version: prepared.version,
+        amount_minor: prepared.input.price_minor,
+        replay: prepared.replay,
+    })
+}
+
+/// Create or update one product (`saveMaster('products', id, …)`).
+pub async fn save_product_master(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+    now: i64,
+) -> Result<Value, Error> {
+    let prepared = prepare_product(c, company_id, actor_id, id, raw, key).await?;
+    let ProductPrepared {
+        input,
+        record,
+        version,
+        operation,
+        request_hash,
+        replay,
+    } = prepared;
+    if let Some(result) = replay {
         return Ok(result);
     }
+    let result = json!({"id": record, "version": version});
     if let Some(existing_id) = id {
         let expected = input.expected_version.unwrap_or(0);
         let rows = sqlx::query(
@@ -239,6 +314,73 @@ fn party_canonical(i: &PartyInput) -> Value {
     json!({"kind":i.kind,"code":i.code,"name":i.name,"paymentTermsDays":i.payment_terms_days,"creditLimitMinor":i.credit_limit_minor,"status":i.status,"notificationEmail":i.notification_email,"notificationConsent":i.notification_consent,"expectedVersion":i.expected_version})
 }
 
+struct PartyPrepared {
+    input: PartyInput,
+    record: String,
+    version: i64,
+    operation: String,
+    request_hash: String,
+    replay: Option<Value>,
+}
+
+async fn prepare_party(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+) -> Result<PartyPrepared, Error> {
+    let input: PartyInput = parse_party(raw).map_err(Error::from)?;
+    serializable(c).await?;
+    let record = id.map(str::to_owned).unwrap_or_else(|| master_id("parties", key));
+    let version = if id.is_some() {
+        input.expected_version.unwrap_or(0) + 1
+    } else {
+        1
+    };
+    let operation = format!("commerce.parties.{}", if id.is_some() { "update" } else { "create" });
+    let request_hash = hash(&party_canonical(&input).to_string());
+    let result = json!({"id": record, "version": version});
+    let replay = match receipt(c, key, &operation, &record, actor_id, company_id).await? {
+        Some(r) => {
+            if !receipt_matches(&r, &request_hash, &record, version) {
+                return Err(changed());
+            }
+            Some(result)
+        }
+        None => None,
+    };
+    Ok(PartyPrepared {
+        input,
+        record,
+        version,
+        operation,
+        request_hash,
+        replay,
+    })
+}
+
+/// Party replay probe for the composition snapshot step (see
+/// [`MasterProbe`]); runs the same parse + receipt prelude as
+/// `save_party_master` on the caller's serializable unit.
+pub async fn party_master_probe(
+    c: &mut PgConnection,
+    company_id: &str,
+    actor_id: &str,
+    id: Option<&str>,
+    raw: &Value,
+    key: &str,
+) -> Result<MasterProbe, Error> {
+    let prepared = prepare_party(c, company_id, actor_id, id, raw, key).await?;
+    Ok(MasterProbe {
+        record: prepared.record,
+        version: prepared.version,
+        amount_minor: prepared.input.credit_limit_minor,
+        replay: prepared.replay,
+    })
+}
+
 /// Create or update one party (`saveMaster('parties', id, …)`).
 /// `currency` is the Company posting currency supplied by the backend.
 pub async fn save_party_master(
@@ -251,23 +393,19 @@ pub async fn save_party_master(
     key: &str,
     now: i64,
 ) -> Result<Value, Error> {
-    let input: PartyInput = parse_party(raw).map_err(Error::from)?;
-    serializable(c).await?;
-    let record = id.map(str::to_owned).unwrap_or_else(|| master_id("parties", key));
-    let version = if id.is_some() {
-        input.expected_version.unwrap_or(0) + 1
-    } else {
-        1
-    };
-    let operation = format!("commerce.parties.{}", if id.is_some() { "update" } else { "create" });
-    let request_hash = hash(&party_canonical(&input).to_string());
-    let result = json!({"id": record, "version": version});
-    if let Some(r) = receipt(c, key, &operation, &record, actor_id, company_id).await? {
-        if !receipt_matches(&r, &request_hash, &record, version) {
-            return Err(changed());
-        }
+    let prepared = prepare_party(c, company_id, actor_id, id, raw, key).await?;
+    let PartyPrepared {
+        input,
+        record,
+        version,
+        operation,
+        request_hash,
+        replay,
+    } = prepared;
+    if let Some(result) = replay {
         return Ok(result);
     }
+    let result = json!({"id": record, "version": version});
     // TS: notification facts only persist for customers.
     let (email, consent): (Option<String>, &str) = if input.kind == "customer" {
         (

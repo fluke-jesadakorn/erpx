@@ -4,19 +4,27 @@
 //! `commerce_invoicing`), company posting-settings currency, and the
 //! serializable owner unit behind the owner-local save services.
 //!
-//! Money-snapshot seam (flagged, not hidden): TS `saveMaster` posts a
-//! `commerceMoney` snapshot step (`commerce_product_revision` /
-//! `commerce_party_revision`) inside the command unit before the owner
-//! write. The Rust owner services own replay + receipt + row write;
-//! the snapshot step is not yet bound here. Permission and settings
-//! gates mirror TS order: schema parse, `allowed(...)`, then the unit.
+//! Money-snapshot step (TS `saveMaster`): inside the same serializable
+//! unit, after the `settings()` gate and the owner replay probe
+//! (`application/commerce.ts:2010`), the `commerceMoney` snapshot
+//! (`commerce_product_revision` / `commerce_party_revision`,
+//! source `${record}:${version}`) prepares and persists via Finance
+//! `prepare_money_snapshot` before the owner write — TS collects the
+//! snapshot statement pre-write (`:2019` / `:2031`) and executes the
+//! steps atomically in `executeCommand` (`:2055`). A replay returns
+//! the previous result before any snapshot posts, so the retained
+//! snapshot row (unique per source) never double-posts. Permission
+//! and settings gates mirror TS order: schema parse, `allowed(...)`,
+//! then the unit.
 use erpx_commerce_server::public::commerce_masters::{
-    parse_party_master, save_party_master, save_product_master,
+    parse_party_master, party_master_probe, product_master_probe, save_party_master,
+    save_product_master,
 };
 use erpx_commerce_server::public::commerce_masters_http::{
     CommerceMastersHttpBackend, CommerceMastersHttpFuture, CommerceMastersHttpRequest,
     CommerceMastersHttpTarget, commerce_masters_http_router,
 };
+use erpx_finance_server::public::money_snapshot::{MoneySnapshotInput, prepare_money_snapshot};
 use erpx_finance_server::public::native_r3_posting_prereq::PostingPrereqSessionPort;
 use erpx_identity_access_server::public::AccountPolicy;
 use erpx_identity_access_server::public::effective_authority::HoldingWorkAuthorizer;
@@ -24,7 +32,9 @@ use erpx_platform_runtime_server::public::http_support::Router;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
-use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, TimestampMillis,
+};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use std::sync::Arc;
@@ -87,6 +97,72 @@ async fn settings_currency(connection: &mut PgConnection, company_id: &str) -> P
     }
 }
 
+const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+
+struct FixedClock(TimestampMillis);
+
+impl Clock for FixedClock {
+    fn now(&self) -> TimestampMillis {
+        self.0
+    }
+}
+
+/// TS `new Date(clock.now()).toISOString().slice(0, 10)`: UTC date.
+fn utc_date(ms: i64) -> String {
+    let days = ms.div_euclid(86_400_000);
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    let y = y + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// TS `commerceMoney`: safe-integer guard, then the Finance
+/// `snapshotMoney` plan (scale 2) persisted in-unit.
+async fn money_snapshot(
+    connection: &mut PgConnection,
+    company_id: &str,
+    source_type: &str,
+    source_id: &str,
+    amount_kind: &str,
+    transaction_date: &str,
+    currency: &str,
+    amount_units: i64,
+    now: i64,
+) -> PgResult<()> {
+    if !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&amount_units) {
+        return Err(PgTransactionError::Business(BusinessError::invalid(
+            "MONEY_OVERFLOW",
+            "The commerce amount exceeds supported ledger precision.",
+        )));
+    }
+    let company = CompanyId::new(company_id.to_owned())
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
+    let prepared = prepare_money_snapshot(
+        connection,
+        &company,
+        MoneySnapshotInput {
+            source_type: source_type.to_owned(),
+            source_id: source_id.to_owned(),
+            amount_kind: amount_kind.to_owned(),
+            transaction_date: transaction_date.to_owned(),
+            currency: currency.to_owned(),
+            currency_scale: Some(2),
+            amount_units,
+        },
+        &FixedClock(TimestampMillis::new(now)),
+    )
+    .await?;
+    prepared.persist(connection).await?;
+    Ok(())
+}
+
 /// Commerce masters backend for one Holding pool.
 pub(crate) struct CommerceMastersBackend {
     pool: DatabasePool,
@@ -137,7 +213,33 @@ impl CommerceMastersHttpBackend for CommerceMastersBackend {
                     let key = key.clone();
                     Box::pin(async move {
                         // TS `settings()` gate runs before the kind branch.
-                        let _currency = settings_currency(connection, &company_id).await?;
+                        let currency = settings_currency(connection, &company_id).await?;
+                        // TS replay probe (`commerce.ts:2010`) precedes the
+                        // snapshot step (`:2019`): a replay posts no money.
+                        let probe = product_master_probe(
+                            connection,
+                            &company_id,
+                            &actor_id,
+                            id.as_deref(),
+                            &raw,
+                            &key,
+                        )
+                        .await?;
+                        if let Some(result) = probe.replay {
+                            return Ok(result);
+                        }
+                        money_snapshot(
+                            connection,
+                            &company_id,
+                            "commerce_product_revision",
+                            &format!("{}:{}", probe.record, probe.version),
+                            "unit_price",
+                            &utc_date(now),
+                            &currency,
+                            probe.amount_minor,
+                            now,
+                        )
+                        .await?;
                         save_product_master(
                             connection,
                             &company_id,
@@ -190,6 +292,32 @@ impl CommerceMastersHttpBackend for CommerceMastersBackend {
                     let key = key.clone();
                     Box::pin(async move {
                         let currency = settings_currency(connection, &company_id).await?;
+                        // TS replay probe (`commerce.ts:2010`) precedes the
+                        // snapshot step (`:2031`): a replay posts no money.
+                        let probe = party_master_probe(
+                            connection,
+                            &company_id,
+                            &actor_id,
+                            id.as_deref(),
+                            &raw,
+                            &key,
+                        )
+                        .await?;
+                        if let Some(result) = probe.replay {
+                            return Ok(result);
+                        }
+                        money_snapshot(
+                            connection,
+                            &company_id,
+                            "commerce_party_revision",
+                            &format!("{}:{}", probe.record, probe.version),
+                            "credit_limit",
+                            &utc_date(now),
+                            &currency,
+                            probe.amount_minor,
+                            now,
+                        )
+                        .await?;
                         save_party_master(
                             connection,
                             &company_id,
