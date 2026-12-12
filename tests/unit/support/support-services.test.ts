@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { nativeApiPath } from "../../../scripts/local/native-api-proxy";
+import { expandNativeApiPaths, loadNativeApiPaths } from "../../../scripts/local/native-api-paths";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { createValidateServiceScope } from "@erpx/support-server/application/service-access";
 import { createServiceTeamHandlers, createResolveServiceTeam } from "@erpx/support-server/application/service-teams";
@@ -95,7 +96,29 @@ it('staff current-owner reads recheck after delayed original JSON before publish
 async function supportRoute(file:string,ports:Record<string,unknown>){const {readFile}=await import('node:fs/promises'),ts=await import('typescript'),source=await readFile(new URL('../../../'+file,import.meta.url),'utf8'),tree=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),body=tree.statements.filter(node=>!ts.isImportDeclaration(node)).map(node=>node.getText(tree)).join('\n'),emitted=ts.transpileModule(body,{compilerOptions:{esModuleInterop: false, target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText,exports:Record<string,unknown>={};new Function('exports',...Object.keys(ports),emitted)(exports,...Object.values(ports));return exports;}
 function nativeSupportPagePorts(data:unknown,evidence:unknown={items:[]}){vi.stubEnv('ERPX_NATIVE_SUPPORT_READ_CONFIG','test-support-read');class TestApiError extends Error{readonly status:number;readonly code:string;constructor(status:number,code:string,message:string){super(message);this.status=status;this.code=code;}}return{ApiError:TestApiError,headers:async()=>new Headers(),createNativeSupportReader:()=>({detail:async()=>data,evidence:async()=>evidence})};}
 afterEach(()=>vi.unstubAllEnvs());
-it('dedicated staff pages use only the named owner SSR read and exact empty parallel slots',async()=>{const view=portalView(),read=vi.fn(async()=>view),Component=()=>null,ports={React,requireWorkContext:async()=>actor,supportTicketPortalWorkspace:read,supportTicketPortalSelectionSchema,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,SupportTicketPortalSetup:Component},root=await supportRoute("modules/support/ui/src/routes/holdings/[holdingSlug]/customers-sales/customers/service/portal/page.tsx",ports),Page=root.default as (p:{params:Promise<{holdingSlug:string}>;searchParams:Promise<Record<string,string>>})=>Promise<React.ReactElement>;await Page({params:Promise.resolve({holdingSlug:'acme'}),searchParams:Promise.resolve({ticketId:'ticket'})});expect(read).toHaveBeenCalledWith(actor,{ticketId:'ticket'});for(const path of ["modules/support/ui/src/routes/holdings/[holdingSlug]/@record/customers-sales/customers/service/portal/page.tsx","modules/support/ui/src/routes/holdings/[holdingSlug]/@record/customers-sales/customers/service/portal/[bindingId]/page.tsx"]){const slot=await supportRoute(path,{});expect((slot.default as ()=>null)()).toBeNull();}});
+it('dedicated staff pages use only the native ticket-portal SSR read and exact empty parallel slots',async()=>{
+    const view=portalView();
+    const workspace=vi.fn(async()=>view),binding=vi.fn(async()=>view),Component=()=>null;
+    const ports={React,requireWorkContext:async()=>actor,supportTicketPortalSelectionSchema,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts(view),createNativeSupportTicketPortal:()=>({workspace,binding}),pageError:(error:unknown)=>{throw error;},SupportTicketPortalSetup:Component};
+    const root=await supportRoute("modules/support/ui/src/routes/holdings/[holdingSlug]/customers-sales/customers/service/portal/page.tsx",ports);
+    const Page=root.default as (p:{params:Promise<{holdingSlug:string}>;searchParams:Promise<Record<string,string>>})=>Promise<React.ReactElement>;
+    await Page({params:Promise.resolve({holdingSlug:'acme'}),searchParams:Promise.resolve({})});
+    expect(workspace).toHaveBeenCalledExactlyOnceWith(expect.any(Headers),'acme','');
+    workspace.mockClear();
+    const element=await Page({params:Promise.resolve({holdingSlug:'acme'}),searchParams:Promise.resolve({ticketId:'ticket'})});
+    expect(workspace).toHaveBeenCalledExactlyOnceWith(expect.any(Headers),'acme','?ticketId=ticket');
+    expect(element.props).toMatchObject({base:portalBase,initial:view});
+    const bindingRoot=await supportRoute("modules/support/ui/src/routes/holdings/[holdingSlug]/customers-sales/customers/service/portal/[bindingId]/page.tsx",ports);
+    const BindingPage=bindingRoot.default as (p:{params:Promise<{holdingSlug:string;bindingId:string}>})=>Promise<React.ReactElement>;
+    const bindingElement=await BindingPage({params:Promise.resolve({holdingSlug:'acme',bindingId:'binding'})});
+    expect(binding).toHaveBeenCalledExactlyOnceWith(expect.any(Headers),'acme','binding');
+    expect(bindingElement.props).toMatchObject({base:portalBase,initial:view,bindingId:'binding'});
+    for(const path of ["modules/support/ui/src/routes/holdings/[holdingSlug]/@record/customers-sales/customers/service/portal/page.tsx","modules/support/ui/src/routes/holdings/[holdingSlug]/@record/customers-sales/customers/service/portal/[bindingId]/page.tsx"]){const slot=await supportRoute(path,{});expect((slot.default as ()=>null)()).toBeNull();}
+    vi.unstubAllEnvs();
+    await expect(Page({params:Promise.resolve({holdingSlug:'acme'}),searchParams:Promise.resolve({ticketId:'ticket'})})).rejects.toMatchObject({status:503,code:'NATIVE_SUPPORT_READ_UNAVAILABLE'});
+    await expect(BindingPage({params:Promise.resolve({holdingSlug:'acme',bindingId:'binding'})})).rejects.toMatchObject({status:503,code:'NATIVE_SUPPORT_READ_UNAVAILABLE'});
+    expect(workspace).toHaveBeenCalledTimes(1);expect(binding).toHaveBeenCalledTimes(1);
+});
 
 async function actualSupportPortalSubmit(){const {readFile}=await import('node:fs/promises'),ts=await import('typescript'),source=await readFile(new URL("../../../modules/support/ui/src/components/ticket-portal.tsx",import.meta.url),'utf8'),tree=ts.createSourceFile('actual-support-portal.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),component=tree.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='SupportTicketPortalSetup');if(!component||!ts.isFunctionDeclaration(component)||!component.body)throw Error('Original Support owner required');const submit=component.body.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='submit');let drawer:import('typescript').JsxElement|undefined;const visit=(node:import('typescript').Node)=>{if(ts.isJsxElement(node)&&node.openingElement.tagName.getText(tree)==='DraftFormDrawer')drawer=node;ts.forEachChild(node,visit);};visit(component);if(!submit||!drawer)throw Error('Original submit/drawer required');const c=supportPortalBrowser(),view=portalView(),commands=createSupportPortalCommands(()=>c.source),state={busy:false,uncertain:false,error:'',notice:null as {owner:string;text:string;bindingId:string}|null,open:true,refreshed:null as unknown},fields:Record<string,string>={customerName:portalPrepare.customerName,email:portalPrepare.email,subject:portalPrepare.subject,summary:portalPrepare.summary,reason:portalPrepare.reason},revision={current:0},setter=(key:keyof typeof state)=>(value:unknown)=>Object.assign(state,{[key]:value}),compile=(text:string)=>ts.transpileModule(text,{compilerOptions:{esModuleInterop: false, target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;
  class SubmittedFormData extends FormData{constructor(target:unknown){super();if(target!==c.form)throw Error('Original form required');this.set('expiresAt',String(portalPrepare.expiresAt));}}
@@ -105,14 +128,36 @@ async function actualSupportPortalSubmit(){const {readFile}=await import('node:f
 }
 it('actual staff submit and open drawer recover the original request, retain newer summary and expose the exact saved binding inside the drawer',async()=>{const c=await actualSupportPortalSubmit(),calls:{method:string;body:BodyInit|null|undefined;key:string|null}[]=[];vi.stubGlobal('fetch',portalTransport(calls, key=>{if(calls.filter(call=>call.method==='POST').length===1)throw Error('Original native reply lost');return Response.json({data:{id:`support-portal-${key}`,status:'draft',version:1}});}));await c.run();expect(c.state.uncertain).toBe(true);expect(c.drawerHtml()).toContain('Retry original Portal request');c.newer();await c.retry();expect(calls[1]).toEqual(calls[0]);expect(c.fields.summary).toBe('Newer unsent public summary');expect(c.state.open).toBe(true);expect(c.state.notice?.bindingId).toBe(`support-portal-${calls[0].key}`);expect(c.drawerHtml()).toContain('Open saved customer access');expect(c.drawerHtml()).toContain('Your newer draft remains.');expect(c.events[0].detail.formEditVersion).toBe('original-edit');});
 
-it.each([false,true])('actual original Helpdesk detail preserves the no-addon workflow and displays only its owner-proven optional Portal handoff=%s',async permitted=>{const data={row:{id:'ticket',title:'Original internal case',issue:'Private staff issue',status:'open',version:4,source_kind:'general',owner_eligible:1,reviewer_count:1},canManage:true,managedInFieldService:false,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]},available=vi.fn(async()=>permitted),nil=()=>null,route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts(data),supportTicketPortalAvailable:available,pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil}),Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>,html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket'})}));expect(html).toContain('Original internal case');expect(html).toContain('Private staff issue');expect(html.includes('Prepare verified customer ticket access')).toBe(permitted);if(permitted)expect(html).toContain('/customers-sales/customers/service/portal?ticketId=ticket');expect(available).toHaveBeenCalledExactlyOnceWith(actor,'ticket');});
-it('the original Field Service-managed case does not ask the optional Helpdesk Portal owner or expose a wrong-source action',async()=>{const available=vi.fn(),nil=()=>null,route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts({row:{id:'ticket',title:'Service-owned case',issue:'Original private issue',status:'open',version:4,source_kind:'field_service'},canManage:true,managedInFieldService:true,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]}),supportTicketPortalAvailable:available,pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil}),Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>,html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket'})}));expect(html).toContain('Service-owned case');expect(html).not.toContain('Prepare verified customer ticket access');expect(available).not.toHaveBeenCalled();});
+it.each([false,true])('actual original Helpdesk detail preserves the no-addon workflow and displays only its owner-proven optional Portal handoff=%s',async permitted=>{
+    const data={row:{id:'ticket',title:'Original internal case',issue:'Private staff issue',status:'open',version:4,source_kind:'general',owner_eligible:1,reviewer_count:1},canManage:true,managedInFieldService:false,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]};
+    const workspace=vi.fn(async()=>permitted?{available:true,canPrepare:true,ticket:{id:'ticket'}}:{available:false,canPrepare:false,ticket:null});
+    const nil=()=>null;
+    const route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts(data),createNativeSupportTicketPortal:()=>({workspace}),pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil});
+    const Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>;
+    const html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket'})}));
+    expect(html).toContain('Original internal case');expect(html).toContain('Private staff issue');
+    expect(html.includes('Prepare verified customer ticket access')).toBe(permitted);
+    if(permitted)expect(html).toContain('/customers-sales/customers/service/portal?ticketId=ticket');
+    expect(workspace).toHaveBeenCalledExactlyOnceWith(expect.any(Headers),'acme','?ticketId=ticket');
+});
+it('actual original Helpdesk detail treats a native Portal 403 as no handoff without failing the case',async()=>{
+    const data={row:{id:'ticket',title:'Original internal case',issue:'Private staff issue',status:'open',version:4,source_kind:'general',owner_eligible:1,reviewer_count:1},canManage:true,managedInFieldService:false,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]};
+    const pagePorts=nativeSupportPagePorts(data);
+    const workspace=vi.fn(async()=>{throw new pagePorts.ApiError(403,'SUPPORT_PORTAL_FORBIDDEN','Forbidden');});
+    const nil=()=>null;
+    const route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...pagePorts,createNativeSupportTicketPortal:()=>({workspace}),pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil});
+    const Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>;
+    const html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket'})}));
+    expect(html).toContain('Original internal case');expect(html).not.toContain('Prepare verified customer ticket access');
+    expect(workspace).toHaveBeenCalledExactlyOnceWith(expect.any(Headers),'acme','?ticketId=ticket');
+});
+it('the original Field Service-managed case does not ask the optional Helpdesk Portal owner or expose a wrong-source action',async()=>{const workspace=vi.fn(async()=>({available:true,canPrepare:true,ticket:{id:'ticket'}})),nil=()=>null,route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts({row:{id:'ticket',title:'Service-owned case',issue:'Original private issue',status:'open',version:4,source_kind:'field_service'},canManage:true,managedInFieldService:true,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]}),createNativeSupportTicketPortal:()=>({workspace}),pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil}),Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>,html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket'})}));expect(html).toContain('Service-owned case');expect(html).not.toContain('Prepare verified customer ticket access');expect(workspace).not.toHaveBeenCalled();});
 
 
 // Run the original Support presenter with a real-shaped Service intake row:
 // migration1048 captures service_order_id, while source_record_json/order_id
 // remain null. Named visibility is an explicit original owner reader port.
-async function actualServiceTicketHandoff(source:Awaited<ReturnType<typeof import("@erpx/records-server/public/source-record-policy")['visibleSourceRecord']>>,options:{orderId?:string|null;managed?:boolean;fail?:Error}={}){const nativeId='service-order-actual-key',read=vi.fn(async()=>{if(options.fail)throw options.fail;return source;}),nil=()=>null,data={row:{id:'ticket-intake',title:'Original Service intake',issue:'Original visit issue',status:'open',version:3,source_kind:options.managed===false?'general':'field_service',service_order_id:options.orderId===undefined?nativeId:options.orderId,service_order_version:2,source_record_json:null,order_id:null,owner_eligible:1},managedInFieldService:options.managed!==false,canManage:false,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]},route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts(data),visibleSourceRecord:read,supportTicketPortalAvailable:vi.fn(),pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil}),Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>;return{nativeId,read,render:async()=>renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket-intake'})}))};}
+async function actualServiceTicketHandoff(source:Awaited<ReturnType<typeof import("@erpx/records-server/public/source-record-policy")['visibleSourceRecord']>>,options:{orderId?:string|null;managed?:boolean;fail?:Error}={}){const nativeId='service-order-actual-key',read=vi.fn(async()=>{if(options.fail)throw options.fail;return source;}),nil=()=>null,data={row:{id:'ticket-intake',title:'Original Service intake',issue:'Original visit issue',status:'open',version:3,source_kind:options.managed===false?'general':'field_service',service_order_id:options.orderId===undefined?nativeId:options.orderId,service_order_version:2,source_record_json:null,order_id:null,owner_eligible:1},managedInFieldService:options.managed!==false,canManage:false,canReadOrder:false,incidents:[],history:[],slaClock:null,slaPolicies:[]},route=await supportRoute("platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/[id]/screen.tsx",{React,requireWorkContext:async()=>actor,publicScope:(value:WorkContext)=>value,workspaceBase:()=>portalBase,...nativeSupportPagePorts(data),visibleSourceRecord:read,createNativeSupportTicketPortal:()=>({workspace:vi.fn(async()=>({available:false,canPrepare:false,ticket:null}))}),pageError:(error:unknown)=>{throw error;},canonicalUiHref:(href:string)=>href,Link:'a',WorkspaceLink:'a',PageContent:'main',Card:'section',InlineNotice:'p',TimeText:nil,SupportSlaConsole:nil,SupportEvidenceConsole:nil,SupportConsole:nil}),Page=route.default as (p:{params:Promise<{holdingSlug:string;id:string}>})=>Promise<React.ReactNode>;return{nativeId,read,render:async()=>renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'acme',id:'ticket-intake'})}))};}
 const readableServiceVisit={kind:'field_service_order' as const,id:'service-order-actual-key',version:7,href:'/field-service/service-order-actual-key',label:'Field service order · Actual original visit',title:'Actual original visit',companyId:'company',branchId:'branch',departmentId:null,status:'scheduled'};
 it('actual Service-owned Support ticket links its exact currently authorized visit even though its legacy source fields are null',async()=>{const c=await actualServiceTicketHandoff(readableServiceVisit),html=await c.render();expect(html).toContain('Open Field Service visit');expect(html).toContain('href="/holdings/acme/field-service/service-order-actual-key"');expect(c.read).toHaveBeenCalledExactlyOnceWith(actor,{kind:'field_service_order',id:c.nativeId});expect(html).not.toContain('/commerce/orders/');expect(html).toContain('Original Service intake');});
 it('an unavailable Service destination leaves the original case and owner explanation readable without a guessed visit link',async()=>{const c=await actualServiceTicketHandoff(null),html=await c.render();expect(c.read).toHaveBeenCalledExactlyOnceWith(actor,{kind:'field_service_order',id:c.nativeId});expect(html).toContain('Original Service intake');expect(html).toContain('managed in Field Service');expect(html).not.toContain('Open Field Service visit');});
@@ -476,6 +521,50 @@ describe('retired Support Next API routes', () => {
         expect(nativeApiPath(environment, '/api/v1/holdings/acme/support/extra', host, 'GET')).toBe(false);
         expect(nativeApiPath(environment, '/api/v1/holdings/acme/service-teams/team-1/preview', host, 'POST')).toBe(false);
         expect(nativeApiPath(environment, '/api/v1/holdings/acme/support/evidence', host, 'GET')).toBe(false);
+    });
+
+    it('publishes the checked-in Support templates without the broad support prefix', () => {
+        const checkedIn = loadNativeApiPaths(resolve(retirementRoot, 'scripts/local/native-api-paths.json'));
+        expect(checkedIn.holdingPrefixes ?? []).not.toContain('support');
+        expect((checkedIn.holdingPrefixes ?? []).some(prefix => prefix === 'support' || prefix.startsWith('support/'))).toBe(false);
+        const checkedEnvironment = {
+            NODE_ENV: 'test' as const,
+            ERPX_DEV_NATIVE_PATHS: expandNativeApiPaths(checkedIn, [{ hostname: host, holdingSlug: 'acme' }]).paths,
+        };
+        for (const [url, method] of [
+            ['/api/v1/holdings/acme/support?id=ticket-1', 'GET'],
+            ['/api/v1/holdings/acme/support', 'POST'],
+            ['/api/v1/holdings/acme/support/evidence', 'POST'],
+            ['/api/v1/holdings/acme/support/sessions?id=session-1', 'GET'],
+            ['/api/v1/holdings/acme/support/sessions', 'POST'],
+            ['/api/v1/holdings/acme/support/incidents?id=incident-1', 'GET'],
+            ['/api/v1/holdings/acme/support/incidents', 'POST'],
+            ['/api/v1/holdings/acme/support/sla', 'GET'],
+            ['/api/v1/holdings/acme/support/sla', 'POST'],
+            ['/api/v1/holdings/acme/support/ticket-portal?ticketId=ticket-1', 'GET'],
+            ['/api/v1/holdings/acme/support/ticket-portal', 'POST'],
+            ['/api/v1/holdings/acme/support/ticket-portal/binding-1', 'GET'],
+            ['/api/v1/holdings/acme/support/ticket-portal/binding-1/decisions', 'POST'],
+            ['/api/v1/holdings/acme/support/ticket-portal/binding-1/responses', 'POST'],
+        ] as const)
+            expect(nativeApiPath(checkedEnvironment, url, host, method), `${method} ${url}`).toBe(true);
+        for (const [url, method] of [
+            ['/api/v1/holdings/acme/support', 'DELETE'],
+            ['/api/v1/holdings/acme/support/evidence', 'GET'],
+            ['/api/v1/holdings/acme/support/extra', 'GET'],
+            ['/api/v1/holdings/acme/support/native-command', 'POST'],
+            ['/api/v1/holdings/acme/support/command-plan', 'POST'],
+            ['/api/v1/holdings/acme/support/lock-plan', 'POST'],
+            ['/api/v1/holdings/acme/support/auxiliary/workspace', 'GET'],
+            ['/api/v1/holdings/acme/support/tickets/ticket-1/events', 'GET'],
+            ['/api/v1/holdings/acme/support/incidents/incident-1/events', 'GET'],
+            ['/api/v1/holdings/acme/support/sla/policies/work', 'GET'],
+            ['/api/v1/holdings/acme/support/ticket-portal/binding-1/decisions', 'GET'],
+            ['/api/v1/holdings/acme/support/ticket-portal/binding-1/extra', 'POST'],
+        ] as const)
+            expect(nativeApiPath(checkedEnvironment, url, host, method), `${method} ${url}`).toBe(false);
+        expect(nativeApiPath(checkedEnvironment, '/api/v1/holdings/acme/support', 'other.jesadakorn.com', 'GET')).toBe(false);
+        expect(nativeApiPath(checkedEnvironment, '/api/v1/holdings/acme/service-teams', host, 'GET')).toBe(true);
     });
 
     it('keeps the native Axum routes and SQL-owning adapters for every retired branch', () => {
