@@ -783,4 +783,216 @@ mod tests {
         assert!(router_with_reader(reader.clone(), vec![target(), target()]).is_err());
         assert!(router_with_reader(reader, vec![]).is_err());
     }
+
+    async fn raw_http(addr: std::net::SocketAddr, raw: String) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn raw_body(resp: &str) -> &str {
+        resp.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn raw_status(resp: &str) -> &str {
+        resp.lines().next().unwrap_or("")
+    }
+
+    const DOC_200: &str = r#"{"document":{"created_at":99,"finance_id":"finance-1","guest_account_id":"guest-1","id":"doc-1","kind":"receipt","property_id":"property-1","snapshot_json":"{\"amount\":100}"}}"#;
+    const ERR_404: &str = r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#;
+    const ERR_422: &str = r#"{"error":{"code":"PMS_NATIVE_DOCUMENTS_REQUEST_INVALID","message":"Use one bounded document read."}}"#;
+    const ERR_503: &str = r#"{"error":{"code":"PMS_NATIVE_DOCUMENTS_UNAVAILABLE","message":"The native PMS document read is unavailable."}}"#;
+
+    #[tokio::test]
+    async fn success_and_error_bodies_are_byte_exact() {
+        let (port, server) = serve_probe(
+            Arc::new(Mutex::new(Vec::new())),
+            Some(row()),
+            Some(vec![RelatedPosting {
+                journal_id: "j-1".to_owned(),
+            }]),
+        )
+        .await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let head = format!(
+            "Host: {HOST}\r\nAccept: application/json\r\nConnection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        let resp = raw_http(
+            addr,
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n{head}"
+            ),
+        )
+        .await;
+        assert!(raw_status(&resp).contains(" 200 "), "{resp}");
+        assert_eq!(raw_body(&resp), DOC_200);
+        let resp = raw_http(
+            addr,
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/postings?property=property-1&id=doc-1 HTTP/1.1\r\n{head}"
+            ),
+        )
+        .await;
+        assert!(raw_status(&resp).contains(" 200 "), "{resp}");
+        assert_eq!(raw_body(&resp), r#"{"postings":[{"journal_id":"j-1"}]}"#);
+        let resp = raw_http(
+            addr,
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n\
+                 Host: attacker.example.test\r\nAccept: application/json\r\nConnection: close\r\n\
+                 x-erpx-context-company: company\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(raw_status(&resp).contains(" 404 "), "{resp}");
+        assert_eq!(raw_body(&resp), ERR_404);
+        let resp = raw_http(
+            addr,
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=bad%20id! HTTP/1.1\r\n{head}"
+            ),
+        )
+        .await;
+        server.abort();
+        assert!(raw_status(&resp).contains(" 422 "), "{resp}");
+        assert_eq!(raw_body(&resp), ERR_422);
+
+        let probe = Arc::new(ProbeDocumentRead::new(
+            |_, _| {
+                Box::pin(async { Err::<Option<DocumentRow>, BusinessError>(unavailable_error()) })
+            },
+            |_, _| {
+                Box::pin(async {
+                    Err::<Option<Vec<RelatedPosting>>, BusinessError>(unavailable_error())
+                })
+            },
+        ));
+        let router = router_with_reader(
+            probe,
+            vec![DocumentTarget {
+                host: HOST.to_owned(),
+                holding_slug: "acme".to_owned(),
+            }],
+        )
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let down_addr =
+            std::net::SocketAddr::from(([127, 0, 0, 1], listener.local_addr().unwrap().port()));
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let resp = raw_http(
+            down_addr,
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n{head}"
+            ),
+        )
+        .await;
+        server.abort();
+        assert!(raw_status(&resp).contains(" 503 "), "{resp}");
+        assert_eq!(raw_body(&resp), ERR_503);
+    }
+
+    #[tokio::test]
+    async fn duplicate_postings_id_and_malformed_queries_fail_closed() {
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), None).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let head = format!(
+            "Host: {HOST}\r\nAccept: application/json\r\nConnection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        let big = "x".repeat(5000);
+        for raw in [
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/postings?property=property-1&id=doc-1&id=doc-2 HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=%zz HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=%ff HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id= HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc+1 HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id={big} HTTP/1.1\r\n{head}"
+            ),
+        ] {
+            let resp = raw_http(addr, raw).await;
+            assert!(raw_status(&resp).contains(" 422 "), "{resp}");
+            assert_eq!(raw_body(&resp), ERR_422);
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn duplicate_host_and_missing_host_fail_closed() {
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), None).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let dup_host = format!(
+            "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n\
+             Host: {HOST}\r\nHost: {HOST}\r\nAccept: application/json\r\nConnection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        let resp = raw_http(addr, dup_host).await;
+        assert!(raw_status(&resp).contains(" 422 "), "{resp}");
+        assert_eq!(raw_body(&resp), ERR_422);
+        let no_host =
+            "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.0\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+                .to_owned();
+        let resp = raw_http(addr, no_host).await;
+        server.abort();
+        assert!(raw_status(&resp).contains(" 404 "), "{resp}");
+        assert_eq!(raw_body(&resp), ERR_404);
+    }
+
+    #[tokio::test]
+    async fn encoded_valid_id_and_extra_param_succeed() {
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), None).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let head = format!(
+            "Host: {HOST}\r\nAccept: application/json\r\nConnection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        for raw in [
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc%2D1 HTTP/1.1\r\n{head}"
+            ),
+            format!(
+                "GET /api/v1/holdings/acme/pms/native-documents/document?id=doc-1&foo=bar HTTP/1.1\r\n{head}"
+            ),
+        ] {
+            let resp = raw_http(addr, raw).await;
+            assert!(raw_status(&resp).contains(" 200 "), "{resp}");
+            assert_eq!(raw_body(&resp), DOC_200);
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn unsupported_method_is_405_with_empty_body() {
+        let (port, server) = serve_probe(Arc::new(Mutex::new(Vec::new())), Some(row()), None).await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let raw = format!(
+            "POST /api/v1/holdings/acme/pms/native-documents/document?id=doc-1 HTTP/1.1\r\n\
+             Host: {HOST}\r\nAccept: application/json\r\nConnection: close\r\n\
+             x-erpx-context-company: company\r\n\r\n"
+        );
+        let resp = raw_http(addr, raw).await;
+        server.abort();
+        assert!(raw_status(&resp).contains(" 405 "), "{resp}");
+        assert_eq!(raw_body(&resp), "");
+    }
 }
