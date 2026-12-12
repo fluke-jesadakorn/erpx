@@ -54,6 +54,10 @@ name = "pos_workspace_http"
 path = "../../../tests/unit/pos/rust-pos-workspace-http.test.rs"
 
 [[test]]
+name = "pos_workspace_modes"
+path = "tests/workspace_modes.rs"
+
+[[test]]
 name = "pos_workspace_postgres"
 path = "../../../tests/integration/pos/rust-pos-workspace-postgres.test.rs"
 

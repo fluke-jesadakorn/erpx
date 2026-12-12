@@ -20,6 +20,7 @@ use erpx_platform_shared_server::public::{
     BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
 };
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Bounded page sizes. The retained reads used `LIMIT 100` (shifts, cash
@@ -34,8 +35,14 @@ pub const MAX_PAYMENTS: usize = 100;
 pub const SEARCH_MAX_CHARS: usize = 100;
 pub const MAX_QUERY_BYTES: usize = 2_048;
 pub const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+/// Retained `listPageSize(undefined)` (`work-projection` list-page domain):
+/// the history sales page always fetches 30 rows plus one overflow row.
+pub const SALES_PAGE_SIZE: usize = 30;
+/// Retained cursor bound (`createListPageReader` rejects longer cursors).
+pub const MAX_CURSOR_CHARS: usize = 4096;
 
 pub const PERMISSION_POS_READ: &str = "pos.read";
+pub const PERMISSION_FINANCE_READ: &str = "finance.read";
 
 /// Exact projection of the retained `posPermissions(actor)` map
 /// (`domain/pos-permissions.ts`), in its declared order.
@@ -105,7 +112,27 @@ impl PosReadActor {
     /// The `pos` module and work-context expiry keep the same native guard the
     /// POS command slices already use.
     pub fn require_read(&self, now: TimestampMillis) -> Result<(), BusinessError> {
-        if !self.has(PERMISSION_POS_READ) {
+        self.require_workspace_read(false, now)?;
+        self.require_company_or_branch()
+    }
+
+    /// Permission, module and expiry guard shared by both workspace modes.
+    /// Finance mode substitutes `finance.read` for `pos.read`, exactly as
+    /// the retained wrapper did (`adapters/pos.ts:237`,
+    /// `application/pos.ts:262`); the department guard stays separate
+    /// because the retained finance branch reports its source-selection and
+    /// package errors before the branch guard.
+    pub fn require_workspace_read(
+        &self,
+        finance_mode: bool,
+        now: TimestampMillis,
+    ) -> Result<(), BusinessError> {
+        let permission = if finance_mode {
+            PERMISSION_FINANCE_READ
+        } else {
+            PERMISSION_POS_READ
+        };
+        if !self.has(permission) {
             return Err(permission_required());
         }
         if !self.modules.iter().any(|value| value == "pos") {
@@ -122,6 +149,11 @@ impl PosReadActor {
                 "Your selected work context changed. Review the current workspace and role.",
             ));
         }
+        Ok(())
+    }
+
+    /// Retained `POS_BRANCH_REQUIRED` department guard.
+    pub fn require_company_or_branch(&self) -> Result<(), BusinessError> {
         if self.department_id.is_some() {
             return Err(branch_required());
         }
@@ -219,6 +251,21 @@ fn limit_invalid() -> BusinessError {
     )
 }
 
+/// Retained `readListPage` cursor failure (`INVALID_CURSOR`, 422).
+pub(crate) fn invalid_cursor() -> BusinessError {
+    BusinessError::invalid("INVALID_CURSOR", "Restart this search to load results.")
+}
+
+/// Retained finance source-selection failure (`application/pos.ts:263`):
+/// finance mode is only served for the settings and reports sources.
+pub(crate) fn finance_selection_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "FINANCE_SOURCE_SELECTION_REQUIRED",
+        "Choose accounting settings or a reconciliation report.",
+    )
+}
+
 /// Retained `tab` selection (`application/pos.ts:282-300`). The read gates the
 /// same list reads the retained `wants(...)` helper gated.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -282,6 +329,13 @@ pub struct PosWorkspaceQuery {
     /// the retained `historyQuery.slice(0, 100)` pattern.
     pub search: String,
     pub limit: usize,
+    /// Retained history pagination cursor (`cursor`), consumed only by the
+    /// sales page below; on every other tab the retained read never
+    /// validated it, and neither does this query.
+    pub cursor: Option<String>,
+    /// Retained finance-source mode (`finance=1`): `finance.read` instead
+    /// of `pos.read`, served only for the settings/reports sources.
+    pub finance_mode: bool,
 }
 
 impl Default for PosWorkspaceQuery {
@@ -291,6 +345,8 @@ impl Default for PosWorkspaceQuery {
             sale_id: None,
             search: String::new(),
             limit: MAX_SALES,
+            cursor: None,
+            finance_mode: false,
         }
     }
 }
@@ -313,6 +369,29 @@ impl PosWorkspaceQuery {
             return Err(limit_invalid());
         }
         Ok(())
+    }
+
+    /// Retained finance source selection (`application/pos.ts:263`): the
+    /// finance branch only serves the settings and reports sources. The
+    /// standalone front workspace never uses finance mode, so the retained
+    /// `frontMode` half of that guard has no counterpart here.
+    pub fn require_finance_selection(&self) -> Result<(), BusinessError> {
+        if self.finance_mode
+            && !matches!(
+                self.tab,
+                Some(PosWorkspaceTab::Settings | PosWorkspaceTab::Reports)
+            )
+        {
+            return Err(finance_selection_required());
+        }
+        Ok(())
+    }
+
+    /// Retained sales-page gate (`application/pos.ts:276`): the Work
+    /// list-page history read runs only for the history tab outside
+    /// finance mode, with or without a cursor (first page).
+    pub fn sales_page_active(&self) -> bool {
+        !self.finance_mode && self.tab == Some(PosWorkspaceTab::History)
     }
 
     /// No tab means the retained `!section` branch: every gated list reads.
@@ -372,6 +451,27 @@ impl PosWorkspaceEntitlements {
         }
     }
 
+    /// `adapters/pos.ts:241`: in finance mode either Finance purchase
+    /// history capability admits the workspace.
+    pub fn require_finance_capability(&self) -> Result<(), BusinessError> {
+        if !self.package_enforced {
+            return Ok(());
+        }
+        let history = |capability: &str| {
+            self.purchases
+                .as_ref()
+                .and_then(|purchases| purchases.get(capability))
+                .and_then(|access| access.get("history"))
+                .and_then(Value::as_bool)
+                == Some(true)
+        };
+        if history("finance.accounting") || history("finance.pos-posting") {
+            Ok(())
+        } else {
+            Err(package_required())
+        }
+    }
+
     /// The retained `purchases` projection was only present when package
     /// enforcement ran.
     pub fn purchases(&self) -> Value {
@@ -381,6 +481,158 @@ impl PosWorkspaceEntitlements {
             Value::Null
         }
     }
+}
+
+/// Retained `readListPage` cursor (`{key, id, reverse, scope}`),
+/// base64url-encoded JSON (`work-projection` list-page application/domain).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosSalesCursor {
+    pub key: String,
+    pub id: String,
+    pub reverse: bool,
+}
+
+/// Retained history page metadata (`ListPage` minus its items, which are
+/// the workspace `sales` in this bounded contract).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosSalesPage {
+    pub previous_cursor: Option<String>,
+    pub next_cursor: Option<String>,
+    pub has_more: bool,
+}
+
+/// Retained cursor scope hash (`createListPageReader`):
+/// `sha256(JSON.stringify([scope, descending, size]))` with the POS
+/// history scope `[companyId, branchId, 'pos-history', historyQuery]`
+/// (`adapters/pos.ts` salesPage), descending true and the default size.
+/// The history query enters the scope unsliced, as in the retained read.
+pub fn sales_page_scope(company_id: &str, branch_id: Option<&str>, history_query: &str) -> String {
+    let branch = match branch_id {
+        Some(branch) => Value::String(branch.to_owned()),
+        None => Value::Null,
+    };
+    let raw =
+        json!([[company_id, branch, "pos-history", history_query], true, SALES_PAGE_SIZE])
+            .to_string();
+    let mut hasher = Sha256::new();
+    hasher.update(raw.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn base64url_decode(input: &str) -> Option<Vec<u8>> {
+    let bytes = input.as_bytes();
+    let mut end = bytes.len();
+    let mut padding = 0;
+    while end > 0 && bytes[end - 1] == b'=' {
+        end -= 1;
+        padding += 1;
+    }
+    if padding > 2 || (padding > 0 && bytes.len() % 4 != 0) {
+        return None;
+    }
+    let core = &bytes[..end];
+    if core.len() % 4 == 1 {
+        return None;
+    }
+    let value = |byte: u8| -> Option<u32> {
+        match byte {
+            b'A'..=b'Z' => Some(u32::from(byte - b'A')),
+            b'a'..=b'z' => Some(u32::from(byte - b'a') + 26),
+            b'0'..=b'9' => Some(u32::from(byte - b'0') + 52),
+            b'-' => Some(62),
+            b'_' => Some(63),
+            _ => None,
+        }
+    };
+    let mut decoded = Vec::with_capacity(core.len() * 3 / 4 + 3);
+    for chunk in core.chunks(4) {
+        let mut values = [0u32; 4];
+        let mut count = 0;
+        for byte in chunk {
+            values[count] = value(*byte)?;
+            count += 1;
+        }
+        let triple = (values[0] << 18) | (values[1] << 12) | (values[2] << 6) | values[3];
+        decoded.push((triple >> 16) as u8);
+        if count > 2 {
+            decoded.push((triple >> 8) as u8);
+        }
+        if count > 3 {
+            decoded.push(triple as u8);
+        }
+    }
+    Some(decoded)
+}
+
+const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn base64url_encode(bytes: &[u8]) -> String {
+    let mut encoded = String::with_capacity(bytes.len() * 4 / 3 + 4);
+    for chunk in bytes.chunks(3) {
+        let first = u32::from(chunk[0]);
+        let second = u32::from(*chunk.get(1).unwrap_or(&0));
+        let third = u32::from(*chunk.get(2).unwrap_or(&0));
+        let triple = (first << 16) | (second << 8) | third;
+        encoded.push(BASE64URL[(triple >> 18) as usize & 63] as char);
+        encoded.push(BASE64URL[(triple >> 12) as usize & 63] as char);
+        if chunk.len() > 1 {
+            encoded.push(BASE64URL[(triple >> 6) as usize & 63] as char);
+        }
+        if chunk.len() > 2 {
+            encoded.push(BASE64URL[(triple & 63) as usize] as char);
+        }
+    }
+    encoded
+}
+
+/// Retained cursor validation (`validListCursor` plus the scope hash): any
+/// undecodable, mistyped or foreign-scope cursor is `INVALID_CURSOR`.
+pub fn decode_sales_cursor(raw: &str, scope: &str) -> Result<PosSalesCursor, BusinessError> {
+    if raw.chars().count() > MAX_CURSOR_CHARS {
+        return Err(invalid_cursor());
+    }
+    let bytes = base64url_decode(raw).ok_or_else(invalid_cursor)?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| invalid_cursor())?;
+    let object = value.as_object().ok_or_else(invalid_cursor)?;
+    if object.get("scope").and_then(Value::as_str) != Some(scope) {
+        return Err(invalid_cursor());
+    }
+    let key = object
+        .get("key")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid_cursor)?
+        .to_owned();
+    let id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid_cursor)?
+        .to_owned();
+    let reverse = object
+        .get("reverse")
+        .and_then(Value::as_bool)
+        .ok_or_else(invalid_cursor)?;
+    Ok(PosSalesCursor { key, id, reverse })
+}
+
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+}
+
+/// Retained cursor encoding: base64url of the JSON object in the retained
+/// field order (`{key, id, reverse, scope}`, no padding).
+pub fn encode_sales_cursor(key: &str, id: &str, reverse: bool, scope: &str) -> String {
+    let raw = format!(
+        "{{\"key\":{},\"id\":{},\"reverse\":{},\"scope\":{}}}",
+        json_string(key),
+        json_string(id),
+        if reverse { "true" } else { "false" },
+        json_string(scope),
+    );
+    base64url_encode(raw.as_bytes())
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -524,6 +776,9 @@ pub struct PosWorkspaceSource {
     pub sale: Option<PosSaleRow>,
     pub lines: Vec<PosLineRow>,
     pub payments: Vec<PosPaymentRow>,
+    /// Retained `page_key` (`created_at::text`) parallel to `sales`, present
+    /// exactly when the history sales page is active (31 rows at most).
+    pub sales_page_keys: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -544,6 +799,10 @@ pub struct PosWorkspace {
     pub cash_summary: PosCashSummary,
     pub day: PosDay,
     pub sales: Vec<PosSaleRow>,
+    /// History sales-page metadata; `Some` exactly in sales-page mode, when
+    /// `sales` holds the page items and the wire gains the `salesPage` key
+    /// (the retained `data.salesPage`, whose `items` are those sales).
+    pub sales_page: Option<PosSalesPage>,
     pub sale: Option<PosSaleRow>,
     pub lines: Vec<PosLineRow>,
     pub payments: Vec<PosPaymentRow>,
@@ -554,9 +813,10 @@ pub struct PosWorkspace {
     pub branch_id: Option<String>,
 }
 
-/// Exact top-level wire contract of `data`. The HTTP ingress rejects any
-/// response that is not this object, so a partial or extended read cannot be
-/// presented to a caller.
+/// Exact base top-level wire contract of `data`; the history sales-page
+/// mode adds the retained `salesPage` key (18 keys in that mode only). The
+/// HTTP ingress rejects any response that is not this object, so a partial
+/// or extended read cannot be presented to a caller.
 pub const WORKSPACE_KEYS: [&str; 17] = [
     "businessDate",
     "registers",
@@ -742,6 +1002,56 @@ fn valid_payment(payment: &PosPaymentRow, sale_id: &str) -> bool {
         && positive(payment.version)
 }
 
+/// Retained `createListPageReader` slicing: keep the fixed page size from
+/// the size+1 fetch, reverse a backwards page into display order, then
+/// derive both cursors from the displayed edge rows.
+fn assemble_sales_page(
+    sales: Vec<PosSaleRow>,
+    page_keys: Vec<String>,
+    cursor: Option<&PosSalesCursor>,
+    scope: &str,
+) -> (Vec<PosSaleRow>, PosSalesPage) {
+    let mut rows: Vec<(PosSaleRow, String)> = sales.into_iter().zip(page_keys).collect();
+    let reverse = cursor.is_some_and(|cursor| cursor.reverse);
+    let overflow = rows.len() > SALES_PAGE_SIZE;
+    rows.truncate(SALES_PAGE_SIZE);
+    if reverse {
+        rows.reverse();
+    }
+    let encode = |row: &(PosSaleRow, String), backwards: bool| {
+        encode_sales_cursor(&row.1, &row.0.id, backwards, scope)
+    };
+    let previous_cursor = if !rows.is_empty()
+        && if reverse {
+            overflow
+        } else {
+            cursor.is_some()
+        } {
+        Some(encode(&rows[0], true))
+    } else {
+        None
+    };
+    let next_cursor = if !rows.is_empty()
+        && if reverse {
+            cursor.is_some()
+        } else {
+            overflow
+        } {
+        Some(encode(&rows[rows.len() - 1], false))
+    } else {
+        None
+    };
+    let has_more = next_cursor.is_some();
+    (
+        rows.into_iter().map(|(sale, _key)| sale).collect(),
+        PosSalesPage {
+            previous_cursor,
+            next_cursor,
+            has_more,
+        },
+    )
+}
+
 /// Validate the bounded source, apply Company/branch isolation and build the
 /// exact owner payload. Every array is bounded, every identifier and amount is
 /// checked, and a selected sale must be visible in the current scope.
@@ -753,14 +1063,24 @@ pub fn assemble(
     source: PosWorkspaceSource,
 ) -> Result<PosWorkspace, BusinessError> {
     query.validate()?;
-    entitlements.require_capability(query.tab)?;
+    if query.finance_mode {
+        entitlements.require_finance_capability()?;
+        query.require_finance_selection()?;
+    } else {
+        entitlements.require_capability(query.tab)?;
+    }
     if !valid_date(business_date) {
         return Err(source_invalid());
     }
+    let sales_bound = if query.sales_page_active() {
+        SALES_PAGE_SIZE + 1
+    } else {
+        query.limit
+    };
     if source.registers.len() > MAX_REGISTERS
         || source.shifts.len() > MAX_SHIFTS
         || source.cash_movements.len() > MAX_CASH_MOVEMENTS
-        || source.sales.len() > query.limit
+        || source.sales.len() > sales_bound
         || source.lines.len() > MAX_LINES
         || source.payments.len() > MAX_PAYMENTS
     {
@@ -849,6 +1169,29 @@ pub fn assemble(
         }
     };
 
+    let (sales, sales_page) = if query.sales_page_active() {
+        if source.sales_page_keys.len() != source.sales.len() {
+            return Err(source_invalid());
+        }
+        let scope = sales_page_scope(
+            actor.company_id.as_str(),
+            actor.branch_id.as_ref().map(|branch| branch.as_str()),
+            &query.search,
+        );
+        let cursor = match query.cursor.as_deref() {
+            Some(raw) => Some(decode_sales_cursor(raw, &scope)?),
+            None => None,
+        };
+        let (sales, page) =
+            assemble_sales_page(source.sales, source.sales_page_keys, cursor.as_ref(), &scope);
+        (sales, Some(page))
+    } else {
+        if !source.sales_page_keys.is_empty() {
+            return Err(source_invalid());
+        }
+        (source.sales, None)
+    };
+
     Ok(PosWorkspace {
         business_date: business_date.to_owned(),
         registers: source.registers,
@@ -861,7 +1204,8 @@ pub fn assemble(
             state: day_state,
             close: source.day_close,
         },
-        sales: source.sales,
+        sales,
+        sales_page,
         sale,
         lines,
         payments,
@@ -1078,10 +1422,19 @@ impl PosWorkspace {
         );
         object.insert("cashSummary".into(), self.cash_summary.to_wire());
         object.insert("day".into(), self.day.to_wire());
-        object.insert(
-            "sales".into(),
-            Value::Array(self.sales.iter().map(PosSaleRow::to_wire).collect()),
-        );
+        let sales = Value::Array(self.sales.iter().map(PosSaleRow::to_wire).collect());
+        object.insert("sales".into(), sales.clone());
+        if let Some(page) = &self.sales_page {
+            object.insert(
+                "salesPage".into(),
+                json!({
+                    "items": sales,
+                    "previousCursor": page.previous_cursor,
+                    "nextCursor": page.next_cursor,
+                    "hasMore": page.has_more,
+                }),
+            );
+        }
         object.insert(
             "sale".into(),
             self.sale.as_ref().map_or(Value::Null, PosSaleRow::to_wire),

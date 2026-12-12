@@ -172,6 +172,7 @@ fn source() -> PosWorkspaceSource {
         sale: Some(sale()),
         lines: vec![line()],
         payments: vec![payment()],
+        sales_page_keys: Vec::new(),
     }
 }
 

@@ -243,10 +243,12 @@ fn decode(value: &str) -> Result<String, BusinessError> {
     String::from_utf8(decoded).map_err(|_| request_invalid())
 }
 
-/// Exact retained query shape: `sale`, `q`, `tab` and `limit`, each at most
-/// once, with the retained bounds. `cursor`/`finance` history pagination stays
-/// on the retained work-projection read and is rejected here rather than
-/// silently ignored.
+/// Exact retained query shape: `sale`, `q`, `tab`, `limit`, `cursor` and
+/// `finance`, each at most once, with the retained bounds. `finance` is
+/// the retained `1`/`0` source-mode flag (as on the backoffice parser);
+/// an empty `cursor` is no cursor, as in the retained paginator. Cursor
+/// decoding stays with the application/domain layer, which only consumes
+/// it for the history sales page.
 fn parse_query(query: Option<&str>) -> Result<PosWorkspaceQuery, BusinessError> {
     let mut parsed = PosWorkspaceQuery::default();
     let Some(query) = query.filter(|value| !value.is_empty()) else {
@@ -255,7 +257,7 @@ fn parse_query(query: Option<&str>) -> Result<PosWorkspaceQuery, BusinessError> 
     if query.len() > MAX_QUERY_BYTES {
         return Err(request_invalid());
     }
-    let mut seen = [false; 4];
+    let mut seen = [false; 6];
     for pair in query.split('&') {
         if pair.is_empty() {
             continue;
@@ -268,6 +270,8 @@ fn parse_query(query: Option<&str>) -> Result<PosWorkspaceQuery, BusinessError> 
             "q" => 1,
             "tab" => 2,
             "limit" => 3,
+            "cursor" => 4,
+            "finance" => 5,
             _ => return Err(request_invalid()),
         };
         if seen[slot] {
@@ -290,6 +294,18 @@ fn parse_query(query: Option<&str>) -> Result<PosWorkspaceQuery, BusinessError> 
                 }
                 parsed.limit = limit;
             }
+            "cursor" => {
+                if !value.is_empty() {
+                    parsed.cursor = Some(value);
+                }
+            }
+            "finance" => {
+                parsed.finance_mode = match value.as_str() {
+                    "1" => true,
+                    "0" => false,
+                    _ => return Err(request_invalid()),
+                };
+            }
             _ => {}
         }
     }
@@ -309,14 +325,47 @@ fn integer(value: &serde_json::Value) -> bool {
 }
 
 /// Exact bounded backend response: the workspace key set, array/object kinds,
-/// the fixed permission map and the fixed summary/entitlement shapes.
-fn valid_data(value: &serde_json::Value) -> bool {
+/// the fixed permission map and the fixed summary/entitlement shapes. The
+/// history sales-page mode additionally carries the retained `salesPage`
+/// object, whose items are exactly the workspace sales.
+fn valid_data(value: &serde_json::Value, sales_page_active: bool) -> bool {
     let Some(object) = value.as_object() else {
         return false;
     };
-    if object.len() != WORKSPACE_KEYS.len()
+    let expected_keys = WORKSPACE_KEYS.len() + usize::from(sales_page_active);
+    if object.len() != expected_keys
         || !WORKSPACE_KEYS.iter().all(|key| object.contains_key(*key))
     {
+        return false;
+    }
+    if sales_page_active {
+        let Some(page) = object.get("salesPage").and_then(serde_json::Value::as_object) else {
+            return false;
+        };
+        if page.len() != 4
+            || page.get("items") != Some(&object["sales"])
+            || !page
+                .get("previousCursor")
+                .is_some_and(|cursor| cursor.is_null() || cursor.is_string())
+            || !page
+                .get("nextCursor")
+                .is_some_and(|cursor| cursor.is_null() || cursor.is_string())
+            || !page
+                .get("hasMore")
+                .is_some_and(serde_json::Value::is_boolean)
+        {
+            return false;
+        }
+        if page["items"]
+            .as_array()
+            .is_none_or(|items| items.len() > crate::domain::read::SALES_PAGE_SIZE)
+        {
+            return false;
+        }
+        if page["hasMore"].as_bool() != Some(page["nextCursor"].is_string()) {
+            return false;
+        }
+    } else if object.contains_key("salesPage") {
         return false;
     }
     if !object["registers"].is_array()
@@ -621,6 +670,7 @@ impl PosWorkspaceHttpState {
         {
             return Err(request_invalid());
         }
+        let sales_page_active = query.sales_page_active();
         let request = PosWorkspaceHttpRequest {
             host: &target.host,
             holding_slug: &target.holding_slug,
@@ -658,7 +708,7 @@ impl PosWorkspaceHttpState {
         } else {
             target.backend.read(request).await?
         };
-        if (!front && !catalogue && !backoffice && !valid_data(&response.data))
+        if (!front && !catalogue && !backoffice && !valid_data(&response.data, sales_page_active))
             || !response.context.is_object()
             || response
                 .data

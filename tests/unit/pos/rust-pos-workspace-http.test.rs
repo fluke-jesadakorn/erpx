@@ -299,9 +299,6 @@ fn rejects_unknown_duplicate_and_unbounded_queries() {
     sqlx::test_block_on(async {
         let state = PosWorkspaceHttpState::new(vec![target(Arc::new(Probe::default()))]).unwrap();
         for query in [
-            "cursor=page2",
-            "finance=1",
-            "tab=catalog&cursor=x",
             "tab=unknown",
             "tab=sale&tab=shifts",
             "limit=0",
@@ -335,6 +332,9 @@ fn rejects_unknown_duplicate_and_unbounded_queries() {
             "limit=1",
             "limit=150",
             "tab=sale&q=POS%2D0001",
+            "cursor=page2",
+            "finance=1",
+            "tab=catalog&cursor=x",
         ] {
             let (status, _) = reply(&state, &headers(&[]), Some(accepted)).await;
             assert_eq!(status, StatusCode::OK, "{accepted}");

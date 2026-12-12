@@ -11,7 +11,8 @@ use crate::application::read::{PosReadFuture, PosWorkspaceRepository};
 use crate::domain::read::{
     MAX_CASH_MOVEMENTS, MAX_LINES, MAX_PAYMENTS, MAX_REGISTERS, MAX_SHIFTS, PosCashMovementRow,
     PosCashSummary, PosDayCloseRow, PosLineRow, PosPaymentRow, PosReadActor, PosRegisterRow,
-    PosSaleRow, PosSettingsRow, PosShiftRow, PosWorkspaceQuery, PosWorkspaceSource,
+    PosSaleRow, PosSalesCursor, PosSettingsRow, PosShiftRow, PosWorkspaceQuery,
+    PosWorkspaceSource, SALES_PAGE_SIZE, decode_sales_cursor, sales_page_scope,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -305,6 +306,68 @@ impl<'c> PgPosWorkspaceRead<'c> {
             .collect()
     }
 
+    /// Retained history sales page: the owner fragment spliced into the
+    /// fixed list-page wrapper (`pos_workspace_sales_page` plus the Work
+    /// wrapper templates), fetching one overflow row in the effective
+    /// direction. The search pattern is sliced to 100 chars exactly as the
+    /// retained plan did; the cursor scope keeps the full query.
+    async fn sales_page(
+        &mut self,
+        actor: &PosReadActor,
+        query: &PosWorkspaceQuery,
+    ) -> Result<Vec<(PosSaleRow, String)>, Error> {
+        let scope = sales_page_scope(
+            actor.company_id().as_str(),
+            actor.branch_id().map(|branch| branch.as_str()),
+            &query.search,
+        );
+        let cursor = match query.cursor.as_deref() {
+            Some(raw) => Some(match decode_sales_cursor(raw, &scope) {
+                Ok(cursor) => cursor,
+                Err(error) => return Err(error.into()),
+            }),
+            None => None,
+        };
+        let history_query: String = query.search.chars().take(100).collect();
+        let company = actor.company_id().as_str();
+        let branch = actor.branch_id().map(|branch| branch.as_str());
+        let pattern = format!("%{}%", history_query);
+        let sql = sales_page_sql(cursor.as_ref());
+        let limit = (SALES_PAGE_SIZE + 1) as i64;
+        let rows = match &cursor {
+            Some(cursor) => {
+                sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
+                    .bind(company)
+                    .bind(branch)
+                    .bind(&history_query)
+                    .bind(&pattern)
+                    .bind(&cursor.key)
+                    .bind(&cursor.id)
+                    .bind(limit)
+                    .fetch_all(&mut *self.connection)
+                    .await?
+            }
+            None => {
+                sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
+                    .bind(company)
+                    .bind(branch)
+                    .bind(&history_query)
+                    .bind(&pattern)
+                    .bind(limit)
+                    .fetch_all(&mut *self.connection)
+                    .await?
+            }
+        };
+        rows.iter()
+            .map(|row| {
+                Ok::<_, Error>((
+                    pos_sale_row(row)?,
+                    row.try_get::<String, _>("page_key")?,
+                ))
+            })
+            .collect()
+    }
+
     async fn sale(
         &mut self,
         actor: &PosReadActor,
@@ -414,6 +477,54 @@ impl<'c> PgPosWorkspaceRead<'c> {
     }
 }
 
+/// Retained sales-page fragment (`pos_workspace_sales_page`), with the
+/// closed register join and the `created_at::text` page key, in the
+/// retained bind order (company, branch, query, pattern).
+const SALES_PAGE_FRAGMENT: &str = "SELECT s.id,s.company_id,s.branch_id,s.register_id,\
+ s.shift_id,s.number,s.business_date,s.state,s.currency,s.party_id,s.subtotal_minor,\
+ s.tax_minor,s.discount_minor,s.total_minor,s.created_by,s.created_at,s.version,\
+ r.name register_name,s.created_at::text page_key \
+ FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id \
+ WHERE s.company_id=$1 AND ($2::text IS NULL OR s.branch_id=$2) AND ($3='' OR s.number ILIKE $4)";
+
+/// Fixed list-page wrapper templates (Work native plan), token-identical
+/// to the retained spliced statements for the descending POS history page.
+fn sales_page_sql(cursor: Option<&PosSalesCursor>) -> String {
+    match cursor {
+        None => format!(
+            "WITH list AS ({SALES_PAGE_FRAGMENT}) SELECT * FROM list ORDER BY page_key DESC,id DESC LIMIT $5"
+        ),
+        Some(cursor) if cursor.reverse => format!(
+            "WITH list AS ({SALES_PAGE_FRAGMENT}) SELECT * FROM list WHERE (page_key,id) > ($5,$6) ORDER BY page_key ASC,id ASC LIMIT $7"
+        ),
+        Some(_) => format!(
+            "WITH list AS ({SALES_PAGE_FRAGMENT}) SELECT * FROM list WHERE (page_key,id) < ($5,$6) ORDER BY page_key DESC,id DESC LIMIT $7"
+        ),
+    }
+}
+
+fn pos_sale_row(row: &sqlx::postgres::PgRow) -> Result<PosSaleRow, Error> {
+    Ok(PosSaleRow {
+        id: row.try_get("id")?,
+        company_id: row.try_get("company_id")?,
+        branch_id: row.try_get("branch_id")?,
+        register_id: row.try_get("register_id")?,
+        shift_id: row.try_get("shift_id")?,
+        number: row.try_get("number")?,
+        business_date: row.try_get("business_date")?,
+        state: row.try_get("state")?,
+        currency: row.try_get("currency")?,
+        party_id: row.try_get("party_id")?,
+        subtotal_minor: row.try_get("subtotal_minor")?,
+        tax_minor: row.try_get("tax_minor")?,
+        discount_minor: row.try_get("discount_minor")?,
+        total_minor: row.try_get("total_minor")?,
+        created_by: row.try_get("created_by")?,
+        created_at: row.try_get("created_at")?,
+        version: row.try_get("version")?,
+    })
+}
+
 impl PosWorkspaceRepository for PgPosWorkspaceRead<'_> {
     type Error = Error;
 
@@ -454,10 +565,15 @@ impl PosWorkspaceRepository for PgPosWorkspaceRead<'_> {
                 (Vec::new(), PosCashSummary::default())
             };
             let day_close = self.day_close(actor, business_date).await?;
-            let sales = if query.reads_sales() {
-                self.sales(actor, query).await?
+            let (sales, sales_page_keys) = if query.sales_page_active() {
+                let page = self.sales_page(actor, query).await?;
+                let keys = page.iter().map(|(_sale, key)| key.clone()).collect();
+                let sales = page.into_iter().map(|(sale, _key)| sale).collect();
+                (sales, keys)
+            } else if query.reads_sales() {
+                (self.sales(actor, query).await?, Vec::new())
             } else {
-                Vec::new()
+                (Vec::new(), Vec::new())
             };
             let (sale, lines, payments) = match query.sale_id.as_deref() {
                 Some(sale_id) => {
@@ -485,6 +601,7 @@ impl PosWorkspaceRepository for PgPosWorkspaceRead<'_> {
                 sale,
                 lines,
                 payments,
+                sales_page_keys,
             })
         })
     }
@@ -769,5 +886,48 @@ impl PgPosWorkspaceRead<'_> {
     ) -> Result<Option<String>, Error> {
         serializable(self.connection).await?;
         Ok(sqlx::query_scalar("SELECT l.sale_id FROM pos_stock_moves m JOIN pos_lines l ON l.fulfillment_id=m.fulfillment_id JOIN pos_sales s ON s.id=l.sale_id WHERE m.id=$1 AND m.company_id=$2 AND s.company_id=$2 AND ($3::text IS NULL OR s.branch_id=$3) ORDER BY s.created_at,s.id LIMIT 1").bind(movement).bind(actor.company_id().as_str()).bind(actor.branch_id().map(|b|b.as_str())).fetch_optional(&mut *self.connection).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cursor(reverse: bool) -> PosSalesCursor {
+        PosSalesCursor {
+            key: "1700000200000".into(),
+            id: "sale".into(),
+            reverse,
+        }
+    }
+
+    #[test]
+    fn sales_page_sql_matches_retained_wrapper_templates() {
+        let fragment = "WHERE s.company_id=$1 AND ($2::text IS NULL OR s.branch_id=$2) AND ($3='' OR s.number ILIKE $4)";
+        let first = sales_page_sql(None);
+        assert!(first.starts_with("WITH list AS (SELECT s.id,"), "{first}");
+        assert!(first.contains(fragment), "{first}");
+        assert!(first.contains("s.created_at::text page_key"), "{first}");
+        assert!(
+            first.ends_with("SELECT * FROM list ORDER BY page_key DESC,id DESC LIMIT $5"),
+            "{first}"
+        );
+        let forward = sales_page_sql(Some(&cursor(false)));
+        assert!(
+            forward.ends_with(
+                "SELECT * FROM list WHERE (page_key,id) < ($5,$6) ORDER BY page_key DESC,id DESC LIMIT $7"
+            ),
+            "{forward}"
+        );
+        let backward = sales_page_sql(Some(&cursor(true)));
+        assert!(
+            backward.ends_with(
+                "SELECT * FROM list WHERE (page_key,id) > ($5,$6) ORDER BY page_key ASC,id ASC LIMIT $7"
+            ),
+            "{backward}"
+        );
+        for sql in [&first, &forward, &backward] {
+            assert!(!sql.contains(';'), "{sql}");
+        }
     }
 }
