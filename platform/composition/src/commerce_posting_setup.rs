@@ -98,6 +98,10 @@ const DOCUMENT_STATE_SQL: &str = r#"WITH scope AS(SELECT $1::text company_id),wa
   (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.warehouse_id,b.lot_id) FROM (SELECT "lot_id","warehouse_id","quantity_milli","value_minor","version" FROM inventory_lot_balances) b JOIN warehouses w ON w.id=b.warehouse_id))::text image"#;
 // TS effective service join (`SQL_RD_COMMERCE_SETTINGS_IMAGE`, `?` -> `$1`).
 const EFFECTIVE_SQL: &str = "SELECT s.*,c.base_currency,d.id approved_sales_defaults_id,COALESCE(d.receivable_account_id,s.receivable_account_id) receivable_account_id,COALESCE(d.revenue_account_id,s.revenue_account_id) revenue_account_id,CASE WHEN d.id IS NOT NULL THEN d.tax_account_id ELSE s.output_tax_account_id END output_tax_account_id FROM (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id AND c.status='active' LEFT JOIN finance_sales_defaults d ON d.company_id=s.company_id AND d.chart_id=s.chart_id AND d.currency=s.currency AND d.status='approved' AND EXISTS(SELECT 1 FROM finance_accounts ar WHERE ar.id=d.receivable_account_id AND ar.company_id=d.company_id AND ar.chart_id=d.chart_id AND ar.currency=d.currency AND ar.control_kind='receivable' AND ar.status='active') AND EXISTS(SELECT 1 FROM finance_accounts rev WHERE rev.id=d.revenue_account_id AND rev.company_id=d.company_id AND rev.chart_id=d.chart_id AND rev.currency=d.currency AND rev.category='revenue' AND rev.status='active') AND (d.tax_account_id IS NULL OR EXISTS(SELECT 1 FROM finance_accounts vat WHERE vat.id=d.tax_account_id AND vat.company_id=d.company_id AND vat.chart_id=d.chart_id AND vat.currency=d.currency AND vat.category='liability' AND vat.control_kind='none' AND vat.status='active')) WHERE s.company_id=$1";
+/// TS `finance_rd_commerce_sales_defaults` fallback arm
+/// (`commerce-joined-facts.ts:11`): latest valid approved defaults when the
+/// settings-image join misses. `?` -> `$1`, Slice A precedent.
+const SALES_DEFAULTS_SQL: &str = "SELECT d.company_id,d.chart_id,d.currency,c.base_currency,d.id approved_sales_defaults_id,d.receivable_account_id,d.revenue_account_id,d.tax_account_id output_tax_account_id,NULL::text inventory_account_id,NULL::text cogs_account_id,NULL::text clearing_account_id,NULL::text payable_account_id,NULL::text input_tax_account_id,NULL::text cash_account_id FROM finance_sales_defaults d JOIN finance_charts c ON c.id=d.chart_id AND c.company_id=d.company_id AND c.status='active' WHERE d.company_id=$1 AND d.status='approved' AND EXISTS(SELECT 1 FROM finance_accounts ar WHERE ar.id=d.receivable_account_id AND ar.company_id=d.company_id AND ar.chart_id=d.chart_id AND ar.currency=d.currency AND ar.control_kind='receivable' AND ar.status='active') AND EXISTS(SELECT 1 FROM finance_accounts rev WHERE rev.id=d.revenue_account_id AND rev.company_id=d.company_id AND rev.chart_id=d.chart_id AND rev.currency=d.currency AND rev.category='revenue' AND rev.status='active') AND (d.tax_account_id IS NULL OR EXISTS(SELECT 1 FROM finance_accounts vat WHERE vat.id=d.tax_account_id AND vat.company_id=d.company_id AND vat.chart_id=d.chart_id AND vat.currency=d.currency AND vat.category='liability' AND vat.control_kind='none' AND vat.status='active')) ORDER BY d.created_at DESC,d.id LIMIT 1";
 
 /// Finance reference role rules (TS `commerce-posting-setup.ts:15`).
 const ACCOUNT_RULES: [(&str, &str, &str); 9] = [
@@ -163,8 +167,28 @@ fn json_opt_i64(value: Option<i64>) -> String {
     }
 }
 
+/// TS `actor.authority` rendered in TS insertion order
+/// `{sessionId,revision,assignmentVersion}` (`native-account-context.ts`).
+/// `serde_json::Map` sorts keys alphabetically without `preserve_order`,
+/// so the object is rendered field by field, never via `to_string`.
 fn json_authority(value: &Option<Value>) -> String {
     match value {
+        Some(Value::Object(fields)) => {
+            let session = match fields.get("sessionId") {
+                Some(Value::String(session)) => json_str(session),
+                _ => "null".to_owned(),
+            };
+            let number = |key: &str| match fields.get(key) {
+                Some(Value::Number(number)) => number.to_string(),
+                _ => "null".to_owned(),
+            };
+            format!(
+                "{{\"sessionId\":{},\"revision\":{},\"assignmentVersion\":{}}}",
+                session,
+                number("revision"),
+                number("assignmentVersion")
+            )
+        }
         Some(value) => serde_json::to_string(value).unwrap_or_else(|_| "null".to_owned()),
         None => "null".to_owned(),
     }
@@ -469,7 +493,13 @@ async fn read_finance_state(connection: &mut PgConnection, company_id: &str) -> 
             source: text(&row, "source")?,
         });
     }
-    let effective = match sqlx::query(EFFECTIVE_SQL).bind(company_id).fetch_optional(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))? {
+    // TS `readCommerceSettings1`: settings image, else the approved
+    // sales-defaults fallback (`commerce-joined-facts.ts:11`).
+    let mut effective_row = sqlx::query(EFFECTIVE_SQL).bind(company_id).fetch_optional(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))?;
+    if effective_row.is_none() {
+        effective_row = sqlx::query(SALES_DEFAULTS_SQL).bind(company_id).fetch_optional(&mut *connection).await.map_err(|_| PgTransactionError::Business(unavailable()))?;
+    }
+    let effective = match effective_row {
         Some(row) => Some(row_value(&row)?),
         None => None,
     };
@@ -1164,6 +1194,56 @@ mod tests {
             posting_context_key(&session(), image),
             "7f7c0c7d99b6fdf69d78dfe85c6415451487ec9c79fa2b1dee6a47b730143c9d"
         );
+    }
+
+    fn session_with_authority() -> PostingPrereqSession {
+        let mut session = session();
+        session.authority = Some(
+            serde_json::json!({"sessionId": "s1", "revision": 2, "assignmentVersion": 1}),
+        );
+        session
+    }
+
+    #[test]
+    fn authority_renders_in_ts_key_order() {
+        // The `serde_json` map sorts keys alphabetically; the hash path
+        // must emit TS insertion order `{sessionId,revision,
+        // assignmentVersion}` regardless of the stored map order.
+        let authority = session_with_authority().authority;
+        assert_eq!(
+            json_authority(&authority),
+            "{\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":1}"
+        );
+        assert_eq!(json_authority(&None), "null");
+        assert_eq!(
+            sales_authority_image(&session_with_authority()),
+            "[\"h1\",\"c1\",null,null,\"u1\",\"a1\",\"accountant\",{\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":1},{\"personUserIds\":[\"u1\"],\"permissions\":[\"finance.read\",\"finance.write\"]}]"
+        );
+    }
+
+    #[test]
+    fn posting_context_key_with_authority_matches_ts_preimage() {
+        // Independently computed from the TS formula over the literal
+        // preimage `["h1","c1",null,null,"u1","a1","accountant",
+        // {"sessionId":"s1","revision":2,"assignmentVersion":1},3,5,7,null,image]`
+        // (never from Rust output); the alphabetical rendering hashes
+        // to a different value (`e7188278…`).
+        let image = "[[\"src-c1\"],[\"src-a1\",\"src-a2\"]]";
+        assert_eq!(
+            posting_context_key(&session_with_authority(), image),
+            "529d429aa772f3327fc39bf994e7ceb64eaa659cfa57ea7646d7f47e78f3c698"
+        );
+    }
+
+    #[test]
+    fn sales_defaults_sql_is_the_fallback_arm() {
+        assert!(EFFECTIVE_SQL.contains("WHERE s.company_id=$1"));
+        // Fallback arm (`finance_rd_commerce_sales_defaults`).
+        assert!(SALES_DEFAULTS_SQL.contains("d.tax_account_id output_tax_account_id"));
+        assert!(
+            SALES_DEFAULTS_SQL.contains("ORDER BY d.created_at DESC,d.id LIMIT 1")
+        );
+        assert!(SALES_DEFAULTS_SQL.contains("WHERE d.company_id=$1 AND d.status='approved'"));
     }
 
     #[test]
