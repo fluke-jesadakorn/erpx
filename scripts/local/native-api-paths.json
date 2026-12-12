@@ -1283,6 +1283,16 @@
       "path": "/api/v1/account/profile"
     },
     {
+      "host": "account-dev-erpx.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/account/preferences"
+    },
+    {
+      "host": "account-dev-erpx.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/account/preferences"
+    },
+    {
       "host": "acme.jesadakorn.com",
       "method": "GET",
       "path": "/api/v1/account/preferences"
