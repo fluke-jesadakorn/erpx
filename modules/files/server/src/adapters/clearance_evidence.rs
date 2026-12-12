@@ -372,12 +372,12 @@ impl ClearanceAttachmentBinder for FilesClearanceAttachmentBinder {
                 clearance_type,
                 now,
             };
-            bind_clearance_evidence(connection, &input).await.map_err(|error| {
-                match error {
+            bind_clearance_evidence(connection, &input)
+                .await
+                .map_err(|error| match error {
                     PgTransactionError::Business(business) => business,
                     PgTransactionError::Persistence(_) => command_unavailable(),
-                }
-            })
+                })
         })
     }
 }
