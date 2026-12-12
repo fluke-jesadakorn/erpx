@@ -158,6 +158,10 @@ pub mod sales_receipts_list;
 
 pub mod sales_receipts_list_http;
 
+pub mod sales_workspace;
+
+pub mod sales_workspace_http;
+
 pub mod sales_invoice_edit;
 
 pub mod finance_invoice_read;
