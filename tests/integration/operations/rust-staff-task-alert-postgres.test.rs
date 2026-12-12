@@ -12,14 +12,12 @@
 #![allow(dead_code)]
 #[path = "../../support/operations/rust-operations-database.rs"]
 mod fixture;
-use erpx_platform_composition::staff_task_alert_worker::run_once;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::BusinessError;
-use std::sync::Mutex;
-
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use sqlx::ConnectOptions;
+use std::str::FromStr;
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -45,42 +43,121 @@ async fn migrate(pool: &DatabasePool) {
         .unwrap();
 }
 
-/// Serialized `run_once`: NODE_ENV and any extra vars are process-global, so
-/// every sweep in this binary takes ENV_LOCK and restores the prior values.
+fn workspace_root() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// Child `staff_task_alert_worker_fixture` example binary, mirroring
+/// `tests/support/operations/staff-task-alert-fixture.ts`.
+fn worker_fixture() -> std::path::PathBuf {
+    let target = match std::env::var_os("CARGO_TARGET_DIR") {
+        Some(value) if std::path::Path::new(&value).is_absolute() => {
+            std::path::PathBuf::from(value)
+        }
+        Some(value) => workspace_root().join(value),
+        None => workspace_root().join("target"),
+    };
+    target.join("debug/examples/staff_task_alert_worker_fixture")
+}
+
+/// Builds the fixture example when `cargo test` did not already produce
+/// it (mirrors `ensureBuilt` in the TS fixture); cargo's build lock
+/// serializes concurrent sweeps that race the first build.
+async fn ensure_worker_built(binary: &std::path::Path) {
+    if !binary.exists() {
+        let _ = tokio::process::Command::new("cargo")
+            .args([
+                "build",
+                "--locked",
+                "-p",
+                "erpx-platform-composition",
+                "--example",
+                "staff_task_alert_worker_fixture",
+            ])
+            .current_dir(workspace_root())
+            .output()
+            .await;
+    }
+}
+
+/// One `run_once` sweep in the child fixture process: `NODE_ENV` and the
+/// package-enforcement vars are process-global, so they reach the worker
+/// through the child's environment instead of mutating this process's
+/// environment (the workspace forbids `unsafe_code`, and `set_var` is
+/// unsafe in edition 2024). No lock is held across the child wait, so
+/// sweeps stay `Send` and may run concurrently.
 async fn sweep_env(
     pool: &DatabasePool,
     now: i64,
     production: bool,
     extra: &[(&str, &str)],
 ) -> Result<(u64, u64), BusinessError> {
-    let _guard = ENV_LOCK.lock().unwrap();
-    let mut saved: Vec<(&str, Option<std::ffi::OsString>)> =
-        vec![("NODE_ENV", std::env::var_os("NODE_ENV"))];
-    for (name, _) in extra {
-        saved.push((name, std::env::var_os(name)));
+    let unavailable = || {
+        BusinessError::new(
+            FailureKind::Unavailable,
+            "STAFF_TASK_ALERTS_UNAVAILABLE",
+            "The scheduled Staff Work alert sweep is unavailable.",
+        )
+    };
+    let database: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+    let url = sqlx::postgres::PgConnectOptions::from_str(
+        &std::env::var("ERPX_TEST_ADMIN_URL")
+            .expect("ERPX_TEST_ADMIN_URL required for isolated native Postgres tests"),
+    )
+    .expect("invalid test admin URL")
+    .database(&database)
+    .to_url_lossy()
+    .to_string();
+    let binary = worker_fixture();
+    ensure_worker_built(&binary).await;
+    let mut command = tokio::process::Command::new(&binary);
+    command
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("ERPX_STAFF_TASK_ALERT_DATABASE_URL", &url)
+        .env("ERPX_STAFF_TASK_ALERT_NOW", now.to_string())
+        .stdin(std::process::Stdio::null());
+    if production {
+        command.env("NODE_ENV", "production");
     }
-    // SAFETY: ENV_LOCK serializes all env mutation in this test binary and
-    // every value is restored before the guard drops.
-    unsafe {
-        if production {
-            std::env::set_var("NODE_ENV", "production");
-        } else {
-            std::env::remove_var("NODE_ENV");
-        }
-        for (name, value) in extra {
-            std::env::set_var(name, value);
-        }
+    for (name, value) in extra {
+        command.env(name, value);
     }
-    let result = run_once(pool.raw(), now).await;
-    unsafe {
-        for (name, prior) in saved {
-            match prior {
-                Some(value) => std::env::set_var(name, value),
-                None => std::env::remove_var(name),
+    let output = command.output().await.map_err(|_| unavailable())?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let shaped = stderr
+            .trim()
+            .lines()
+            .last()
+            .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok());
+        if let Some(shaped) = shaped {
+            let code = shaped.get("code").and_then(|value| value.as_str());
+            let message = shaped.get("message").and_then(|value| value.as_str());
+            if let (Some(code), Some(message)) = (code, message) {
+                // `BusinessError` fields are `&'static str`; leak the
+                // child's exact strings (error paths only).
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    Box::leak(code.to_owned().into_boxed_str()),
+                    Box::leak(message.to_owned().into_boxed_str()),
+                ));
             }
         }
+        return Err(unavailable());
     }
-    result
+    let shaped: serde_json::Value =
+        serde_json::from_slice(&output.stdout).map_err(|_| unavailable())?;
+    Ok((
+        shaped.get("dueSoon").and_then(|value| value.as_u64()).unwrap_or(0),
+        shaped
+            .get("overdue")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0),
+    ))
 }
 async fn sweep(pool: &DatabasePool, now: i64) -> Result<(u64, u64), BusinessError> {
     sweep_env(pool, now, false, &[]).await
