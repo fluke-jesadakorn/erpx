@@ -147,3 +147,62 @@ pub(crate) async fn invalidate_children(
     invalidator.invalidate(&targets, &children).await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_shared_server::public::TimestampMillis;
+
+    struct FixedClock;
+    impl Clock for FixedClock {
+        fn now(&self) -> TimestampMillis {
+            TimestampMillis::new(1_800_000_000_000)
+        }
+    }
+
+    fn empty_invalidator() -> PostgresAccountWorkContextInvalidation {
+        PostgresAccountWorkContextInvalidation::new(BTreeMap::new(), Arc::new(FixedClock))
+            .unwrap()
+    }
+
+    fn child(holding: &str) -> RetiredAccountChild {
+        RetiredAccountChild::from_registered_binding(
+            "session-1".into(),
+            "user-1".into(),
+            "holding:development:h001:example.test",
+            "development",
+            HoldingId::new(holding).unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn target(holding: &str) -> AccountRevocationTarget {
+        AccountRevocationTarget {
+            holding_id: HoldingId::new(holding).unwrap(),
+            write_binding: "HOLDING_DB".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_targets_and_children_are_a_noop_without_any_holding_write() {
+        empty_invalidator().invalidate(&[], &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn absent_trusted_binding_fails_reentry_before_any_holding_mutation() {
+        let err = empty_invalidator()
+            .invalidate(&[target("h001")], &[child("h001")])
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "DEVICE_ACCOUNT_REENTRY_REQUIRED");
+    }
+
+    #[tokio::test]
+    async fn child_without_a_target_holding_fails_reentry_before_any_holding_mutation() {
+        let err = empty_invalidator()
+            .invalidate(&[], &[child("h001")])
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "DEVICE_ACCOUNT_REENTRY_REQUIRED");
+    }
+}
