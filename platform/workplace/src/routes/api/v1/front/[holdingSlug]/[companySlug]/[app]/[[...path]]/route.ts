@@ -141,24 +141,13 @@ export async function GET(request: Request, { params }: Context) {
       return Response.json(canonicalDestinationLinks({ data: await frontCompanyQuickAccessRequest(request,app,actor,()=>frontActor(request,holdingSlug,companySlug,app)) }), { headers: { "Cache-Control": "private, no-store" } });
     }
     if(app==='pos'&&path[0]==='images'&&path.length===2)return posProductImage(await frontActor(request,holdingSlug,companySlug,app),path[1]);
-    if(app==='pos'&&path.join('/')==='customers/search'){
-      const actor=await frontActor(request,holdingSlug,companySlug,app);
-      return Response.json(canonicalDestinationLinks({data:await nativePosCustomerSearch(actor,new URL(request.url).searchParams.get('q')??'')}),{headers:{'Cache-Control':'private, no-store'}});
-    }
     if (path.length)
       throw new ApiError(403, "FRONT_ROUTE_FORBIDDEN", "This work belongs in ERPX administration.");
     const actor = await frontActor(request, holdingSlug, companySlug, app);
 
     const search = new URL(request.url).searchParams;
-    if (app === "pos") {
-      const tab = search.get("tab") ?? "sale";
-      if (!["sale", "kitchen", "shifts", "history"].includes(tab))
-        throw new ApiError(403, "FRONT_ROUTE_FORBIDDEN", "This view belongs in ERPX administration.");
-      return Response.json(
-        canonicalDestinationLinks({ data: await nativePosFrontWorkspace(actor,request.headers,search,request.signal) }),
-        { headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
+    if (app === "pos")
+      throw new ApiError(403, "FRONT_ROUTE_FORBIDDEN", "This work belongs in ERPX administration.");
     return Response.json(
       canonicalDestinationLinks({ data: await pmsWorkspace(actor, search.get("property") ?? undefined, search.get("dayControls") === "1", true, pmsReadSelectionFromSearch(search)) }),
       { headers: { "Cache-Control": "private, no-store" } },
@@ -283,14 +272,6 @@ export async function POST(request: Request, { params }: Context) {
       const db=(await holdingResources(actor.holdingId)).write;
       if(!isTransactionalSqlDatabase(db))throw new Error('POSTGRES_REQUIRED');
       return Response.json(canonicalDestinationLinks({data:await staffBookingChange(db,actor,holdingSlug,await request.json(),commandKey(request))}),{headers:{'Cache-Control':'private, no-store'}});
-    }
-
-    if (path.length === 1 && (path[0] === "availability" || path[0] === "quote")) {
-      const value = z.object({ propertyId: z.string().min(1), input: z.unknown() }).parse(await request.json());
-      return Response.json(
-        canonicalDestinationLinks({ data: await staffBookingSearch(actor, value.propertyId, path[0], value.input) }),
-        { headers: { "Cache-Control": "private, no-store" } },
-      );
     }
 
     if (path.length)
