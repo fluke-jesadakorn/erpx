@@ -504,8 +504,28 @@ fn json_opt_i64(value: Option<i64>) -> String {
     }
 }
 
+/// TS `actor.authority` rendered in TS insertion order
+/// `{sessionId,revision,assignmentVersion}` (`native-account-context.ts`).
+/// `serde_json::Map` sorts keys alphabetically without `preserve_order`,
+/// so the object is rendered field by field, never via `to_string`.
 fn json_authority(value: &Option<Value>) -> String {
     match value {
+        Some(Value::Object(fields)) => {
+            let session = match fields.get("sessionId") {
+                Some(Value::String(session)) => json_str(session),
+                _ => "null".to_owned(),
+            };
+            let number = |key: &str| match fields.get(key) {
+                Some(Value::Number(number)) => number.to_string(),
+                _ => "null".to_owned(),
+            };
+            format!(
+                "{{\"sessionId\":{},\"revision\":{},\"assignmentVersion\":{}}}",
+                session,
+                number("revision"),
+                number("assignmentVersion")
+            )
+        }
         Some(value) => serde_json::to_string(value).unwrap_or_else(|_| "null".to_owned()),
         None => "null".to_owned(),
     }
@@ -2290,6 +2310,21 @@ mod tests {
                 source: "{\"id\":\"default-1\"}".into(),
             }],
         }
+    }
+
+    #[test]
+    fn authority_renders_in_ts_key_order() {
+        // The `serde_json` map sorts keys alphabetically; the hash
+        // path must emit TS insertion order `{sessionId,revision,
+        // assignmentVersion}` regardless of the stored map order.
+        let authority = Some(
+            serde_json::json!({"sessionId": "s1", "revision": 2, "assignmentVersion": 1}),
+        );
+        assert_eq!(
+            json_authority(&authority),
+            "{\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":1}"
+        );
+        assert_eq!(json_authority(&None), "null");
     }
 
     #[test]
