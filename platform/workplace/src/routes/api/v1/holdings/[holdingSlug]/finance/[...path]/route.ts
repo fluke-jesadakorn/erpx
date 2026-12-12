@@ -5,7 +5,7 @@ import {nativeFinanceBankCommand} from '@erpx/finance-ui/lib/native-finance-bank
 import {nativeFinanceBankHttpGet} from '@erpx/finance-ui/lib/native-finance-bank-read';
 import {NativeFinanceReadError} from '@erpx/finance-ui/public/server';
 import {isNativeServicePaymentRequest,nativeServicePaymentCommand} from '@erpx/finance-ui/public/server';
-import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalEditReadback, nativeJournalCreateReadback, nativeJournalPostReadback, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillDetail, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeChartAccounts, nativeOpeningBalance, nativeRevenueRecognition, nativeDueDraftSchedule, nativeDueDraftDecide } from "@erpx/finance-ui/public/server";
+import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalEditReadback, nativeJournalCreateReadback, nativeJournalPostReadback, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillDetail, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeOpeningBalance, nativeRevenueRecognition, nativeDueDraftSchedule, nativeDueDraftDecide } from "@erpx/finance-ui/public/server";
 import {expensePostingPrerequisites,createExpensePostingChart,createExpensePostingAccount,createExpensePostingPeriod,confirmExpensePostingRate,expensePostingPrerequisiteConfirmation,expensePostingChartSchema,expensePostingAccountSchema,expensePostingPeriodSchema,expensePostingRateSchema,expensePostingPrerequisiteConfirmationSchema} from '@erpx/finance-server/public/expense-posting-prerequisites';
 import {expensePostingSetup,initializeExpensePostingSetup,expensePostingSetupSchema} from '@erpx/commerce-server/public/expense-posting-setup';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
@@ -208,7 +208,9 @@ export async function GET(request: Request, context: FinanceRouteContext) {
       return new Response(exported.content,{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":`attachment; filename="${exported.filename}"`,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
     }
     if (parts[0] === "charts") {
-      if (parts[1] && parts[2] === "accounts") { const native = await nativeChartAccounts(nativeActor(actor, holdingSlug), holdingSlug, parts[1]); if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance chart accounts service is unavailable."); return Response.json(canonicalDestinationLinks({ data: native.accounts })); }
+      // GET charts/{id}/accounts arm deleted (N325 prep): gateway pin GET finance/charts/{id}/accounts owns it
+      // (finance_journal_read_router, unconditional PDA merge); Rust data is {chart,accounts,periods}, not the former TS array unwrap.
+      if (parts[1] && parts[2] === "accounts") throw new ApiError(404, "NOT_FOUND", "Finance resource not found.");
       return Response.json(canonicalDestinationLinks({ data: await financeChartListNative(actor) }));
     }
     if(parts[0]==="supplier-batches"&&parts.length===3&&parts[2]==="export"){const native=await nativeSupplierBatchExportRecovery(request,holdingSlug,parts[1]);if(native)return native;throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance supplier-batch export recovery service is unavailable.");}
