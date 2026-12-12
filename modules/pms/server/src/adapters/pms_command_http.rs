@@ -249,11 +249,17 @@ async fn company_commit(
         let key = command_key(&headers)?;
         let command = body(request).await?;
         CompanyId::new(&company).map_err(|_| invalid())?;
-        let user = unique_header(&headers, HeaderName::from_static("x-erpx-actor-user"))
-            .ok()
-            .flatten()
-            .unwrap_or("system:pms")
-            .to_owned();
+        let user = match unique_header(&headers, HeaderName::from_static("x-erpx-actor-user"))? {
+            None => "system:pms".to_owned(),
+            Some(value)
+                if !value.is_empty()
+                    && value.len() <= 200
+                    && !value.chars().any(char::is_control) =>
+            {
+                value.to_owned()
+            }
+            Some(_) => return Err(invalid()),
+        };
         let data = backend
             .commit(PmsCommandRequest {
                 host: "",
@@ -468,6 +474,212 @@ mod tests {
                 ..target()
             }])
             .is_err()
+        );
+    }
+
+    struct ConflictProbe;
+
+    impl PmsCommandBackend for ConflictProbe {
+        fn commit<'a>(
+            &'a self,
+            _request: PmsCommandRequest<'a>,
+        ) -> PmsCommandFuture<'a, serde_json::Value> {
+            Box::pin(async { Err(crate::domain::pms_command::conflict()) })
+        }
+    }
+
+    fn company_state(backend: Arc<dyn PmsCommandBackend>) -> Arc<AppState> {
+        Arc::new(AppState {
+            targets: BTreeMap::new(),
+            companies: [("company-1".to_owned(), backend)].into_iter().collect(),
+        })
+    }
+
+    fn company_request(body: &str, key: Option<&str>, user: Option<&str>) -> Request {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/api/v1/companies/company-1/pms/command-ledger")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(key) = key {
+            builder = builder.header("idempotency-key", key);
+        }
+        if let Some(user) = user {
+            builder = builder.header("x-erpx-actor-user", user);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    async fn body_text(response: Response) -> String {
+        String::from_utf8(
+            to_bytes(response.into_body(), 64 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn company_commit_success_exact_body_with_default_actor() {
+        let probe = Arc::new(Probe::default());
+        let response = company_commit(
+            State(company_state(probe.clone())),
+            Path("company-1".into()),
+            company_request(&command().to_string(), Some("pms-command-0003"), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .map(|value| value.to_str().unwrap()),
+            Some("private, no-store")
+        );
+        assert_eq!(
+            body_text(response).await,
+            "{\"context\":{\"companyId\":\"company-1\",\"system\":true,\"userId\":\"system:pms\"},\"data\":{\"id\":\"entry-1\"}}"
+        );
+        assert_eq!(*probe.seen.lock().unwrap(), vec!["pms.charge.reverse"]);
+    }
+
+    #[tokio::test]
+    async fn company_commit_success_exact_body_with_named_actor() {
+        let probe: Arc<dyn PmsCommandBackend> = Arc::new(Probe::default());
+        let response = company_commit(
+            State(company_state(probe)),
+            Path("company-1".into()),
+            company_request(
+                &command().to_string(),
+                Some("pms-command-0003"),
+                Some("worker-1"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            body_text(response).await,
+            "{\"context\":{\"companyId\":\"company-1\",\"system\":true,\"userId\":\"worker-1\"},\"data\":{\"id\":\"entry-1\"}}"
+        );
+    }
+
+    #[tokio::test]
+    async fn company_commit_errors_exact_body_before_backend() {
+        let probe = Arc::new(Probe::default());
+        let state = || company_state(probe.clone() as Arc<dyn PmsCommandBackend>);
+        let response = company_commit(
+            State(state()),
+            Path("company-9".into()),
+            company_request(&command().to_string(), Some("pms-command-0003"), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+        let response = company_commit(
+            State(state()),
+            Path("company-1".into()),
+            company_request(&command().to_string(), None, None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"COMMAND_KEY_REQUIRED\",\"message\":\"Use a valid Idempotency-Key for this action.\"}}"
+        );
+        let response = company_commit(
+            State(state()),
+            Path("company-1".into()),
+            company_request("not-json", Some("pms-command-0003"), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"PMS_COMMAND_INVALID\",\"message\":\"Review the hotel command request.\"}}"
+        );
+        let duplicate = Request::builder()
+            .method("POST")
+            .uri("/api/v1/companies/company-1/pms/command-ledger")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", "pms-command-0003")
+            .header("x-erpx-actor-user", "worker-1")
+            .header("x-erpx-actor-user", "worker-2")
+            .body(Body::from(command().to_string()))
+            .unwrap();
+        let response = company_commit(State(state()), Path("company-1".into()), duplicate).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"PMS_COMMAND_INVALID\",\"message\":\"Review the hotel command request.\"}}"
+        );
+        assert!(probe.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn company_commit_backend_conflict_exact_body() {
+        let backend: Arc<dyn PmsCommandBackend> = Arc::new(ConflictProbe);
+        let response = company_commit(
+            State(company_state(backend)),
+            Path("company-1".into()),
+            company_request(&command().to_string(), Some("pms-command-0003"), None),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"IDEMPOTENCY_CONFLICT\",\"message\":\"This command key belongs to a different request.\"}}"
+        );
+    }
+
+    #[test]
+    fn company_router_requires_distinct_companies() {
+        let backend: Arc<dyn PmsCommandBackend> = Arc::new(Probe::default());
+        assert!(pms_command_company_router(vec![("company-1".into(), backend.clone())]).is_ok());
+        assert!(pms_command_company_router(vec![
+            ("company-1".into(), backend.clone()),
+            ("company-1".into(), backend.clone()),
+        ])
+        .is_err());
+        assert!(pms_command_company_router(vec![("".into(), backend)]).is_err());
+    }
+
+    #[tokio::test]
+    async fn holdings_commit_success_and_origin_exact_body() {
+        let probe = Arc::new(Probe::default());
+        let response = commit(
+            State(state(probe.clone())),
+            Path("acme".into()),
+            post_request(
+                &command().to_string(),
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("pms-command-0003"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            body_text(response).await,
+            "{\"context\":{\"assignmentId\":\"assignment-1\",\"companyId\":\"company-1\",\"userId\":\"user-1\"},\"data\":{\"id\":\"entry-1\"}}"
+        );
+        let response = commit(
+            State(state(probe)),
+            Path("acme".into()),
+            post_request(
+                &command().to_string(),
+                "acme.example.test",
+                "https://evil.example.test",
+                Some("pms-command-0003"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            body_text(response).await,
+            "{\"error\":{\"code\":\"ORIGIN_FORBIDDEN\",\"message\":\"Use the application origin.\"}}"
         );
     }
 }
