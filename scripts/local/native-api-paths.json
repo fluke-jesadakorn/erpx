@@ -165,6 +165,14 @@
     },
     {
       "method": "POST",
+      "path": "executive/{id}/cancel"
+    },
+    {
+      "method": "GET",
+      "path": "executive/{id}/jobs"
+    },
+    {
+      "method": "POST",
       "path": "executive/connections"
     },
     {
@@ -254,6 +262,38 @@
     {
       "method": "GET",
       "path": "leave/summary"
+    },
+    {
+      "method": "GET",
+      "path": "leave-requests"
+    },
+    {
+      "method": "POST",
+      "path": "leave-requests"
+    },
+    {
+      "method": "POST",
+      "path": "leave-requests/preview"
+    },
+    {
+      "method": "GET",
+      "path": "leave-requests/{id}"
+    },
+    {
+      "method": "PATCH",
+      "path": "leave-requests/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "leave-requests/{id}/transition"
+    },
+    {
+      "method": "POST",
+      "path": "leave-requests/{id}/cancellation-review"
+    },
+    {
+      "method": "POST",
+      "path": "leave-requests/{id}/approve"
     },
     {
       "method": "POST",
@@ -386,6 +426,30 @@
     {
       "method": "GET",
       "path": "commerce/reorder-policies"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/sales-service-products"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-service-products"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/posting-setup"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/posting-setup"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/sales-goods-posting-setup"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-goods-posting-setup"
     },
     {
       "method": "POST",
@@ -522,6 +586,58 @@
     {
       "method": "POST",
       "path": "media-publications/{id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "iam/roles"
+    },
+    {
+      "method": "POST",
+      "path": "iam/reviews/{id}/decide"
+    },
+    {
+      "method": "POST",
+      "path": "iam/access-reviews"
+    },
+    {
+      "method": "POST",
+      "path": "iam/access-reviews/{id}/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "iam/access-review-items/{id}/decide"
+    },
+    {
+      "method": "POST",
+      "path": "iam/user-management/preview"
+    },
+    {
+      "method": "POST",
+      "path": "iam/user-management/save"
+    },
+    {
+      "method": "POST",
+      "path": "iam/user-management/reviews/{id}/decide"
+    },
+    {
+      "method": "POST",
+      "path": "iam/people-relationships/preview"
+    },
+    {
+      "method": "POST",
+      "path": "iam/people-relationships/apply"
+    },
+    {
+      "method": "POST",
+      "path": "iam/people-access/preview"
+    },
+    {
+      "method": "POST",
+      "path": "iam/people-access/apply"
+    },
+    {
+      "method": "POST",
+      "path": "attachment-sets/{setId}/sanitization-attestation"
     }
   ],
   "platform": [
