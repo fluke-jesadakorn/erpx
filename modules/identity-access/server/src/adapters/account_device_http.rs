@@ -120,11 +120,26 @@ async fn remove(State(service): State<Arc<AccountAuthentication>>, request: Requ
         let input: DeviceSelectionInput = json(request).await?;
         let handle = input.handle.clone();
         let before = service.devices(&proof).await?;
+        // Retained oracle (`deviceSessionSelected(..., false)`): no device
+        // row resolves as selected, so an absent device determination
+        // (empty, uninitialized snapshot) counts the removed account as
+        // active when the presented active cookie is its own saved token.
+        // A resolved snapshot governs through its `current` flags instead.
+        let absent_device = !before.initialized && before.accounts.is_empty();
+        let presented_active = proof.active.as_ref().is_some_and(|active| {
+            proof
+                .saved
+                .iter()
+                .any(|(saved_handle, secret)| {
+                    saved_handle == &handle && secret.expose() == active.expose()
+                })
+        });
         let was_active = before.revision == input.revision.get()
-            && before
+            && (before
                 .accounts
                 .iter()
-                .any(|account| account.handle == handle && account.current);
+                .any(|account| account.handle == handle && account.current)
+                || (absent_device && presented_active));
         let removed = service
             .remove(&proof, input.handle, input.revision.get())
             .await?;
@@ -701,6 +716,81 @@ mod tests {
                 .header("content-type", "application/json")
                 .header("cookie", &cookie)
                 .body(Body::from(body_input))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            cookies(&headers),
+            vec![format!(
+                "__Secure-erpx-account.session_token_multi-{HANDLE}=; \
+                 Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+            )]
+        );
+    }
+
+    // Retained oracle (`deviceSessionSelected(..., false)` in
+    // product-sso-store): no device row resolves as selected. At this HTTP
+    // layer an absent device determination (empty, uninitialized snapshot)
+    // therefore clears the Account cookie when the presented active cookie
+    // is the removed account's own saved token.
+    #[tokio::test]
+    async fn account_device_remove_absent_device_row_clears_active_cookie() {
+        let absent_router = router(ParityRepository {
+            listed: DeviceAccounts::empty(),
+            initialized: ParityRepository::listed(),
+            removed: ParityRepository::empty(true, 2),
+        });
+        let cookie = format!(
+            "__Secure-erpx-account.session_token={TOKEN}; \
+             __Secure-erpx-account.session_token_multi-{HANDLE}={TOKEN}"
+        );
+        let (status, body, headers) = send(
+            &absent_router,
+            request("DELETE", "/api/v1/account/device-accounts")
+                .header("origin", ACME_ORIGIN)
+                .header("content-type", "application/json")
+                .header("cookie", &cookie)
+                .body(Body::from(format!(
+                    "{{\"handle\":\"{HANDLE}\",\"revision\":0}}"
+                )))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            "{\"data\":{\"initialized\":true,\"revision\":2,\"maximum\":5,\"accounts\":[]}}"
+        );
+        assert_eq!(
+            cookies(&headers),
+            vec![
+                format!(
+                    "__Secure-erpx-account.session_token_multi-{HANDLE}=; \
+                     Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+                ),
+                "__Secure-erpx-account.session_token=; \
+                 Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+                    .to_owned(),
+            ]
+        );
+
+        // Absent device row must not sign out a different presented active
+        // account when the removed handle is inactive.
+        let other_active = "b".repeat(64);
+        let inactive_cookie = format!(
+            "__Secure-erpx-account.session_token={other_active}; \
+             __Secure-erpx-account.session_token_multi-{HANDLE}={TOKEN}"
+        );
+        let (status, _, headers) = send(
+            &absent_router,
+            request("DELETE", "/api/v1/account/device-accounts")
+                .header("origin", ACME_ORIGIN)
+                .header("content-type", "application/json")
+                .header("cookie", &inactive_cookie)
+                .body(Body::from(format!(
+                    "{{\"handle\":\"{HANDLE}\",\"revision\":0}}"
+                )))
                 .unwrap(),
         )
         .await;
