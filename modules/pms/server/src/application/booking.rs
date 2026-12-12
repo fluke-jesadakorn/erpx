@@ -15,8 +15,7 @@ use crate::domain::booking::{
     booking_link_token, booking_mail_payload, booking_public_url, booking_summary,
     booking_token_hash, delivery_failure_outcome, encode_uri_component, link_expired,
     mail_lease_deadline, normalize_recovery_email, rate_limit_bucket, rate_limit_exceeded,
-    rate_limited, record_invalid,
-    sign_booking_change_value, sign_booking_value,
+    rate_limited, record_invalid, sign_booking_change_value, sign_booking_value,
     split_booking_link, stale_rate_limit_bucket, validate_presented_token,
 };
 use crate::domain::import_simulate::{
@@ -627,9 +626,7 @@ pub trait PmsPublicBookingRepository: PmsBookingMailRepository {
 
     /// The retained `bookingCatalog` read: published hotels and the
     /// approved publication ids referenced by their booking images.
-    fn load_public_catalog<'a>(
-        &'a mut self,
-    ) -> PmsBoardFuture<'a, PmsBookingCatalog, Self::Error>;
+    fn load_public_catalog<'a>(&'a mut self) -> PmsBoardFuture<'a, PmsBookingCatalog, Self::Error>;
 
     /// Replay probe: the committed receipt for this exact request key.
     fn read_receipt<'a>(
@@ -1433,8 +1430,7 @@ fn valid_date(value: &str) -> bool {
 }
 
 fn b64url_encode(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let first = chunk[0];
@@ -1966,7 +1962,13 @@ where
     let attempt_token = booking_link_token(&config.secret, PmsBookingLinkKind::Payment, attempt_id);
     if row.status != "payment_pending" || row.expires_at <= now {
         let status = booking_payment_status(
-            repository, reader, cipher, guard, config, &attempt_token, now,
+            repository,
+            reader,
+            cipher,
+            guard,
+            config,
+            &attempt_token,
+            now,
         )
         .await?;
         let mut summary = status.summary;
@@ -2137,7 +2139,14 @@ where
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             return booking_checkout(
-                repository, stripe, reader, cipher, guard, config, &attempt_id, management,
+                repository,
+                stripe,
+                reader,
+                cipher,
+                guard,
+                config,
+                &attempt_id,
+                management,
                 now,
             )
             .await;
@@ -2546,8 +2555,15 @@ where
     let cutover = project_cutover_facts(&property, &property.company_id)
         .map_err(R::Error::from)?
         .ok_or_else(|| R::Error::from(not_found()))?;
-    let quote = trial_quote(&property, &cutover, &initial_records, &lines, now, "public-quote")
-        .map_err(R::Error::from)?;
+    let quote = trial_quote(
+        &property,
+        &cutover,
+        &initial_records,
+        &lines,
+        now,
+        "public-quote",
+    )
+    .map_err(R::Error::from)?;
     let payload = serde_json::to_string(&serde_json::json!({
         "quote": quote.clone(),
         "expires": now.saturating_add(PUBLIC_BOOKING_QUOTE_TTL_MS),
@@ -2609,10 +2625,7 @@ fn trial_quote(
         .iter()
         .filter(|record| {
             record.kind == "stay"
-                && record
-                    .data
-                    .get("reservationId")
-                    .and_then(Value::as_str)
+                && record.data.get("reservationId").and_then(Value::as_str)
                     == Some(reservation_id.as_str())
         })
         .collect();
@@ -2680,7 +2693,12 @@ fn trial_quote(
         object.insert("adults".into(), Value::from(line.adults));
         object.insert(
             "childAges".into(),
-            Value::Array(line.child_ages.iter().map(|age| Value::from(*age)).collect()),
+            Value::Array(
+                line.child_ages
+                    .iter()
+                    .map(|age| Value::from(*age))
+                    .collect(),
+            ),
         );
         object.insert("quantity".into(), Value::from(line.quantity));
         object.insert("roomName".into(), Value::String(room_name));
@@ -2719,7 +2737,12 @@ fn trial_quote(
     let earliest_policy = rendered_lines
         .iter()
         .filter_map(|line| line.get("policy"))
-        .min_by_key(|policy| policy.get("deadline").and_then(Value::as_i64).unwrap_or(i64::MAX))
+        .min_by_key(|policy| {
+            policy
+                .get("deadline")
+                .and_then(Value::as_i64)
+                .unwrap_or(i64::MAX)
+        })
         .cloned();
     let mut quote_object = serde_json::Map::new();
     quote_object.insert("propertyId".into(), Value::String(property.id.clone()));
@@ -2938,7 +2961,11 @@ where
             let cutover = project_cutover_facts(&property, &property.company_id)
                 .map_err(R::Error::from)?
                 .ok_or_else(|| R::Error::from(not_found()))?;
-            for rate in snapshot.records.iter().filter(|record| record.kind == "rate") {
+            for rate in snapshot
+                .records
+                .iter()
+                .filter(|record| record.kind == "rate")
+            {
                 if rate.data.get("market").and_then(Value::as_str) != Some("public")
                     || !rate_ids.contains(&rate.id)
                 {
@@ -3000,7 +3027,9 @@ fn settlement_conflict(code: &'static str, message: &'static str) -> BusinessErr
 }
 
 fn settle_money(data: &Value, key: &str) -> Result<i64, BusinessError> {
-    data.get(key).and_then(Value::as_i64).ok_or_else(record_invalid)
+    data.get(key)
+        .and_then(Value::as_i64)
+        .ok_or_else(record_invalid)
 }
 
 fn settle_money_or_zero(data: &Value, key: &str) -> i64 {
@@ -3154,10 +3183,7 @@ fn available_advance_sources(records: &[PmsRecord], guest_account_id: &str) -> V
                 .get("refundPocket")
                 .and_then(Value::as_str)
                 .or_else(|| {
-                    let original = entry
-                        .data
-                        .get("originalId")
-                        .and_then(Value::as_str)?;
+                    let original = entry.data.get("originalId").and_then(Value::as_str)?;
                     records
                         .iter()
                         .find(|record| record.kind == "refund" && record.id == original)
@@ -3319,8 +3345,7 @@ fn apply_stripe_receipt(
     }
     let pending_refund = records.iter().any(|record| {
         record.kind == "refund"
-            && record.data.get("guestAccountId").and_then(Value::as_str)
-                == Some(guest_account_id)
+            && record.data.get("guestAccountId").and_then(Value::as_str) == Some(guest_account_id)
             && matches!(
                 record.data.get("state").and_then(Value::as_str),
                 Some("requested" | "approved")
@@ -3806,14 +3831,8 @@ fn settle_check_capacity(
     now: i64,
 ) -> Result<(), BusinessError> {
     for date in settle_dates(from, to)? {
-        let allowance = settle_stay_group_allowance(
-            records,
-            exclude_stay,
-            type_id,
-            &date,
-            business_date,
-            now,
-        );
+        let allowance =
+            settle_stay_group_allowance(records, exclude_stay, type_id, &date, business_date, now);
         if allowance == Some(0) {
             return Err(BusinessError::new(
                 FailureKind::Conflict,
@@ -4018,9 +4037,9 @@ where
             available_advance_sources(records, &guest_account_id)
                 .into_iter()
                 .filter(|(entry_id, _)| !online_ids.contains(entry_id))
-                .map(|(entry_id, amount)| {
-                    serde_json::json!({"entryId": entry_id, "amount": amount})
-                })
+                .map(
+                    |(entry_id, amount)| serde_json::json!({"entryId": entry_id, "amount": amount}),
+                )
                 .collect(),
         );
         if current != *manual {
@@ -4044,9 +4063,7 @@ fn settle_apply_stay_replace(
     night_prices: &[Value],
     now: i64,
 ) -> Result<(), BusinessError> {
-    if settle_data_str(&settle_record_ref(records, "stay", stay_id)?.data, "state")
-        != "reserved"
-    {
+    if settle_data_str(&settle_record_ref(records, "stay", stay_id)?.data, "state") != "reserved" {
         return Err(settlement_conflict(
             "PMS_ALREADY_CHECKED_IN",
             "Only future stays can be changed online",
@@ -4067,7 +4084,9 @@ fn settle_apply_stay_replace(
     let expected = settle_dates(arrival, departure)?;
     let mut actual: Vec<&str> = Vec::with_capacity(night_prices.len());
     for night in night_prices {
-        if settle_money(night, "net")? + settle_money(night, "service")? + settle_money(night, "tax")?
+        if settle_money(night, "net")?
+            + settle_money(night, "service")?
+            + settle_money(night, "tax")?
             != settle_money(night, "total")?
         {
             return Err(settlement_conflict(
@@ -4185,8 +4204,7 @@ fn settle_no_pending_refund(
     let account = settle_record_ref(records, "guest_account", guest_account_id)?;
     let pending = records.iter().any(|record| {
         record.kind == "refund"
-            && record.data.get("guestAccountId").and_then(Value::as_str)
-                == Some(guest_account_id)
+            && record.data.get("guestAccountId").and_then(Value::as_str) == Some(guest_account_id)
             && matches!(
                 record.data.get("state").and_then(Value::as_str),
                 Some("requested" | "approved")
@@ -4204,10 +4222,7 @@ fn settle_no_pending_refund(
     Ok(())
 }
 
-fn settle_open_account(
-    records: &[PmsRecord],
-    guest_account_id: &str,
-) -> Result<(), BusinessError> {
+fn settle_open_account(records: &[PmsRecord], guest_account_id: &str) -> Result<(), BusinessError> {
     let account = settle_record_ref(records, "guest_account", guest_account_id)?;
     if !matches!(
         account.data.get("state").and_then(Value::as_str),
@@ -4477,10 +4492,7 @@ where
                 fee,
                 &reference,
                 &public_booking_id(id_seed, &format!("cancellation-fee-entry-{index}")),
-                &public_booking_id(
-                    id_seed,
-                    &format!("cancellation-fee-allocate-entry-{index}"),
-                ),
+                &public_booking_id(id_seed, &format!("cancellation-fee-allocate-entry-{index}")),
                 "guest:self-service",
                 now,
             )
@@ -4515,7 +4527,10 @@ where
     }
     for item in items {
         let stay_id = change_proposal_stay_id(item).map_err(R::Error::from)?;
-        let manual_refund = item.get("manualRefund").and_then(Value::as_i64).unwrap_or(0);
+        let manual_refund = item
+            .get("manualRefund")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         let mut refund = item.get("refund").and_then(Value::as_i64).unwrap_or(0) - manual_refund;
         if refund != 0 {
             let guest_account_id = settle_record_ref(records, "stay", stay_id)
@@ -4561,7 +4576,10 @@ where
         }
     }
     for (index, item) in items.iter().enumerate() {
-        let manual_refund = item.get("manualRefund").and_then(Value::as_i64).unwrap_or(0);
+        let manual_refund = item
+            .get("manualRefund")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         if manual_refund != 0 {
             let stay_id = change_proposal_stay_id(item).map_err(R::Error::from)?;
             let guest_account_id = settle_record_ref(records, "stay", stay_id)
@@ -4664,20 +4682,18 @@ where
         .await?
         .ok_or_else(|| R::Error::from(change_missing()))?;
     let property = snapshot.property.clone();
-    let config_value: Value =
-        serde_json::from_str(&property.config_json).map_err(|_| invalid())?;
+    let config_value: Value = serde_json::from_str(&property.config_json).map_err(|_| invalid())?;
     let initial = snapshot.records.clone();
     let mut records = snapshot.records.clone();
     settle_release_holds(&mut records, &change_row.id, now);
-    let proposal: Value =
-        serde_json::from_str(&change_row.proposal_json).map_err(|_| invalid())?;
+    let proposal: Value = serde_json::from_str(&change_row.proposal_json).map_err(|_| invalid())?;
     let succeeded_at = provider_succeeded_at.unwrap_or(now);
-    let reservation_version =
-        settle_record_ref(&records, "reservation", &current.reservation_id)
-            .map_err(R::Error::from)?
-            .version;
-    let mut valid =
-        paid && succeeded_at < current.expires_at && reservation_version == change_row.reservation_version;
+    let reservation_version = settle_record_ref(&records, "reservation", &current.reservation_id)
+        .map_err(R::Error::from)?
+        .version;
+    let mut valid = paid
+        && succeeded_at < current.expires_at
+        && reservation_version == change_row.reservation_version;
     if valid {
         let items = proposal
             .get("items")
@@ -4744,9 +4760,11 @@ where
                     .and_then(Value::as_array)
                     .ok_or_else(&invalid)?;
                 for night in nights {
-                    let date = night.get("date").and_then(Value::as_str).ok_or_else(&invalid)?;
-                    if settle_available_on(&trial, type_id, date, &property.business_date, now)
-                        < 0
+                    let date = night
+                        .get("date")
+                        .and_then(Value::as_str)
+                        .ok_or_else(&invalid)?;
+                    if settle_available_on(&trial, type_id, date, &property.business_date, now) < 0
                     {
                         available = false;
                         break 'nights;
@@ -4779,9 +4797,7 @@ where
                 .get("amount")
                 .and_then(Value::as_i64)
                 .ok_or_else(&invalid)?;
-            allocated_total = allocated_total
-                .checked_add(amount)
-                .ok_or_else(&invalid)?;
+            allocated_total = allocated_total.checked_add(amount).ok_or_else(&invalid)?;
             parsed.push((stay_id, guest_account_id, amount));
         }
         if allocated_total != current.amount_minor {
@@ -4809,11 +4825,9 @@ where
                 now,
             )
             .map_err(R::Error::from)?;
-            let entry =
-                settle_record_mut(&mut records, "entry", &receipt_entry_id)
-                    .map_err(R::Error::from)?;
-            entry.data["sourceKey"] =
-                serde_json::json!(format!("online-payment:{}", current.id));
+            let entry = settle_record_mut(&mut records, "entry", &receipt_entry_id)
+                .map_err(R::Error::from)?;
+            entry.data["sourceKey"] = serde_json::json!(format!("online-payment:{}", current.id));
             entry.data["providerPaymentOffset"] = serde_json::json!(offset);
             offset += *amount;
             entry_ids.push(receipt_entry_id);
@@ -4930,13 +4944,7 @@ where
         ("expired", None, None)
     };
     repository
-        .mark_payment_settled_out(
-            &current.id,
-            status,
-            refund_state,
-            refund_requested_at,
-            now,
-        )
+        .mark_payment_settled_out(&current.id, status, refund_state, refund_requested_at, now)
         .await?;
     Ok(PmsBookingSettlementOutcome {
         status: status.to_owned(),
@@ -5087,14 +5095,13 @@ where
     }
 
     let property = snapshot.property.clone();
-    let config_value: Value =
-        serde_json::from_str(&property.config_json).map_err(|_| R::Error::from(record_invalid()))?;
+    let config_value: Value = serde_json::from_str(&property.config_json)
+        .map_err(|_| R::Error::from(record_invalid()))?;
     let initial = snapshot.records.clone();
     let mut records = snapshot.records.clone();
     let reservation_state = {
-        let reservation =
-            settle_record_ref(&records, "reservation", &current.reservation_id)
-                .map_err(R::Error::from)?;
+        let reservation = settle_record_ref(&records, "reservation", &current.reservation_id)
+            .map_err(R::Error::from)?;
         reservation
             .data
             .get("state")
@@ -5184,12 +5191,9 @@ where
             )));
         }
         {
-            let reservation = settle_record_mut(
-                &mut records,
-                "reservation",
-                &current.reservation_id,
-            )
-            .map_err(R::Error::from)?;
+            let reservation =
+                settle_record_mut(&mut records, "reservation", &current.reservation_id)
+                    .map_err(R::Error::from)?;
             let mut history = reservation
                 .data
                 .get("history")
@@ -5224,11 +5228,9 @@ where
                 now,
             )
             .map_err(R::Error::from)?;
-            let entry =
-                settle_record_mut(&mut records, "entry", &receipt_entry_id)
-                    .map_err(R::Error::from)?;
-            entry.data["sourceKey"] =
-                serde_json::json!(format!("online-payment:{}", current.id));
+            let entry = settle_record_mut(&mut records, "entry", &receipt_entry_id)
+                .map_err(R::Error::from)?;
+            entry.data["sourceKey"] = serde_json::json!(format!("online-payment:{}", current.id));
             entry.data["providerPaymentOffset"] = serde_json::json!(offset);
             offset += *amount;
             entry_ids.push(receipt_entry_id);
@@ -5339,13 +5341,7 @@ where
         ("expired", None, None)
     };
     repository
-        .mark_payment_settled_out(
-            &current.id,
-            status,
-            refund_state,
-            refund_requested_at,
-            now,
-        )
+        .mark_payment_settled_out(&current.id, status, refund_state, refund_requested_at, now)
         .await?;
     Ok(PmsBookingSettlementOutcome {
         status: status.to_owned(),
@@ -5396,20 +5392,24 @@ where
         .read_payment(id)
         .await?
         .ok_or_else(|| R::Error::from(payment_not_found()))?;
-    guard.require_history(&row.property_id).await.map_err(R::Error::from)?;
+    guard
+        .require_history(&row.property_id)
+        .await
+        .map_err(R::Error::from)?;
     reconcile_booking_payment(repository, stripe, cipher, config, &row.id, now).await?;
     let row = repository
         .read_payment(&row.id)
         .await?
         .ok_or_else(|| R::Error::from(payment_not_found()))?;
-    let summary = booking_management_summary(repository, &row.property_id, &row.reservation_id, now).await?;
+    let summary =
+        booking_management_summary(repository, &row.property_id, &row.reservation_id, now).await?;
     let management_token = match repository
         .read_attempt_receipt_response(&row.reservation_id, &row.id)
         .await?
     {
         Some(response_json) => {
-            let response: Value =
-                serde_json::from_str(&response_json).map_err(|_| R::Error::from(record_invalid()))?;
+            let response: Value = serde_json::from_str(&response_json)
+                .map_err(|_| R::Error::from(record_invalid()))?;
             response
                 .get("managementToken")
                 .and_then(Value::as_str)
@@ -5472,7 +5472,9 @@ where
     let mut report = PmsBookingPaymentDrainReport::default();
     for payment_id in &due {
         let outcome =
-            match reconcile_booking_payment(repository, stripe, cipher, config, payment_id, now).await {
+            match reconcile_booking_payment(repository, stripe, cipher, config, payment_id, now)
+                .await
+            {
                 Ok(_) => repository.mark_payment_drained(payment_id, now).await,
                 Err(error) => Err(error),
             };
@@ -5625,7 +5627,12 @@ fn parse_change_room(room: &Value) -> Result<(ReservationLineInput, Value), Busi
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(values)) if values.len() <= 20 => values
             .iter()
-            .map(|value| value.as_i64().filter(|age| (0..=17).contains(age)).ok_or_else(change_input))
+            .map(|value| {
+                value
+                    .as_i64()
+                    .filter(|age| (0..=17).contains(age))
+                    .ok_or_else(change_input)
+            })
             .collect::<Result<Vec<_>, _>>()?,
         _ => return Err(change_input()),
     };
@@ -5778,10 +5785,10 @@ where
         _ => return Err(invalid()),
     };
     let items_in = parse_change_items(raw).map_err(R::Error::from)?;
-    let (snapshot, reservation_id) = authorize_change_booking(repository, guard, token, now).await?;
+    let (snapshot, reservation_id) =
+        authorize_change_booking(repository, guard, token, now).await?;
     let property = snapshot.property.clone();
-    let config_value: Value =
-        serde_json::from_str(&property.config_json).map_err(|_| invalid())?;
+    let config_value: Value = serde_json::from_str(&property.config_json).map_err(|_| invalid())?;
     let mut trial = snapshot.records.clone();
     for item in &items_in {
         settle_change_eligible(
@@ -5793,7 +5800,8 @@ where
             false,
         )
         .map_err(R::Error::from)?;
-        let stay = settle_record_ref(&snapshot.records, "stay", &item.stay_id).map_err(R::Error::from)?;
+        let stay =
+            settle_record_ref(&snapshot.records, "stay", &item.stay_id).map_err(R::Error::from)?;
         if stay.data.get("reservationId").and_then(Value::as_str) != Some(reservation_id.as_str()) {
             return Err(R::Error::from(BusinessError::new(
                 FailureKind::NotFound,
@@ -5814,7 +5822,8 @@ where
     let mut total_refund: i64 = 0;
     let mut total_fee: i64 = 0;
     for item in &items_in {
-        let stay = settle_record_ref(&snapshot.records, "stay", &item.stay_id).map_err(R::Error::from)?;
+        let stay =
+            settle_record_ref(&snapshot.records, "stay", &item.stay_id).map_err(R::Error::from)?;
         let mut old_total: i64 = 0;
         for price in stay
             .data
@@ -5823,7 +5832,12 @@ where
             .ok_or_else(&invalid)?
         {
             old_total = old_total
-                .checked_add(price.get("total").and_then(Value::as_i64).ok_or_else(&invalid)?)
+                .checked_add(
+                    price
+                        .get("total")
+                        .and_then(Value::as_i64)
+                        .ok_or_else(&invalid)?,
+                )
                 .ok_or_else(&invalid)?;
         }
         let sources = repository.read_online_refund_sources(&item.stay_id).await?;
@@ -5836,7 +5850,10 @@ where
         let mut quote: Option<Value> = None;
         let mut room_value: Option<Value> = None;
         if change {
-            let room_raw = item.room.as_ref().ok_or_else(|| R::Error::from(change_input()))?;
+            let room_raw = item
+                .room
+                .as_ref()
+                .ok_or_else(|| R::Error::from(change_input()))?;
             let (line, rendered_room) = parse_change_room(room_raw).map_err(R::Error::from)?;
             let rate = settle_record_ref(&snapshot.records, "rate", &line.rate_id)
                 .map_err(R::Error::from)?;
@@ -5844,7 +5861,10 @@ where
                 .get("booking")
                 .and_then(|booking| booking.get("rateIds"))
                 .and_then(Value::as_array)
-                .is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(line.rate_id.as_str())))
+                .is_some_and(|ids| {
+                    ids.iter()
+                        .any(|id| id.as_str() == Some(line.rate_id.as_str()))
+                })
                 && rate.data.get("market").and_then(Value::as_str) == Some("public");
             let today = change_today(&config_value, now).map_err(R::Error::from)?;
             if line.quantity != 1 || line.arrival < today || !authorized {
@@ -5927,7 +5947,11 @@ where
         } else {
             (fee - retained).max(0)
         };
-        let due_now = if change { (online_target - retained).max(0) } else { 0 };
+        let due_now = if change {
+            (online_target - retained).max(0)
+        } else {
+            0
+        };
         let refund = (retained - online_target).max(0);
         total_due_now = total_due_now.checked_add(due_now).ok_or_else(&invalid)?;
         total_refund = total_refund.checked_add(refund).ok_or_else(&invalid)?;
@@ -6065,7 +6089,10 @@ where
             "Proposal belongs to another booking",
         )));
     }
-    if let Some(prior) = repository.read_booking_change_by_key(key, &reservation_id).await? {
+    if let Some(prior) = repository
+        .read_booking_change_by_key(key, &reservation_id)
+        .await?
+    {
         if prior.request_hash != digest {
             return Err(R::Error::from(BusinessError::new(
                 FailureKind::Conflict,
@@ -6080,7 +6107,15 @@ where
         };
         if let Some(attempt_id) = attempt_id {
             return booking_checkout(
-                repository, stripe, reader, cipher, guard, config, &attempt_id, None, now,
+                repository,
+                stripe,
+                reader,
+                cipher,
+                guard,
+                config,
+                &attempt_id,
+                None,
+                now,
             )
             .await;
         }
@@ -6103,10 +6138,9 @@ where
         .get("version")
         .and_then(Value::as_i64)
         .ok_or_else(&invalid)?;
-    let reservation_version =
-        settle_record_ref(&snapshot.records, "reservation", &reservation_id)
-            .map_err(R::Error::from)?
-            .version;
+    let reservation_version = settle_record_ref(&snapshot.records, "reservation", &reservation_id)
+        .map_err(R::Error::from)?
+        .version;
     if expires_at <= now || reservation_version != proposal_version {
         return Err(R::Error::from(BusinessError::new(
             FailureKind::Conflict,
@@ -6129,8 +6163,7 @@ where
         .expire_pending_booking_changes(&reservation_id, now)
         .await?;
     let property = snapshot.property.clone();
-    let config_value: Value =
-        serde_json::from_str(&property.config_json).map_err(|_| invalid())?;
+    let config_value: Value = serde_json::from_str(&property.config_json).map_err(|_| invalid())?;
     let items = proposal
         .get("items")
         .and_then(Value::as_array)
@@ -6197,7 +6230,10 @@ where
     let initial = snapshot.records.clone();
     let mut records = snapshot.records.clone();
     let attempt_expires_at = now.saturating_add(PUBLIC_BOOKING_ATTEMPT_TTL_MS);
-    let due_now = proposal.get("dueNow").and_then(Value::as_i64).ok_or_else(&invalid)?;
+    let due_now = proposal
+        .get("dueNow")
+        .and_then(Value::as_i64)
+        .ok_or_else(&invalid)?;
     repository
         .insert_booking_change(&PmsPublicBookingChangeInsert {
             id: key.to_owned(),
@@ -6206,7 +6242,12 @@ where
             request_hash: digest,
             reservation_version: proposal_version,
             proposal_json: proposal.to_string(),
-            state: if due_now != 0 { "payment_pending" } else { "applied" }.to_owned(),
+            state: if due_now != 0 {
+                "payment_pending"
+            } else {
+                "applied"
+            }
+            .to_owned(),
             expires_at: attempt_expires_at,
             created_at: now,
         })
@@ -6223,7 +6264,15 @@ where
             now,
         )
         .await?;
-        persist_settlement(repository, &property, &config_value, &initial, &records, now).await?;
+        persist_settlement(
+            repository,
+            &property,
+            &config_value,
+            &initial,
+            &records,
+            now,
+        )
+        .await?;
         queue_booking_mail(
             repository,
             cipher,
@@ -6253,8 +6302,7 @@ where
     }
     let connection = repository.read_pos_connection(&property.company_id).await?;
     let usable = connection.as_ref().is_some_and(|c| {
-        (c.card_enabled || c.promptpay_enabled)
-            && !(c.livemode && !stripe.live_enabled())
+        (c.card_enabled || c.promptpay_enabled) && !(c.livemode && !stripe.live_enabled())
     });
     let approved = config_value
         .get("onlineAccounting")
@@ -6319,9 +6367,7 @@ where
             continue;
         }
         let (type_id, date) = name.split_once('|').ok_or_else(&invalid)?;
-        let to = date_from_ordinal(
-            date_ordinal(date).ok_or_else(record_invalid)? + 1,
-        );
+        let to = date_from_ordinal(date_ordinal(date).ok_or_else(record_invalid)? + 1);
         records.push(PmsRecord {
             id: public_booking_id(key, &format!("hold-{type_id}-{date}")),
             kind: "block".to_owned(),
@@ -6436,7 +6482,15 @@ where
         )
         .await?;
     booking_checkout(
-        repository, stripe, reader, cipher, guard, config, &attempt_id, None, now,
+        repository,
+        stripe,
+        reader,
+        cipher,
+        guard,
+        config,
+        &attempt_id,
+        None,
+        now,
     )
     .await
 }
@@ -6468,7 +6522,8 @@ where
     C: PmsBookingMailCipher + ?Sized,
     G: PmsBookingPurchaseGuard + ?Sized,
 {
-    let (snapshot, reservation_id) = authorize_change_booking(repository, guard, token, now).await?;
+    let (snapshot, reservation_id) =
+        authorize_change_booking(repository, guard, token, now).await?;
     let property_id = snapshot.property.id.clone();
     let summary =
         booking_management_summary(repository, &property_id, &reservation_id, now).await?;
@@ -6713,11 +6768,7 @@ where
         documents,
         due_at_hotel,
         pending_change: pending.map(|p| PmsPendingChange {
-            attempt_token: booking_link_token(
-                &config.secret,
-                PmsBookingLinkKind::Payment,
-                &p.id,
-            ),
+            attempt_token: booking_link_token(&config.secret, PmsBookingLinkKind::Payment, &p.id),
             expires_at: p.expires_at,
         }),
     })
@@ -6841,8 +6892,7 @@ where
         )
         .await?
         .ok_or_else(|| R::Error::from(guest_document_not_found()))?;
-    let snapshot: Value =
-        serde_json::from_str(&row.snapshot_json).map_err(|_| record_invalid())?;
+    let snapshot: Value = serde_json::from_str(&row.snapshot_json).map_err(|_| record_invalid())?;
     let text = |path: &[&str]| -> Result<String, BusinessError> {
         let mut cur = &snapshot;
         for key in path {
@@ -6864,7 +6914,10 @@ where
         .ok_or_else(record_invalid)
         .map_err(R::Error::from)?
     {
-        let data = entry.get("data").ok_or_else(record_invalid).map_err(R::Error::from)?;
+        let data = entry
+            .get("data")
+            .ok_or_else(record_invalid)
+            .map_err(R::Error::from)?;
         let field = |key: &str| -> Result<String, BusinessError> {
             data.get(key)
                 .and_then(Value::as_str)
@@ -6872,7 +6925,9 @@ where
                 .ok_or_else(record_invalid)
         };
         let amount = |key: &str| -> Result<i64, BusinessError> {
-            data.get(key).and_then(Value::as_i64).ok_or_else(record_invalid)
+            data.get(key)
+                .and_then(Value::as_i64)
+                .ok_or_else(record_invalid)
         };
         entries.push(PmsGuestDocumentEntry {
             date: field("date").map_err(R::Error::from)?,
@@ -7406,7 +7461,11 @@ mod tests {
             &'a mut self,
             stay_id: &'a str,
         ) -> PmsBoardFuture<'a, Vec<PmsPublicBookingRefundSourceRow>, Self::Error> {
-            let rows = self.refund_sources.get(stay_id).cloned().unwrap_or_default();
+            let rows = self
+                .refund_sources
+                .get(stay_id)
+                .cloned()
+                .unwrap_or_default();
             Box::pin(async move { Ok(rows) })
         }
 
@@ -7421,8 +7480,11 @@ mod tests {
             _now: i64,
             _records: &'a mut [PmsRecord],
         ) -> PmsBoardFuture<'a, (), Self::Error> {
-            self.booking_refund_calls
-                .push((payment_id.to_owned(), stay_id.to_owned(), amount_minor));
+            self.booking_refund_calls.push((
+                payment_id.to_owned(),
+                stay_id.to_owned(),
+                amount_minor,
+            ));
             Box::pin(async { Ok(()) })
         }
 
@@ -7496,8 +7558,7 @@ mod tests {
                     receipt.reservation_id == reservation_id
                         && receipt.response_json.as_deref().is_some_and(|body| {
                             serde_json::from_str::<Value>(body).is_ok_and(|value| {
-                                value.get("attemptId").and_then(Value::as_str)
-                                    == Some(attempt_id)
+                                value.get("attemptId").and_then(Value::as_str) == Some(attempt_id)
                             })
                         })
                 })
@@ -7544,11 +7605,13 @@ mod tests {
         ) -> PmsBoardFuture<'a, PmsBookingPurchaseFlags, Self::Error> {
             let flags = self.flags;
             Box::pin(async move {
-                flags.ok_or_else(|| BusinessError::new(
-                    FailureKind::Unavailable,
-                    "PMS_BOOKING_MANAGE_UNAVAILABLE",
-                    "Booking management reads are unavailable.",
-                ))
+                flags.ok_or_else(|| {
+                    BusinessError::new(
+                        FailureKind::Unavailable,
+                        "PMS_BOOKING_MANAGE_UNAVAILABLE",
+                        "Booking management reads are unavailable.",
+                    )
+                })
             })
         }
 
@@ -7724,10 +7787,7 @@ mod tests {
             checkout_id: &'a str,
             _payment_id: &'a str,
         ) -> PmsBoardFuture<'a, (), BusinessError> {
-            self.expired
-                .lock()
-                .unwrap()
-                .push(checkout_id.to_owned());
+            self.expired.lock().unwrap().push(checkout_id.to_owned());
             Box::pin(async { Ok(()) })
         }
 
@@ -8675,8 +8735,7 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert!(result[0].offers.is_empty());
 
-        let bad =
-            json!({"arrival": "2026-11-11", "departure": "2026-11-11", "adults": 2});
+        let bad = json!({"arrival": "2026-11-11", "departure": "2026-11-11", "adults": 2});
         assert_eq!(
             public_offers(&mut repository, &bad, None, now)
                 .await
@@ -8799,10 +8858,7 @@ mod tests {
 
         let reservation = settled_record(&repository, "reservation", "reservation-1");
         assert_eq!(reservation.data["state"], "confirmed");
-        assert_eq!(
-            reservation.data["history"][0]["actor"],
-            "system:stripe"
-        );
+        assert_eq!(reservation.data["history"][0]["actor"], "system:stripe");
 
         let receipt = repository
             .snapshot
@@ -8811,8 +8867,7 @@ mod tests {
             .records
             .iter()
             .find(|record| {
-                record.kind == "entry"
-                    && record.data["description"] == "PromptPay room payment"
+                record.kind == "entry" && record.data["description"] == "PromptPay room payment"
             })
             .unwrap();
         assert_eq!(receipt.data["total"], 1_000);
@@ -8825,8 +8880,7 @@ mod tests {
             .records
             .iter()
             .find(|record| {
-                record.kind == "entry"
-                    && record.data["description"] == "Allocate advance payment"
+                record.kind == "entry" && record.data["description"] == "Allocate advance payment"
             })
             .unwrap();
         assert_eq!(allocation_entry.data["total"], 1_000);
@@ -8844,9 +8898,7 @@ mod tests {
         assert_eq!(repository.allocations[0].entry_id, receipt.id);
         assert_eq!(repository.allocations[0].amount_minor, 1_000);
         assert_eq!(repository.intent_writes.len(), 1);
-        assert_eq!(
-            repository.payments["attempt-1"].status, "confirmed"
-        );
+        assert_eq!(repository.payments["attempt-1"].status, "confirmed");
         assert_eq!(repository.emails.len(), 1);
     }
 
@@ -8920,8 +8972,7 @@ mod tests {
             .records
             .iter()
             .find(|record| {
-                record.kind == "entry"
-                    && record.data["description"] == "payment.unallocated"
+                record.kind == "entry" && record.data["description"] == "payment.unallocated"
             })
             .unwrap();
         assert_eq!(unallocated.data["total"], 1_000);
@@ -8940,16 +8991,14 @@ mod tests {
     async fn payment_status_verifies_token_and_reads_receipt() {
         let now = public_now();
         let mut repository = settlement_repo(now + 3_600_000);
-        repository.payments.get_mut("attempt-1").unwrap().status =
-            "confirmed".to_owned();
+        repository.payments.get_mut("attempt-1").unwrap().status = "confirmed".to_owned();
         repository.receipts.insert(
             "key-1".into(),
             PmsPublicBookingReceipt {
                 body_hash: "hash".into(),
                 reservation_id: "reservation-1".into(),
                 response_json: Some(
-                    json!({"attemptId": "attempt-1", "managementToken": "mgmt-1"})
-                        .to_string(),
+                    json!({"attemptId": "attempt-1", "managementToken": "mgmt-1"}).to_string(),
                 ),
             },
         );
@@ -9133,19 +9182,11 @@ mod tests {
         assert_eq!(repository.drained_ok, vec![("attempt-1".to_owned(), now)]);
         assert_eq!(
             repository.payment_drain_failed,
-            vec![(
-                "attempt-2".to_owned(),
-                "PMS_REFUND_EXAMPLE".to_owned(),
-                now
-            )]
+            vec![("attempt-2".to_owned(), "PMS_REFUND_EXAMPLE".to_owned(), now)]
         );
         assert_eq!(
             repository.refund_drain_failed,
-            vec![(
-                "attempt-2".to_owned(),
-                "PMS_REFUND_EXAMPLE".to_owned(),
-                now
-            )]
+            vec![("attempt-2".to_owned(), "PMS_REFUND_EXAMPLE".to_owned(), now)]
         );
     }
 
@@ -9181,7 +9222,10 @@ mod tests {
     fn drain_failure_text_truncates_to_one_hundred_chars() {
         let long = "P".repeat(150);
         assert_eq!(drain_failure_text(&long).chars().count(), 100);
-        assert_eq!(drain_failure_text("PMS_PAYMENT_MISMATCH"), "PMS_PAYMENT_MISMATCH");
+        assert_eq!(
+            drain_failure_text("PMS_PAYMENT_MISMATCH"),
+            "PMS_PAYMENT_MISMATCH"
+        );
     }
 
     fn change_proposal() -> Value {
@@ -9213,7 +9257,8 @@ mod tests {
                 .unwrap();
             reservation.version = 7;
             reservation.data["state"] = json!("confirmed");
-            reservation.data["bookingPolicy"] = json!({"deadline": 9_000_000_000_000i64, "collection": {"changesAllowed": true}});
+            reservation.data["bookingPolicy"] =
+                json!({"deadline": 9_000_000_000_000i64, "collection": {"changesAllowed": true}});
             let account = snapshot
                 .records
                 .iter_mut()
@@ -9226,11 +9271,7 @@ mod tests {
                 json!({"bookingChangeId": "change-1", "state": "active", "kind": "group", "typeId": "type-1", "roomId": "", "from": "2026-11-12", "to": "2026-11-13", "quantity": 1, "releaseDate": "2027-11-04", "pickedStayIds": [], "groupPickupClaims": []}),
             ));
         }
-        repository
-            .payments
-            .get_mut("attempt-1")
-            .unwrap()
-            .purpose = "change".to_owned();
+        repository.payments.get_mut("attempt-1").unwrap().purpose = "change".to_owned();
         repository.changes.insert(
             "attempt-1".into(),
             PmsPublicBookingChangeRow {
@@ -9364,8 +9405,7 @@ mod tests {
             .records
             .iter()
             .find(|record| {
-                record.kind == "entry"
-                    && record.data["description"] == "payment.unallocated"
+                record.kind == "entry" && record.data["description"] == "payment.unallocated"
             })
             .unwrap();
         assert_eq!(unallocated.data["total"], 1_000);
@@ -9594,6 +9634,30 @@ mod tests {
         assert_eq!(settled_stay(&repository).data["state"], "cancelled");
         assert_eq!(repository.inserted_changes.len(), 1);
         assert_eq!(repository.inserted_changes[0].state, "applied");
+        assert_eq!(repository.emails.len(), 1);
+        assert!(matches!(
+            repository.emails[0].kind,
+            PmsBookingMailKind::Cancellation
+        ));
+        // Idempotent: a second cancel returns the cancelled summary and
+        // writes no further change or mail.
+        let emails = repository.emails.len();
+        let repeated = cancel_public_reservation(
+            &mut repository,
+            &stripe,
+            &UnavailablePmsBookingStripeReader,
+            &ReverseCipher,
+            &FakeGuard(None),
+            &config(),
+            "acme",
+            CHANGE_TOKEN,
+            now,
+        )
+        .await
+        .unwrap();
+        assert_eq!(repeated.summary.state, "cancelled");
+        assert_eq!(repository.emails.len(), emails);
+        assert_eq!(repository.inserted_changes.len(), 1);
     }
 
     #[tokio::test]
@@ -9683,7 +9747,10 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(replay.attempt_token.as_deref(), Some(attempt_token.as_str()));
+        assert_eq!(
+            replay.attempt_token.as_deref(),
+            Some(attempt_token.as_str())
+        );
         assert_eq!(repository.inserted_changes.len(), 1);
         assert_eq!(repository.inserted_change_payments.len(), 1);
         assert_eq!(stripe.calls.lock().unwrap().len(), 1);
@@ -9762,7 +9829,11 @@ mod tests {
         // Tampered signature.
         let mut forged = quoted.token.clone();
         forged.pop();
-        forged.push(if quoted.token.ends_with('A') { 'B' } else { 'A' });
+        forged.push(if quoted.token.ends_with('A') {
+            'B'
+        } else {
+            'A'
+        });
         assert_eq!(
             confirm_booking_change(
                 &mut repository,
@@ -9833,6 +9904,72 @@ mod tests {
         assert!(repository.inserted_changes.is_empty());
     }
 
+    #[tokio::test]
+    async fn guest_cancel_refusals_at_deadline_and_with_financial_activity() {
+        let now = public_now();
+        // Deadline reached (boundary inclusive): the fixture policy
+        // deadline is 9_000_000_000_000 on both stay and reservation.
+        let mut repository = change_guest_repo("pay_at_hotel");
+        let err = public_change_quote(
+            &mut repository,
+            &FakeGuard(None),
+            &config(),
+            CHANGE_TOKEN,
+            "cancel",
+            &json!({"items": [{"stayId": "stay-1"}]}),
+            9_000_000_000_000i64,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, "PMS_CONTACT_HOTEL");
+        assert!(err.message.contains("deadline"));
+        // Financial activity: a charge entry on the stay's guest account.
+        let mut repository = change_guest_repo("pay_at_hotel");
+        repository
+            .snapshot
+            .as_mut()
+            .unwrap()
+            .records
+            .push(record(
+                "entry-1",
+                "entry",
+                json!({"guestAccountId": "account-1", "kind": "charge", "description": "Room charge", "total": 1_000}),
+            ));
+        let err = public_change_quote(
+            &mut repository,
+            &FakeGuard(None),
+            &config(),
+            CHANGE_TOKEN,
+            "cancel",
+            &json!({"items": [{"stayId": "stay-1"}]}),
+            now,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, "PMS_CONTACT_HOTEL");
+        assert!(err.message.contains("financial activity"));
+        // No longer reserved: an in-house stay cannot be changed online.
+        let mut repository = change_guest_repo("pay_at_hotel");
+        for stay in &mut repository.snapshot.as_mut().unwrap().records {
+            if stay.id == "stay-1" {
+                stay.data["state"] = json!("in_house");
+            }
+        }
+        let err = public_change_quote(
+            &mut repository,
+            &FakeGuard(None),
+            &config(),
+            CHANGE_TOKEN,
+            "cancel",
+            &json!({"items": [{"stayId": "stay-1"}]}),
+            now,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, "PMS_CONTACT_HOTEL");
+        assert!(err.message.contains("can no longer be changed"));
+    }
+
     fn access_token() -> String {
         booking_link_token("secret", PmsBookingLinkKind::Access, "token-1")
     }
@@ -9875,7 +10012,13 @@ mod tests {
         let catalog = public_catalog(&mut repository).await.unwrap();
         assert_eq!(catalog.len(), 1);
         assert_eq!(catalog[0]["images"].as_array().unwrap().len(), 1);
-        assert_eq!(catalog[0]["roomContent"][0]["images"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            catalog[0]["roomContent"][0]["images"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(catalog[0]["currency"], "THB");
     }
 
@@ -9903,9 +10046,21 @@ mod tests {
             expires_at: 9_999,
         });
         repository.manage_rates = vec![
-            record("rate-1", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Public"})),
-            record("rate-2", "rate", json!({"active": true, "market": "member", "typeId": "type-1", "name": "Member"})),
-            record("rate-9", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Other"})),
+            record(
+                "rate-1",
+                "rate",
+                json!({"active": true, "market": "public", "typeId": "type-1", "name": "Public"}),
+            ),
+            record(
+                "rate-2",
+                "rate",
+                json!({"active": true, "market": "member", "typeId": "type-1", "name": "Member"}),
+            ),
+            record(
+                "rate-9",
+                "rate",
+                json!({"active": true, "market": "public", "typeId": "type-1", "name": "Other"}),
+            ),
         ];
         let managed = manage_booking(
             &mut repository,
@@ -9946,8 +10101,16 @@ mod tests {
             history: true,
         });
         repository.manage_rates = vec![
-            record("rate-1", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Public"})),
-            record("rate-2", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Second"})),
+            record(
+                "rate-1",
+                "rate",
+                json!({"active": true, "market": "public", "typeId": "type-1", "name": "Public"}),
+            ),
+            record(
+                "rate-2",
+                "rate",
+                json!({"active": true, "market": "public", "typeId": "type-1", "name": "Second"}),
+            ),
         ];
         let managed = manage_booking(
             &mut repository,
