@@ -91,10 +91,8 @@ describe('Files read-tail r31 parameterized families', () => {
       'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
       'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).not.toContain(`export const ${name} =`);
-    expect(src('read-tail-r26-source-sql.ts')).toContain('export const preservedObjectExistsSql =');
-    expect(src('read-tail-r29-source-sql.ts')).toContain('export const PUBLICATION_EXISTS_SQL =');
-    for (const name of ['PUBLICATION_ID_PREFIX_SQL', 'packageFileLinkJoinSql'])
-      expect(src('read-tail-r29-source-sql.ts')).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r26-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r29-source-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the r31 BEFORE=268 baseline', () => {

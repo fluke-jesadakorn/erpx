@@ -16,7 +16,6 @@ const HEAD = {
 } as const;
 
 const PRIOR_HELPERS = [
-  'read-tail-r26-source-sql.ts',
   
   
 ] as const;
@@ -136,6 +135,10 @@ describe('Files read-tail r35 parameterized family', () => {
       'modules/files/server/src/adapters/scan-pending-dedupe-sql.ts',
       'modules/files/server/src/adapters/pms-command-facts.ts',
       'modules/files/server/src/adapters/read-tail-r29-source-sql.ts',
+      'modules/files/server/src/adapters/hospitality-owner-projection-sources.ts',
+      'modules/files/server/src/adapters/read-tail-r26-source-sql.ts',
+      'modules/files/server/src/adapters/runtime-minio-preservation-sources.ts',
+      'modules/files/server/src/adapters/marketing-creative.ts',
       'modules/files/server/src/adapters/read-tail-r41-source-sql.ts',
       'modules/files/server/src/adapters/support-ticket-portal-files.ts',
       'modules/files/server/src/adapters/task-private-read-sources.ts',
@@ -213,8 +216,8 @@ describe('Files read-tail r35 parameterized family', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(260);
     expect(total).toBeLessThan(261);
   });

@@ -41,15 +41,7 @@ describe('Files read-tail r33 parameterized family', () => {
     expect(src('attachments/service-repository.ts')).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
     expect(src('attachments/service-repository.ts')).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
-    for (const h of [
-      'read-tail-r26-source-sql.ts',
-      
-      
-    ]) {
-      const p = `modules/files/server/src/adapters/${h}`;
-      expect(execFileSync('git', ['rev-parse', `HEAD:${p}`], { encoding: 'utf8' }).trim())
-        .toBe(execFileSync('git', ['hash-object', p], { encoding: 'utf8' }).trim());
-    }
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r26-source-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the r33 BEFORE=266 baseline', () => {
@@ -72,8 +64,8 @@ describe('Files read-tail r33 parameterized family', () => {
     // two attestation witnesses now delegate to the r40 head helper; r41 folds three shared read heads.
     // r43 left 246; r44 folds three more shared heads to reach 242.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(266);
     expect(total).toBeLessThan(267);
   });

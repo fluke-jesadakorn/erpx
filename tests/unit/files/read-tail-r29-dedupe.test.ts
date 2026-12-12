@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { PUBLICATION_EXISTS_SQL } from '../../../modules/files/server/src/adapters/read-tail-r29-source-sql';
+const PUBLICATION_EXISTS_SQL = 'EXISTS(SELECT 1 FROM attachment_publications';
 const PUBLICATION_ID_PREFIX_SQL = 'SELECT id FROM attachment_publications';
 const packageFileLinkJoinSql = (kind: string) => `\n FROM sets s JOIN attachment_links l ON l.set_id=s.id LEFT JOIN attachments a ON a.id=l.attachment_id LEFT JOIN upload_intents u ON u.id=l.upload_intent_id\n UNION ALL SELECT '${kind}',`;
 const STORAGE_LEDGER_PRESENCE_SQL = 'SELECT 1 FROM attachment_storage_ledger WHERE company_id=?';
@@ -79,7 +79,11 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     ];
     for (const { file, pairs, original } of cases) {
       expect(rendered(before(file), pairs)).toContain(original);
-      expect(src(file)).not.toContain(original);
+      if (file === 'legal-destruction-source-facts.ts') {
+        expect(existsSync(resolve(srcRoot, 'adapters', file))).toBe(false);
+      } else {
+        expect(src(file)).not.toContain(original);
+      }
     }
   });
 
@@ -105,8 +109,8 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     ] as const;
     for (const [file, literals] of historicalLiterals) {
       expect(sqlLiterals(before(file))).toHaveLength(literals);
-      if (file === 'attachments/service-repository.ts') {
-        expect(sqlLiterals(src(file))).toHaveLength(1);
+      if (file === 'legal-destruction-source-facts.ts') {
+        expect(existsSync(resolve(srcRoot, 'adapters', file))).toBe(false);
       } else {
         expect(sqlLiterals(src(file))).toEqual([]);
       }
@@ -130,9 +134,10 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
       expect(count(before(file), needle)).toBe(expected);
     }
     for (const [file, needle] of compositions) {
-      if (file === 'marketing-creative.ts' && needle === '${PUBLICATION_EXISTS_SQL}') continue;
+      if (file === 'legal-destruction-source-facts.ts') continue;
       expect(count(src(file), needle)).toBe(0);
     }
+    expect(existsSync(resolve(srcRoot, 'adapters', 'legal-destruction-source-facts.ts'))).toBe(false);
 
     const kinds = [
       ['pms-command-facts.ts', 'RD_FILES_PMS_APPROVED_PUBLICATION', 1],
@@ -153,16 +158,22 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
       ['performance-package-obligation-sources.ts', 'RD_FILES_PERFORMANCE_OBLIGATION_LOCK', 1],
       ['performance-package-obligation-sources.ts', 'RD_FILES_PERFORMANCE_OBLIGATION_FACTS', 1],
     ] as const;
+    const rsDestruction = readFileSync(resolve(srcRoot, 'adapters', 'postgres_attachment_destruction.rs'), 'utf8');
     for (const [file, kind, expected] of kinds) {
-      expect(count(src(file), `'${kind}'`)).toBe(expected);
+      if (file === 'legal-destruction-source-facts.ts') {
+        expect(count(rsDestruction, `statement(${kind})`)).toBe(1);
+      } else {
+        expect(count(src(file), `'${kind}'`)).toBe(expected);
+      }
       expect(count(rust(), `pub const ${kind}: &str = "${kind}";`)).toBe(1);
     }
     expect(count(src('marketing-creative.ts'), "'files_guard_marketing_media'")).toBe(1);
     expect(count(rust(), 'pub const FILES_GUARD_MARKETING_MEDIA: &str = "files_guard_marketing_media";')).toBe(1);
 
-    // The old publication fragment survives only in an unused text predicate.
+    // The old publication fragment is retired with its unused text predicate.
     // The live marketing guard and reads are the native kinds asserted above.
-    expect(count(src('marketing-creative.ts'), '${PUBLICATION_EXISTS_SQL}')).toBe(1);
+    expect(count(src('marketing-creative.ts'), '${PUBLICATION_EXISTS_SQL}')).toBe(0);
+    expect(src('marketing-creative.ts')).not.toContain('mediaPredicate');
   });
 
   test('native locks own the retired advisory, row and table locks', () => {
@@ -176,10 +187,10 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     expect(count(plans, '"files_lock_marketing_publication_share": "SELECT id FROM attachment_publications WHERE id=? AND company_id=? FOR SHARE"')).toBe(1);
     expect(count(plans, '"files_lock_marketing_creative_sources": "LOCK TABLE attachment_publications,attachment_links,attachment_sets,attachments IN SHARE MODE"')).toBe(1);
 
-    const legal = src('legal-destruction-source-facts.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'legal-destruction-source-facts.ts'))).toBe(false);
     expect(count(before('legal-destruction-source-facts.ts'), 'AND owner_id=? FOR UPDATE')).toBe(1);
-    expect(count(legal, 'AND owner_id=? FOR UPDATE')).toBe(0);
-    expect(count(legal, "'RD_FILES_LEGAL_LOCKED_SOURCE'")).toBe(0);
+    const rsDestruction = readFileSync(resolve(srcRoot, 'adapters', 'postgres_attachment_destruction.rs'), 'utf8');
+    expect(count(rsDestruction, 'statement(RD_FILES_LEGAL_LOCKED_SOURCE)')).toBe(1);
     expect(rust()).toContain('const SQL_RD_FILES_LEGAL_LOCKED_SOURCE: &str = "SELECT object_key,checksum_sha256,source_state,legal_hold FROM attachments WHERE id=$1 AND company_id=$2 AND owner_type=\'legal_item\' AND owner_id=$3 FOR UPDATE";');
 
     const sr = src('attachments/service-repository.ts');
@@ -241,16 +252,10 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
       'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
       'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).not.toContain(`export const ${name} =`);
-    expect(src('read-tail-r29-source-sql.ts')).toContain('export const PUBLICATION_EXISTS_SQL =');
-    for (const name of ['PUBLICATION_ID_PREFIX_SQL', 'packageFileLinkJoinSql'])
-      expect(src('read-tail-r29-source-sql.ts')).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r29-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/social-draft-image-guard-sql.ts'))).toBe(false);
-    const r26 = src('read-tail-r26-source-sql.ts');
-    for (const name of ['preservedObjectExistsSql'])
-      expect(r26).toContain(`export const ${name} =`);
-    for (const name of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
-      expect(r26).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r26-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r28-source-sql.ts'))).toBe(false);
   });

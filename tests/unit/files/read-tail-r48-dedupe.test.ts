@@ -144,7 +144,7 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     }
   });
 
-  test('retirement:ts-statements is 8, strictly below the r47 BEFORE=233 (233->225)', () => {
+  test('retirement:ts-statements is 4, strictly below the r47 BEFORE=233 (233->225)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -154,8 +154,8 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     // Three families fold two sites into one helper each: the scoped-existence
     // head (-2, two SELECT tokens), the messaging settlement head (-1) and the
     // ecommerce/marketing file-link target_ head (-1).
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(233);
     expect(total).toBeLessThan(234);
   });

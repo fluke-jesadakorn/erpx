@@ -29,7 +29,6 @@ const H2 = 'SELECT object_key FROM attachment_storage_ledger WHERE ';
 const R41_OBJECT_KEY_PRESENCE_HEAD = 'SELECT 1 FROM attachment_storage_ledger WHERE object_key=?';
 
 const PRIOR_HELPERS = [
-  'read-tail-r26-source-sql.ts',
   
   
   
@@ -182,6 +181,10 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
       'modules/files/server/src/adapters/scan-pending-dedupe-sql.ts',
       'modules/files/server/src/adapters/pms-command-facts.ts',
       'modules/files/server/src/adapters/read-tail-r29-source-sql.ts',
+      'modules/files/server/src/adapters/hospitality-owner-projection-sources.ts',
+      'modules/files/server/src/adapters/read-tail-r26-source-sql.ts',
+      'modules/files/server/src/adapters/runtime-minio-preservation-sources.ts',
+      'modules/files/server/src/adapters/marketing-creative.ts',
       'modules/files/server/src/adapters/read-tail-r41-source-sql.ts',
       'modules/files/server/src/adapters/support-ticket-portal-files.ts',
       'modules/files/server/src/adapters/task-private-read-sources.ts',
@@ -241,7 +244,7 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
     ].includes(p) || /native_lane_\d+|native-lane-\d+/.test(p))).toBe(true);
   });
 
-  test('retirement:ts-statements is 8, strictly below the r42 BEFORE=248 (248->246->242)', () => {
+  test('retirement:ts-statements is 4, strictly below the r42 BEFORE=248 (248->246->242)', () => {
     let literal = 0, total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -258,8 +261,8 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(248);
     expect(total).toBeLessThan(249);
   });

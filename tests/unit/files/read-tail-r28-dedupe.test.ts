@@ -109,7 +109,7 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
       expect(count(sr, needle)).toBe(0);
       expect(count(base, needle)).toBe(1);
     }
-    expect(sqlLiterals(sr)).toHaveLength(1);
+    expect(sqlLiterals(sr)).toEqual([]);
     expect(sqlLiterals(base)).toHaveLength(61);
     expect(count(sr, "'RD_FILES_ADVISORY'")).toBe(1);
     expect(count(sr, "'RD_FILES_LEGAL_ADVISORY'")).toBe(1);
@@ -140,11 +140,7 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
     ]) expect(tail).not.toContain(`export const ${name} =`);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/social-draft-image-guard-sql.ts'))).toBe(false);
-    const r26 = src('read-tail-r26-source-sql.ts');
-    for (const name of ['preservedObjectExistsSql'])
-      expect(r26).toContain(`export const ${name} =`);
-    for (const name of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
-      expect(r26).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(adapterDir, 'read-tail-r26-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapterDir, 'read-tail-r27-source-sql.ts'))).toBe(false);
     expect(src('collaboration-agent-sources.ts')).not.toContain('${SELECT_ATTACHMENT_ID_SQL}');
   });

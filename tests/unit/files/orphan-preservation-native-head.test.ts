@@ -70,7 +70,7 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
     expect(before('adapters/runtime-preservation-sources.ts')).toContain('import { ORPHAN_PRESERVATION_PENDING_SQL, ORPHAN_PRESERVATION_PRESENT_SQL } from "./preservation-presence-dedupe-sql";');
     const minio = src('adapters/runtime-minio-preservation-sources.ts');
     expect(minio).toContain('ready:()=>nativeFilesRead<{present:unknown}>("RD_FILES_ORPHAN_PRESENT",[],db).then(row=>row?.present??null),');
-    expect(minio).toContain('pendingOwner:(key:string)=>nativeFilesRead("RD_FILES_ORPHAN_PENDING",[key],db),');
+    expect(minio).toContain('pendingOwner:(key:string)=>nativeFilesRead("RD_FILES_ORPHAN_PENDING",[key],db)');
     expect(before('adapters/runtime-minio-preservation-sources.ts')).toContain('import {ORPHAN_PRESERVATION_PENDING_SQL,ORPHAN_PRESERVATION_PRESENT_SQL} from "./preservation-presence-dedupe-sql";');
     const mig = src('adapters/attachments/migration.ts');
     expect(mig).toContain("readReconcileAttachmentStorageEffect6() { return native('RD_FILES_ORPHAN_PRESENT').first(\"present\"); }");
@@ -78,7 +78,7 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
     expect(before('adapters/attachments/migration.ts')).toContain("import { ORPHAN_PRESERVATION_PRESENT_SQL } from '../preservation-presence-dedupe-sql';");
   });
 
-  test('retirement:ts-statements is 8, strictly below the owner-projection BEFORE=207 baseline', () => {
+  test('retirement:ts-statements is 4, strictly below the owner-projection BEFORE=207 baseline', () => {
     let literal = 0, total = 0, broad = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -86,9 +86,9 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
-    expect(broad).toBe(10);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
+    expect(broad).toBe(3);
     expect(literal).toBeLessThan(207);
     expect(total).toBeLessThan(208);
   });

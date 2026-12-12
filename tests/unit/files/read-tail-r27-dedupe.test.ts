@@ -35,8 +35,7 @@ describe('Files read-tail r27 attachment-id retirement', () => {
     ]) expect(tail).not.toContain(`export const ${name} =`);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/social-draft-image-guard-sql.ts'))).toBe(false);
-    expect(src('read-tail-r26-source-sql.ts')).toContain('export const preservedObjectExistsSql =');
-    expect(src('read-tail-r26-source-sql.ts')).not.toContain('imageSnapshotSql');
+    expect(existsSync(resolve(adapterDir, 'read-tail-r26-source-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the r27 BEFORE=285 baseline', () => {

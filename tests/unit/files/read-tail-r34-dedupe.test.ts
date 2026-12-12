@@ -26,11 +26,7 @@ describe('Files read-tail r34 parameterized family', () => {
     expect(ATTACHMENT_REFERENCE_HEAD_SQL).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     // novel: no r10-r33 helper already carried this head
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
-    for (const h of [
-      'read-tail-r26-source-sql.ts',
-      
-      
-    ]) expect(src(h)).not.toContain(ATTACHMENT_REFERENCE_HEAD_SQL);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r26-source-sql.ts'))).toBe(false);
   });
 
   test('both call sites are native and no longer compose the head', () => {
@@ -64,14 +60,7 @@ describe('Files read-tail r34 parameterized family', () => {
     const sr = src('attachments/service-repository.ts');
     expect(sr).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
     expect(sr).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
-    for (const h of [
-      'read-tail-r26-source-sql.ts',
-      
-      
-    ]) {
-      const p = `modules/files/server/src/adapters/${h}`;
-      expect(git('rev-parse', `HEAD:${p}`).trim()).toBe(git('hash-object', p).trim());
-    }
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r26-source-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the r34 BEFORE=264 baseline', () => {
@@ -92,8 +81,8 @@ describe('Files read-tail r34 parameterized family', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(264);
     expect(total).toBeLessThan(265);
   });

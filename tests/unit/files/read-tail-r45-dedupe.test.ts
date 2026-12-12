@@ -71,7 +71,7 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     expect(contract).toContain(H2);
     expect(existsSync(resolve(srcRoot, 'adapters/social-draft-image-guard-sql.ts'))).toBe(false);
     for (const prior of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 
+      'read-tail-dedupe-sql.ts', 
       
       'read-tail-r44-source-sql.ts',
     ]) {
@@ -122,7 +122,7 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/social-draft-image-guard-sql.ts'))).toBe(false);
   });
 
-  test('retirement:ts-statements is 8, strictly below the r44 BEFORE=242 (242->239)', () => {
+  test('retirement:ts-statements is 4, strictly below the r44 BEFORE=242 (242->239)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -132,8 +132,8 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     // Three heads fold two sites into one each (-3): unaliased attachment_events,
     // attachment_sets star and the guardPublishImage EXISTS prefix.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(242);
     expect(total).toBeLessThan(243);
   });

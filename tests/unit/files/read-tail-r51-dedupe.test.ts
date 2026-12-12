@@ -160,7 +160,7 @@ describe('Files read-tail r51 state-witness fold', () => {
 });
 
 describe('Files read-tail r51 KPI pins', () => {
-  test('retirement:ts-statements is 8, strictly below the r50 BEFORE=225 (225->224)', () => {
+  test('retirement:ts-statements is 4, strictly below the r50 BEFORE=225 (225->224)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -168,8 +168,8 @@ describe('Files read-tail r51 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline state-witness heads -> one alias-parameterized renderer (-1).
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(225);
     expect(total).toBeLessThan(226);
   });

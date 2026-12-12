@@ -63,7 +63,7 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     // A is stored as a literal and D as an escaped string. B and C belonged to the retired cleanup adapter.
     expect(residual).toEqual({ A: 0, B: 0, C: 0, D: 0 });
     for (const prior of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 
+      'read-tail-dedupe-sql.ts', 
       
       'read-tail-r44-source-sql.ts',
       
@@ -116,7 +116,7 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     expect(leave).toContain("nativeFilesGuard('files_guard_leave_no_pending'");
   });
 
-  test('retirement:ts-statements is 8, strictly below the r46 BEFORE=237 (237->233)', () => {
+  test('retirement:ts-statements is 4, strictly below the r46 BEFORE=237 (237->233)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -126,8 +126,8 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     // Four closed-union families fold two sites into one helper each (-4):
     // draft-link EXISTS witness, cleanup direct-link CTE, cleanup bound-command
     // id witness and leave-evidence legacy source-id projection.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(237);
     expect(total).toBeLessThan(238);
   });

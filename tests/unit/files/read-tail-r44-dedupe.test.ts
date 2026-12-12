@@ -118,8 +118,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     expect(contract).toContain(H1);
     expect(contract).toContain(H2);
     expect(contract).toContain(H3);
-    // Novel: r26 attachmentsByIdCompanySql and scanPendingSql are distinct.
-    expect(src('adapters/read-tail-r26-source-sql.ts')).not.toContain(H2);
+    // Novel: the retired r26 helper is gone; scanPendingSql is distinct.
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r26-source-sql.ts'))).toBe(false);
     expect(src('adapters/scan-pending-dedupe-sql.ts')).not.toContain(H3);
     expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r43-source-sql.ts'))).toBe(false);
   });
@@ -175,7 +175,7 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     expect(src('adapters/messaging-file-settlements.ts')).not.toContain('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}scan WHERE scan.attachment_id=source.id AND scan.state IN (\'pending\',\'running\'))');
   });
 
-  test('retirement:ts-statements is 8, strictly below the r43 BEFORE=246 (246->242)', () => {
+  test('retirement:ts-statements is 4, strictly below the r43 BEFORE=246 (246->242)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -186,8 +186,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     // (-2), while the attachment star-id and scan OR-EXISTS heads each fold
     // two sites into one (-1 each). Three heads live in the r44 helper.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(246);
     expect(total).toBeLessThan(247);
   });

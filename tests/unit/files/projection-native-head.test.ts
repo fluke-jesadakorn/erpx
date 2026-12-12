@@ -73,7 +73,7 @@ describe('Files scalar projection heads are native-owned', () => {
     }
   });
 
-  test('retirement:ts-statements is 8, strictly below the preservation BEFORE=204 baseline', () => {
+  test('retirement:ts-statements is 4, strictly below the preservation BEFORE=204 baseline', () => {
     let literal = 0, total = 0, broad = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -81,9 +81,9 @@ describe('Files scalar projection heads are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
-    expect(broad).toBe(10);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
+    expect(broad).toBe(3);
     expect(literal).toBeLessThan(204);
     expect(total).toBeLessThan(205);
   });

@@ -33,15 +33,17 @@ describe('Files read-tail r32 parameterized family', () => {
   test('helper is defined once and both named call sites retired into native kinds', () => {
     const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r32-source-sql.ts'))).toBe(false);
     expect(count(helper, 'export const ledgerStateRowsSql =')).toBe(0);
-    const ld = src('legal-destruction-source-facts.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'legal-destruction-source-facts.ts'))).toBe(false);
     const baseLd = before('legal-destruction-source-facts.ts');
-    // Both ledger-state reads retired into native kinds with the same
-    // [attachmentId] binds; the historical record keeps the composed reads.
-    expect(count(ld, 'ledgerStateRowsSql(')).toBe(0);
-    expect(ld).not.toContain("nativeFilesReadAll<{id:string;object_key:string;bytes:number;variant:string}>('RD_FILES_LEGAL_STORED_LEDGER',[facts.id],db)");
-    expect(ld).not.toContain("nativeFilesReadAll<{id:string;object_key:string;bytes:number;variant:string}>('RD_FILES_LEGAL_RETAINED_LEDGER',[facts.id],db)");
-    expect(ld).not.toContain(HEAD.stored);
-    expect(ld).not.toContain(HEAD.destroyed);
+    // The TypeScript owner retired whole; both ledger-state reads are native
+    // Rust kinds with the same [attachmentId] binds. The historical record
+    // keeps the composed reads.
+    const rs = readFileSync(resolve(srcRoot, 'adapters', 'postgres_attachment_destruction.rs'), 'utf8');
+    const rust = readFileSync(resolve(srcRoot, 'domain', 'files_wave1b.rs'), 'utf8');
+    expect(count(rs, 'statement(RD_FILES_LEGAL_STORED_LEDGER)')).toBe(1);
+    expect(count(rs, 'statement(RD_FILES_LEGAL_RETAINED_LEDGER)')).toBe(1);
+    expect(rust).toContain('const SQL_RD_FILES_LEGAL_STORED_LEDGER: &str = "SELECT id,object_key,bytes,variant FROM attachment_storage_ledger WHERE attachment_id=$1 AND state=\'stored\' ORDER BY id";');
+    expect(rust).toContain('const SQL_RD_FILES_LEGAL_RETAINED_LEDGER: &str = "SELECT id,object_key,bytes,variant FROM attachment_storage_ledger WHERE attachment_id=$1 AND state IN (\'stored\',\'destroyed\') ORDER BY id";');
     expect(count(baseLd, 'ledgerStateRowsSql(')).toBe(2);
     expect(baseLd).toContain("db.prepare(ledgerStateRowsSql(\"state='stored'\")).bind(facts.id)");
     expect(baseLd).toContain("db.prepare(ledgerStateRowsSql(\"state IN ('stored','destroyed')\")).bind(facts.id)");
@@ -70,10 +72,8 @@ describe('Files read-tail r32 parameterized family', () => {
       'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
       'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).not.toContain(`export const ${name} =`);
-    expect(src('read-tail-r26-source-sql.ts')).toContain('export const preservedObjectExistsSql =');
-    expect(src('read-tail-r29-source-sql.ts')).toContain('export const PUBLICATION_EXISTS_SQL =');
-    for (const name of ['PUBLICATION_ID_PREFIX_SQL', 'packageFileLinkJoinSql'])
-      expect(src('read-tail-r29-source-sql.ts')).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r26-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r29-source-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the r32 BEFORE=267 baseline', () => {

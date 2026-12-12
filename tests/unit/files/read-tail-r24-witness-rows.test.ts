@@ -47,7 +47,7 @@ describe('Files Social upload cleanup retirement', () => {
       expect(count(sr, needle)).toBe(0);
       expect(count(base, needle)).toBe(1);
     }
-    expect(sqlLiterals(sr)).toHaveLength(1);
+    expect(sqlLiterals(sr)).toEqual([]);
     expect(sqlLiterals(base)).toHaveLength(62);
 
     expect(count(sr, "'RD_FILES_ADVISORY'")).toBe(1);

@@ -24,8 +24,7 @@ const TARGETS = [
 ] as const;
 
 const PRIOR_HELPERS = [
-  'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts',
-  'read-tail-r29-source-sql.ts', 
+  'read-tail-dedupe-sql.ts',
   
   'read-tail-r34-source-sql.ts', 
   
@@ -127,9 +126,8 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // (see the corresponding *-native-head suites), so their byte hashes
     // legitimately changed.
     const CHANGED: readonly string[] = [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts',
-      'read-tail-r29-source-sql.ts',
-      'read-tail-r41-source-sql.ts',
+      'read-tail-dedupe-sql.ts',
+          'read-tail-r41-source-sql.ts',
       'read-tail-r34-source-sql.ts',
     ];
     for (const h of PRIOR_HELPERS) {
@@ -147,20 +145,17 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     for (const gone of ['scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL'])
       expect(count(src('adapters/read-tail-dedupe-sql.ts'), `export const ${gone} =`)).toBe(0);
     expect(count(src('adapters/read-tail-r34-source-sql.ts'), 'export const ATTACHMENT_REFERENCE_HEAD_SQL =')).toBe(0);
-    expect(count(src('adapters/read-tail-r26-source-sql.ts'), 'preservedObjectExistsSql')).toBe(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r26-source-sql.ts'))).toBe(false);
     for (const gone of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql']) {
-      expect(count(src('adapters/read-tail-r26-source-sql.ts'), gone)).toBe(0);
       expect(count(before('adapters/read-tail-r26-source-sql.ts'), gone)).toBe(1);
     }
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r27-source-sql.ts'))).toBe(false);
     expect(count(before('adapters/read-tail-r27-source-sql.ts'), 'SELECT_ATTACHMENT_ID_SQL')).toBe(1);
-    // r29 keeps its remaining exported SQL byte-identical; the two retired
-    // dead exports (STORAGE_LEDGER_PRESENCE_SQL, LINK_SET_JOIN_SQL) are gone.
-    const exportLines = (text: string) => text.split('\n').filter(line => line.startsWith('export ')).join('\n');
-    expect(exportLines(src('adapters/read-tail-r29-source-sql.ts'))).toBe(exportLines(before('adapters/read-tail-r29-source-sql.ts').split('\n').filter(line => !line.includes('STORAGE_LEDGER_PRESENCE_SQL') && !line.includes('LINK_SET_JOIN_SQL') && !line.includes('PUBLICATION_ID_PREFIX_SQL') && !line.includes('packageFileLinkJoinSql')).join('\n')));
+    // r29 is retired: the remaining publication fragment had no live caller.
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r29-source-sql.ts'))).toBe(false);
   });
 
-  test('retirement:ts-statements is 8, strictly below the r42 BEFORE=248 (248->246->242)', () => {
+  test('retirement:ts-statements is 4, strictly below the r42 BEFORE=248 (248->246->242)', () => {
     let literal = 0, total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -183,8 +178,8 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // wave 2 also retires the two finance-tax-signature reads. The native Files
     // cutover retired the remaining inline TS statements; pins equal the current
     // worktree count: 57 (spaced) and 57 (bare).
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(248);
     expect(total).toBeLessThan(249);
   });

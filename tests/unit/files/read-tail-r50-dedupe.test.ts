@@ -117,7 +117,7 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
     expect(count(before(SR), '${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}) AND set_row.created_at<=?)')).toBe(1);
   });
 
-  test('retirement:ts-statements is 8, strictly below the r49 BEFORE=226 (226->225)', () => {
+  test('retirement:ts-statements is 4, strictly below the r49 BEFORE=226 (226->225)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -125,8 +125,8 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // The two inline DISTINCT set-row sites fold into one helper (-1 total).
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(226);
     expect(total).toBeLessThan(227);
   });

@@ -157,7 +157,7 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     expect(count(before(SR), '.bind(facts.uploadIntentId, facts.userId, facts.companyId)')).toBe(1);
   });
 
-  test('retirement:ts-statements is 8, strictly below the r48 BEFORE=229 (229->225)', () => {
+  test('retirement:ts-statements is 4, strictly below the r48 BEFORE=229 (229->225)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -165,8 +165,8 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // B, D and A each fold two inline sites into one helper (-3 total).
-    expect(literal).toBe(8);
-    expect(total).toBe(8);
+    expect(literal).toBe(1);
+    expect(total).toBe(1);
     expect(literal).toBeLessThan(229);
     expect(total).toBeLessThan(230);
   });

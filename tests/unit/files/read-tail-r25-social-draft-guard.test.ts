@@ -73,7 +73,7 @@ describe('Files read-tail r25 social-draft image guard dedupe', () => {
       expect(count(sr, needle)).toBe(0);
       expect(count(base, needle)).toBe(1);
     }
-    expect(sqlLiterals(sr)).toHaveLength(1);
+    expect(sqlLiterals(sr)).toEqual([]);
     expect(sqlLiterals(base)).toHaveLength(41);
     expect(count(sr, "'RD_FILES_ADVISORY'")).toBe(1);
     expect(count(sr, "'RD_FILES_LEGAL_ADVISORY'")).toBe(1);
