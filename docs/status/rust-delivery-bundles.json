@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 36824,
+    "revision": 36857,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261212-muse-lead-r3",
       "agentId": "muse-lead",
       "startedAt": "2026-12-12T08:55:01.258Z",
-      "heartbeatAt": "2026-12-12T13:31:26.373Z",
-      "expiresAt": "2026-12-12T14:01:26.373Z",
+      "heartbeatAt": "2026-12-12T13:39:19.023Z",
+      "expiresAt": "2026-12-12T14:09:19.023Z",
       "generation": 351,
       "tokenHash": "4a43b62afee13b55c8226d3477d371e53d5c2aab29e424f07391c353c4f23360"
     },
@@ -118545,14 +118545,14 @@
           "owner:manufacturing",
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Migrated: finance-close TS sources deleted (scoped 4->0 at acc1b0ea, OC589); owner-wide manufacturing remainder stays with open read-tail tasks",
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "4cd61dd16e2c6af5d9c9f6435a8a161dab8c7b3a",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -118567,10 +118567,25 @@
             "command": "cargo check -p erpx-server-finance -p erpx-server-manufacturing",
             "result": "passed",
             "sourceSha": "ad053e5c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/**/finance-close-source*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped inventory per task title (4 SELECT -> 0): SELECT-space over finance-close-source*.ts under the manufacturing server tree across the packages->modules rename: 4 at base 4cd61dd16e2c6af5d9c9f6435a8a161dab8c7b3a (packages/server-manufacturing/src/adapters/finance-close-source.ts 3 + finance-close-sources.ts 1; public pair 0) -> 0 at real cut f2e4c94bb29c00b8b19e040f7b1ff5e92cd0eaff (files deleted; owner-wide 160->156 there) and 0 at origin acc1b0ead680 (scoped files absent). Recorded ledger anchor ad053e5c0 is an unrelated files commit (156->156) and is not used. Owner-wide origin remainder (native-manufacturing-read.ts, 10) is outside this scoped inventory. Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wF01",
@@ -126078,7 +126093,7 @@
         "owner": "field_service",
         "title": "Field finance-lineage TS source cutover to native finance port",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126097,9 +126112,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "72344eba5e70d6739c20e1b01448382c49e4d4d9",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-field_service/src/**/*.ts'",
@@ -126124,11 +126139,26 @@
             "command": "tsc field_service + re-pointed PG oracles",
             "result": "passed",
             "sourceSha": "cdcf1f2ae"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/field-service/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 16,
+            "after": 0,
+            "note": "SELECT-space inventory (/SELECT /g over **/*.ts), field-service owner tree across the 2026-12-03 packages->modules rename: 16 at base 72344eba5e70d6739c20e1b01448382c49e4d4d9 (packages/server-field_service/src at 7b0a0026bc^: finance-record-sources 10 + record-purchases 4 + final-root-owner-projection-sources 2) -> 6 at real cut 7b0a0026bc13f016eee25aa785d05831fd7ed708 and 0 at origin acc1b0ead680 (modules/field-service/server/src, 1 ts file, 0 SELECT). Recorded ledger anchor cdcf1f2ae measures 16->16 (procurement recording commit) and is not used. Finance allowed files are finance-owned and excluded from this inventory. Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released; residual requires registry/final-root follow-ups",
+        "blocker": null,
+        "nextAction": "Migrated: field finance-lineage TS sources retired (16->0 owner SELECT inventory at acc1b0ea, OC589); finance-owned document-purchases residual stays with finance retire tasks",
         "handoff": {
           "runId": "run-20261123-g",
           "agentId": "wARfie",
@@ -221353,7 +221383,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -221365,9 +221395,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "142bff5d150d72c79924fd0b1030805987c4f5bc",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -221382,11 +221412,34 @@
             "command": "cargo test -p erpx-server-manage-erpx --lib (47) + vitest manage (73) + scoped tsc",
             "result": "passed",
             "sourceSha": "4b8c33160"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage-erpx/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 23,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/manage-erpx/server/src/adapters/native-owner-write.ts",
+                "writes": 1,
+                "removalTaskId": "retire.manage_erpx.next-read-family-1",
+                "removalCondition": "Delete only after the native-owner write text is fully served by the native manage-erpx transport and no live TS caller or fallback remains."
+              }
+            ],
+            "note": "SELECT-space owner inventory across packages->modules rename: 23 at base 142bff5d150d72c79924fd0b1030805987c4f5bc (packages/server-manage_erpx/src at 4b8c33160^; recorded cut 23->22 there) -> 1 at origin acc1b0ead680 (modules/manage-erpx/server/src, sole nonzero file native-owner-write.ts). Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Migrated: manage-erpx TS read slice retired (owner SELECT 23->1 at acc1b0ea, OC589); residual native-owner-write.ts bound to retire.manage_erpx.next-read-family-1",
         "handoff": {
           "runId": "run-20261125-b",
           "agentId": "lead-opencode",
@@ -223194,7 +223247,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -223206,9 +223259,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -223223,11 +223276,172 @@
             "command": "cargo lib + residual parity + vitest r18/r19/r20 + scoped tsc",
             "result": "passed",
             "sourceSha": "475c9303e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 409,
+            "after": 96,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/crm-purchase-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/ecommerce-package-sources.ts",
+                "writes": 10,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/entrypoint-facts.ts",
+                "writes": 3,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/finance-owned-snapshot-sources.ts",
+                "writes": 10,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/finance-record-sources.ts",
+                "writes": 29,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/finance-sales-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/guarded-source-dedupe-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/hospitality-owner-projection-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/inventory-executive-owner-projections.ts",
+                "writes": 4,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/landed-cost-purchase-sources.ts",
+                "writes": 4,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/manufacturing-existing-posting-proof.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/native-commerce-read.ts",
+                "writes": 5,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/owner-source-locks.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/platform-owner-projection-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/pms-hospitality-setup-facts.ts",
+                "writes": 3,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/pos-core-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/pos-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/projection-source-dedupe-sql.ts",
+                "writes": 7,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/quality-purchase-sources.ts",
+                "writes": 5,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/sales-goods-posting-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/service-parts-posting-proof.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/workflow-final-owner-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.read-tail-followup",
+                "removalCondition": "Delete only after this commerce read source is fully served by the native commerce transport and no live TS caller, fallback, or dedupe pin remains."
+              }
+            ],
+            "note": "SELECT-space owner inventory across packages->modules rename, chained anchor: 409 measured at base 64b799fabd6172b7da9fab8be3577948ea90726c (packages/server-commerce/src at that tree, 247 files; AppB read-tail-r25 recorded after 410, off by one disclosed; r20 unchained parent anchor 448 at 475c9303e^ also reproduced 448->443) -> 96 at origin acc1b0ead680 (modules/commerce/server/src, 24 nonzero files in residual, sum 96). Latest-slice origin flip; r18/r19 and AppB read-tail-r25 deferred historical (no double credit). Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Migrated: commerce TS read slice retired (owner SELECT 409->96 at acc1b0ea, OC589); residual 96 bound to retire.commerce.read-tail-followup (historical flip only, no origin rebind)",
         "handoff": {
           "runId": "run-20261125-d",
           "agentId": "wH4n159",
@@ -223314,7 +223528,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -223326,9 +223540,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -223343,11 +223557,94 @@
             "command": "targeted vitest + scoped tsc + cargo lib/module",
             "result": "passed",
             "sourceSha": "c34028c52"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 169,
+            "after": 62,
+            "residual": [
+              {
+                "path": "modules/pos/server/src/adapters/addon-package-obligations.ts",
+                "writes": 36,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/commerce-final-owner-projection-sources.ts",
+                "writes": 3,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/finance-bank-cash-source.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/finance-record-sources.ts",
+                "writes": 3,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/finance-snapshot-sources.ts",
+                "writes": 8,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/native-pos-core-statement.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/package-obligations.ts",
+                "writes": 4,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/platform-owner-projection-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/read-tail-r45-finance-record-payment-head-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/records-source-facts.ts",
+                "writes": 3,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/pos/server/src/adapters/room-charge-reversal-queue.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pos.read-tail-r46",
+                "removalCondition": "Delete only after this POS read source is fully served by the native pos transport and no live TS caller, fallback, or dedupe pin remains."
+              }
+            ],
+            "note": "SELECT-space owner inventory across packages->modules rename, chained anchor: 169 at base cd987ab03d1ce0877819f37ab7e9513b81a592d0 (packages/server-pos/src at that tree, 122 files; equals AppB read-tail-r46 recorded after; r36 unchained parent anchor 184 at c34028c52^ also reproduced) -> 62 at origin acc1b0ead680 (modules/pos/server/src, 11 nonzero files in residual, sum 62). Latest-slice origin flip; r35 and AppB r43-r46 deferred historical (no double credit). Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Migrated: pos TS read slice retired (owner SELECT 169->62 at acc1b0ea, OC589); residual 62 bound to retire.pos.read-tail-r46",
         "handoff": {
           "runId": "run-20261125-d",
           "agentId": "wH4n161",
@@ -223434,7 +223731,7 @@
         "owner": "billing",
         "title": "billing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -223446,9 +223743,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "1785f60d4500702c082020c18c6052b0219b4606",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -223463,11 +223760,34 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "51f74cd8e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 13,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/billing/server/src/adapters/billing-read-tail-r35-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.billing.read-tail-r35",
+                "removalCondition": "Delete only after the r35 billing point-read head text is fully served by the native billing transport and no live TS caller, fallback, or dedupe pin remains."
+              }
+            ],
+            "note": "SELECT-space owner inventory across packages->modules rename: 13 at base 1785f60d4500702c082020c18c6052b0219b4606 (packages/server-billing/src at 51f74cd8e^; recorded cut tree reads 11 incl. commit-added .scratch-r38-ems-head.ts 1, recorded lane count 10) -> 1 at origin acc1b0ead680 (modules/billing/server/src, sole nonzero file billing-read-tail-r35-sql.ts). Latest billing A-slice flip; r37 deferred to historical own-delta flip (no double credit). Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Migrated: billing TS read slice retired (owner SELECT 13->1 at acc1b0ea, OC589); residual billing-read-tail-r35-sql.ts bound to retire.billing.read-tail-r35",
         "handoff": {
           "runId": "run-20261125-d",
           "agentId": "wH4n163",
@@ -223484,7 +223804,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -223496,9 +223816,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "1ae78d17cccdce0c5257a95ee80ac1076072d317",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -223513,11 +223833,34 @@
             "command": "vitest quality r29 (5) + cargo lib (6) + scoped tsc",
             "result": "passed",
             "sourceSha": "f7ecdf39b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 33,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/quality/server/src/adapters/inspection-evidence-source-sql.ts",
+                "writes": 1,
+                "removalTaskId": "retire.quality.final-head-audit",
+                "removalCondition": "Delete only after the inspection-evidence read is fully served by the native quality transport and no live TS caller or dedupe pin remains."
+              }
+            ],
+            "note": "SELECT-space owner inventory across packages->modules rename: 33 at base 1ae78d17cccdce0c5257a95ee80ac1076072d317 (packages/server-quality/src at f7ecdf39b^; recorded cut 33->31 there) -> 1 at origin acc1b0ead680 (modules/quality/server/src, sole nonzero file inspection-evidence-source-sql.ts). Latest quality A-slice flip; r28/r29 deferred historical (no double credit). Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Migrated: quality TS read slice retired (owner SELECT 33->1 at acc1b0ea, OC589); residual inspection-evidence-source-sql.ts bound to retire.quality.final-head-audit",
         "handoff": {
           "runId": "run-20261125-d",
           "agentId": "wH4n164",
@@ -225074,7 +225417,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -225086,9 +225429,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "8b24c29f1174da3d3fe82c158ff2cb03349bea74",
+        "implementedCommit": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+        "lastPushedSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -225103,11 +225446,82 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "ef8a15b8c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "before": 302,
+            "after": 51,
+            "residual": [
+              {
+                "path": "modules/inventory/server/src/adapters/commercial-owner-projection-sources.ts",
+                "writes": 5,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/count-record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/finance-record-sources.ts",
+                "writes": 6,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/inventory-read-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/landed-cost-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/read-tail-sql.ts",
+                "writes": 22,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/supply-terminal-receipts.ts",
+                "writes": 6,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/transfer-record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Delete only after this inventory read source is fully served by the native inventory transport and no live TS caller, fallback, or dedupe pin remains."
+              },
+              {
+                "path": "modules/inventory/server/src/public/service-count-outbox-predicate.generated.ts",
+                "writes": 4,
+                "removalTaskId": "retire.inventory.next-read-family-2",
+                "removalCondition": "Regenerate or delete only after the service-count outbox predicate is fully served by the native inventory transport, the generated predecessor is removed, and dedupe pins are updated."
+              }
+            ],
+            "note": "SELECT-space owner inventory across packages->modules rename: 302 at base 8b24c29f1174da3d3fe82c158ff2cb03349bea74 (packages/server-inventory/src at ef8a15b8c^; recorded cut 302->300 there) -> 51 at origin acc1b0ead680 (modules/inventory/server/src, 9 nonzero files listed in residual, sum 51). Latest inventory A-slice flip; r51/r52 deferred historical (no double credit). Archive-measured OC589."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "acc1b0ead680f08bf740dde5396602557d9fea9a",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Migrated: inventory TS read slice retired (owner SELECT 302->51 at acc1b0ea, OC589); residual 51 bound to retire.inventory.next-read-family-2",
         "handoff": {
           "runId": "run-20261125-d",
           "agentId": "wH4n189",
@@ -363161,20 +363575,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3355,
-      "migratedPackets": 2855,
+      "migratedPackets": 2863,
       "statusCounts": {
         "pending": 10,
         "in_progress": 0,
         "ready_for_integration": 19,
         "integrating": 0,
-        "migrated": 2855,
-        "blocked": 471,
+        "migrated": 2863,
+        "blocked": 463,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 351,
-    "updatedAt": "2026-12-12T13:31:28.409Z",
+    "updatedAt": "2026-12-12T13:39:39.956Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
