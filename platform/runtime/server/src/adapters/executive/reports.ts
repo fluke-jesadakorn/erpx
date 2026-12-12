@@ -8,7 +8,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeWorkflowCommit,replayCommand} from "@erpx/workflow-server/public/commands";
 import { currentAuthority, canAuthor, requireAuthor, executiveEligible } from "@erpx/platform-runtime-server/public/executive/access";
 import { metricBreakdowns, metricCatalogFor, metricSupportsComparison, metricUnavailable, queryMetric } from "@erpx/platform-runtime-server/public/executive/metrics";
 import { htmlWidgetDocument } from "@erpx/platform-runtime-server/public/executive/html-widget";
@@ -19,18 +19,15 @@ import { type ReportRow, type ShareRow, saveSchema } from '@erpx/platform-runtim
 import { createExecutiveReportApplication, type ExecutiveReportRepository } from '@erpx/platform-runtime-server/application/executive/reports';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { executiveReportRevisionsSql, executiveReportSharesSql, executiveReportsSql, reportLockSql, reportVersionGuardSql } from '../read-tail-sql';
-// `executive.report.*` (create/save/share/transfer/revoke) has no native Rust
-// command executor yet. Missing owner ports: a typed Executive report command
-// repository (insert/version-guarded update, revision snapshots, share
-// insert/revoke, ownership transfer and the report/share version assertions)
-// plus a mounted HTTP router with holding/host/origin/idempotency authority.
-// `executive_create_report`/`runtime_stmt_*` are TS-executed native SQL
-// statement kinds, not a Rust command ledger. The only composition Executive
-// router (`executive_generation_router`) enqueues generation, is not mounted
-// by `private_development_api.rs`, and does not cover report authoring. The
-// Workflow TypeScript `executeCommand` ledger therefore remains the writer
-// until those ports are ported and mounted; it must keep its
-// receipt/audit/outbox transaction unchanged.
+// `executive.report.*` commits route through the workflow native commit
+// port (`nativeWorkflowCommit`, as in workflow flow-routing/approvals):
+// replay/guards stay on the caller unit, owner effects keep their native
+// runtime statement kinds, and the receipt/audit/outbox ledger executes
+// from the Rust wave3 plans. The composition executive report router
+// (`executive_reports_router`, mounted in `private_development_api.rs`)
+// covers the same five operations over `PgCommandLedger` for direct HTTP
+// callers. Guard/constraint failures keep the retired ledger's
+// 409 CONFLICT mapping in the wiring below.
 function application(database: SqlDatabase) {
     const repository: ExecutiveReportRepository<SqlStatement> = { ...peopleSources(database), ...identitySources(database), readReportAccessR(id: string, companyId: string) { return database.prepare(executiveReportsSql('*', ' WHERE id=? AND company_id=?')).bind(id, companyId).first<ReportRow>(); }, readReportAccessShare(id: string, companyId: string, userId: string, now: number) { return database.prepare(executiveReportSharesSql('*', ' WHERE report_id=? AND company_id=? AND recipient_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)')).bind(id, companyId, userId, now).first<ShareRow>(); }, readReportViewShares(id: string) { return database.prepare(executiveReportSharesSql('*', ' WHERE report_id=? AND revoked_at IS NULL ORDER BY created_at')).bind(id).all<ShareRow>(); }, readReportViewRevisions(id: string) {
             return database.prepare(executiveReportRevisionsSql('version,created_at', ' ORDER BY version DESC LIMIT 30')).bind(id).all<{
@@ -52,7 +49,7 @@ function application(database: SqlDatabase) {
                 version: number;
             }>();
         }, stageTransferReportOwnershipEffect(id: string) { return database.prepare(reportLockSql).bind(id); }, guard32(key: string, value: "transfer-report-version", id: string, userId: string, expectedVersion: number) { return assertion(database, key, value, reportVersionGuardSql, [id, userId, expectedVersion]); }, guard34(key: string, value: "transfer-share-set", id: string, value2: string) { return assertion(database, key, value, `COALESCE((${executiveReportSharesSql("jsonb_agg(jsonb_build_object('id',id,'version',version) ORDER BY id)", ' WHERE report_id=? AND revoked_at IS NULL')}),'[]'::jsonb)=?::jsonb`, [id, value2]); }, stageTransferReportOwnershipEffect2(ownerId: string, version: number, now: number, id: string) { return nativeRuntimeStatement('runtime_stmt_7', { companyId: '', now: now, actor: undefined }).bind(ownerId, version, now, id); }, stageTransferReportOwnershipEffect3(id: string, version: number, definition_json: string, filters_json: string, userId: string, now: number) { return nativeRuntimeStatement('runtime_stmt_8', { companyId: '', now: now, actor: undefined }).bind(id, version, definition_json, filters_json, userId, now); }, stageTransferReportOwnershipEffect4(now: number, id: string) { return nativeRuntimeStatement('runtime_stmt_9', { companyId: '', now: now, actor: undefined }).bind(now, id); }, stageTransferReportOwnershipEffect5(now: number, id: string) { return nativeRuntimeStatement('runtime_stmt_10', { companyId: '', now: now, actor: undefined }).bind(now, id); }, stageRevokeShareEffect(id: string) { return database.prepare(reportLockSql).bind(id); }, guard40(key: string, value: "revoke-report-version", id: string, userId: string, version: number) { return assertion(database, key, value, reportVersionGuardSql, [id, userId, version]); }, stageRevokeShareEffect2(now: number, shareId: string, id: string) { return nativeRuntimeStatement('runtime_stmt_11', { companyId: '', now: now, actor: undefined }).bind(now, shareId, id); } };
-    return createExecutiveReportApplication<SqlStatement>({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, currentAuthority: (...args) => fromNative(() => currentAuthority(database, ...args)), canAuthor: (...args) => fromNative(() => canAuthor(database, ...args)), requireAuthor: (...args) => fromNative(() => requireAuthor(database, ...args)), executiveEligible: (...args) => fromNative(() => executiveEligible(database, ...args)), metricBreakdowns: (...args) => fromNativeSync(() => metricBreakdowns(...args)), metricCatalogFor: (...args) => fromNative(() => metricCatalogFor(database, ...args)), metricSupportsComparison: (...args) => fromNativeSync(() => metricSupportsComparison(...args)), metricUnavailable: (...args) => fromNativeSync(() => metricUnavailable(...args)), queryMetric: (...args) => fromNative(() => queryMetric(database, ...args)), htmlWidgetDocument: (...args) => fromNativeSync(() => htmlWidgetDocument(...args)), loadIamAuthority: (...args) => fromNative(() => loadIamAuthority(database, ...args)), iamRoles: (...args) => fromNative(() => iamRoles(database, ...args)), betaAccess: (...args) => fromNative(() => betaAccess(database, ...args)) });
+    return createExecutiveReportApplication<SqlStatement>({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => replayCommand(database, ...args), commit: async (...args) => { try { return await nativeWorkflowCommit(database, ...args); } catch (error) { const code = (error as { code?: unknown })?.code; if (code === '23514' || /constraint|UNIQUE/i.test(String(error))) { const conflict = new BusinessRuleError(409, 'CONFLICT', 'The record changed, a reference is unavailable, or this value already exists. Refresh and review again.'); conflict.cause = error; throw conflict; } throw error; } } }, currentAuthority: (...args) => fromNative(() => currentAuthority(database, ...args)), canAuthor: (...args) => fromNative(() => canAuthor(database, ...args)), requireAuthor: (...args) => fromNative(() => requireAuthor(database, ...args)), executiveEligible: (...args) => fromNative(() => executiveEligible(database, ...args)), metricBreakdowns: (...args) => fromNativeSync(() => metricBreakdowns(...args)), metricCatalogFor: (...args) => fromNative(() => metricCatalogFor(database, ...args)), metricSupportsComparison: (...args) => fromNativeSync(() => metricSupportsComparison(...args)), metricUnavailable: (...args) => fromNativeSync(() => metricUnavailable(...args)), queryMetric: (...args) => fromNative(() => queryMetric(database, ...args)), htmlWidgetDocument: (...args) => fromNativeSync(() => htmlWidgetDocument(...args)), loadIamAuthority: (...args) => fromNative(() => loadIamAuthority(database, ...args)), iamRoles: (...args) => fromNative(() => iamRoles(database, ...args)), betaAccess: (...args) => fromNative(() => betaAccess(database, ...args)) });
 }
 async function fromNative<T>(run: () => Promise<T> | T): Promise<T> {
     try {
