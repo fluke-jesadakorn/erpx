@@ -36,11 +36,13 @@ pub use crate::application::retention::{
 };
 pub use crate::domain::auxiliary::{
     AI_HISTORY_PERMISSION, AUXILIARY_CHUNK_LIMIT, AUXILIARY_ID_MAX, AUXILIARY_JOB_LIMIT,
-    AUXILIARY_ROW_LIMIT, AiHistoryAuthority, AiHistoryPurchaseMode, LegalAuxiliaryActor,
-    LegalAuxiliaryRead, LegalPeoplePurpose, LegalPeopleQuery, LegalRetentionAction,
-    PEOPLE_SEARCH_MAX, READ_PERMISSION, REASON_MAX, REASON_MIN, RETENTION_DAYS_MAX,
-    RETENTION_POLICY_PERMISSION, RETENTION_RECORD_PERMISSION, TRUST_VIEW_PERMISSION,
+    AUXILIARY_ROW_LIMIT, AiHistoryAuthority, AiHistoryPurchaseMode, FEATURE_PREDICATE_MAX,
+    LegalAuxiliaryActor, LegalAuxiliaryRead, LegalPeoplePurpose, LegalPeopleQuery,
+    LegalRetentionAction, PEOPLE_SEARCH_MAX, READ_PERMISSION, REASON_MAX, REASON_MIN,
+    RETENTION_DAYS_MAX, RETENTION_POLICY_PERMISSION, RETENTION_RECORD_PERMISSION,
+    RUNTIME_HEALTH_NOTICE, RUNTIME_HEALTH_PERMISSION, STALE_AFTER_MILLIS, TRUST_VIEW_PERMISSION,
     authorize_ai_history, authorize_read, auxiliary_command_selected, bangkok_date, parse_as_of,
     parse_identifier, parse_people_query, parse_search, people_scope, provider_gated,
-    provider_unavailable, resolve_ai_history_purchase_mode, visibility_for, visibility_predicate,
+    provider_unavailable, resolve_ai_history_purchase_mode, runtime_task_stale,
+    valid_runtime_health_feature_predicate, visibility_for, visibility_predicate,
 };

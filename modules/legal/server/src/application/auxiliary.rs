@@ -77,6 +77,11 @@ pub trait LegalAuxiliaryReadPorts {
         document_id: &'a str,
     ) -> LegalAuxiliaryFuture<'a, Value>;
     fn trust<'a>(&'a mut self, actor: &'a LegalAuxiliaryActor) -> LegalAuxiliaryFuture<'a, Value>;
+    fn runtime_health<'a>(
+        &'a mut self,
+        actor: &'a LegalAuxiliaryActor,
+        now: i64,
+    ) -> LegalAuxiliaryFuture<'a, Value>;
     fn people<'a>(
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
@@ -163,6 +168,9 @@ pub async fn read_auxiliary<P: LegalAuxiliaryReadPorts>(
             ports.inspection_source(actor, &document_id).await
         }
         LegalAuxiliaryRead::Trust => ports.trust(actor).await,
+        LegalAuxiliaryRead::RuntimeHealth => {
+            ports.runtime_health(actor, clock.now().get()).await
+        }
         LegalAuxiliaryRead::People {
             purpose,
             item_id,
@@ -263,6 +271,7 @@ pub fn parse_auxiliary_path(
         [one] if one == "workspace" => LegalAuxiliaryRead::Workspace,
         [one] if one == "reports" => LegalAuxiliaryRead::Reports,
         [one] if one == "trust" => LegalAuxiliaryRead::Trust,
+        [one] if one == "runtime-health" => LegalAuxiliaryRead::RuntimeHealth,
         [one] if one == "people" => LegalAuxiliaryRead::People {
             purpose: get("purpose"),
             item_id: get("itemId"),
@@ -427,6 +436,15 @@ mod tests {
         fn trust<'a>(&'a mut self, _: &'a LegalAuxiliaryActor) -> LegalAuxiliaryFuture<'a, Value> {
             self.calls.push("trust");
             Box::pin(async { Ok(serde_json::json!([])) })
+        }
+        fn runtime_health<'a>(
+            &'a mut self,
+            _: &'a LegalAuxiliaryActor,
+            now: i64,
+        ) -> LegalAuxiliaryFuture<'a, Value> {
+            self.calls.push("runtime_health");
+            self.seen.push(now.to_string());
+            Box::pin(async { Ok(serde_json::json!({"companyReady": true})) })
         }
         fn people<'a>(
             &'a mut self,
@@ -888,5 +906,41 @@ mod tests {
         .unwrap_err();
         assert_eq!(business_code(&failure), Some("LEGAL_REQUEST_INVALID"));
         assert!(invalid.calls.is_empty());
+    }
+
+    #[test]
+    fn runtime_health_path_is_the_bounded_read() {
+        assert_eq!(
+            parse_auxiliary_path(&["runtime-health".into()], &[]),
+            Some(LegalAuxiliaryRead::RuntimeHealth)
+        );
+        assert_eq!(
+            parse_auxiliary_path(&["runtime-health".into(), "x".into()], &[]),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn runtime_health_dispatch_gates_on_legal_manage_then_reaches_the_port() {
+        let mut first = ports();
+        let manager = actor(&["legal.manage"]);
+        let path = parse_auxiliary_path(&["runtime-health".into()], &[]).unwrap();
+        read_auxiliary(&mut first, &manager, path, &Fixed(1_700_000_000_000))
+            .await
+            .unwrap();
+        assert_eq!(first.calls, vec!["runtime_health"]);
+        assert_eq!(first.seen, vec!["1700000000000".to_owned()]);
+        let mut denied = ports();
+        let reader = actor(&["legal.read"]);
+        let failure = read_auxiliary(
+            &mut denied,
+            &reader,
+            LegalAuxiliaryRead::RuntimeHealth,
+            &Fixed(0),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(business_code(&failure), Some("PERMISSION_REQUIRED"));
+        assert!(denied.calls.is_empty());
     }
 }

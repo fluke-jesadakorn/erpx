@@ -16,6 +16,13 @@ pub const SEARCH_MAX: usize = 200;
 pub const AUXILIARY_ID_MAX: usize = 200;
 /// Maximum accepted people-picker search term, as in the retained route.
 pub const PEOPLE_SEARCH_MAX: usize = 100;
+/// A runtime-health heartbeat older than five minutes is stale, exactly as
+/// the retained runtime-gate application compared it.
+pub const STALE_AFTER_MILLIS: i64 = 5 * 60_000;
+/// Constant notice emitted by the retained runtime-health read.
+pub const RUNTIME_HEALTH_NOTICE: &str = "Production operation requires current Company release acceptance. Electronic signing and automatic destruction are deferred.";
+/// Maximum length of a trusted, code-owned scheduled-feature predicate.
+pub const FEATURE_PREDICATE_MAX: usize = 8192;
 /// Bounded Retention report row limits that match the retained route.
 pub const AUXILIARY_ROW_LIMIT: i64 = 200;
 pub const AUXILIARY_JOB_LIMIT: i64 = 100;
@@ -90,6 +97,10 @@ pub enum LegalAuxiliaryRead {
         document_id: String,
     },
     Trust,
+    /// Company runtime-health read. It takes no query parameter: the
+    /// retained branch gates on `legal.manage`, reads the fixed task
+    /// table and probes only the actor's selected Company.
+    RuntimeHealth,
     SavedViews,
     /// Bounded people-picker read. The raw transport values stay unvalidated
     /// here; `parse_people_query` applies the retained query bounds before
@@ -289,6 +300,32 @@ pub fn people_scope(
     Ok((branch, department))
 }
 
+/// Whether one runtime-health heartbeat is stale at `now`, using the exact
+/// retained comparison with no grace window.
+pub fn runtime_task_stale(heartbeat_at: i64, now: i64) -> bool {
+    now.saturating_sub(heartbeat_at) > STALE_AFTER_MILLIS
+}
+
+/// The scheduled-feature predicate is a trusted, code-owned fragment supplied
+/// by composition, never read from a request. Reject placeholders, statement
+/// separators and comments so the capability probe keeps exactly one Company
+/// bind and cannot become a second statement.
+pub fn valid_runtime_health_feature_predicate(value: &str) -> bool {
+    if value.is_empty() || value.len() > FEATURE_PREDICATE_MAX {
+        return false;
+    }
+    if value.contains(';')
+        || value.contains('?')
+        || value.contains('$')
+        || value.contains("--")
+        || value.contains("/*")
+        || value.contains("*/")
+    {
+        return false;
+    }
+    value == "TRUE" || value.contains("company_feature_rollouts")
+}
+
 impl LegalAuxiliaryRead {
     /// Authoritative constructor for the AI history read. Composition binds
     /// the purchase/enabled witness; callers that only hold a request path use
@@ -313,6 +350,7 @@ impl LegalAuxiliaryRead {
             Self::References { .. } => "legal.references.read",
             Self::InspectionSource { .. } => "legal.inspection-source.read",
             Self::Trust => "legal.trust.read",
+            Self::RuntimeHealth => "legal.runtime-health.read",
             Self::SavedViews => "legal.views.read",
             Self::People { .. } => "legal.people.read",
             Self::AiHistory { .. } => "legal.ai-history.read",
@@ -326,6 +364,8 @@ pub const READ_PERMISSION: &str = "legal.read";
 /// AI history is its own authority, not the general auxiliary read permission.
 pub const AI_HISTORY_PERMISSION: &str = "legal.ai";
 pub const TRUST_VIEW_PERMISSION: &str = "legal.manage";
+/// The retained runtime-health branch requires exactly `legal.manage`.
+pub const RUNTIME_HEALTH_PERMISSION: &str = "legal.manage";
 pub const RETENTION_POLICY_PERMISSION: &str = "legal.manage";
 pub const RETENTION_RECORD_PERMISSION: &str = "legal.destroy";
 
@@ -470,6 +510,7 @@ pub fn authorize_read(
 ) -> Result<(), BusinessError> {
     let permission = match read {
         LegalAuxiliaryRead::Trust => TRUST_VIEW_PERMISSION,
+        LegalAuxiliaryRead::RuntimeHealth => RUNTIME_HEALTH_PERMISSION,
         LegalAuxiliaryRead::AiHistory { .. } => AI_HISTORY_PERMISSION,
         _ => READ_PERMISSION,
     };
@@ -961,5 +1002,50 @@ mod tests {
         assert_eq!(failure.kind, FailureKind::Forbidden);
         let narrowed = people_query(None, Some("matter-1"), None, None);
         assert!(people_scope(&scoped, &narrowed, Some((None, None))).is_err());
+    }
+
+    #[test]
+    fn runtime_health_requires_legal_manage_and_marks_only_old_heartbeats_stale() {
+        assert!(authorize_read(
+            &actor("legal_manager", &[RUNTIME_HEALTH_PERMISSION]),
+            &LegalAuxiliaryRead::RuntimeHealth
+        )
+        .is_ok());
+        let failure = authorize_read(
+            &actor("legal_manager", &[READ_PERMISSION]),
+            &LegalAuxiliaryRead::RuntimeHealth,
+        )
+        .unwrap_err();
+        assert_eq!(failure.code, "PERMISSION_REQUIRED");
+        assert_eq!(failure.kind, FailureKind::Forbidden);
+        assert_eq!(
+            LegalAuxiliaryRead::RuntimeHealth.operation(),
+            "legal.runtime-health.read"
+        );
+        let heartbeat = 1_000_000;
+        assert!(!runtime_task_stale(heartbeat, heartbeat));
+        assert!(!runtime_task_stale(heartbeat, heartbeat + STALE_AFTER_MILLIS));
+        assert!(runtime_task_stale(heartbeat, heartbeat + STALE_AFTER_MILLIS + 1));
+        assert!(!runtime_task_stale(heartbeat + 1, heartbeat));
+    }
+
+    #[test]
+    fn runtime_health_feature_predicate_is_code_owned_and_single_bind() {
+        assert!(valid_runtime_health_feature_predicate("TRUE"));
+        assert!(valid_runtime_health_feature_predicate(
+            "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id='x')"
+        ));
+        for bad in [
+            "",
+            "TRUE; DROP TABLE legal_items",
+            "TRUE -- x",
+            "TRUE /* x */",
+            "company_id=$1",
+            "company_id=?",
+            "TRUE OR 1=1",
+            &"x".repeat(FEATURE_PREDICATE_MAX + 1),
+        ] {
+            assert!(!valid_runtime_health_feature_predicate(bad), "accepted {bad}");
+        }
     }
 }

@@ -6,6 +6,9 @@
 //! package claim substitutes for it. Purchase history admission stays with the
 //! composition transport exactly as it does for the native record reads.
 use crate::{
+    adapters::legal_runtime_gate_sources::{
+        legal_runtime_health_sql, render_legal_capability_probe, render_legal_runtime_predicate,
+    },
     application::auxiliary::{LegalAuxiliaryError, LegalAuxiliaryFuture, LegalAuxiliaryReadPorts},
     domain::auxiliary::*,
 };
@@ -132,6 +135,7 @@ pub struct PgLegalAuxiliaryReads<'c> {
     connection: &'c mut PgConnection,
     citation_rows: Vec<(String, String)>,
     ai_history_purchase_mode: Option<AiHistoryPurchaseMode>,
+    runtime_health_feature_predicate: Option<String>,
 }
 
 impl<'c> PgLegalAuxiliaryReads<'c> {
@@ -140,7 +144,20 @@ impl<'c> PgLegalAuxiliaryReads<'c> {
             connection,
             citation_rows: Vec::new(),
             ai_history_purchase_mode: None,
+            runtime_health_feature_predicate: None,
         }
+    }
+
+    /// Composition may pin the code-owned scheduled-feature predicate for
+    /// the runtime-health capability probe. Without a pin the probe uses
+    /// the development `TRUE` form, exactly as the retained read-plan
+    /// statement; a pinned value is re-validated fail-closed at read time.
+    pub fn with_runtime_health_feature_predicate(
+        mut self,
+        predicate: impl Into<String>,
+    ) -> Self {
+        self.runtime_health_feature_predicate = Some(predicate.into());
+        self
     }
 
     /// Composition (or a test) may pin the AI-history purchase mode instead
@@ -319,6 +336,30 @@ fn dedupe_people(rows: Vec<Value>, self_id: &str, self_name: Option<&str>) -> Ve
         people.push(row);
     }
     people
+}
+
+/// Present one runtime-health read exactly as the retained application did:
+/// each raw task row verbatim (snake_case) plus its `stale` flag, the
+/// Company readiness fact and the constant notice.
+fn runtime_health_payload(company_ready: bool, tasks: Vec<Value>, now: i64) -> Value {
+    let tasks: Vec<Value> = tasks
+        .into_iter()
+        .map(|mut task| {
+            let stale = task
+                .get("heartbeat_at")
+                .and_then(Value::as_i64)
+                .is_some_and(|heartbeat_at| runtime_task_stale(heartbeat_at, now));
+            if let Some(object) = task.as_object_mut() {
+                object.insert("stale".to_owned(), Value::Bool(stale));
+            }
+            task
+        })
+        .collect();
+    json!({
+        "companyReady": company_ready,
+        "tasks": tasks,
+        "notice": RUNTIME_HEALTH_NOTICE,
+    })
 }
 
 fn not_found() -> LegalAuxiliaryError {
@@ -1089,6 +1130,54 @@ impl LegalAuxiliaryReadPorts for PgLegalAuxiliaryReads<'_> {
         })
     }
 
+    fn runtime_health<'a>(
+        &'a mut self,
+        actor: &'a LegalAuxiliaryActor,
+        now: i64,
+    ) -> LegalAuxiliaryFuture<'a, Value> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The retained order is preserved: permission (already enforced
+            // in dispatch), then the fixed task table, then the Company
+            // capability probe bound only to the selected Company.
+            let predicate = self
+                .runtime_health_feature_predicate
+                .as_deref()
+                .unwrap_or("TRUE");
+            if !valid_runtime_health_feature_predicate(predicate) {
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "LEGAL_RUNTIME_HEALTH_CONFIGURATION_INVALID",
+                    "Use one code-owned runtime-health feature predicate.",
+                )
+                .into());
+            }
+            let rows = sqlx::query(legal_runtime_health_sql())
+                .fetch_all(&mut *self.connection)
+                .await?;
+            let mut tasks = Vec::with_capacity(rows.len());
+            for row in rows {
+                tasks.push(json!({
+                    "task": row.try_get::<String, _>("task")?,
+                    "heartbeat_at": row.try_get::<i64, _>("heartbeat_at")?,
+                    "last_success_at": row.try_get::<Option<i64>, _>("last_success_at")?,
+                    "failure_count": i64::from(row.try_get::<i32, _>("failure_count")?),
+                    "last_error": row.try_get::<Option<String>, _>("last_error")?,
+                }));
+            }
+            let settings = render_legal_runtime_predicate("$1", false, predicate);
+            let probe = render_legal_capability_probe(&settings);
+            // Audited: the only dynamic part is the code-owned predicate
+            // validated above; the single bind is the selected Company.
+            let ready = sqlx::query(AssertSqlSafe(probe.as_str()))
+                .bind(actor.company_id.as_str())
+                .fetch_optional(&mut *self.connection)
+                .await?
+                .is_some();
+            Ok(runtime_health_payload(ready, tasks, now))
+        })
+    }
+
     fn people<'a>(
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
@@ -1372,7 +1461,7 @@ pub async fn require_auxiliary_transaction(
 mod inspection_source_tests {
     use super::{
         AI_HISTORY_PURCHASE_SQL, INSPECTION_SOURCE_SQL, PEOPLE_ACTIVE_UNIT_SQL,
-        PEOPLE_DEPARTMENT_IN_BRANCH_SQL, PEOPLE_SQL, dedupe_people,
+        PEOPLE_DEPARTMENT_IN_BRANCH_SQL, PEOPLE_SQL, RUNTIME_HEALTH_NOTICE, dedupe_people,
     };
     use serde_json::json;
 
@@ -1463,5 +1552,52 @@ mod inspection_source_tests {
             dedupe_people(rows, "user-one", None)[1]["name"],
             json!("Legal Name")
         );
+    }
+
+    /// The retained task statement is fixed and read-only, and the Company
+    /// probe binds only the Company through the code-owned predicate.
+    #[test]
+    fn runtime_health_sql_is_the_retained_pair() {
+        use crate::adapters::legal_runtime_gate_sources::{
+            legal_runtime_health_sql, render_legal_capability_probe,
+            render_legal_runtime_predicate,
+        };
+        assert_eq!(
+            legal_runtime_health_sql(),
+            "SELECT task,heartbeat_at,last_success_at,failure_count,last_error FROM legal_runtime_health ORDER BY task"
+        );
+        let dev =
+            render_legal_capability_probe(&render_legal_runtime_predicate("$1", false, "TRUE"));
+        assert_eq!(
+            dev,
+            "SELECT 1 WHERE EXISTS(SELECT 1 FROM legal_settings runtime_legal_settings WHERE runtime_legal_settings.company_id=$1 AND runtime_legal_settings.enabled AND TRUE)"
+        );
+        assert_eq!(dev.matches('$').count(), 1);
+        assert!(!dev.contains('?'));
+        for write in ["INSERT INTO", "DELETE ", "FOR UPDATE", "FOR SHARE"] {
+            assert!(!legal_runtime_health_sql().to_uppercase().contains(write), "{write}");
+            assert!(!dev.to_uppercase().contains(write), "{write}");
+        }
+    }
+
+    #[test]
+    fn runtime_health_payload_adds_only_the_stale_flag() {
+        use super::runtime_health_payload;
+        let now = 1_000_000;
+        let payload = runtime_health_payload(
+            true,
+            vec![
+                json!({"task":"fresh","heartbeat_at":now,"last_success_at":null,"failure_count":0,"last_error":null}),
+                json!({"task":"old","heartbeat_at":0,"last_success_at":90,"failure_count":2,"last_error":"boom"}),
+            ],
+            now,
+        );
+        assert_eq!(payload["companyReady"], json!(true));
+        assert_eq!(payload["notice"], json!(RUNTIME_HEALTH_NOTICE));
+        assert_eq!(payload["tasks"][0]["stale"], json!(false));
+        assert_eq!(payload["tasks"][1]["stale"], json!(true));
+        assert_eq!(payload["tasks"][1]["failure_count"], json!(2));
+        assert_eq!(payload["tasks"][1]["last_error"], json!("boom"));
+        assert_eq!(payload["tasks"][0].as_object().unwrap().len(), 6);
     }
 }
