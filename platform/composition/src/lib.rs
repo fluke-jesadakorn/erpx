@@ -132,6 +132,8 @@ pub mod company_money;
 mod company_plugins;
 #[cfg(feature = "existing-business")]
 pub mod finance_owner_write;
+#[cfg(any(feature = "existing-business", feature = "private-field-api"))]
+pub mod finance_payments_list;
 #[cfg(feature = "existing-business")]
 pub mod commerce;
 #[cfg(feature = "existing-business")]
