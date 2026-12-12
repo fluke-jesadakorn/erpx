@@ -275,3 +275,283 @@ fn governance_state(
     }
     Ok(AgentGovernanceHttpState { targets: map })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    struct Probe {
+        fail: Option<BusinessError>,
+        commands: Arc<Mutex<Vec<(String, String)>>>,
+    }
+
+    impl AgentGovernanceHttpBackend for Probe {
+        fn read<'a>(
+            &'a self,
+            _request: AgentGovernanceHttpReadRequest<'a>,
+        ) -> AgentGovernanceHttpFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                Ok(serde_json::json!({
+                    "agents": [{"id": "agent-1", "status": "approved"}],
+                    "pools": [],
+                    "assignments": [],
+                }))
+            })
+        }
+
+        fn command<'a>(
+            &'a self,
+            request: AgentGovernanceHttpCommandRequest<'a>,
+        ) -> AgentGovernanceHttpFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.commands.lock().unwrap().push((
+                    request.key.to_owned(),
+                    request
+                        .body
+                        .get("entity")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                ));
+                if let Some(error) = self.fail.clone() {
+                    return Err(error);
+                }
+                Ok(serde_json::json!({"id": "agent-agent-key-1", "status": "draft", "version": 1}))
+            })
+        }
+    }
+
+    fn target(
+        host: &str,
+        slug: &str,
+        fail: Option<BusinessError>,
+        commands: Arc<Mutex<Vec<(String, String)>>>,
+    ) -> AgentGovernanceHttpTarget {
+        AgentGovernanceHttpTarget {
+            host: host.into(),
+            holding_slug: slug.into(),
+            origin: format!("https://{host}"),
+            backend: Arc::new(Probe {
+                fail,
+                commands,
+            }),
+        }
+    }
+
+    fn exact_error(code: &str, message: &str) -> serde_json::Value {
+        serde_json::json!({"error": {"code": code, "message": message}})
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut bytes = Vec::new();
+            stream.read_to_end(&mut bytes).await.unwrap();
+            bytes
+        })
+        .await
+        .expect("bounded HTTP test exchange");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let headers = text
+            .split("\r\n\r\n")
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, headers, body)
+    }
+
+    async fn serve(router: Router) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        (addr, server)
+    }
+
+    fn post(path: &str, host: &str, origin: Option<&str>, key: Option<&str>, body: &str) -> String {
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{}Content-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            origin.map(|value| format!("Origin: {value}\r\n")).unwrap_or_default(),
+            key.map(|value| format!("Idempotency-Key: {value}\r\n")).unwrap_or_default(),
+            body.len()
+        )
+    }
+
+    #[test]
+    fn configuration_requires_exact_distinct_targets() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let ok = target("acme.example.test", "acme", None, commands.clone());
+        assert!(agent_governance_http_router(vec![AgentGovernanceHttpTarget {
+            host: ok.host.clone(),
+            holding_slug: ok.holding_slug.clone(),
+            origin: ok.origin.clone(),
+            backend: ok.backend.clone(),
+        }])
+        .is_ok());
+        let duplicate = agent_governance_http_router(vec![
+            target("acme.example.test", "acme", None, commands.clone()),
+            target("acme.example.test", "acme", None, commands.clone()),
+        ])
+        .unwrap_err();
+        assert_eq!(duplicate.code, "AGENT_CONFIGURATION_INVALID");
+        assert_eq!(duplicate.message, "Use exact distinct registered Holding targets.");
+        let bad_origin = agent_governance_http_router(vec![AgentGovernanceHttpTarget {
+            origin: "http://acme.example.test".into(),
+            ..target("acme.example.test", "acme", None, commands)
+        }])
+        .unwrap_err();
+        assert_eq!(bad_origin.code, "AGENT_CONFIGURATION_INVALID");
+    }
+
+    #[tokio::test]
+    async fn actual_router_pins_exact_success_and_error_bodies() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let router = agent_governance_http_router(vec![
+            target("acme.example.test", "acme", None, commands.clone()),
+            target(
+                "fail.example.test",
+                "fail",
+                Some(BusinessError::new(
+                    FailureKind::Conflict,
+                    "CONFLICT",
+                    "Synthetic changed source.",
+                )),
+                commands.clone(),
+            ),
+        ])
+        .unwrap();
+        let (addr, server) = serve(router).await;
+        let path = "/api/v1/holdings/acme/agents";
+
+        let (status, headers, body) = http(
+            addr,
+            format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        let expected = serde_json::json!({"data": {"agents": [{"id": "agent-1", "status": "approved"}], "pools": [], "assignments": []}});
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::to_string(&expected).unwrap());
+        assert!(headers.contains("cache-control: private, no-store"));
+        assert!(headers.contains("referrer-policy: no-referrer"));
+        assert!(headers.contains("x-content-type-options: nosniff"));
+
+        let (status, _, body) = http(
+            addr,
+            "GET /api/v1/holdings/acme/agents HTTP/1.1\r\nHost: other.example.test\r\nConnection: close\r\n\r\n".to_owned(),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(body, serde_json::to_string(&exact_error("NOT_FOUND", "Not found.")).unwrap());
+
+        let (status, _, body) = http(
+            addr,
+            "GET /api/v1/holdings/fail/agents HTTP/1.1\r\nHost: fail.example.test\r\nConnection: close\r\n\r\n".to_owned(),
+        )
+        .await;
+        assert_eq!(status, 409);
+        assert_eq!(
+            body,
+            serde_json::to_string(&exact_error("CONFLICT", "Synthetic changed source.")).unwrap()
+        );
+
+        let payload = r#"{"entity":"agent","name":"Support agent"}"#;
+        let (status, headers, body) = http(
+            addr,
+            post(path, "acme.example.test", Some("https://acme.example.test"), Some("agent-key-1"), payload),
+        )
+        .await;
+        let expected = serde_json::json!({"data": {"id": "agent-agent-key-1", "status": "draft", "version": 1}});
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::to_string(&expected).unwrap());
+        assert!(headers.contains("cache-control: private, no-store"));
+        assert_eq!(
+            commands.lock().unwrap().as_slice(),
+            &[("agent-key-1".to_owned(), "agent".to_owned())]
+        );
+
+        for (origin, key, want_status, want) in [
+            (
+                Some("https://other.example.test"),
+                Some("agent-key-1"),
+                403,
+                exact_error("ORIGIN_FORBIDDEN", "Use the application origin."),
+            ),
+            (
+                Some("https://acme.example.test"),
+                None,
+                422,
+                exact_error("COMMAND_KEY_REQUIRED", "Idempotency-Key is required."),
+            ),
+            (
+                Some("https://acme.example.test"),
+                Some("short"),
+                422,
+                exact_error("COMMAND_KEY_REQUIRED", "Idempotency-Key is required."),
+            ),
+        ] {
+            let (status, _, body) = http(addr, post(path, "acme.example.test", origin, key, payload)).await;
+            assert_eq!(status, want_status);
+            assert_eq!(body, serde_json::to_string(&want).unwrap());
+        }
+
+        for invalid in [r#"[]"#, r#"not-json"#] {
+            let (status, _, body) = http(
+                addr,
+                post(path, "acme.example.test", Some("https://acme.example.test"), Some("agent-key-2"), invalid),
+            )
+            .await;
+            assert_eq!(status, 422, "body: {invalid}");
+            assert_eq!(
+                body,
+                serde_json::to_string(&exact_error(
+                    "AGENT_REQUEST_INVALID",
+                    "Use one bounded Agent governance request."
+                ))
+                .unwrap()
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn command_router_serves_post_only_on_the_exact_path() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let router =
+            agent_governance_command_http_router(vec![target("acme.example.test", "acme", None, commands)])
+                .unwrap();
+        let (addr, server) = serve(router).await;
+        let path = "/api/v1/holdings/acme/agents";
+
+        let (status, _, _) = http(
+            addr,
+            format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(status, 405);
+
+        let payload = r#"{"entity":"agent"}"#;
+        let (status, _, body) = http(
+            addr,
+            post(path, "acme.example.test", Some("https://acme.example.test"), Some("agent-key-1"), payload),
+        )
+        .await;
+        let expected = serde_json::json!({"data": {"id": "agent-agent-key-1", "status": "draft", "version": 1}});
+        assert_eq!(status, 200);
+        assert_eq!(body, serde_json::to_string(&expected).unwrap());
+        server.abort();
+    }
+}
