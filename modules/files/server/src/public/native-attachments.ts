@@ -88,7 +88,7 @@ type NativeAttachmentStatusRow = Readonly<{
   withdrawnAt: number | null;
 }>;
 
-type NativeAttachmentListInput = Readonly<{
+export type NativeAttachmentListInput = Readonly<{
   holdingSlug: string;
   targetType: string;
   targetId: string;
