@@ -13924,7 +13924,17 @@ async fn assemble_checked(
                     .map(|h| (h.host.clone(), h.registration.slug.clone()))
             })
             .collect(),
-        support_ticket_portal_targets: support_ticket_portal_target_keys,
+        support_ticket_portal_targets: config
+            .support_ticket_portal_writes
+            .iter()
+            .filter_map(|(holding_id, _)| {
+                config
+                    .holdings
+                    .iter()
+                    .find(|h| &h.registration.holding_id == holding_id)
+                    .map(|h| (h.host.clone(), h.registration.slug.clone()))
+            })
+            .collect(),
         inventory_availability_targets: config
             .inventory_availability_reads
             .keys()
