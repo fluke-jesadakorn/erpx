@@ -449,14 +449,42 @@ fn minor_decimal(value: i64) -> String {
     format!("{}.{:02}", value / 100, value % 100)
 }
 
+/// Strict `YYYY-MM-DD` calendar date, mirroring the retained TS
+/// `z.string().date()` / `z.iso.date()` schemas: the ten-byte shape alone
+/// would accept impossible days such as `2026-02-30`.
 fn valid_date(value: &str) -> bool {
-    value.len() == 10
-        && value.as_bytes()[4] == b'-'
-        && value.as_bytes()[7] == b'-'
-        && value
+    if value.len() != 10
+        || value.as_bytes()[4] != b'-'
+        || value.as_bytes()[7] != b'-'
+        || !value
             .bytes()
             .enumerate()
             .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return false;
+    }
+    let year = value[0..4].parse::<i32>().ok();
+    let month = value[5..7].parse::<u32>().ok();
+    let day = value[8..10].parse::<u32>().ok();
+    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    (1..=12).contains(&month) && day >= 1 && day <= days_in_month[(month - 1) as usize]
 }
 
 fn company_actor(actor: &SalesInvoiceCommandActor, message: &'static str) -> Result<(), Error> {
@@ -2968,4 +2996,76 @@ pub async fn read_supplier_bill(
         thai_documents,
         journal,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{valid_date, validate_header};
+
+    /// TS `invoiceSchema` dates are `z.string().date()` and the posting
+    /// `entryDate` is `z.iso.date()`: both require a real calendar day,
+    /// not just the ten-byte digit-and-dash shape.
+    #[test]
+    fn supplier_bill_valid_date_matches_zod_calendar_date() {
+        for accepted in [
+            "2024-02-29",
+            "2000-02-29",
+            "2026-01-31",
+            "2026-04-30",
+            "0000-01-01",
+            "9999-12-31",
+        ] {
+            assert!(valid_date(accepted), "should accept {accepted:?}");
+        }
+        for rejected in [
+            "2023-02-29",
+            "1900-02-29",
+            "2026-02-30",
+            "2026-04-31",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "2026-1-01",
+            "2026/01/01",
+            "",
+            "20260101",
+            "+2026-01-01",
+            " 2026-01-01",
+            "2026-01-01 ",
+        ] {
+            assert!(!valid_date(rejected), "should reject {rejected:?}");
+        }
+    }
+
+    #[test]
+    fn supplier_bill_header_rejects_impossible_calendar_dates() {
+        let impossible = validate_header(
+            "payable",
+            "supplier-1",
+            "BILL-1",
+            "2026-02-30",
+            "2026-03-01",
+            "THB",
+            None,
+            "expense-1",
+            "payable-1",
+            None,
+            None,
+        );
+        assert!(impossible.is_err());
+        let leap_day = validate_header(
+            "payable",
+            "supplier-1",
+            "BILL-1",
+            "2024-02-29",
+            "2024-03-01",
+            "THB",
+            None,
+            "expense-1",
+            "payable-1",
+            None,
+            None,
+        );
+        assert!(leap_day.is_ok());
+    }
 }
