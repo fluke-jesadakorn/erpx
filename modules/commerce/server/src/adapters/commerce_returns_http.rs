@@ -647,4 +647,77 @@ mod tests {
             assert_eq!(body, expected);
         }
     }
+
+    #[tokio::test]
+    async fn raw_bytes_and_transport_edges_exact() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = server(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })
+        .await;
+        let raw_body = |text: &str| text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        let malformed = r#"{"error":{"code":"COMMERCE_RETURN_REQUEST_INVALID","message":"Use one bounded Commerce return request."}}"#;
+
+        let (status, _, text) = http(
+            addr,
+            post(REQUEST_ROUTE, "acme.example.test", None, Some("req-key-0001"), REQUEST_BODY),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            raw_body(&text),
+            r#"{"data":{"id":"return-req-key-0001","orderId":"order-1","status":"requested","version":1}}"#
+        );
+
+        let (status, _, text) = http(
+            addr,
+            post(REQUEST_ROUTE, "acme.example.test", Some("https://evil.example.test"), Some("req-key-0001"), REQUEST_BODY),
+        )
+        .await;
+        assert_eq!(status, 403);
+        assert_eq!(
+            raw_body(&text),
+            r#"{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the registered application origin."}}"#
+        );
+
+        let (status, _, text) = http(
+            addr,
+            post(
+                "/api/v1/holdings/other/commerce/fulfillments/fulfillment-1/returns",
+                "acme.example.test",
+                Some("https://acme.example.test"),
+                Some("req-key-0001"),
+                REQUEST_BODY,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(raw_body(&text), r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+
+        for duplicate in [
+            format!(
+                "POST {REQUEST_ROUTE} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nOrigin: https://acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: req-key-0001\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{REQUEST_BODY}",
+                REQUEST_BODY.len()
+            ),
+            format!(
+                "POST {REQUEST_ROUTE} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: req-key-0001\r\nIdempotency-Key: req-key-0001\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{REQUEST_BODY}",
+                REQUEST_BODY.len()
+            ),
+        ] {
+            let (status, _, text) = http(addr, duplicate).await;
+            assert_eq!(status, 422);
+            assert_eq!(raw_body(&text), malformed);
+        }
+
+        let oversized = format!("{{\"pad\":\"{}\"}}", "x".repeat(BODY_LIMIT));
+        let (status, _, text) = http(
+            addr,
+            post(REQUEST_ROUTE, "acme.example.test", Some("https://acme.example.test"), Some("req-key-0001"), &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(raw_body(&text), malformed);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
 }
