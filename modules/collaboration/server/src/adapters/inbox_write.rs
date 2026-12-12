@@ -51,20 +51,20 @@ fn audience_unavailable() -> Error {
 pub trait InboxAudienceDelegate: Send + Sync {
     fn broadcast_permission<'a>(
         &'a self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
     ) -> InboxWriteFuture<'a, bool>;
 
     fn audience_node<'a>(
         &'a self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         id: &'a str,
     ) -> InboxWriteFuture<'a, Option<AudienceNode>>;
 
     fn audience_recipients<'a>(
         &'a self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         kind: &'static str,
         id: &'a str,
@@ -73,7 +73,7 @@ pub trait InboxAudienceDelegate: Send + Sync {
 
     fn active_recipients<'a>(
         &'a self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         ids: &'a [String],
         now: i64,
@@ -87,7 +87,7 @@ pub struct UnavailableInboxAudience;
 impl InboxAudienceDelegate for UnavailableInboxAudience {
     fn broadcast_permission<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
+        _connection: Option<&'a mut PgConnection>,
         _actor: &'a InboxActor,
     ) -> InboxWriteFuture<'a, bool> {
         Box::pin(async move { Err(audience_unavailable()) })
@@ -95,7 +95,7 @@ impl InboxAudienceDelegate for UnavailableInboxAudience {
 
     fn audience_node<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
+        _connection: Option<&'a mut PgConnection>,
         _actor: &'a InboxActor,
         _id: &'a str,
     ) -> InboxWriteFuture<'a, Option<AudienceNode>> {
@@ -104,7 +104,7 @@ impl InboxAudienceDelegate for UnavailableInboxAudience {
 
     fn audience_recipients<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
+        _connection: Option<&'a mut PgConnection>,
         _actor: &'a InboxActor,
         _kind: &'static str,
         _id: &'a str,
@@ -115,7 +115,7 @@ impl InboxAudienceDelegate for UnavailableInboxAudience {
 
     fn active_recipients<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
+        _connection: Option<&'a mut PgConnection>,
         _actor: &'a InboxActor,
         _ids: &'a [String],
         _now: i64,
@@ -153,7 +153,7 @@ impl Default for PgInboxWriteRepository {
 impl InboxWriteRepository for PgInboxWriteRepository {
     fn replay<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         key: &'a str,
         operation: &'a str,
@@ -161,6 +161,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
         fingerprint: &'a str,
     ) -> InboxWriteFuture<'a, Option<NoticeReceipt>> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let value = command_ledger::replay(
                 connection,
                 key,
@@ -183,7 +184,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn commit_notice<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         key: &'a str,
         operation: &'a str,
@@ -192,6 +193,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
         now: i64,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let value = serde_json::to_value(result).map_err(|_| unavailable())?;
             command_ledger::write_ledger(
                 connection,
@@ -217,7 +219,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn broadcast_permission<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
     ) -> InboxWriteFuture<'a, bool> {
         self.audience.broadcast_permission(connection, actor)
@@ -225,7 +227,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn audience_node<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         id: &'a str,
     ) -> InboxWriteFuture<'a, Option<AudienceNode>> {
@@ -234,11 +236,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn recent_notice_count<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         after: i64,
     ) -> InboxWriteFuture<'a, i64> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             // Retained `SELECT count(*)::int n ...`: exactly one row.
             let count: i64 = sqlx::query_scalar(
                 "SELECT count(*)::int8 FROM inbox_notices WHERE company_id=$1 AND sender_user_id=$2 AND created_at>$3",
@@ -255,7 +258,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn audience_recipients<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         kind: &'static str,
         id: &'a str,
@@ -267,7 +270,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn active_recipients<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         ids: &'a [String],
         now: i64,
@@ -277,7 +280,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn insert_notice<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         notice_id: &'a str,
         actor: &'a InboxActor,
         title: &'a str,
@@ -287,6 +290,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
         now: i64,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             sqlx::query(
                 "INSERT INTO inbox_notices(id,company_id,sender_user_id,title,body,audience_json,recipient_count,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)",
             )
@@ -307,7 +311,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn insert_event<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         event_id: &'a str,
         actor: &'a InboxActor,
         key: &'a str,
@@ -316,6 +320,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
         now: i64,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             sqlx::query(
                 "INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,actor_user_id,category,preview,created_at) VALUES($1,$2,$3,'notice',$4,1,$5,'notice',$6,$7) ON CONFLICT(company_id,event_key) DO NOTHING",
             )
@@ -335,11 +340,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn event_id_by_key<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         key: &'a str,
     ) -> InboxWriteFuture<'a, Option<String>> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let id: Option<String> =
                 sqlx::query_scalar("SELECT id FROM inbox_events WHERE company_id=$1 AND event_key=$2")
                     .bind(&actor.company_id)
@@ -353,7 +359,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn insert_delivery<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         delivery_id: &'a str,
         event_id: &'a str,
         actor: &'a InboxActor,
@@ -361,6 +367,7 @@ impl InboxWriteRepository for PgInboxWriteRepository {
         now: i64,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             sqlx::query(
                 "INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id,user_id) DO NOTHING",
             )
@@ -378,12 +385,13 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn insert_target<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         notice_id: &'a str,
         actor: &'a InboxActor,
         user_id: &'a str,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             sqlx::query(
                 "INSERT INTO inbox_notice_targets(notice_id,company_id,user_id) VALUES($1,$2,$3)",
             )
@@ -399,11 +407,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn candidate<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         id: &'a str,
     ) -> InboxWriteFuture<'a, Option<CandidateFacts>> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let row = sqlx::query(
                 "SELECT d.id,d.event_id,d.read_at,d.archived_at,e.source_type,e.source_id FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id WHERE d.id=$1 AND d.company_id=$2 AND d.user_id=$3",
             )
@@ -431,11 +440,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn delivery_native_owned<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         id: &'a str,
     ) -> InboxWriteFuture<'a, bool> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let owned: Option<i32> = sqlx::query_scalar(
                 "SELECT CASE WHEN e.source_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(e.source_type,e.source_id,e.company_id) THEN 1 ELSE 0 END FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id AND e.company_id=d.company_id WHERE d.id=$1 AND d.company_id=$2 AND d.user_id=$3",
             )
@@ -451,11 +461,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn notice_exists<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         source_id: &'a str,
     ) -> InboxWriteFuture<'a, bool> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let hit: Option<String> =
                 sqlx::query_scalar("SELECT id FROM inbox_notices WHERE id=$1 AND company_id=$2")
                     .bind(source_id)
@@ -469,11 +480,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn calendar_appointment_exists<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         source_id: &'a str,
     ) -> InboxWriteFuture<'a, bool> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let hit: Option<String> = sqlx::query_scalar(
                 "SELECT id FROM calendar_appointments WHERE id=$1 AND company_id=$2",
             )
@@ -488,11 +500,12 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn calendar_recipient_exists<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         source_id: &'a str,
     ) -> InboxWriteFuture<'a, bool> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             let hit: Option<i32> = sqlx::query_scalar(
                 "SELECT 1 FROM calendar_attendees WHERE appointment_id=$1 AND company_id=$2 AND user_id=$3 UNION ALL SELECT 1 FROM calendar_appointments WHERE id=$4 AND company_id=$5 AND created_by=$6 LIMIT 1",
             )
@@ -511,13 +524,14 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn change_delivery_state<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         id: &'a str,
         read_at: Option<i64>,
         archived_at: Option<i64>,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             sqlx::query(
                 "UPDATE inbox_deliveries SET read_at=$1,archived_at=$2 WHERE id=$3 AND company_id=$4 AND user_id=$5",
             )
@@ -535,12 +549,13 @@ impl InboxWriteRepository for PgInboxWriteRepository {
 
     fn change_legacy_state<'a>(
         &'a mut self,
-        connection: &'a mut PgConnection,
+        connection: Option<&'a mut PgConnection>,
         actor: &'a InboxActor,
         id: &'a str,
         read_at: Option<i64>,
     ) -> InboxWriteFuture<'a, ()> {
         Box::pin(async move {
+            let connection = connection.ok_or_else(unavailable)?;
             sqlx::query(
                 "UPDATE staff_notifications SET read_at=$1 WHERE id=$2 AND company_id=$3 AND user_id=$4",
             )

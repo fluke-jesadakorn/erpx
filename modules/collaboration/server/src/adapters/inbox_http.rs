@@ -184,6 +184,19 @@ pub fn inbox_router(targets: Vec<InboxHttpTarget>) -> Result<Router, BusinessErr
         .with_state(Arc::new(state)))
 }
 
+/// Combined inbox router: the mounted read routes above plus the native
+/// write routes (`POST /inbox/notices`,
+/// `POST /inbox/notifications/{id}/state` from `inbox_post_http`), so one
+/// composition mount serves the whole inbox surface. Target validation is
+/// inherited from both routers; the write backend stays a composition port.
+pub fn inbox_router_with_write(
+    read_targets: Vec<InboxHttpTarget>,
+    write_targets: Vec<crate::adapters::inbox_post_http::InboxWriteTarget>,
+) -> Result<Router, BusinessError> {
+    Ok(inbox_router(read_targets)?
+        .merge(crate::adapters::inbox_post_http::inbox_write_router(write_targets)?))
+}
+
 fn target<'a>(
     state: &'a InboxHttpState,
     headers: &HeaderMap,
@@ -476,6 +489,62 @@ mod tests {
         assert!(inbox_router(vec![target]).is_err());
         assert!(inbox_router(vec![make_target(backend.clone()), make_target(backend)]).is_err());
         assert!(inbox_router(vec![make_target(Arc::new(FakeBackend::default()))]).is_ok());
+    }
+
+    #[test]
+    fn combined_router_merges_reads_with_the_post_state_route() {
+        use crate::adapters::inbox_post_http::{
+            InboxWriteBackend, InboxWriteFuture, InboxWriteKind, InboxWriteReply,
+            InboxWriteRequest, InboxWriteTarget,
+        };
+        use crate::domain::inbox_write::{InboxStateReceipt, NoticeReceipt};
+
+        struct FakeWriteBackend;
+
+        impl InboxWriteBackend for FakeWriteBackend {
+            fn write<'a>(
+                &'a self,
+                request: InboxWriteRequest<'a>,
+            ) -> InboxWriteFuture<'a, InboxWriteReply> {
+                Box::pin(async move {
+                    Ok(match request.kind {
+                        InboxWriteKind::SendNotice(_) => InboxWriteReply::Notice(NoticeReceipt {
+                            id: "notice-1".into(),
+                            recipient_count: 1,
+                        }),
+                        InboxWriteKind::ChangeState { id, .. } => {
+                            InboxWriteReply::State(InboxStateReceipt {
+                                id,
+                                read_at: Some(5),
+                                archived_at: None,
+                            })
+                        }
+                    })
+                })
+            }
+        }
+
+        fn write_target() -> InboxWriteTarget {
+            InboxWriteTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: Arc::new(FakeWriteBackend),
+            }
+        }
+
+        let read = || make_target(Arc::new(FakeBackend::default()));
+        assert!(inbox_router_with_write(vec![read()], vec![write_target()]).is_ok());
+        // Write-side validation rides along: a bad origin or a duplicate
+        // (host, slug) pair fails the whole combined router.
+        let mut bad = write_target();
+        bad.origin = "http://acme.example.test".into();
+        assert!(inbox_router_with_write(vec![read()], vec![bad]).is_err());
+        assert!(inbox_router_with_write(vec![read()], vec![write_target(), write_target()]).is_err());
+        // Read-side validation is unchanged.
+        let mut bad_read = read();
+        bad_read.origin = "http://acme.example.test".into();
+        assert!(inbox_router_with_write(vec![bad_read], vec![write_target()]).is_err());
     }
 
     #[tokio::test]

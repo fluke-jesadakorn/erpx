@@ -5,7 +5,7 @@ pub const CONTRACT_VERSION: &str = "collaboration.inbox.v1";
 pub use crate::adapters::inbox_http::{
     InboxCategoryCounts, InboxHttpBackend, InboxHttpFuture, InboxHttpReadReply,
     InboxHttpReadRequest, InboxHttpState, InboxHttpTarget, InboxItemData, InboxPageData,
-    InboxQuery, InboxReadKind, InboxSummaryData, inbox_router,
+    InboxQuery, InboxReadKind, InboxSummaryData, inbox_router, inbox_router_with_write,
 };
 pub use crate::adapters::inbox_pg::{
     InboxCursor, InboxFieldRecheckFuture, InboxFieldTargetFuture, InboxFieldTargetPort,
