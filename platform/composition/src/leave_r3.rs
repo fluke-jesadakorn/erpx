@@ -18,11 +18,11 @@
 //! keep the header/summary paths so the paged list and summary history are
 //! unchanged. With no registration the backend fails closed; no session or
 //! permission is minted from headers and no TypeScript SQL or fallback is
-//! added. Files evidence binding is injected here (the Files leave
-//! binder via `LeaveEvidenceFilesBind`, delegating 1:1 to
-//! `bind_leave_evidence`); workflow approval writes stay on the
-//! owner's fail-closed default port in this slice, so a decision
-//! does not yet freeze draft evidence sets in the workflow step.
+//! added. Workflow approval writes are injected here
+//! (`WorkflowLeaveApprovalPort` forwarding 1:1 to the landed Workflow
+//! owner ports) alongside Files evidence binding (the Files leave
+//! binder via `LeaveEvidenceFilesBind`), so a decision with draft
+//! evidence sets freezes them in the same unit before the workflow step.
 //!
 //! Lead integration line:
 //!
@@ -47,9 +47,15 @@ use erpx_files_server::public::leave_evidence::{
 };
 use erpx_people_payroll_server::public::native_r3_leave_requests::{
     LeaveActor, LeaveCommandKind, LeaveEvidenceBinding, LeaveEvidenceBindPort, LeaveFuture,
-    LeaveRequestsBackend, LeaveRequestsTarget, PgLeaveRequestsBackendEvidenceBind,
-    pg_leave_requests_backend_authorized_with_evidence_bind,
+    LeaveRequestsBackend, LeaveRequestsTarget, LeaveWorkflowApprovalPort, LeaveWorkflowCloseRequest,
+    LeaveWorkflowDecisionOutcome, LeaveWorkflowOpenRequest, LeaveWorkflowPrepareRequest,
+    PgLeaveRequestsBackendWorkflowEvidenceBind,
+    pg_leave_requests_backend_authorized_with_workflow_and_evidence_bind,
     router as leave_requests_router,
+};
+use erpx_workflow_server::public::approval_planning::{
+    DecisionOverride, OpenOwnerApproval, StaffApprovalStep, close_owner_approvals,
+    open_owner_approval, prepare_owner_decision_override, prepare_owner_decision_with_evidence,
 };
 use erpx_people_payroll_server::public::native_r3_leave_summary::{
     LeaveSummaryQuery, LeaveSummaryTarget, PgLeaveSummaryRead, leave_summary,
@@ -409,7 +415,7 @@ struct AuthorizedLeaveBackend {
     policy: Arc<AccountPolicy>,
     holding: HoldingId,
     company: CompanyId,
-    inner: Arc<PgLeaveRequestsBackendEvidenceBind<LeaveEvidenceFilesBind>>,
+    inner: Arc<PgLeaveRequestsBackendWorkflowEvidenceBind<WorkflowLeaveApprovalPort, LeaveEvidenceFilesBind>>,
 }
 
 /// Composition binding of the owner narrow Files bind port: converts the
@@ -437,6 +443,128 @@ impl LeaveEvidenceBindPort for LeaveEvidenceFilesBind {
                 now: request.now,
             };
             bind_leave_evidence(connection, &input).await
+        })
+    }
+}
+
+/// Composition binding of the owner narrow Workflow approval port:
+/// converts each mirror request 1:1 into the landed Workflow owner
+/// port call and propagates `BusinessError` unchanged (no route,
+/// authority or SQL logic lives here; the Workflow ports own the
+/// instance/step/decision rows on the caller's transaction).
+#[derive(Clone, Copy, Debug, Default)]
+struct WorkflowLeaveApprovalPort;
+
+impl LeaveWorkflowApprovalPort for WorkflowLeaveApprovalPort {
+    fn open_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveWorkflowOpenRequest,
+    ) -> PgWorkFuture<'a, String, BusinessError> {
+        Box::pin(async move {
+            let steps: Vec<StaffApprovalStep> = request
+                .steps
+                .iter()
+                .map(|step| StaffApprovalStep {
+                    user_id: step.user_id.clone(),
+                    authority: step.authority.clone(),
+                    candidate_user_ids: step.candidate_user_ids.clone(),
+                    required_role: step.required_role.clone(),
+                    stage: step.stage.clone(),
+                    snapshot_json: step.snapshot_json.clone(),
+                })
+                .collect();
+            let input = OpenOwnerApproval {
+                key: &request.key,
+                company_id: &request.company_id,
+                branch_id: request.branch_id.as_deref(),
+                department_id: request.department_id.as_deref(),
+                record_id: &request.record_id,
+                phase: &request.phase,
+                requester_user_id: &request.requester_user_id,
+                assignee_user_id: request.assignee_user_id.as_deref(),
+                record_version: request.record_version,
+                steps: &steps,
+                now: request.now,
+                kind: &request.kind,
+                blocked_reason: request.blocked_reason.as_deref(),
+            };
+            open_owner_approval(connection, input)
+                .await
+                .map_err(PgTransactionError::from)
+        })
+    }
+
+    fn prepare_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveWorkflowPrepareRequest,
+    ) -> PgWorkFuture<'a, LeaveWorkflowDecisionOutcome, BusinessError> {
+        Box::pin(async move {
+            let decision = if request.override_decision {
+                prepare_owner_decision_override(
+                    connection,
+                    &request.company_id,
+                    &request.user_id,
+                    &request.assignment_id,
+                    &request.role,
+                    &request.key,
+                    &request.record_id,
+                    request.approve,
+                    &request.note,
+                    request.expected_version,
+                    request.now,
+                    &request.kind,
+                    DecisionOverride {
+                        can_override: request.can_override,
+                        evidence_json: &request.evidence_json,
+                    },
+                )
+                .await?
+            } else {
+                prepare_owner_decision_with_evidence(
+                    connection,
+                    &request.company_id,
+                    &request.user_id,
+                    &request.assignment_id,
+                    &request.role,
+                    &request.key,
+                    &request.record_id,
+                    request.approve,
+                    &request.note,
+                    request.expected_version,
+                    request.now,
+                    &request.kind,
+                    &request.evidence_json,
+                )
+                .await?
+            };
+            Ok(LeaveWorkflowDecisionOutcome {
+                final_decision: decision.final_decision,
+                phase: decision.phase,
+            })
+        })
+    }
+
+    fn close_owner<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a LeaveWorkflowCloseRequest,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            close_owner_approvals(
+                connection,
+                &request.company_id,
+                &request.key,
+                &request.record_id,
+                &request.user_id,
+                &request.reason,
+                request.expected_version,
+                request.now,
+                &request.kind,
+            )
+            .await
+            .map_err(PgTransactionError::from)
         })
     }
 }
@@ -786,8 +914,9 @@ pub fn mount(
             policy: config.account_policy(),
             holding: target.holding_id.clone(),
             company: company_id,
-            inner: pg_leave_requests_backend_authorized_with_evidence_bind(
+            inner: pg_leave_requests_backend_authorized_with_workflow_and_evidence_bind(
                 scoped.pools.clone(),
+                WorkflowLeaveApprovalPort,
                 LeaveEvidenceFilesBind,
             ),
         });
