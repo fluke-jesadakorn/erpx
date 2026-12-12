@@ -519,7 +519,7 @@ export function IamConsole({ data, base, api, section, embedded = false, present
                     r.created_by !== data.currentUserId && (<form className={styles.form} onSubmit={(e) => {
                         e.preventDefault();
                         const f = new FormData(e.currentTarget);
-                        void send(`reviews/${r.id}`, {
+                        void send(data.platform ? `reviews/${r.id}` : `user-management/reviews/${r.id}/decide`, {
                             expectedVersion: r.version,
                             decision: field(f, "decision"),
                             reason: field(f, "reason"),

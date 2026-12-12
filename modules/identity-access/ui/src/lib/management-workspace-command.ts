@@ -111,7 +111,7 @@ export function createManagementWorkspaceCommands(current: () => Current | null 
     review: (items: {id: string; version: number}[], decision: "approve" | "reject", draft: number) => {
       if (!items.length) return Promise.reject(Error("Select a current independent review before recording a decision."));
       const now = current(); if (!now) return Promise.reject(changed());
-      return begin(items.map(item => ({url: now.api.replace(/\/people\/access$/, "/iam") + "/reviews/" + encodeURIComponent(item.id), body: JSON.stringify({expectedVersion: item.version, decision, reason: "User management: " + decision + " reviewed access"}), key: crypto.randomUUID(), expected: {kind: "review" as const, id: item.id, status: decision === "approve" ? "approved" : "rejected"}})), draft);
+      return begin(items.map(item => ({url: now.api.replace(/\/people\/access$/, "/iam") + "/user-management/reviews/" + encodeURIComponent(item.id) + "/decide", body: JSON.stringify({expectedVersion: item.version, decision, reason: "User management: " + decision + " reviewed access"}), key: crypto.randomUUID(), expected: {kind: "review" as const, id: item.id, status: decision === "approve" ? "approved" : "rejected"}})), draft);
     },
     retry: execute,
     hasPending: () => attempt !== null,
