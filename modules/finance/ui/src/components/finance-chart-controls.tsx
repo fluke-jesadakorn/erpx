@@ -307,6 +307,7 @@ export function FinanceChartControls({
                   event.preventDefault();
                   const form = new FormData(event.currentTarget);
                   void send(`charts/${encodeURIComponent(String(chart.id))}/accounts`, {
+                    chartId: String(chart.id),
                     code: form.get("code"),
                     name: form.get("name"),
                     category: form.get("category"),

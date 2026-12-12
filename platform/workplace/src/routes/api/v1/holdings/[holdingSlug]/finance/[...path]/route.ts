@@ -315,15 +315,7 @@ export async function POST(request: Request, context: FinanceRouteContext) {
       if(parts[0]==="bank"&&parts[1]==="transactions"&&parts[3]==="reconcile"&&parts.length===4)throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance bank reconciliation service is unavailable.");
     }finally{void rawBank.body?.cancel().catch(()=>undefined);}}
     if(rawPayment){try{const native=await nativeServicePaymentCommand(rawPayment,actor,holdingSlug,parts,input);if(native)return native;}finally{void rawPayment.body?.cancel().catch(()=>undefined);}}
-    if(parts[0]==="charts"&&parts.length===1){const native=await nativeFinanceSetupCommand(request,holdingSlug,{kind:"chart",input:input as Record<string,unknown>});if(native)return native;throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance chart-create service is unavailable.");}
-    if(parts[0]==="charts"&&parts[1]==="import"){
-      const normalized=typeof input==="object"&&input!==null&&"csv" in input&&typeof (input as Record<string,unknown>).csv==="string"?{...(input as Record<string,unknown>),rows:csvRows((input as Record<string,unknown>).csv as string)}:input;
-      const parsed=z.object({chartId:z.string().min(1),rows:z.array(z.object({code:z.string(),name:z.string(),category:z.enum(["asset","liability","equity","revenue","expense","other_income","other_expense"]),currency:z.string().optional(),controlKind:z.enum(["none","receivable","payable","bank"]).optional()})).min(1)}).safeParse(normalized);
-      if(!parsed.success)throw new ApiError(422,"VALIDATION_FAILED",parsed.error.issues[0]?.message??"Invalid chart import.");
-      const native=await nativeFinanceSetupCommand(request,holdingSlug,{kind:"import",input:parsed.data as Record<string,unknown>});if(native)return native;throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance account-import service is unavailable.");
-    }
-    if(parts[0]==="charts"&&parts[2]==="accounts"&&parts.length===3){const native=await nativeFinanceSetupCommand(request,holdingSlug,{kind:"account",chartId:parts[1],input:{...(input as Record<string,unknown>),chartId:parts[1]}});if(native)return native;throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance account-create service is unavailable.");}
-    if(parts[0]==="charts"&&parts[2]==="accounts"&&parts[4]==="status"&&parts.length===5){const native=await nativeFinanceSetupCommand(request,holdingSlug,{kind:"status",chartId:parts[1],accountId:parts[3],input:input as Record<string,unknown>});if(native)return native;throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance account-status service is unavailable.");}
+    // Charts write arms deleted (N249): gateway pins own POST finance/charts* (finance_journal_read_router, PDA merge unconditional). GET charts list + GET charts/{id}/accounts arms retained (see N249 REPORT).
     if(parts[0]==="periods"&&parts.length===1){const native=await nativeFinanceSetupCommand(request,holdingSlug,{kind:"period",input:input as Record<string,unknown>});if(native)return native;throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance period-create service is unavailable.");}
     if(parts[0]?.startsWith('expense-setup')){
       if(parts[0]!=='expense-setup'||parts.length!==2)throw new ApiError(404,'NOT_FOUND','Expense setup resource not found.');
