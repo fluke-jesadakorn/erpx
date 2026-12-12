@@ -13,18 +13,17 @@
 //! the typed domain parse. Results return in the `{data}` envelope
 //! with `private, no-store`.
 //!
-//! `POST …/calendar/announcements` and
-//! `POST …/calendar/appointments` are registered, plus the retained
-//! catch-all 404 for any other POST subpath (the TypeScript
-//! `[...path]` handler answers that 404 before delegating). The
-//! task and shift subpaths and the bare `POST …/calendar` stay on
-//! TypeScript: the gateway templates in
-//! `scripts/local/native-api-paths.json` are the real switch, and a
-//! template for an uncovered subpath must never be routed here.
-//! Slices 2–3 register the appointments route behind the existing
-//! bare-route TypeScript handler without any template flip; the
-//! single `{POST, calendar/appointments}` flip lands only after
-//! Slice 3 (W24 §5–6).
+//! `POST …/calendar/announcements`,
+//! `POST …/calendar/appointments`, `POST …/calendar/tasks`,
+//! `POST …/calendar/shifts` and the bare `POST …/calendar` are
+//! registered, plus the retained catch-all 404 for any other POST
+//! subpath (the TypeScript `[...path]` handler answers that 404
+//! before delegating). The gateway templates in
+//! `scripts/local/native-api-paths.json` remain the real switch, and
+//! a template for an uncovered subpath must never be routed here.
+//! Slice 4 (tasks, shifts, bare root) dispatches to the bound
+//! task ports in Disabled purchase mode only; enforced modes and
+//! the roster/attachment seams stay fail-closed in the backend.
 //!
 //! The composition backend resolves the actor, opens the Holding
 //! serializable unit and runs the manual purchase boundary; this
@@ -222,6 +221,18 @@ pub fn calendar_post_router(targets: Vec<CalendarPostTarget>) -> Result<Router, 
             post(write_appointments),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/calendar",
+            post(write_calendar),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/calendar/tasks",
+            post(write_tasks),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/calendar/shifts",
+            post(write_shifts),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/calendar/{*rest}",
             post(write_unknown),
         )
@@ -245,6 +256,39 @@ pub async fn write_appointments(
     request: Request,
 ) -> Response {
     write_calendar_post(state, slug, request, "appointment.").await
+}
+
+/// Bare `POST …/calendar`: prefix `""` admits any present action and
+/// rejects a missing one with `INVALID_CALENDAR_ACTION`, matching the
+/// retained bare handler (no prefix map; the domain parse classifies).
+pub async fn write_calendar(
+    State(state): State<Arc<CalendarPostState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    write_calendar_post(state, slug, request, "").await
+}
+
+/// Slice 4 task commands (`task.plan`, `task.complete`,
+/// `task.reschedule`); the backend dispatches them through the bound
+/// task ports in Disabled purchase mode.
+pub async fn write_tasks(
+    State(state): State<Arc<CalendarPostState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    write_calendar_post(state, slug, request, "task.").await
+}
+
+/// Slice 4 roster command (`shift.reschedule`); the backend delegates
+/// to the bound task ports, which stay fail-closed until the roster
+/// engine lands.
+pub async fn write_shifts(
+    State(state): State<Arc<CalendarPostState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    write_calendar_post(state, slug, request, "shift.").await
 }
 
 async fn write_calendar_post(
@@ -588,6 +632,126 @@ mod tests {
             value["error"]["message"],
             "This Calendar action is unavailable on this product."
         );
+    }
+
+    #[tokio::test]
+    async fn task_shift_and_bare_actions_reach_the_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = test_state(make_target(backend.clone(), CalendarProduct::Other));
+        let plan = r#"{"action":"task.plan","id":"task-1","expectedVersion":2,"dueDate":"2026-12-20","assigneeId":"user-9","responsibility":"HR review"}"#;
+        let shift = r#"{"action":"shift.reschedule","id":"shift-1","expectedVersion":4,"date":"2026-12-21","startTime":"09:00","endTime":"17:30"}"#;
+        let complete = r#"{"action":"task.complete","id":"task-1","expectedVersion":5}"#;
+        for (handler, payload, key, label) in [
+            ("tasks", plan, "key-2001", "task.plan:key-2001"),
+            ("shifts", shift, "key-2002", "shift.reschedule:key-2002"),
+            ("bare", complete, "key-2003", "task.complete:key-2003"),
+            ("bare", shift, "key-2004", "shift.reschedule:key-2004"),
+        ] {
+            let response = match handler {
+                "tasks" => {
+                    write_tasks(
+                        State(state.clone()),
+                        Path("acme".into()),
+                        post_request(payload, Some(key)),
+                    )
+                    .await
+                }
+                "shifts" => {
+                    write_shifts(
+                        State(state.clone()),
+                        Path("acme".into()),
+                        post_request(payload, Some(key)),
+                    )
+                    .await
+                }
+                _ => {
+                    write_calendar(
+                        State(state.clone()),
+                        Path("acme".into()),
+                        post_request(payload, Some(key)),
+                    )
+                    .await
+                }
+            };
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::OK, "{payload}");
+            assert_eq!(value["data"]["id"], "ann-1", "{payload}");
+            assert_eq!(backend.writes.lock().unwrap().last().unwrap().0, label);
+        }
+        // Cross-prefix actions fail the prefix guard (bare admits any
+        // present action, so only a missing action fails there).
+        for (status, value) in [
+            body(
+                write_shifts(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(plan, Some("key-2005")),
+                )
+                .await,
+            )
+            .await,
+            body(
+                write_tasks(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(shift, Some("key-2006")),
+                )
+                .await,
+            )
+            .await,
+            body(
+                write_tasks(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(SAVE, Some("key-2007")),
+                )
+                .await,
+            )
+            .await,
+            body(
+                write_calendar(
+                    State(state.clone()),
+                    Path("acme".into()),
+                    post_request(r#"{"id":"task-1"}"#, Some("key-2008")),
+                )
+                .await,
+            )
+            .await,
+        ] {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(value["error"]["code"], "INVALID_CALENDAR_ACTION");
+        }
+        assert_eq!(backend.writes.lock().unwrap().len(), 4);
+        // People hosts 404 announcements on the bare root (product
+        // gate) but admit task.plan on the tasks subpath.
+        let people = test_state(make_target(
+            Arc::new(FakeBackend::default()),
+            CalendarProduct::People,
+        ));
+        let (status, value) = body(
+            write_calendar(
+                State(people.clone()),
+                Path("acme".into()),
+                post_request(SAVE, Some("key-2009")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            value["error"]["message"],
+            "This Calendar action is unavailable on this product."
+        );
+        let (status, _) = body(
+            write_tasks(
+                State(people),
+                Path("acme".into()),
+                post_request(plan, Some("key-2010")),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]
