@@ -12135,7 +12135,7 @@ async fn assemble_checked(
             );
         }
     }
-    if !config.field_service_reads.is_empty() {
+    if !config.field_service_reads.is_empty() || !config.finance_journal_reads.is_empty() {
         let catalogue = Arc::new(
             current_package_catalogue()
                 .map_err(|_| "PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?,
@@ -12529,6 +12529,62 @@ async fn assemble_checked(
                         },
                     );
                 }
+            }
+        }
+        // Finance-only companies (in finance_journal_reads but not in
+        // field_service_reads) still need a reservation-read target so the
+        // attachment-bind handler can resolve their selected company. The
+        // router keys targets by host+slug+company, and the journal arm
+        // builds its own finance config, so a minimal target suffices.
+        for (holding_id, finance_companies) in &config.finance_journal_reads {
+            let index = config
+                .holdings
+                .iter()
+                .position(|h| &h.registration.holding_id == holding_id)
+                .ok_or("PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?;
+            let holding = &config.holdings[index];
+            for company in finance_companies {
+                if config
+                    .field_service_reads
+                    .get(holding_id)
+                    .is_some_and(|companies| companies.contains(company))
+                {
+                    continue;
+                }
+                let authorizer = Arc::new(
+                    HoldingWorkAuthorizer::new(
+                        pools[0].clone(),
+                        pools[index + 1].clone(),
+                        holding_id.clone(),
+                        (*config.policy).clone(),
+                        clock.clone(),
+                        config.holdings_registry.clone(),
+                    )
+                    .map_err(|_| "PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?,
+                );
+                let read_only = config
+                    .field_attachment_binds
+                    .get(holding_id)
+                    .copied()
+                    .unwrap_or(false);
+                let read_configuration = FieldServiceReservationReadConfiguration::new(
+                    FieldServicePartsEnvironment::Development,
+                    holding_id.clone(),
+                    company.clone(),
+                    catalogue.clone(),
+                )
+                .map_err(|_| "PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?
+                .with_attachment_binds(read_only)
+                .with_attachment_journal_binds(true);
+                reads.push(FieldServiceReservationReadTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    service: Arc::new(FieldServiceReservationReadService::new(
+                        authorizer,
+                        read_configuration,
+                        Arc::new(SharedClock(clock.clone())),
+                    )),
+                });
             }
         }
         router = router.merge(
