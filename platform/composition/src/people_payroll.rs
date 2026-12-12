@@ -44,8 +44,8 @@ use erpx_people_payroll_server::public::native_leave_calendar::{
 use erpx_people_payroll_server::public::payroll_run::PgPayrollCommand;
 use erpx_people_payroll_server::public::payroll_run::{
     PayrollCommandActor, PayrollCommandFuture, PayrollJournalDraft, PayrollJournalPort,
-    PayrollJournalRequest, PayrollPreparedJournal, calculate_payroll_run, cancel_payroll_run,
-    create_payroll_run, post_payroll,
+    PayrollJournalRequest, PayrollPreparedJournal, approve_payroll_run, calculate_payroll_run,
+    cancel_payroll_run, create_payroll_run, post_payroll,
 };
 use erpx_people_payroll_server::public::payroll_schedule::{
     PayrollScheduleCommandActor, SCHEDULE_OPERATION, save_payroll_schedule,
@@ -925,6 +925,33 @@ impl<C: Clock + Send + Sync + 'static> PeoplePayrollService<C> {
                                 .await?;
                                 let mut repository = PgPayrollCommand::new(&mut *connection, &actor);
                                 let data = cancel_payroll_run(
+                                    &actor,
+                                    &run_id,
+                                    &body,
+                                    &key,
+                                    &mut repository,
+                                    now,
+                                )
+                                .await?;
+                                drop(repository);
+                                complete_payroll_purchase(boundary, connection, &holding).await?;
+                                data
+                            }
+                            PayrollCommandHttpKind::Approve { run_id } => {
+                                let key = command_key(key)?;
+                                let boundary = begin_payroll_purchase(
+                                    connection,
+                                    &holding,
+                                    &company,
+                                    actor.user_id.as_str(),
+                                    &key,
+                                    erpx_people_payroll_server::public::payroll_run::APPROVE_OPERATION,
+                                    &run_id,
+                                    CapabilityPurpose::SettleExisting,
+                                )
+                                .await?;
+                                let mut repository = PgPayrollCommand::new(&mut *connection, &actor);
+                                let data = approve_payroll_run(
                                     &actor,
                                     &run_id,
                                     &body,
