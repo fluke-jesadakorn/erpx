@@ -324,4 +324,152 @@ mod tests {
         )
         .is_err());
     }
+
+    async fn serve(probe: Probe) -> std::net::SocketAddr {
+        let reader: Reader = Arc::new(probe);
+        let router = router_with_reader(reader, vec![target("acme.example.test", "acme")])
+            .expect("router");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                    .await;
+        });
+        addr
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: &str) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stream.write_all(raw.as_bytes()).await.expect("write");
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.expect("read");
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .expect("status line");
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, text, body)
+    }
+
+    fn get(path: &str, host: Option<&str>, company: Option<&str>, record: Option<&str>) -> String {
+        let host = host.map_or_else(String::new, |value| format!("Host: {value}\r\n"));
+        let company =
+            company.map_or_else(String::new, |value| format!("x-erpx-context-company: {value}\r\n"));
+        let record =
+            record.map_or_else(String::new, |value| format!("x-erpx-context-record: {value}\r\n"));
+        format!("GET {path} HTTP/1.1\r\n{host}{company}{record}Connection: close\r\n\r\n")
+    }
+
+    #[tokio::test]
+    async fn router_success_exact_bytes_and_bounded_headers() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = serve(Probe { seen: seen.clone() }).await;
+        let raw = get(
+            "/api/v1/holdings/acme/commerce/return-lines",
+            Some("acme.example.test"),
+            Some("co-1"),
+            Some("o-1"),
+        );
+        let (status, text, body) = http(addr, &raw).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            "{\"data\":[{\"description\":\"part\",\"fulfillment_id\":\"f-1\",\"id\":\"fl-1\",\"item_type\":\"stock\",\"order_line_id\":\"ol-1\",\"product_id\":\"p-1\",\"quantity_milli\":2000,\"returned_milli\":1000,\"sku\":\"SKU-1\",\"subtotal_minor\":500,\"tax_minor\":35,\"value_minor\":500}]}"
+        );
+        let headers = text.to_ascii_lowercase();
+        assert!(headers.contains("content-type: application/json"), "{headers}");
+        assert!(headers.contains("cache-control: private, no-store"), "{headers}");
+        assert!(headers.contains("referrer-policy: no-referrer"), "{headers}");
+        assert!(headers.contains("x-content-type-options: nosniff"), "{headers}");
+        assert_eq!(
+            *seen.lock().expect("lock"),
+            vec![("co-1".to_owned(), "o-1".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn router_errors_exact_codes_and_statuses() {
+        let addr = serve(Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        })
+        .await;
+        let path = "/api/v1/holdings/acme/commerce/return-lines";
+        let not_found =
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}";
+        let invalid = "{\"error\":{\"code\":\"COMMERCE_RETURN_LINE_READ_REQUEST_INVALID\",\"message\":\"Use one bounded Commerce return-line read.\"}}";
+        for (raw, status, body) in [
+            (
+                get(path, Some("attacker.example.test"), Some("co-1"), Some("o-1")),
+                404,
+                not_found,
+            ),
+            (
+                get(
+                    "/api/v1/holdings/other/commerce/return-lines",
+                    Some("acme.example.test"),
+                    Some("co-1"),
+                    Some("o-1"),
+                ),
+                404,
+                not_found,
+            ),
+            (
+                get(path, Some("acme.example.test"), Some("bad company!"), Some("o-1")),
+                422,
+                invalid,
+            ),
+            (
+                get(path, Some("acme.example.test"), Some("co-1"), Some("bad id!")),
+                422,
+                invalid,
+            ),
+            (
+                get(path, Some("acme.example.test"), Some("co-1"), None),
+                422,
+                invalid,
+            ),
+            (
+                "GET /api/v1/holdings/acme/commerce/return-lines HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: co-1\r\nx-erpx-context-company: co-2\r\nx-erpx-context-record: o-1\r\nConnection: close\r\n\r\n"
+                    .to_owned(),
+                422,
+                invalid,
+            ),
+            (
+                "GET /api/v1/holdings/acme/commerce/return-lines HTTP/1.0\r\nx-erpx-context-company: co-1\r\nx-erpx-context-record: o-1\r\nConnection: close\r\n\r\n"
+                    .to_owned(),
+                404,
+                not_found,
+            ),
+        ] {
+            let (actual_status, _text, actual_body) = http(addr, &raw).await;
+            assert_eq!(actual_status, status, "raw: {raw:?}");
+            assert_eq!(actual_body, body, "raw: {raw:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn router_rejects_wrong_method_and_trailing_slash() {
+        let addr = serve(Probe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        })
+        .await;
+        let post = "POST /api/v1/holdings/acme/commerce/return-lines HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: co-1\r\nx-erpx-context-record: o-1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let (status, _text, body) = http(addr, post).await;
+        assert_eq!(status, 405);
+        assert_eq!(body, "");
+        let slash = get(
+            "/api/v1/holdings/acme/commerce/return-lines/",
+            Some("acme.example.test"),
+            Some("co-1"),
+            Some("o-1"),
+        );
+        let (status, _text, body) = http(addr, &slash).await;
+        assert_eq!(status, 404);
+        assert_eq!(body, "");
+    }
 }
