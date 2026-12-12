@@ -265,6 +265,15 @@ where
 }
 
 #[cfg(feature = "existing-business")]
+use erpx_files_server::public::attachment_dispatcher::AttachmentDispatchActor;
+#[cfg(feature = "existing-business")]
+use erpx_files_server::public::generic_attachment_bind::{
+    GenericBindAuthorizePort, GenericBindVersionPort,
+    bind_generic_record_in_unit as bind_generic_record_executor,
+};
+#[cfg(feature = "existing-business")]
+use erpx_identity_access_server::public::work_context::WorkScopeKind;
+#[cfg(feature = "existing-business")]
 use erpx_identity_access_server::public::{
     effective_authority::AuthorizedWorkContext,
     selected_command_authority::require_selected_actor_current,
@@ -781,4 +790,156 @@ pub async fn bind_ready_shared_generic_in_unit<C: Clock + Sync, I: IdentifierSou
     };
     route.require_current(c).await?;
     Ok(SharedGenericBindOutcome::Applied(result))
+}
+
+/// Permission-catalogue ids for dispatcher authorization, extracted once
+/// from the checked-in generated catalogue (OC99 §3.1 precedent).
+#[cfg(feature = "existing-business")]
+fn permission_ids() -> &'static Vec<String> {
+    static IDS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| {
+        let document: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../platform/contracts/src/permission-catalog.generated.json"
+        ))
+        .expect("permission catalogue contract must be valid JSON");
+        document
+            .as_array()
+            .expect("permission catalogue array")
+            .iter()
+            .filter_map(|entry| {
+                entry
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(ToOwned::to_owned)
+            })
+            .collect()
+    })
+}
+
+/// Build the dispatcher actor from the sealed selected context (OC99 §3.1).
+/// `email` has no getter on `AuthorizedWorkContext`; it is consumed only by
+/// the portal-collaboration dispatcher branch, so generic staff binds pass
+/// empty until a sourced email exists (named NO-GO in the OC112 report).
+#[cfg(feature = "existing-business")]
+fn dispatch_actor(current: &AuthorizedWorkContext) -> AttachmentDispatchActor {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    let scope = match assignment.scope_kind {
+        WorkScopeKind::Holding => "holding",
+        WorkScopeKind::Branch => "branch",
+        WorkScopeKind::Department => "department",
+    };
+    AttachmentDispatchActor {
+        user_id: current.user_id().as_str().to_owned(),
+        company_id: workspace.company_id.as_str().to_owned(),
+        assignment_id: assignment.id.as_str().to_owned(),
+        role: assignment.role.clone(),
+        email: String::new(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        permissions: current.command_iam_metadata().permissions.clone(),
+        modules: current.modules().to_vec(),
+        holding_id: current.holding_id().as_str().to_owned(),
+        assignment_scope: scope.to_owned(),
+        scope_kind: scope.to_owned(),
+        person_user_ids: current
+            .command_iam_metadata()
+            .person_user_ids
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect(),
+    }
+}
+
+/// Bind a generic standalone record through the Files-owned OC60 executor
+/// on this selected serializable unit (OC99 §5 step 3): constructs the
+/// `Selected` Workflow authority with the set receipt scope, the existing
+/// composition `FinanceVersionPort`, the dispatcher actor, catalogue and
+/// role modules, then delegates to `bind_generic_record_in_unit`. The
+/// caller supplies the authorize and version ports plus the route's
+/// compatibility-adapter flag; no staff `AttachmentDispatcherPorts` or
+/// `GenericBindVersionPort` impl exists yet (OC99 §3.1/§3.2), so this
+/// backend construction is not yet reachable from `FilesBackend`.
+#[cfg(feature = "existing-business")]
+#[allow(clippy::too_many_arguments)]
+pub async fn bind_generic_record_shared_in_unit<C, I, Z, V>(
+    c: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    clock: &C,
+    identifiers: &mut I,
+    authorize: &Z,
+    versions: &V,
+    set_id: &str,
+    key: &str,
+    expected: i64,
+    compatibility_adapter: bool,
+) -> Result<GenericBindResult, Error>
+where
+    C: Clock + Sync,
+    I: IdentifierSource + Send,
+    Z: GenericBindAuthorizePort,
+    V: GenericBindVersionPort,
+{
+    let mut authority = Selected {
+        context: current,
+        clock,
+        receipt_scope: None,
+    };
+    authority.require_current(c).await?;
+    let company = current.selection().workspace().company_id.clone();
+    let receipt_scope = {
+        let source = read_generic_bind_set(c, &company, set_id).await?;
+        let set = source.data();
+        (set.branch_id.clone(), set.department_id.clone())
+    };
+    authority.receipt_scope = Some(receipt_scope);
+    let actor = dispatch_actor(current);
+    let finance = crate::finance_attachment_binding::FinanceVersionPort;
+    let catalogue: Vec<&str> = permission_ids().iter().map(String::as_str).collect();
+    let role_modules = current.modules().to_vec();
+    let environment = |name: &str| std::env::var(name).ok();
+    let result = bind_generic_record_executor(
+        c,
+        &mut authority,
+        clock,
+        identifiers,
+        authorize,
+        versions,
+        &finance,
+        &actor,
+        &company,
+        set_id,
+        key,
+        expected,
+        &environment,
+        &catalogue,
+        &role_modules,
+        compatibility_adapter,
+    )
+    .await?;
+    Ok(GenericBindResult {
+        set_id: result.set_id,
+        version: result.version,
+        manifest: result.manifest,
+    })
+}
+
+#[cfg(all(test, feature = "existing-business"))]
+mod tests {
+    use super::permission_ids;
+
+    #[test]
+    fn permission_ids_cover_the_generated_catalogue() {
+        let ids = permission_ids();
+        assert!(!ids.is_empty());
+        assert!(ids.iter().any(|id| id == "records.write"));
+        assert!(ids.iter().any(|id| id == "pms.read"));
+    }
 }
