@@ -41,10 +41,10 @@
 //!   closed to `Ok(None)` instead of an assignment-selection denial.
 //! - The review alert has no purchase gate and no principal check in the
 //!   oracle; both absences are mirrored exactly.
-//! - The organization-change query params are encoded with the retained
-//!   `encodeURIComponent` mirror; the oracle builds them with
-//!   `URLSearchParams`, which differs only for exotic ids (space becomes
-//!   `+`). Seeds use simple ids where both agree.
+//! - The organization-change href mirrors the oracle exactly: the query
+//!   params go through the retained `URLSearchParams` serialization
+//!   (space becomes `+`), while the fragment anchor keeps
+//!   `encodeURIComponent` (space becomes `%20`).
 //! - The acceptance beta workspaces are not distinguished: the port
 //!   carries no beta flag, and the oracle returns `[]` for beta actors.
 //!   A beta reader would resolve here while the oracle drops them. Seeds
@@ -75,13 +75,33 @@ pub fn access_review_href(source_id: &str) -> String {
     )
 }
 
+/// `URLSearchParams` serialization of the retained `organizationChangeHref`
+/// query: space becomes `+`; alphanumerics and `* - . _` stay literal;
+/// every other UTF-8 byte is percent-encoded. This is not
+/// `encodeURIComponent`: `! ~ ' ( )` are percent-encoded here while the
+/// fragment anchor below leaves them literal.
+fn form_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b' ' => out.push('+'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 /// Retained destination address for one organization change, byte-identical
-/// to the retained `organizationChangeHref` for simple ids.
+/// to the retained `organizationChangeHref`: a `URLSearchParams` query plus
+/// an `encodeURIComponent` fragment anchor.
 pub fn organization_change_href(source_id: &str, company_id: &str) -> String {
     format!(
         "/people/organization?view=legacy&company={}&tab=changes&changeId={}#organization-change-{}",
-        encode_uri_component(company_id),
-        encode_uri_component(source_id),
+        form_encode(company_id),
+        form_encode(source_id),
         encode_uri_component(source_id),
     )
 }
@@ -496,11 +516,46 @@ mod tests {
         );
         assert_eq!(
             organization_change_href("a/b c", "co"),
-            "/people/organization?view=legacy&company=co&tab=changes&changeId=a%2Fb%20c#organization-change-a%2Fb%20c"
+            "/people/organization?view=legacy&company=co&tab=changes&changeId=a%2Fb+c#organization-change-a%2Fb%20c"
         );
         assert_eq!(
             business_acceptance_href(),
             "/settings/business-readiness#company-setup-acceptance"
+        );
+    }
+
+    #[test]
+    fn organization_change_href_query_uses_url_search_params_serialization() {
+        // Oracle: `organizationChangeHref` builds the query with
+        // `URLSearchParams` (space -> `+`; `! ~ ' ( )` percent-encoded;
+        // `* - . _` literal) and the fragment with `encodeURIComponent`
+        // (space -> `%20`; `! ~ * ' ( )` literal). Both sides below are
+        // the exact JavaScript bytes for the same ids.
+        assert_eq!(
+            organization_change_href("a/b c", "co&x"),
+            "/people/organization?view=legacy&company=co%26x&tab=changes&changeId=a%2Fb+c#organization-change-a%2Fb%20c"
+        );
+        assert_eq!(
+            organization_change_href("a/b c!~*'()", "co&x y"),
+            "/people/organization?view=legacy&company=co%26x+y&tab=changes&changeId=a%2Fb+c%21%7E*%27%28%29#organization-change-a%2Fb%20c!~*'()"
+        );
+        assert_eq!(
+            organization_change_href("A-z_0.9!~*'()", "co"),
+            "/people/organization?view=legacy&company=co&tab=changes&changeId=A-z_0.9%21%7E*%27%28%29#organization-change-A-z_0.9!~*'()"
+        );
+        assert_eq!(
+            organization_change_href("a+b=c?d#e", "co"),
+            "/people/organization?view=legacy&company=co&tab=changes&changeId=a%2Bb%3Dc%3Fd%23e#organization-change-a%2Bb%3Dc%3Fd%23e"
+        );
+        assert_eq!(
+            organization_change_href("😀 x", "co"),
+            "/people/organization?view=legacy&company=co&tab=changes&changeId=%F0%9F%98%80+x#organization-change-%F0%9F%98%80%20x"
+        );
+        // The access-review href is fragment-only `encodeURIComponent`:
+        // the component punctuation stays literal there.
+        assert_eq!(
+            access_review_href("a/b c!~*'()"),
+            "/people/settings?section=reviews#a%2Fb%20c!~*'()"
         );
     }
 
