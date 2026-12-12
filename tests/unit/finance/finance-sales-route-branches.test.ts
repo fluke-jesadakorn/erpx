@@ -30,11 +30,12 @@ describe('finance sales nested route branches (native pins and TS-only blockers)
     expect(read('modules/finance/ui/src/adapters/server/native-sales-invoice-list.ts')).toContain('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG');
   });
 
-  it('routes GET and POST sales defaults to the native defaults handlers and fails closed', () => {
+  it('keeps GET sales defaults on the native workspace handler; POST arms deleted after the gateway pin', () => {
     expect(route()).toContain('nativeSalesDefaultsWorkspace(nativeActor(actor, holdingSlug), holdingSlug)');
     expect(route()).toContain('path[0] === "defaults" && path.length === 1');
-    expect(route()).toContain('nativeSalesDefaultsPrepare(request.clone(), holdingSlug)');
-    expect(route()).toContain('nativeSalesDefaultsDecide(request.clone(), holdingSlug, path[1])');
+    // POST defaults/decide arms deleted after the gateway pin (N258); GET arm stays for SSR.
+    expect(route()).not.toContain('nativeSalesDefaultsPrepare');
+    expect(route()).not.toContain('nativeSalesDefaultsDecide');
     expect(http()).toContain('get(sales_defaults_workspace::<C>).post(prepare_sales_defaults::<C>)');
     expect(http()).toContain('"/api/v1/holdings/{holding_slug}/finance/sales/defaults/{id}/decide"');
     const owner = read('modules/finance/server/src/adapters/sales_defaults.rs');
@@ -44,14 +45,14 @@ describe('finance sales nested route branches (native pins and TS-only blockers)
     expect(read('modules/finance/ui/src/adapters/server/native-sales-defaults.ts')).toContain('ERPX_NATIVE_FINANCE_SALES_DEFAULTS_CONFIG');
   });
 
-  it('routes POST invoices create and POST receipts issue to native commands and fails closed', () => {
-    expect(route()).toContain('nativeSalesInvoiceCreate(request.clone(), holdingSlug)');
-    expect(route()).toContain('nativeSalesReceiptIssue(request.clone(), holdingSlug, path[1])');
+  it('has no POST invoices-create or POST receipts-issue handler arms after the gateway pins', () => {
+    // POST arms deleted after the gateway pins (N258); Rust routes below stay pinned.
+    expect(route()).not.toContain('nativeSalesInvoiceCreate');
+    expect(route()).not.toContain('nativeSalesReceiptIssue');
     expect(http()).toContain('"/api/v1/holdings/{holding_slug}/finance/sales/receipts/{id}/issue"');
     expect(http()).toContain('post(issue_sales_receipt::<C>)');
     expect(read('modules/finance/server/src/adapters/sales_invoice_create.rs')).toContain('pub async fn create_sales_invoice(');
     expect(read('modules/finance/server/src/adapters/sales_receipts.rs')).toContain('pub async fn issue_customer_receipt(');
-    expect(read('modules/finance/ui/src/adapters/server/native-sales-invoice-create.ts')).toContain('ERPX_NATIVE_FINANCE_SALES_INVOICE_CREATE_CONFIG');
     expect(read('modules/finance/ui/src/adapters/server/native-sales-receipt.ts')).toContain('ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG');
   });
 
@@ -100,9 +101,20 @@ describe('finance sales nested route branches (native pins and TS-only blockers)
     }
   });
 
-  it('has no gateway entry for any finance sales path so the route cannot be retired yet', () => {
+  it('pins gateway entries for the eight finance sales subpaths but not the bare root', () => {
     const gateway = JSON.parse(read('scripts/local/native-api-paths.json')) as unknown;
-    expect(JSON.stringify(gateway)).not.toContain('finance/sales');
+    for (const path of [
+      'finance/sales/invoices',
+      'finance/sales/defaults',
+      'finance/sales/defaults/{id}/decide',
+      'finance/sales/receipts/{id}',
+      'finance/sales/receipts/{id}/export',
+      'finance/sales/receipts/{id}/issue',
+    ]) {
+      expect(JSON.stringify(gateway), path).toContain(path);
+    }
+    // The bare root path stays TS: GET finance/sales serves salesWorkspace tabs.
+    expect(JSON.stringify(gateway)).not.toContain('"finance/sales"');
     expect(http()).not.toContain('"/api/v1/holdings/{holding_slug}/finance/sales"');
   });
 });

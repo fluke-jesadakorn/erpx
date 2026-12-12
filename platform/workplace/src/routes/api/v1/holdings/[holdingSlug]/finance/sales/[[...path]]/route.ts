@@ -1,4 +1,4 @@
-import {nativeServiceCustomerReceiptReadback,nativeSalesInvoiceCreate,nativeSalesDefaultsPrepare,nativeSalesDefaultsDecide,nativeSalesReceiptIssue,requireNativeSalesReceipt,requireNativeSalesReceiptExport,nativeSalesDefaultsWorkspace,NativeFinanceReadError} from '@erpx/finance-ui/public/server';
+import {nativeServiceCustomerReceiptReadback,requireNativeSalesReceipt,requireNativeSalesReceiptExport,nativeSalesDefaultsWorkspace,NativeFinanceReadError} from '@erpx/finance-ui/public/server';
 import {nativeSalesInvoiceList} from '@erpx/finance-ui/lib/native-sales-invoice-list';
 import {salesQuerySchema} from '@erpx/finance-server/domain/sales';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
@@ -74,26 +74,6 @@ export async function POST(request: Request, context: Context) {
   try {
     const origin = request.headers.get("origin"); if (origin && origin !== requestPublicOrigin(request)) throw new ApiError(403, "ORIGIN_FORBIDDEN", "Use the application origin.");
     const { holdingSlug, path = [] } = await context.params;
-    if (path[0] === "invoices" && path.length === 1) {
-      const native = await nativeSalesInvoiceCreate(request.clone(), holdingSlug);
-      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
-      return native;
-    }
-    if (path[0] === "defaults" && path.length === 1) {
-      const native = await nativeSalesDefaultsPrepare(request.clone(), holdingSlug);
-      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
-      return native;
-    }
-    if (path[0] === "defaults" && path.length === 3 && path[2] === "decide") {
-      const native = await nativeSalesDefaultsDecide(request.clone(), holdingSlug, path[1]);
-      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
-      return native;
-    }
-    if (path[0] === "receipts" && path.length === 3 && path[2] === "issue") {
-      const native = await nativeSalesReceiptIssue(request.clone(), holdingSlug, path[1]);
-      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
-      return native;
-    }
     throw new ApiError(404, "NOT_FOUND", "Sales command not found.");
   } catch (error) { return failure(error); }
 }
