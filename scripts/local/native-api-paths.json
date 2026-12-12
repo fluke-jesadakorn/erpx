@@ -1500,46 +1500,6 @@
     {
       "host": "acme.jesadakorn.com",
       "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/shared/{linkId}/content"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets/{setId}/files"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/status"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/content"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/withdraw"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "PUT",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/uploads/{uploadId}/content"
-    },
-    {
-      "host": "acme.jesadakorn.com",
-      "method": "GET",
       "path": "/api/legal-portal/{holdingSlug}"
     },
     {
@@ -1576,46 +1536,6 @@
       "host": "acme.jesadakorn.com",
       "method": "POST",
       "path": "/api/legal-portal/{holdingSlug}/{shareId}/upload"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/shared/{linkId}/content"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets/{setId}/files"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/status"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/content"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/withdraw"
-    },
-    {
-      "host": "northstar.jesadakorn.com",
-      "method": "PUT",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/uploads/{uploadId}/content"
     },
     {
       "host": "northstar.jesadakorn.com",
@@ -1660,46 +1580,6 @@
     {
       "host": "admin.jesadakorn.com",
       "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/shared/{linkId}/content"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets/{setId}/files"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/status"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/content"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/withdraw"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "PUT",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/uploads/{uploadId}/content"
-    },
-    {
-      "host": "admin.jesadakorn.com",
-      "method": "GET",
       "path": "/api/legal-portal/{holdingSlug}"
     },
     {
@@ -1736,46 +1616,6 @@
       "host": "admin.jesadakorn.com",
       "method": "POST",
       "path": "/api/legal-portal/{holdingSlug}/{shareId}/upload"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/shared/{linkId}/content"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-sets/{setId}/files"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/status"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "GET",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/content"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "POST",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/attachment-links/{linkId}/withdraw"
-    },
-    {
-      "host": "ezze-dev.jesadakorn.com",
-      "method": "PUT",
-      "path": "/api/customer-portal/{holdingSlug}/attachments/uploads/{uploadId}/content"
     },
     {
       "host": "ezze-dev.jesadakorn.com",
