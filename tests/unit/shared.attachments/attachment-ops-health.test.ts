@@ -40,11 +40,19 @@ vi.mock("@erpx/billing-server/public/billing-attachments",()=>({
   }),
 }));
 vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({
-  runtimeEnv:async()=>({
-    CONTROL_DB:{prepare:()=>({first:async()=>({
+  runtimeEnv:async()=>({CONTROL_DB:{}}),
+}));
+vi.mock("@erpx/platform-runtime-server/public/app-native-sources",()=>({
+  runtimeAppSources:()=>({
+    jobsHeartbeat:async()=>({
       heartbeat_at:state.heartbeatAt,
       details_json:JSON.stringify({attachments:{ready:state.jobsReady,uploadFrozen:state.jobsFrozen}}),
-    })})},
+    }),
+  }),
+}));
+vi.mock("@erpx/files-server/public/app-attachment-sources",()=>({
+  appAttachmentSources:()=>({
+    finalReconciliation:async()=>state.holdingFinal?{ready:true}:null,
   }),
 }));
 vi.mock("@erpx/platform-runtime-ui/lib/holding-registry",()=>({
