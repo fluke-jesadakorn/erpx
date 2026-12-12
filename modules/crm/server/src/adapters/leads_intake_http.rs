@@ -448,4 +448,85 @@ mod tests {
         }
         server.abort();
     }
+
+    #[tokio::test]
+    async fn transport_boundaries_are_exact() {
+        let (addr, probe, server) = serve_probe().await;
+        let malformed_body =
+            r#"{"error":{"code":"CRM_LEAD_INTAKE_REQUEST_INVALID","message":"Use one bounded CRM lead command."}}"#;
+
+        // Unknown Host: generic 404, never a fallback target.
+        let (status, body, _) = roundtrip(
+            addr,
+            post(CREATE, "unknown.example.test", Some("key-host"), None, LEAD),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(body, r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#);
+
+        // Qualify with malformed JSON: same bounded-command error as create.
+        let (status, body, _) = roundtrip(
+            addr,
+            post(QUALIFY_PATH, "acme.example.test", Some("key-qbad"), None, "{"),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, malformed_body);
+
+        // Non-JSON content type is rejected before the backend runs.
+        let wrong_type = format!(
+            "POST {CREATE} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nIdempotency-Key: key-type\r\nConnection: close\r\n\r\n{LEAD}",
+            LEAD.len()
+        );
+        let (status, body, _) = roundtrip(addr, wrong_type).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, malformed_body);
+
+        // A repeated Idempotency-Key is ambiguous and rejected.
+        let duplicate_key = format!(
+            "POST {CREATE} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nIdempotency-Key: key-one\r\nIdempotency-Key: key-two\r\nConnection: close\r\n\r\n{LEAD}",
+            LEAD.len()
+        );
+        let (status, body, _) = roundtrip(addr, duplicate_key).await;
+        assert_eq!(status, 422);
+        assert_eq!(body, malformed_body);
+
+        // Body past the 16 KiB bound: named size error, backend untouched.
+        let oversized = format!(
+            r#"{{"branchId":"branch-1","title":"Office installation","contactName":"Synthetic contact","contactDetail":"contact@example.test","source":"referral","brief":"{}","dueDate":"2026-11-20"}}"#,
+            "a".repeat(17_000)
+        );
+        let (status, body, _) = roundtrip(
+            addr,
+            post(CREATE, "acme.example.test", Some("key-oversized"), None, &oversized),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            r#"{"error":{"code":"BODY_TOO_LARGE","message":"Use a smaller CRM command."}}"#
+        );
+
+        // Every optional field of the retained TS create schema is accepted.
+        let full = r#"{"branchId":"branch-1","title":"Office installation","contactName":"Synthetic contact","contactDetail":"contact@example.test","source":"referral","sourceEvidence":"Partner referral note","sourceKind":"form","sourceId":"form-1","campaignId":"campaign-1","accountId":"account-1","contactId":"contact-1","brief":"Install office","dueDate":"2026-11-20"}"#;
+        let (status, body, _) = roundtrip(
+            addr,
+            post(CREATE, "acme.example.test", Some("key-full"), None, full),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            r#"{"context":{"companyId":"company","userId":"owner"},"data":{"id":"lead-new","version":1}}"#
+        );
+        assert_eq!(
+            probe.seen.lock().expect("seen").clone(),
+            vec![Seen {
+                kind: "create",
+                lead_id: None,
+                key: "key-full".into(),
+            }]
+        );
+        server.abort();
+    }
 }
