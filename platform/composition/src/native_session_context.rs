@@ -179,9 +179,10 @@ pub fn session_context_router_for_holdings(
 ) -> Result<Router, BusinessError> {
     let targets = entries
         .iter()
-        .map(|(host, holding_slug, _, _)| SessionContextTarget {
+        .map(|(host, holding_slug, holding_id, _)| SessionContextTarget {
             host: host.clone(),
             holding_slug: holding_slug.clone(),
+            holding_id: holding_id.clone(),
         })
         .collect();
     let lease = session_context_lease_for_holdings(entries, policy, scopes)?;

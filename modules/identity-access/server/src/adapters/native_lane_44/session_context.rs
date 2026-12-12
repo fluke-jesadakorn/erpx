@@ -18,7 +18,9 @@ use erpx_platform_runtime_server::public::http_support::{
     body::to_bytes, header, json, routing::get,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, TimestampMillis};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, FailureKind, RecordId, TimestampMillis,
+};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -30,6 +32,7 @@ use std::sync::Arc;
 pub struct SessionContextTarget {
     pub host: String,
     pub holding_slug: String,
+    pub holding_id: String,
 }
 
 pub type WorkFactory = Arc<dyn Fn(i64) -> ActiveWorkFn + Send + Sync>;
@@ -82,11 +85,13 @@ impl SessionContextService {
         host: &str,
         headers: &HeaderMap,
         holding_slug: &str,
+        holding_id: &str,
     ) -> RouteFuture<'_, SessionContext> {
         let lease = self.lease.clone();
         let work = (self.work)(self.clock.now().get());
         let now = self.clock.now().get();
         let holding_slug = holding_slug.to_owned();
+        let holding_id = holding_id.to_owned();
         let host = host.to_owned();
         let headers = headers.clone();
         Box::pin(async move {
@@ -154,6 +159,7 @@ impl SessionContextService {
                 .unwrap_or((None, None, None));
             let modules = modules.ok_or_else(work_context_changed)?;
             Ok(SessionContext {
+                holding_id,
                 company_id,
                 assignment_id,
                 revision,
@@ -170,6 +176,7 @@ impl SessionContextService {
 /// The exact private context values the gateway injects as headers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionContext {
+    pub holding_id: String,
     pub company_id: String,
     pub assignment_id: String,
     pub revision: i64,
@@ -183,6 +190,7 @@ pub struct SessionContext {
 impl SessionContext {
     fn value(&self) -> serde_json::Value {
         json!({
+            "holdingId": self.holding_id,
             "companyId": self.company_id,
             "assignmentId": self.assignment_id,
             "revision": self.revision,
@@ -230,7 +238,7 @@ fn error_response(error: BusinessError) -> Response {
 }
 
 struct StateData {
-    targets: BTreeMap<String, String>,
+    targets: BTreeMap<String, (String, String)>,
     service: SessionContextService,
 }
 
@@ -257,8 +265,13 @@ pub fn router_with_service(
             || !target.holding_slug.bytes().all(|byte| {
                 byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
             })
+            || target.holding_id.is_empty()
+            || RecordId::new(target.holding_id.clone()).is_err()
             || configured
-                .insert(target.host.clone(), target.holding_slug.clone())
+                .insert(
+                    target.host.clone(),
+                    (target.holding_slug.clone(), target.holding_id.clone()),
+                )
                 .is_some()
         {
             return Err(BusinessError::invalid(
@@ -321,7 +334,7 @@ async fn context(State(state): State<Arc<StateData>>, request: Request) -> Respo
             .targets
             .get(host)
             .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
-        if expected != &slug {
+        if expected.0 != slug {
             return Err(BusinessError::new(
                 FailureKind::NotFound,
                 "NOT_FOUND",
@@ -346,7 +359,10 @@ async fn context(State(state): State<Arc<StateData>>, request: Request) -> Respo
         if !bytes.is_empty() {
             return Err(invalid());
         }
-        state.service.derive(host, &headers, &slug).await
+        state
+            .service
+            .derive(host, &headers, &slug, &expected.1)
+            .await
     }
     .await;
     match result {
@@ -507,6 +523,7 @@ mod tests {
             vec![SessionContextTarget {
                 host: "127.0.0.1:44999".into(),
                 holding_slug: "acme".into(),
+                holding_id: "holding-1".into(),
             }],
             service,
         )
@@ -555,6 +572,7 @@ mod tests {
         assert_eq!(
             body["data"],
             json!({
+                "holdingId": "holding-1",
                 "companyId": "company-1",
                 "assignmentId": "assignment-1",
                 "revision": 7,
@@ -566,7 +584,7 @@ mod tests {
             })
         );
         assert_eq!(body["data"]["modules"], json!(["work.get", "finance.read"]));
-        assert_eq!(body["data"].as_object().unwrap().len(), 8);
+        assert_eq!(body["data"].as_object().unwrap().len(), 9);
         assert!(headers.contains("cache-control: private, no-store"));
         assert_eq!(sessions.load(Ordering::SeqCst), 1);
     }
@@ -628,6 +646,22 @@ mod tests {
         assert!(
             router(
                 Vec::new(),
+                Arc::new(Lease {
+                    sessions: Arc::new(AtomicUsize::new(0)),
+                    reads: Arc::new(AtomicUsize::new(0)),
+                    session: Session::Valid,
+                }),
+                Arc::new(Clock9),
+            )
+            .is_err()
+        );
+        assert!(
+            router(
+                vec![SessionContextTarget {
+                    host: "127.0.0.1:44999".into(),
+                    holding_slug: "acme".into(),
+                    holding_id: String::new(),
+                }],
                 Arc::new(Lease {
                     sessions: Arc::new(AtomicUsize::new(0)),
                     reads: Arc::new(AtomicUsize::new(0)),

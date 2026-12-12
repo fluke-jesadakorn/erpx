@@ -180,6 +180,7 @@ export async function nativeSessionContext(base: URL, req: IncomingMessage, url 
   const text = (key: string) => typeof value[key] === "string" && value[key] !== "" ? String(value[key]) : undefined;
   const headers: Record<string, string | undefined> = {
     "x-erpx-context-company": text("companyId"),
+    "x-erpx-context-holding": text("holdingId"),
     "x-erpx-context-user": text("userId"),
     "x-erpx-context-assignment": text("assignmentId"),
     "x-erpx-context-revision": typeof value.revision === "number" ? String(value.revision) : undefined,
