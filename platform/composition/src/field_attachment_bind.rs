@@ -15,7 +15,9 @@ use erpx_identity_access_server::public::{
     work_context::WorkScopeKind,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, IdentifierSource, RecordId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, FailureKind, IdentifierSource, RecordId,
+};
 use erpx_workflow_server::public::commands::*;
 use sqlx::PgConnection;
 type Error = PgTransactionError<BusinessError>;
@@ -77,6 +79,10 @@ impl TypedHoldingWorkSourcePreparation for BindSources {
             erpx_field_service_server::public::file_source::lock_field_file_bind_sources(c).await?;
             erpx_files_server::public::field_visit_link::lock_field_visit_link_sources(c).await?;
             erpx_workflow_server::public::record_origin::lock_record_origin_sources(c).await?;
+            // The bind dispatcher inspects the shared-bind routing sources in
+            // the same unit; acquire their fences before the snapshot too.
+            #[cfg(feature = "existing-business")]
+            crate::field_attachment_link_routing::lock_bind_set_routing_sources(c).await?;
             Ok(BindFence(commercial.bind().await?))
         })
     }

@@ -297,6 +297,7 @@ pub struct FieldServiceReservationReadConfiguration {
     workspace: bool,
     attachment: Option<bool>,
     attachment_bind: Option<bool>,
+    attachment_journal_binds: bool,
     attachment_companies: Option<std::collections::BTreeSet<CompanyId>>,
     work: bool,
     source_record: Option<crate::field_service_source_record::SourceRecordMode>,
@@ -341,6 +342,7 @@ impl FieldServiceReservationReadConfiguration {
             workspace: false,
             attachment: None,
             attachment_bind: None,
+            attachment_journal_binds: false,
             attachment_companies: None,
             work: false,
             source_record: None,
@@ -407,6 +409,13 @@ impl FieldServiceReservationReadConfiguration {
     }
     pub fn with_attachment_binds(mut self, read_only: bool) -> Self {
         self.attachment_bind = Some(read_only);
+        self
+    }
+    /// Opt in to the financeJournal arm of the attachment-set bind
+    /// dispatcher. Without it the arm fails closed, mirroring the TS
+    /// dispatcher's unconfigured native finance writer.
+    pub fn with_attachment_journal_binds(mut self, enabled: bool) -> Self {
+        self.attachment_journal_binds = enabled;
         self
     }
     pub fn with_attachments(mut self, read_only: bool) -> Self {
@@ -488,20 +497,25 @@ pub(crate) async fn read_field_attachment_status_in_unit<C: Clock>(
     clock: &C,
     id: &str,
 ) -> Result<crate::field_attachment::FieldAttachmentStatusResponse, Error> {
-    let read_only = config.attachment.ok_or_else(|| {
-        BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
-    })?;
+    let read_only = config
+        .attachment
+        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
     let company = &current.selection().workspace().company_id;
     if current.holding_id() != &config.holding || !config.attachment_company_allowed(company) {
         return Err(denied().into());
     }
     current.require_permission("records.read")?;
-    if !current.modules().iter().any(|module| module == "field_service") {
+    if !current
+        .modules()
+        .iter()
+        .any(|module| module == "field_service")
+    {
         return Err(BusinessError::new(
             FailureKind::Forbidden,
             "MODULE_UNAVAILABLE",
             "This module is unavailable for the current role.",
-        ).into());
+        )
+        .into());
     }
     crate::field_attachment::status(
         c,
@@ -514,7 +528,8 @@ pub(crate) async fn read_field_attachment_status_in_unit<C: Clock>(
         },
         id,
         read_only,
-    ).await
+    )
+    .await
 }
 
 /// Run the Field owner mutation on a caller-held, typed attachment unit.
@@ -540,12 +555,17 @@ pub(crate) async fn withdraw_field_attachment_in_unit<C: Clock>(
     }
     current.require_permission("records.write")?;
     current.require_permission("records.read")?;
-    if !current.modules().iter().any(|module| module == "field_service") {
+    if !current
+        .modules()
+        .iter()
+        .any(|module| module == "field_service")
+    {
         return Err(BusinessError::new(
             FailureKind::Forbidden,
             "MODULE_UNAVAILABLE",
             "This module is unavailable for the current role.",
-        ).into());
+        )
+        .into());
     }
     crate::field_attachment::withdraw(
         c,
@@ -559,7 +579,8 @@ pub(crate) async fn withdraw_field_attachment_in_unit<C: Clock>(
         id,
         key,
         reason,
-    ).await
+    )
+    .await
 }
 
 impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
@@ -1780,8 +1801,7 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
-        self
-            .config
+        self.config
             .attachment
             .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
         let input_config = self.config.clone();
@@ -1813,8 +1833,13 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
                     let id = id.clone();
                     Box::pin(async move {
                         read_field_attachment_status_in_unit(
-                            c, current, &config, clock.as_ref(), &id,
-                        ).await
+                            c,
+                            current,
+                            &config,
+                            clock.as_ref(),
+                            &id,
+                        )
+                        .await
                     })
                 },
             )
@@ -1898,7 +1923,55 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
         let result=self.authorizer.execute_with_selected_typed_transport_ingress_deferred(host,proof,input,WorkAuthorizationRequest{permission:"records.read".into(),module:Some("field_service".into()),destination:"service/orders".into(),api:true},crate::field_attachment_bind::BindSources,
          move|selected:&erpx_identity_access_server::public::effective_authority::SelectedWorkIngress<'_>| -> erpx_identity_access_server::public::effective_authority::SelectedIngressFuture<i64,BusinessError>{let valid=selected.holding_id()==&ingress_config.holding&&ingress_config.attachment_company_allowed(selected.company_id());let read_only=ingress_config.attachment_bind!=Some(false);let body=body.clone();let cached=cached.clone();Box::pin(async move{if !valid{return Err(denied())}let bytes=cached.get_or_init(||async{let body=body.lock().await.take()?;axum::body::to_bytes(body,2*1024*1024).await.ok().map(|v|v.to_vec())}).await.as_ref().ok_or_else(||BusinessError::invalid("VALIDATION_FAILED","Invalid record document bind."))?;let version=crate::field_attachment_bind::normalize_version(bytes)?;if read_only{return Err(BusinessError::new(FailureKind::Unavailable,"ATTACHMENTS_READ_ONLY","Attachment intake is disabled during rollback. Existing clean bound evidence remains readable."))}Ok(version)})},
          |_version:&i64,error:BusinessError|Err(error),
-         move|c,current,expected:i64,fence|{let config=config.clone();let clock=clock.clone();let id=id.clone();let key=key.clone();Box::pin(async move{if current.holding_id()!=&config.holding||!config.attachment_company_allowed(&current.selection().workspace().company_id){return Err(denied().into())}let ctx=crate::field_attachment::AttachmentContext{actor:current,holding:&config.holding,company:&current.selection().workspace().company_id,catalogue:&config.catalogue,clock:clock.as_ref()};Ok(Ok(crate::field_attachment_bind::bind(c,&ctx,fence,&id,&key,expected).await?))})}
+         move|c,current,expected:i64,fence|{
+           let config=config.clone();let clock=clock.clone();let id=id.clone();let key=key.clone();
+           Box::pin(async move{
+             if current.holding_id()!=&config.holding||!config.attachment_company_allowed(&current.selection().workspace().company_id){return Err(denied().into())}
+             let company=current.selection().workspace().company_id.clone();
+             #[cfg(feature="existing-business")]
+             {
+             // Mirror the TS bind dispatcher: the shared-bind routing
+             // inspection selects the owner; this handler must authorize
+             // and bind in that owner's arm, never guess from the set id.
+             let routing=crate::field_attachment_link_routing::inspect_bind_set_routing(c,&company,&id).await?;
+             match routing.route(){
+               crate::field_attachment_link_routing::BindSetRoute::FinanceJournal=>{
+                 #[cfg(any(feature="existing-business",feature="finance-field-write"))]
+                 {
+                   if !config.attachment_journal_binds{
+                     return Err(BusinessError::new(FailureKind::Unavailable,"NATIVE_FINANCE_FILES_NOT_CONFIGURED","Field visit files are unavailable.").into());
+                   }
+                   // This configuration is Development-only by construction
+                   // (`new` rejects Production), so the journal environment
+                   // is Development; the selected Company chooses the config.
+                   let journal_config=crate::finance_journal_create::FinanceJournalCreateConfiguration::new(crate::finance_journal_environment::FinanceJournalEnvironment::Development,config.holding.clone(),company.clone(),config.catalogue.clone())?;
+                   let result=crate::finance_field_journal_files_bind::bind(c,current,&journal_config,clock.as_ref(),&id,&key,expected).await?;
+                   routing.require_current(c).await?;
+                   Ok(Ok(result))
+                 }
+                 #[cfg(not(any(feature="existing-business",feature="finance-field-write")))]
+                 {
+                   let _=&routing;
+                   Err(BusinessError::new(FailureKind::Unavailable,"NATIVE_FINANCE_FILES_NOT_CONFIGURED","Field visit files are unavailable.").into())
+                 }
+               }
+               crate::field_attachment_link_routing::BindSetRoute::Field=>{
+                 let ctx=crate::field_attachment::AttachmentContext{actor:current,holding:&config.holding,company:&company,catalogue:&config.catalogue,clock:clock.as_ref()};
+                 let result=crate::field_attachment_bind::bind(c,&ctx,fence,&id,&key,expected).await?;
+                 routing.require_current(c).await?;
+                 Ok(Ok(result))
+               }
+               crate::field_attachment_link_routing::BindSetRoute::FinancePayment=>Err(BusinessError::new(FailureKind::Unavailable,"NATIVE_SERVICE_PAYMENT_REQUIRED","Bind this evidence through the current payment confirmation.").into()),
+               crate::field_attachment_link_routing::BindSetRoute::Project|crate::field_attachment_link_routing::BindSetRoute::Generic=>Err(BusinessError::new(FailureKind::Conflict,"ATTACHMENT_SET_CHANGED","The attachment set routing source changed.").into()),
+             }
+             }
+             #[cfg(not(feature="existing-business"))]
+             {
+               let ctx=crate::field_attachment::AttachmentContext{actor:current,holding:&config.holding,company:&company,catalogue:&config.catalogue,clock:clock.as_ref()};
+               Ok(Ok(crate::field_attachment_bind::bind(c,&ctx,fence,&id,&key,expected).await?))
+             }
+           })
+         }
        ).await?;
         result.map_err(Into::into)
     }
