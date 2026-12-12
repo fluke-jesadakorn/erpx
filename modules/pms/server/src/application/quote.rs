@@ -26,6 +26,7 @@ use crate::domain::import_simulate::{
     ReservationLineInput, SimulateError, plan_reservation_create,
 };
 use crate::domain::property_cutover::{CutoverFacts, project_cutover_facts};
+use crate::domain::quote::{CollectionFacts, collection_amounts, json_string};
 use crate::domain::room_board::{PmsPropertyRow, PmsRecord};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -319,23 +320,45 @@ fn parse_staff_quote(raw: &Value) -> Result<(Vec<ReservationLineInput>, String),
     Ok((parsed, block_id))
 }
 
-fn stay_due_now(total: i64, collection: Option<&Value>) -> Result<i64, BusinessError> {
-    let method = collection
-        .and_then(|c| c.get("method"))
+/// Render one stored `bookingPolicy` value in the retained key order
+/// (`deadline`, `timezone`, `payment`, `collection`?, `feeTaxBps`,
+/// `text`), mirroring `domain::quote::RoomPolicy::rendered`. The
+/// embedded collection re-parses through [`CollectionFacts`] so its
+/// defaults materialize exactly as the create-side quote render
+/// (`domain::reservation::render_booking_quote`) emits them. Malformed
+/// stored policy fails closed.
+fn render_policy_value(policy: &Value) -> Result<String, BusinessError> {
+    let deadline = policy
+        .get("deadline")
+        .and_then(Value::as_i64)
+        .ok_or_else(record_invalid)?;
+    let timezone = policy
+        .get("timezone")
         .and_then(Value::as_str)
-        .unwrap_or("pay_at_hotel");
-    match method {
-        "full" => Ok(total),
-        "deposit" => {
-            let percent = collection
-                .and_then(|c| c.get("depositPercent"))
-                .and_then(Value::as_i64)
-                .unwrap_or(30);
-            let due = (i128::from(total) * i128::from(percent) + 99) / 100;
-            i64::try_from(due).map_err(|_| record_invalid())
-        }
-        _ => Ok(0),
+        .ok_or_else(record_invalid)?;
+    let payment = policy
+        .get("payment")
+        .and_then(Value::as_str)
+        .ok_or_else(record_invalid)?;
+    let fee_tax_bps = policy
+        .get("feeTaxBps")
+        .and_then(Value::as_i64)
+        .ok_or_else(record_invalid)?;
+    let text = policy
+        .get("text")
+        .and_then(Value::as_str)
+        .ok_or_else(record_invalid)?;
+    let mut parts = vec![
+        format!("\"deadline\":{deadline}"),
+        format!("\"timezone\":{}", json_string(timezone)),
+        format!("\"payment\":{}", json_string(payment)),
+    ];
+    if let Some(collection) = CollectionFacts::parse(policy.get("collection"))? {
+        parts.push(format!("\"collection\":{}", collection.rendered()));
     }
+    parts.push(format!("\"feeTaxBps\":{fee_tax_bps}"));
+    parts.push(format!("\"text\":{}", json_string(text)));
+    Ok(format!("{{{}}}", parts.join(",")))
 }
 
 fn staff_trial_id(key: &str, ordinal: &str) -> String {
@@ -411,29 +434,40 @@ fn staff_trial_quote(
     let mut trial = initial_records.to_vec();
     let reservation_id = plan_reservation_create(&mut trial, &trial_input, &uuid_refs, &context)
         .map_err(|error| simulate_business(&error))?;
-    render_trial_quote(property, &trial, lines, &reservation_id, &currency_fallback)
+    let rendered =
+        render_trial_quote(property, &trial, lines, &reservation_id, &currency_fallback)?;
+    serde_json::from_str(&rendered).map_err(|_| record_invalid())
 }
 
+/// Hand-render one throwaway planner trial as the retained
+/// `JSON.stringify(bookingQuote(...))` string, in canonical field
+/// order. The staff UI re-stringifies the received quote object and
+/// the create planner byte-compares it (`PMS_QUOTE_CHANGED`), so the
+/// emitted order must match `domain::reservation::render_booking_quote`
+/// exactly — a `serde_json::Map` would sort keys alphabetically. The
+/// caller parses this string back to a `Value` (the crate enables
+/// serde_json `preserve_order`, so the parsed object serializes in
+/// this same order). Collection due/render and name defaults reuse
+/// the domain quote kernel; the line and quote-level policies are
+/// the planner-stamped `bookingPolicy` values, which already carry
+/// the earliest-policy mutation.
 fn render_trial_quote(
     property: &PmsPropertyRow,
     trial: &[PmsRecord],
     lines: &[ReservationLineInput],
     reservation_id: &str,
     currency_fallback: &str,
-) -> Result<Value, BusinessError> {
+) -> Result<String, BusinessError> {
     let stays: Vec<&PmsRecord> = trial
         .iter()
         .filter(|record| {
             record.kind == "stay"
-                && record
-                    .data
-                    .get("reservationId")
-                    .and_then(Value::as_str)
-                    == Some(reservation_id)
+                && record.data.get("reservationId").and_then(Value::as_str) == Some(reservation_id)
         })
         .collect();
     let mut cursor = 0_usize;
-    let mut rendered_lines = Vec::with_capacity(lines.len());
+    let mut rendered_lines: Vec<String> = Vec::with_capacity(lines.len());
+    let mut policies: Vec<Option<(i64, String)>> = Vec::with_capacity(lines.len());
     let mut grand_total: i64 = 0;
     let mut grand_due_now: i64 = 0;
     for line in lines {
@@ -445,15 +479,35 @@ fn render_trial_quote(
             .and_then(Value::as_array)
             .ok_or_else(record_invalid)?;
         let mut single_total: i64 = 0;
+        let mut nights: Vec<String> = Vec::with_capacity(prices.len());
         for price in prices {
-            single_total = single_total
-                .checked_add(
-                    price
-                        .get("total")
-                        .and_then(Value::as_i64)
-                        .ok_or_else(record_invalid)?,
-                )
+            let total = price
+                .get("total")
+                .and_then(Value::as_i64)
                 .ok_or_else(record_invalid)?;
+            single_total = single_total.checked_add(total).ok_or_else(record_invalid)?;
+            nights.push(format!(
+                "{{\"date\":{},\"net\":{},\"service\":{},\"tax\":{},\"total\":{}}}",
+                json_string(
+                    price
+                        .get("date")
+                        .and_then(Value::as_str)
+                        .ok_or_else(record_invalid)?
+                ),
+                price
+                    .get("net")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(record_invalid)?,
+                price
+                    .get("service")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(record_invalid)?,
+                price
+                    .get("tax")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(record_invalid)?,
+                total,
+            ));
         }
         let rate = trial
             .iter()
@@ -464,94 +518,83 @@ fn render_trial_quote(
             .find(|record| record.kind == "room_type" && record.id == line.type_id)
             .and_then(|record| record.data.get("name"))
             .and_then(Value::as_str)
-            .ok_or_else(record_invalid)?
-            .to_owned();
-        let collection = rate
-            .data
-            .get("collection")
-            .filter(|value| value.is_object())
-            .cloned()
-            .unwrap_or_else(|| {
-                serde_json::json!({
-                    "method": "pay_at_hotel",
-                    "depositPercent": 30,
-                    "changesAllowed": true,
-                })
-            });
+            .ok_or_else(record_invalid)?;
+        let collection = CollectionFacts::parse(rate.data.get("collection"))?;
+        let (single_due_now, collection_rendered) =
+            collection_amounts(i128::from(single_total), collection.as_ref());
+        let single_due_now = i64::try_from(single_due_now).map_err(|_| record_invalid())?;
         let total = single_total
             .checked_mul(line.quantity)
             .ok_or_else(record_invalid)?;
-        let due_now = stay_due_now(single_total, Some(&collection))?
+        let due_now = single_due_now
             .checked_mul(line.quantity)
             .ok_or_else(record_invalid)?;
         grand_total = grand_total.checked_add(total).ok_or_else(record_invalid)?;
         grand_due_now = grand_due_now
             .checked_add(due_now)
             .ok_or_else(record_invalid)?;
-        let mut object = serde_json::Map::new();
-        object.insert("typeId".into(), Value::String(line.type_id.clone()));
-        object.insert("rateId".into(), Value::String(line.rate_id.clone()));
-        object.insert("arrival".into(), Value::String(line.arrival.clone()));
-        object.insert("departure".into(), Value::String(line.departure.clone()));
-        object.insert("adults".into(), Value::from(line.adults));
-        object.insert(
-            "childAges".into(),
-            Value::Array(line.child_ages.iter().map(|age| Value::from(*age)).collect()),
-        );
-        object.insert("quantity".into(), Value::from(line.quantity));
-        object.insert("roomName".into(), Value::String(room_name));
-        object.insert(
-            "rateName".into(),
-            Value::String(
+        let policy = match stay.data.get("bookingPolicy").filter(|v| !v.is_null()) {
+            Some(policy) => {
+                let deadline = policy
+                    .get("deadline")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(record_invalid)?;
+                Some((deadline, render_policy_value(policy)?))
+            }
+            None => None,
+        };
+        let policy_part = policy.as_ref().map_or_else(String::new, |(_, rendered)| {
+            format!(",\"policy\":{rendered}")
+        });
+        policies.push(policy);
+        let children: Vec<String> = line.child_ages.iter().map(|age| age.to_string()).collect();
+        rendered_lines.push(format!(
+            "{{\"typeId\":{},\"rateId\":{},\"arrival\":{},\"departure\":{},\"adults\":{},\"childAges\":[{}],\"quantity\":{},\"roomName\":{},\"rateName\":{},\"inclusions\":{}{},\"nights\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{},\"collection\":{}}}",
+            json_string(&line.type_id),
+            json_string(&line.rate_id),
+            json_string(&line.arrival),
+            json_string(&line.departure),
+            line.adults,
+            children.join(","),
+            line.quantity,
+            json_string(room_name),
+            json_string(
                 rate.data
                     .get("name")
                     .and_then(Value::as_str)
                     .unwrap_or("")
-                    .to_owned(),
             ),
-        );
-        object.insert(
-            "inclusions".into(),
-            Value::String(
+            json_string(
                 rate.data
                     .get("package")
                     .and_then(Value::as_str)
                     .unwrap_or("")
-                    .to_owned(),
             ),
-        );
-        if let Some(policy) = stay.data.get("bookingPolicy").filter(|v| !v.is_null()) {
-            object.insert("policy".into(), policy.clone());
-        }
-        object.insert("nights".into(), Value::Array(prices.clone()));
-        object.insert("total".into(), Value::from(total));
-        object.insert("dueNow".into(), Value::from(due_now));
-        object.insert("dueAtHotel".into(), Value::from(total - due_now));
-        object.insert("collection".into(), collection);
-        rendered_lines.push(Value::Object(object));
+            policy_part,
+            nights.join(","),
+            total,
+            due_now,
+            total - due_now,
+            collection_rendered,
+        ));
     }
-    let earliest_policy = rendered_lines
+    let earliest_policy = policies
         .iter()
-        .filter_map(|line| line.get("policy"))
-        .min_by_key(|policy| policy.get("deadline").and_then(Value::as_i64).unwrap_or(i64::MAX))
-        .cloned();
-    let mut quote_object = serde_json::Map::new();
-    quote_object.insert("propertyId".into(), Value::String(property.id.clone()));
-    quote_object.insert(
-        "currency".into(),
-        Value::String(currency_fallback.to_owned()),
-    );
-    quote_object.insert("lines".into(), Value::Array(rendered_lines));
-    quote_object.insert("total".into(), Value::from(grand_total));
-    quote_object.insert("dueNow".into(), Value::from(grand_due_now));
-    quote_object.insert(
-        "dueAtHotel".into(),
-        Value::from(grand_total - grand_due_now),
-    );
-    if let Some(policy) = earliest_policy {
-        quote_object.insert("policy".into(), policy);
-    }
-    Ok(Value::Object(quote_object))
+        .flatten()
+        .min_by_key(|(deadline, _)| *deadline)
+        .map(|(_, rendered)| rendered.clone());
+    let quote_policy =
+        earliest_policy.map_or_else(String::new, |rendered| format!(",\"policy\":{rendered}"));
+    Ok(format!(
+        "{{\"propertyId\":{},\"currency\":{},\"lines\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{}{}}}",
+        json_string(&property.id),
+        json_string(currency_fallback),
+        rendered_lines.join(","),
+        grand_total,
+        grand_due_now,
+        grand_total - grand_due_now,
+        quote_policy,
+    ))
 }
 
 /// Staff booking search (`availability` offers sorted by total, or one
@@ -601,7 +644,11 @@ where
                 .map_err(R::Error::from)?
                 .ok_or_else(|| R::Error::from(staff_not_found()))?;
             let mut offers = Vec::new();
-            for rate in snapshot.records.iter().filter(|record| record.kind == "rate") {
+            for rate in snapshot
+                .records
+                .iter()
+                .filter(|record| record.kind == "rate")
+            {
                 let Some(type_id) = rate.data.get("typeId").and_then(Value::as_str) else {
                     continue;
                 };
@@ -636,8 +683,7 @@ where
             Ok(Value::Array(offers))
         }
         "quote" => {
-            let (rooms, block_id) =
-                parse_staff_quote(input).map_err(R::Error::from)?;
+            let (rooms, block_id) = parse_staff_quote(input).map_err(R::Error::from)?;
             if property.state != "open" {
                 return Err(staff_not_open().into());
             }
@@ -657,12 +703,7 @@ where
             .map_err(R::Error::from)?;
             Ok(quote)
         }
-        _ => Err(BusinessError::new(
-            FailureKind::NotFound,
-            "NOT_FOUND",
-            "Not found",
-        )
-        .into()),
+        _ => Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found").into()),
     }
 }
 
@@ -970,5 +1011,126 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(error.code, "NOT_FOUND");
+    }
+    #[tokio::test]
+    async fn staff_quote_stringifies_canonically_and_verifies_at_create() {
+        use crate::domain::reservation::{
+            PmsReservationActor, PmsReservationCommand, PmsReservationCommandInput,
+            PmsReservationCreateInput, PmsReservationFacts, PmsReservationGuestInput,
+            PmsReservationLine, PmsReservationOperation, plan_reservation_command,
+        };
+        use crate::domain::room_board::PmsBoardActor;
+        use erpx_platform_shared_server::public::CommandKey;
+
+        let mut repository = repository("open");
+        let quote = staff_booking_search(
+            &mut repository,
+            &scope(),
+            "property",
+            "quote",
+            &quote_input("rate-2"),
+            now(),
+        )
+        .await
+        .unwrap();
+        // Canonical field order byte-exact: the UI stringifies the
+        // received object in wire order and create re-renders it.
+        let deadline: i64 = "2026-11-03T05:00:00Z"
+            .parse::<jiff::Timestamp>()
+            .unwrap()
+            .as_millisecond();
+        let policy = format!(
+            "{{\"deadline\":{deadline},\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\
+             \"collection\":{{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}},\
+             \"feeTaxBps\":0,\"text\":\"Free cancellation until 2026-11-03 12:00 (Asia/Bangkok). \
+             After this deadline, contact the hotel. Pay at the hotel.\"}}"
+        );
+        let line = format!(
+            "{{\"typeId\":\"type-1\",\"rateId\":\"rate-2\",\"arrival\":\"2026-11-10\",\
+             \"departure\":\"2026-11-11\",\"adults\":2,\"childAges\":[],\"quantity\":1,\
+             \"roomName\":\"Deluxe\",\"rateName\":\"RATE-2\",\"inclusions\":\"Breakfast\",\
+             \"policy\":{policy},\
+             \"nights\":[{{\"date\":\"2026-11-10\",\"net\":500,\"service\":0,\"tax\":0,\"total\":500}}],\
+             \"total\":500,\"dueNow\":0,\"dueAtHotel\":500,\
+             \"collection\":{{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}}}"
+        );
+        let expected = format!(
+            "{{\"propertyId\":\"property\",\"currency\":\"THB\",\"lines\":[{line}],\
+             \"total\":500,\"dueNow\":0,\"dueAtHotel\":500,\"policy\":{policy}}}"
+        );
+        let rendered = serde_json::to_string(&quote).unwrap();
+        assert_eq!(rendered, expected);
+
+        // The same string must verify byte-exact in the create planner.
+        let snapshot = snapshot("open");
+        let mut facts = PmsReservationFacts::empty(snapshot.property.clone());
+        facts.room_types = snapshot
+            .records
+            .iter()
+            .filter(|record| record.kind == "room_type")
+            .cloned()
+            .collect();
+        facts.rooms = snapshot
+            .records
+            .iter()
+            .filter(|record| record.kind == "room")
+            .cloned()
+            .collect();
+        facts.rates = snapshot
+            .records
+            .iter()
+            .filter(|record| record.kind == "rate")
+            .cloned()
+            .collect();
+        let actor = PmsReservationActor {
+            board: PmsBoardActor {
+                user_id: "user".into(),
+                company_id: "company".into(),
+                branch_id: Some("branch".into()),
+                department_id: None,
+                permissions: vec!["pms.reservations".into()],
+                modules: vec!["pms".into()],
+                expires_at: 10_000,
+            },
+            assignment_id: "assignment".into(),
+            role: "pms_reservation".into(),
+            revision: 1,
+            assignment_version: 1,
+        };
+        let command = PmsReservationCommand {
+            operation: PmsReservationOperation::Create,
+            property_id: "property".into(),
+            expected_version: 1,
+            input: PmsReservationCommandInput::Create(PmsReservationCreateInput {
+                guest_id: None,
+                guest: Some(PmsReservationGuestInput {
+                    name: "Guest".into(),
+                    email: "guest@example.test".into(),
+                    phone: "0800000000".into(),
+                }),
+                source: "front desk".into(),
+                campaign_code: String::new(),
+                external_ref: String::new(),
+                group_name: String::new(),
+                notes: String::new(),
+                block_id: String::new(),
+                quote: Some(rendered),
+                payment_pending: false,
+                currency: Some("THB".into()),
+                rooms: vec![PmsReservationLine {
+                    type_id: "type-1".into(),
+                    rate_id: "rate-2".into(),
+                    arrival: "2026-11-10".into(),
+                    departure: "2026-11-11".into(),
+                    adults: 2,
+                    child_ages: vec![],
+                    quantity: 1,
+                }],
+            }),
+        };
+        let key = CommandKey::new("staff-quote-roundtrip-01").unwrap();
+        let plan = plan_reservation_command(&actor, &key, &facts, &command, now()).unwrap();
+        assert_eq!(plan.reservation.data["state"], "confirmed");
+        assert!(plan.reservation.data.get("bookingPolicy").is_some());
     }
 }
