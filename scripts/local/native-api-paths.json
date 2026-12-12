@@ -37,6 +37,14 @@
     },
     {
       "method": "POST",
+      "path": "customer-followups"
+    },
+    {
+      "method": "POST",
+      "path": "customer-followups/{id}"
+    },
+    {
+      "method": "POST",
       "path": "push"
     },
     {
