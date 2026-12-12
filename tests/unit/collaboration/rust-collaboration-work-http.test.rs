@@ -99,7 +99,10 @@ impl CollaborationWorkHttpBackend for StrictHrefProbe {
                             "id":"rel-1",
                             "href":"/holdings/acme/field-service/order-1?view=x#top",
                             "source_href":"/api/v1/holdings/acme/collaboration",
-                            "title":"/field-service/order-1"
+                            "title":"/field-service/order-1",
+                            "Href":"/field-service/order-1",
+                            "_href":"/field-service/order-1",
+                            "source-href":"/field-service/order-1"
                         })],
                         cards: vec![json!({"id":"card-1","source_href":"/field-service/order-1"})],
                         people: vec![json!({"id":"person-1","name":"Ada"})],
@@ -364,7 +367,10 @@ async fn workspace_get_maps_access_strictly_and_canonicalizes_links() {
                 "id": "rel-1",
                 "href": "/holdings/acme/services/field-service/order-1/overview?view=x#top",
                 "source_href": "/api/v1/holdings/acme/collaboration",
-                "title": "/field-service/order-1"
+                "title": "/field-service/order-1",
+                "Href": "/services/field-service/order-1/overview",
+                "_href": "/services/field-service/order-1/overview",
+                "source-href": "/field-service/order-1"
             }],
             "cards": [{"id": "card-1", "source_href": "/services/field-service/order-1/overview"}],
             "people": [{"id": "person-1", "name": "Ada"}],
