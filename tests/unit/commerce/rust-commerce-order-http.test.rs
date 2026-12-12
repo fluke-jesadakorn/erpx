@@ -798,6 +798,10 @@ fn trusted_origin_policy_matches_real_typescript_url_validation() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let module = root.join("modules/commerce/ui/src/public/native-commerce-orders.ts");
     let cases_json = serde_json::to_string(&cases).unwrap();
+    if std::env::var("ERPX_BUN_BIN").is_err() {
+        eprintln!("skipping trusted origin policy match actual TS: ERPX_BUN_BIN absent");
+        return;
+    }
     let output =
         std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
             .current_dir(root)
@@ -1140,6 +1144,10 @@ async fn catchall_order_detail_native_payload_is_accepted_by_typescript_client()
     let script = r#"const m=await import(process.argv[1]);const body=JSON.parse(process.argv[2]);const actor={userId:'user',holdingId:'h001',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'assignment',role:'owner',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['sales'],iam:{permissions:['commerce.read','commerce.sales','commerce.approve']}};const input={holdingSlug:'acme',expected:{companyId:'company',assignmentId:'assignment',revision:7,assignmentVersion:3}};const transport=async()=>new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}});const cfg=m.nativeCommerceOrdersConfiguration(JSON.stringify({privateBaseUrl:'http://127.0.0.1:44993',timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'}]}));const value=await m.createNativeCommerceOrdersClient(cfg,transport).detail({get:name=>name==='host'?'acme.example.com':null},actor,'order-1',input);if(value.order.id!=='order-1'||value.lines.length!==1)throw Error('PARITY_FAILED');process.stdout.write('PARITY_OK');"#;
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let module = root.join("modules/commerce/ui/src/public/native-commerce-orders.ts");
+    if std::env::var("ERPX_BUN_BIN").is_err() {
+        eprintln!("skipping catchall order detail TS client validation: ERPX_BUN_BIN absent");
+        return;
+    }
     let output = std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
         .current_dir(root)
         .args(["--conditions=react-server", "-e", script])
