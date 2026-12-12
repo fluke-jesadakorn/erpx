@@ -31,6 +31,24 @@ fn valid_date(value: &str) -> bool {
         .is_ok()
 }
 
+/// The retained `code` schema pairs `^[A-Z]{3}$` with a current ISO 4217
+/// catalogue membership refine; the shape alone would admit codes such
+/// as `ZZZ` that `currencyScale` rejects.
+fn valid_currency(value: &str) -> bool {
+    value.len() == 3
+        && value.bytes().all(|byte| byte.is_ascii_uppercase())
+        && embedded_currency_rules().is_ok_and(|rules| rules.contains(value))
+}
+
+/// Operational Asset ids are generated `asset-{key}`. The retained
+/// `sourceId` bound then applies Zod `.trim().min(1).max(200)`: ECMAScript
+/// trim (so U+FEFF is trimmed but U+0085 is content, the opposite of Rust
+/// `str::trim`) and code-point length, not raw UTF-16 units.
+fn valid_id(value: &str) -> bool {
+    let trimmed = crate::domain::money::js_trim(value);
+    trimmed.starts_with("asset-") && trimmed.chars().count() <= 200
+}
+
 fn changed() -> Error {
     BusinessError::new(
         FailureKind::Conflict,
@@ -279,11 +297,9 @@ pub async fn prepare_asset_acquisition_money(
     clock: &impl Clock,
 ) -> Result<PreparedAssetAcquisitionMoney, Error> {
     let transaction = unit(&mut *c).await?;
-    if !id.starts_with("asset-")
-        || id.encode_utf16().count() > 200
+    if !valid_id(id)
         || !(0..=9_007_199_254_740_991).contains(&amount)
-        || currency.len() != 3
-        || !currency.bytes().all(|b| b.is_ascii_uppercase())
+        || !valid_currency(currency)
         || !valid_date(date)
     {
         return Err(BusinessError::invalid(
@@ -358,7 +374,7 @@ pub async fn prepare_asset_acquisition_money(
 
 #[cfg(test)]
 mod tests {
-    use super::valid_date;
+    use super::{valid_currency, valid_date, valid_id};
 
     #[test]
     fn asset_acquisition_date_requires_unsigned_iso_shape() {
@@ -369,5 +385,47 @@ mod tests {
         assert!(!valid_date("2026-02-30"));
         assert!(!valid_date("2026-1-15"));
         assert!(!valid_date("2026-01-15T00:00:00"));
+    }
+
+    /// The retained `code` schema is `^[A-Z]{3}$` plus a current ISO 4217
+    /// catalogue refine, so an uppercase-but-unknown code such as `ZZZ`
+    /// fails identity validation instead of reaching scale resolution.
+    /// `XXX` and `XAG` are known codes whose null ISO scale is resolved
+    /// separately by the configured Company scale.
+    #[test]
+    fn currency_must_be_a_known_iso_code() {
+        for accepted in ["THB", "USD", "EUR", "JPY", "KWD", "XXX", "XAG"] {
+            assert!(valid_currency(accepted), "should accept {accepted:?}");
+        }
+        for rejected in ["ZZZ", "AAA", "thb", "TH", "THBX", "T1B", ""] {
+            assert!(!valid_currency(rejected), "should reject {rejected:?}");
+        }
+    }
+
+    /// The retained `sourceId` bound is Zod `.trim().min(1).max(200)` over
+    /// the `asset-`-prefixed operational id: ECMAScript trim (U+FEFF is
+    /// trimmed, U+0085 is content) and code-point length, so padding does
+    /// not count but an astral character still counts once.
+    #[test]
+    fn asset_id_uses_js_trim_and_code_point_length() {
+        assert!(valid_id("asset-1"));
+        assert!(valid_id("asset-"));
+        assert!(valid_id("  asset-1  "));
+        assert!(valid_id("\u{feff}asset-1\u{feff}"));
+        let astral_200 = format!("asset-{}", "\u{1f600}".repeat(194));
+        assert_eq!(astral_200.chars().count(), 200);
+        assert!(valid_id(&astral_200), "200 code points fit max(200)");
+        let astral_201 = format!("asset-{}", "\u{1f600}".repeat(195));
+        assert!(!valid_id(&astral_201), "201 code points exceed max(200)");
+        let padded = format!("asset-{}          ", "a".repeat(190));
+        assert!(valid_id(&padded), "trimmed length 196 fits max(200)");
+        let nel_padded = format!("asset-{}", "\u{85}".repeat(195));
+        assert!(
+            !valid_id(&nel_padded),
+            "U+0085 is content, so 201 code points exceed max(200)"
+        );
+        for rejected in ["", "   ", "asset", "foo-1", "\u{feff}"] {
+            assert!(!valid_id(rejected), "should reject {rejected:?}");
+        }
     }
 }
