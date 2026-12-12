@@ -17,6 +17,29 @@ use std::collections::BTreeMap;
 
 type Error = PgTransactionError<BusinessError>;
 
+const SPECIFICATIONS_SQL: &str = "SELECT id,company_id,name,mode,output_product_id,batch_quantity_milli,\
+ expected_yield_bps,status,created_by,reviewed_by,version,created_at,updated_at \
+ FROM manufacturing_specifications \
+ WHERE company_id=$1 ORDER BY updated_at DESC,id DESC LIMIT $2";
+
+const SPECIFICATION_LINES_SQL: &str = "SELECT line.id,line.specification_id,line.product_id,line.quantity_milli,\
+ line.substitution_group,line.ordinal \
+ FROM manufacturing_specification_lines line \
+ JOIN manufacturing_specifications specification \
+   ON specification.id=line.specification_id \
+ WHERE specification.company_id=$1 \
+ ORDER BY line.specification_id,line.ordinal,line.id LIMIT $2";
+
+const SPECIFICATION_OPERATIONS_SQL: &str = "SELECT operation.id,operation.specification_id,operation.resource_id,\
+ resource.name AS resource_name,operation.name,operation.setup_minutes,\
+ operation.run_minutes_per_batch,operation.ordinal \
+ FROM manufacturing_specification_operations operation \
+ JOIN manufacturing_specifications specification \
+   ON specification.id=operation.specification_id \
+ JOIN production_resources resource ON resource.id=operation.resource_id \
+ WHERE specification.company_id=$1 \
+ ORDER BY operation.specification_id,operation.ordinal,operation.id LIMIT $2";
+
 async fn serializable(connection: &mut PgConnection) -> Result<(), Error> {
     if !connection.is_in_transaction() {
         return Err(PersistenceError::new("MANUFACTURING_BOM_TRANSACTION_REQUIRED").into());
@@ -43,46 +66,23 @@ impl<'a> PgBomRead<'a> {
     pub async fn register(&mut self, company: &CompanyId) -> Result<BomRegister, Error> {
         serializable(&mut *self.connection).await?;
 
-        let specification_rows = sqlx::query(
-            "SELECT id,company_id,name,mode,output_product_id,batch_quantity_milli,\
-             expected_yield_bps,status,created_by,reviewed_by,version,created_at,updated_at \
-             FROM manufacturing_specifications \
-             WHERE company_id=$1 ORDER BY updated_at DESC,id DESC LIMIT $2",
-        )
-        .bind(company.as_str())
-        .bind(MAX_SPECIFICATIONS as i64 + 1)
-        .fetch_all(&mut *self.connection)
-        .await?;
+        let specification_rows = sqlx::query(SPECIFICATIONS_SQL)
+            .bind(company.as_str())
+            .bind(MAX_SPECIFICATIONS as i64 + 1)
+            .fetch_all(&mut *self.connection)
+            .await?;
 
-        let line_rows = sqlx::query(
-            "SELECT line.id,line.specification_id,line.product_id,line.quantity_milli,\
-             line.substitution_group,line.ordinal \
-             FROM manufacturing_specification_lines line \
-             JOIN manufacturing_specifications specification \
-               ON specification.id=line.specification_id \
-             WHERE specification.company_id=$1 \
-             ORDER BY line.specification_id,line.ordinal,line.id LIMIT $2",
-        )
-        .bind(company.as_str())
-        .bind(MAX_LINES_PER_SPECIFICATION as i64 * MAX_SPECIFICATIONS as i64 + 1)
-        .fetch_all(&mut *self.connection)
-        .await?;
+        let line_rows = sqlx::query(SPECIFICATION_LINES_SQL)
+            .bind(company.as_str())
+            .bind(MAX_LINES_PER_SPECIFICATION as i64 * MAX_SPECIFICATIONS as i64 + 1)
+            .fetch_all(&mut *self.connection)
+            .await?;
 
-        let operation_rows = sqlx::query(
-            "SELECT operation.id,operation.specification_id,operation.resource_id,\
-             resource.name AS resource_name,operation.name,operation.setup_minutes,\
-             operation.run_minutes_per_batch,operation.ordinal \
-             FROM manufacturing_specification_operations operation \
-             JOIN manufacturing_specifications specification \
-               ON specification.id=operation.specification_id \
-             JOIN production_resources resource ON resource.id=operation.resource_id \
-             WHERE specification.company_id=$1 \
-             ORDER BY operation.specification_id,operation.ordinal,operation.id LIMIT $2",
-        )
-        .bind(company.as_str())
-        .bind(MAX_OPERATIONS_PER_SPECIFICATION as i64 * MAX_SPECIFICATIONS as i64 + 1)
-        .fetch_all(&mut *self.connection)
-        .await?;
+        let operation_rows = sqlx::query(SPECIFICATION_OPERATIONS_SQL)
+            .bind(company.as_str())
+            .bind(MAX_OPERATIONS_PER_SPECIFICATION as i64 * MAX_SPECIFICATIONS as i64 + 1)
+            .fetch_all(&mut *self.connection)
+            .await?;
 
         let mut lines: BTreeMap<String, Vec<BomLine>> = BTreeMap::new();
         for row in line_rows {
@@ -151,5 +151,86 @@ impl BomReadRepository for PgBomRead<'_> {
         company: &'a CompanyId,
     ) -> BomReadFuture<'a, Vec<BomSpecification>, Self::Error> {
         Box::pin(async move { Ok(PgBomRead::register(self, company).await?.specifications) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Retained TS companion (`native-manufacturing-bom.ts`) bounds: 200
+    // specifications, 100 lines and 50 operations per specification. Each
+    // adapter LIMIT is that bound plus the +1 sentinel that lets
+    // `validate_register` report the limit instead of a truncated read.
+
+    #[test]
+    fn bom_read_specifications_sql_matches_retained_company_register() {
+        assert_eq!(
+            SPECIFICATIONS_SQL,
+            "SELECT id,company_id,name,mode,output_product_id,batch_quantity_milli,\
+             expected_yield_bps,status,created_by,reviewed_by,version,created_at,updated_at \
+             FROM manufacturing_specifications \
+             WHERE company_id=$1 ORDER BY updated_at DESC,id DESC LIMIT $2"
+        );
+        assert_eq!(MAX_SPECIFICATIONS, 200);
+        assert_eq!(MAX_SPECIFICATIONS as i64 + 1, 201);
+    }
+
+    #[test]
+    fn bom_read_lines_sql_is_company_scoped_and_ordinal_ordered() {
+        assert_eq!(
+            SPECIFICATION_LINES_SQL,
+            "SELECT line.id,line.specification_id,line.product_id,line.quantity_milli,\
+             line.substitution_group,line.ordinal \
+             FROM manufacturing_specification_lines line \
+             JOIN manufacturing_specifications specification \
+               ON specification.id=line.specification_id \
+             WHERE specification.company_id=$1 \
+             ORDER BY line.specification_id,line.ordinal,line.id LIMIT $2"
+        );
+        assert_eq!(MAX_LINES_PER_SPECIFICATION, 100);
+        assert_eq!(
+            MAX_LINES_PER_SPECIFICATION as i64 * MAX_SPECIFICATIONS as i64 + 1,
+            20_001
+        );
+    }
+
+    #[test]
+    fn bom_read_operations_sql_joins_resource_name_like_retained_detail() {
+        assert_eq!(
+            SPECIFICATION_OPERATIONS_SQL,
+            "SELECT operation.id,operation.specification_id,operation.resource_id,\
+             resource.name AS resource_name,operation.name,operation.setup_minutes,\
+             operation.run_minutes_per_batch,operation.ordinal \
+             FROM manufacturing_specification_operations operation \
+             JOIN manufacturing_specifications specification \
+               ON specification.id=operation.specification_id \
+             JOIN production_resources resource ON resource.id=operation.resource_id \
+             WHERE specification.company_id=$1 \
+             ORDER BY operation.specification_id,operation.ordinal,operation.id LIMIT $2"
+        );
+        assert_eq!(MAX_OPERATIONS_PER_SPECIFICATION, 50);
+        assert_eq!(
+            MAX_OPERATIONS_PER_SPECIFICATION as i64 * MAX_SPECIFICATIONS as i64 + 1,
+            10_001
+        );
+    }
+
+    #[test]
+    fn bom_read_queries_are_owner_reads_without_foreign_joins_or_writes() {
+        for sql in [
+            SPECIFICATIONS_SQL,
+            SPECIFICATION_LINES_SQL,
+            SPECIFICATION_OPERATIONS_SQL,
+        ] {
+            assert!(sql.starts_with("SELECT "), "{sql}");
+            assert!(!sql.contains("commerce_products"), "{sql}");
+            for write in ["INSERT", "UPDATE", "DELETE", "LOCK "] {
+                assert!(!sql.contains(write), "{sql}");
+            }
+        }
+        assert!(SPECIFICATIONS_SQL.contains("WHERE company_id=$1"));
+        assert!(SPECIFICATION_LINES_SQL.contains("WHERE specification.company_id=$1"));
+        assert!(SPECIFICATION_OPERATIONS_SQL.contains("WHERE specification.company_id=$1"));
     }
 }
