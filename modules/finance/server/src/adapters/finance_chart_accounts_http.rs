@@ -18,7 +18,8 @@
 //! chart wins: any body `chartId` is overwritten with the path chart
 //! (retained TS + composition parity), and the composition backend runs
 //! `create_account` on its serializable owner unit. The reply `data`
-//! envelope is the created `AccountResult`.
+//! envelope is the created `AccountResult`, with 201 Created as the
+//! retained native handler returns it.
 use crate::adapters::finance_setup::{AccountResult, CreateAccountInput, FinanceChartAccounts};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
@@ -179,8 +180,8 @@ fn error_response(error: BusinessError) -> Response {
         .into_response()
 }
 
-fn bounded(body: impl serde::Serialize) -> Response {
-    let mut response = (StatusCode::OK, Json(body)).into_response();
+fn bounded(status: StatusCode, body: impl serde::Serialize) -> Response {
+    let mut response = (status, Json(body)).into_response();
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
         (header::REFERRER_POLICY, "no-referrer"),
@@ -263,7 +264,7 @@ impl FinanceChartAccountsHttpState {
             .chart_accounts_inner(headers, holding_slug, chart_id, query_raw)
             .await
         {
-            Ok(data) => bounded(serde_json::json!({"data": data})),
+            Ok(data) => bounded(StatusCode::OK, serde_json::json!({"data": data})),
             Err(error) => error_response(error),
         }
     }
@@ -338,7 +339,7 @@ async fn create_account_handler(
     }
     .await;
     match result {
-        Ok(data) => bounded(serde_json::json!({"data": data})),
+        Ok(data) => bounded(StatusCode::CREATED, serde_json::json!({"data": data})),
         Err(error) => error_response(error),
     }
 }
@@ -689,7 +690,7 @@ mod tests {
             post_request(GOOD_ORIGIN, GOOD_KEY, GOOD_URI, GOOD_BODY),
         )
         .await;
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::CREATED);
         let (_status, value) = payload(response).await;
         assert_eq!(value["data"]["code"], "1000");
         assert_eq!(value["data"]["chartId"], "chart-1");
@@ -832,7 +833,7 @@ mod tests {
         )
         .await;
         let (status, value) = payload(response).await;
-        assert_eq!(status, StatusCode::OK);
+        assert_eq!(status, StatusCode::CREATED);
         assert_eq!(
             value,
             serde_json::json!({"data": {"id": "acct-key-0001", "chartId": "chart-1", "code": "1000", "name": "Cash", "category": "asset", "currency": "THB", "isControl": false, "controlKind": "none", "companyId": "company-1", "version": 1}})
@@ -854,7 +855,7 @@ mod tests {
         )
         .await;
         let (status, value) = payload(response).await;
-        assert_eq!(status, StatusCode::OK);
+        assert_eq!(status, StatusCode::CREATED);
         assert_eq!(value["data"]["chartId"], "chart-1");
         assert_eq!(
             backend.created.lock().unwrap().as_slice(),
@@ -928,6 +929,27 @@ mod tests {
                 serde_json::json!({"error": {"code": code, "message": message}}),
                 "{code}"
             );
+        }
+    }
+
+    #[test]
+    fn router_constructs_for_valid_target_and_rejects_misorigined() {
+        let (backend, _state) = fake_state(FakeMode::Ok);
+        let target = || FinanceChartAccountsHttpTarget {
+            host: "acme.jesadakorn.com".to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: "https://acme.jesadakorn.com".to_owned(),
+            backend: backend.clone(),
+        };
+        assert!(finance_chart_accounts_http_router(vec![target()]).is_ok());
+        let mut misorigined = target();
+        misorigined.origin = "https://other.example.com".to_owned();
+        match finance_chart_accounts_http_router(vec![misorigined]) {
+            Ok(_) => panic!("misorigined router target accepted"),
+            Err(error) => assert_eq!(
+                error.code,
+                "FINANCE_CHART_ACCOUNTS_HTTP_CONFIGURATION_INVALID"
+            ),
         }
     }
 }
