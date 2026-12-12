@@ -149,10 +149,8 @@ describe('OC66 C1 manufacturing posting prerequisites (client prep, swap pending
     expect(http).toContain('pub fn prerequisites_router');
     expect(read('modules/manufacturing/server/src/public/native_r3_posting_prereq.rs')).toContain('prerequisites_router');
 
-    // No composition mount and no gateway template today: swapping the live
-    // GET arm now would replace a working TS read with a permanent 503.
-    // When the lead mounts the enriched backend, flip the pins below.
-    expect(read('platform/composition/src/private_development_api.rs')).not.toContain(
+    // Composition mount landed (b98a152b54); no gateway template today.
+    expect(read('platform/composition/src/private_development_api.rs')).toContain(
       'erpx_manufacturing_server::public::native_r3_posting_prereq',
     );
     expect(read('scripts/local/native-api-paths.json')).not.toContain('production/posting-setup/prerequisites');
