@@ -429,6 +429,14 @@ pub async fn schedule_due_draft(
     Ok(result)
 }
 
+/// Retained decide write, mirroring the native `finance_due_draft_decide`
+/// statement: both actions clear the block state (`next_attempt_at=0`,
+/// `last_code`/`last_message` NULL) so a reopened blocked draft is
+/// immediately candidate-eligible with no stale failure text. The version
+/// bind is the checked `expected_version + 1`, equal to the retained
+/// `version=version+1` under the row lock and version gate above.
+const DECIDE_DUE_DRAFT_SQL: &str = "UPDATE finance_due_drafts SET status=$1,version=$2,next_attempt_at=0,last_code=NULL,last_message=NULL,updated_at=$3 WHERE id=$4 AND company_id=$5";
+
 /// Decide a pending Finance due draft. `key` is the caller idempotency key;
 /// the receipt key is the idempotency key itself, exactly like the TypeScript
 /// commit. Retry reopens the draft as `scheduled`, cancel closes it as
@@ -489,9 +497,7 @@ pub async fn decide_due_draft(
     check_decision_state(row_version, &row_status, input.expected_version).map_err(refusal)?;
     let next_version = input.expected_version + 1;
     let next_status = input.action.status();
-    sqlx::query(
-        "UPDATE finance_due_drafts SET status=$1,version=$2,updated_at=$3 WHERE id=$4 AND company_id=$5",
-    )
+    sqlx::query(DECIDE_DUE_DRAFT_SQL)
     .bind(next_status)
     .bind(next_version)
     .bind(now)
@@ -565,5 +571,100 @@ mod tests {
     fn capability_names_follow_the_retained_purchase_boundary() {
         assert_eq!(DueDraftKind::InstrumentPayment.capability(), "finance.advanced");
         assert_eq!(DueDraftKind::Billing.capability(), "finance.accounting");
+        assert_eq!(DueDraftKind::Recognition.capability(), "finance.accounting");
+        assert_eq!(
+            DueDraftKind::AssetDepreciation.capability(),
+            "finance.accounting"
+        );
+    }
+
+    #[test]
+    fn hash_matches_the_retained_sha256_vectors() {
+        assert_eq!(
+            hash(""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            hash("{}"),
+            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        );
+    }
+
+    #[test]
+    fn fingerprint_covers_every_retained_authority_field() {
+        let base = fingerprint(&actor(), "finance.due-draft.schedule", "finance-due-k", "{}");
+        let mutations: Vec<DueDraftCommandActor> = vec![
+            DueDraftCommandActor { user_id: "user-2".into(), ..actor() },
+            DueDraftCommandActor { assignment_id: "grant-2".into(), ..actor() },
+            DueDraftCommandActor { role: "viewer".into(), ..actor() },
+            DueDraftCommandActor { company_id: "co-2".into(), ..actor() },
+            DueDraftCommandActor { holding_id: "holding-2".into(), ..actor() },
+        ];
+        for mutated in mutations {
+            assert_ne!(
+                fingerprint(&mutated, "finance.due-draft.schedule", "finance-due-k", "{}"),
+                base
+            );
+        }
+        assert_ne!(
+            fingerprint(&actor(), "finance.due-draft.retry", "finance-due-k", "{}"),
+            base
+        );
+        assert_ne!(
+            fingerprint(&actor(), "finance.due-draft.schedule", "finance-due-other", "{}"),
+            base
+        );
+    }
+
+    #[test]
+    fn authority_document_pins_the_assignment_version() {
+        let parsed: Value = serde_json::from_str(&authority_json(&actor(), 7)).unwrap();
+        assert_eq!(parsed["assignmentVersion"], json!(7));
+        assert_eq!(parsed["assignmentId"], json!("grant-1"));
+        assert_eq!(parsed["companyId"], json!("co"));
+        assert_eq!(parsed["holdingId"], json!("holding-1"));
+        assert_eq!(parsed["role"], json!("finance_writer"));
+        assert_eq!(parsed["scopeKind"], json!("holding"));
+    }
+
+    #[test]
+    fn decide_write_clears_the_retained_block_state() {
+        assert!(DECIDE_DUE_DRAFT_SQL.contains("next_attempt_at=0"));
+        assert!(DECIDE_DUE_DRAFT_SQL.contains("last_code=NULL"));
+        assert!(DECIDE_DUE_DRAFT_SQL.contains("last_message=NULL"));
+        assert!(DECIDE_DUE_DRAFT_SQL.contains("status=$1,version=$2"));
+        assert!(DECIDE_DUE_DRAFT_SQL.contains("updated_at=$3 WHERE id=$4 AND company_id=$5"));
+    }
+
+    #[test]
+    fn refusals_map_statuses_to_the_retained_failure_kinds() {
+        let business = |error: Error| match error {
+            PgTransactionError::Business(inner) => inner,
+            PgTransactionError::Persistence(_) => panic!("business refusal expected"),
+        };
+        let held = business(refusal(holding_required()));
+        assert_eq!(held.kind, FailureKind::Forbidden);
+        assert_eq!(held.code, "FINANCE_SCHEDULE_HOLDING_REQUIRED");
+        let changed = business(refusal(source_mismatch()));
+        assert_eq!(changed.kind, FailureKind::Conflict);
+        assert_eq!(changed.code, "FINANCE_SCHEDULE_SOURCE_CHANGED");
+        for (status, kind) in [
+            (404, FailureKind::NotFound),
+            (422, FailureKind::InvalidInput),
+            (500, FailureKind::Unavailable),
+        ] {
+            let mapped = business(refusal(ScheduleRefusal {
+                status,
+                code: "X",
+                message: "m",
+            }));
+            assert_eq!(mapped.kind, kind);
+        }
+        let conflict = business(conflict_idempotency());
+        assert_eq!(conflict.kind, FailureKind::Conflict);
+        assert_eq!(conflict.code, "IDEMPOTENCY_CONFLICT");
+        let unavailable = business(unavailable());
+        assert_eq!(unavailable.kind, FailureKind::Unavailable);
+        assert_eq!(unavailable.code, "FINANCE_DUE_DRAFT_UNAVAILABLE");
     }
 }
