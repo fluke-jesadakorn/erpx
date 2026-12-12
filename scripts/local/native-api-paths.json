@@ -532,6 +532,70 @@
     },
     {
       "method": "POST",
+      "path": "commerce/posting-setup/charts"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/posting-setup/accounts"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/posting-setup/periods"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/posting-setup/rates"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-posting-setup/charts"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-posting-setup/accounts"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-posting-setup/periods"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-posting-setup/rates"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-posting-setup/defaults"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/sales-posting-setup/defaults/{id}/decide"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/pending-quotations"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/editor-options"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/orders/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/orders/{id}/transition"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/command-plan"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/lock-plan"
+    },
+    {
+      "method": "POST",
       "path": "billing/plans/revise"
     },
     {
