@@ -308,3 +308,158 @@ async fn revoke(
         Err(error) => error_response(error),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
+    use tower::ServiceExt as _;
+
+    struct Stub;
+
+    impl IamAssignmentHttpBackend for Stub {
+        fn execute<'a>(
+            &'a self,
+            request: IamAssignmentHttpRequest<'a>,
+        ) -> IamAssignmentHttpFuture<'a, IamAssignmentHttpResponse> {
+            Box::pin(async move {
+                let data = match &request.command {
+                    IamAssignmentHttpCommand::Workspace => {
+                        serde_json::json!({"probe": "workspace"})
+                    }
+                    IamAssignmentHttpCommand::Revoke { assignment_id, .. } => {
+                        serde_json::json!({"id": assignment_id})
+                    }
+                };
+                Ok(IamAssignmentHttpResponse {
+                    data,
+                    context: serde_json::json!({"userId": "actor"}),
+                })
+            })
+        }
+    }
+
+    fn stub_router() -> Router {
+        iam_assignment_http_router(vec![IamAssignmentHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(Stub),
+        }])
+        .unwrap()
+    }
+
+    async fn call(request: Request<Body>) -> (StatusCode, HeaderMap, String) {
+        let response = stub_router().oneshot(request).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        (status, headers, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    fn request(
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: &'static str,
+    ) -> Request<Body> {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "acme.example.test");
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body)).unwrap()
+    }
+
+    const WORKSPACE: &str = "/api/v1/holdings/acme/iam/assignments";
+    const REVOKE: &str = "/api/v1/holdings/acme/iam/assignments/assignment-1/revoke";
+    const MALFORMED: &str = "{\"error\":{\"code\":\"IAM_ASSIGNMENT_REQUEST_INVALID\",\"message\":\"Review the assignment request and try again.\"}}";
+
+    #[tokio::test]
+    async fn wrong_methods_and_trailing_slash_keep_empty_axum_rejections() {
+        let (status, headers, body) = call(request("POST", WORKSPACE, &[], "{}")).await;
+        assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(body, "");
+        assert_eq!(headers[header::ALLOW], "GET,HEAD");
+
+        let (status, headers, body) = call(request("GET", REVOKE, &[], "")).await;
+        assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(body, "");
+        assert_eq!(headers[header::ALLOW], "POST");
+
+        let (status, _, body) = call(request("GET", &format!("{WORKSPACE}/"), &[], "")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, "");
+    }
+
+    #[tokio::test]
+    async fn errors_pin_exact_bytes_for_unknown_and_malformed_targets() {
+        let (status, _, body) = call(request(
+            "GET",
+            "/api/v1/holdings/other/iam/assignments",
+            &[],
+            "",
+        ))
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+
+        let duplicate_host = Request::builder()
+            .method("GET")
+            .uri(WORKSPACE)
+            .header(header::HOST, "acme.example.test")
+            .header(header::HOST, "acme.example.test")
+            .body(Body::empty())
+            .unwrap();
+        let (status, _, body) = call(duplicate_host).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, MALFORMED);
+
+        let (status, _, body) = call(request(
+            "POST",
+            REVOKE,
+            &[
+                ("content-type", "application/json"),
+                ("idempotency-key", "assignment-key-1"),
+            ],
+            "{\"expectedVersion\":1,\"reason\":\"Withdraw\",\"extra\":true}",
+        ))
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, MALFORMED);
+    }
+
+    #[tokio::test]
+    async fn successes_pin_json_private_headers_and_reject_oversized_bodies() {
+        let (status, headers, body) = call(request("GET", WORKSPACE, &[], "")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/json");
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"data": {"probe": "workspace"}, "context": {"userId": "actor"}})
+        );
+
+        let oversized = request(
+            "POST",
+            REVOKE,
+            &[
+                ("content-type", "application/json"),
+                ("idempotency-key", "assignment-key-2"),
+            ],
+            "",
+        );
+        let oversized = oversized.map(|_| Body::from("x".repeat(BODY_LIMIT + 1)));
+        let (status, _, body) = call(oversized).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body, MALFORMED);
+    }
+}
