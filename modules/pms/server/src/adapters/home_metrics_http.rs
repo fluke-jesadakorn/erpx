@@ -368,6 +368,18 @@ mod tests {
         }
     }
 
+    struct ErrorReader(BusinessError);
+
+    impl HomeMetricsRead for ErrorReader {
+        fn hotel_metrics<'a>(
+            &'a self,
+            _facts: &'a PmsHotelMetricsFacts,
+        ) -> PmsHotelMetricsFuture<'a, Vec<PmsHotelMetric>, BusinessError> {
+            let error = self.0.clone();
+            Box::pin(async move { Err(error) })
+        }
+    }
+
     struct CapturingReader {
         seen: Arc<std::sync::Mutex<Option<PmsHotelMetricsFacts>>>,
     }
@@ -585,7 +597,8 @@ mod tests {
                 .uri("/api/v1/holdings/acme/pms/home-metrics")
                 .body(Body::empty())
                 .expect("request");
-            let response = home_metrics(State(state.clone()), Path("acme".to_owned()), request).await;
+            let response =
+                home_metrics(State(state.clone()), Path("acme".to_owned()), request).await;
             assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
             assert_eq!(
                 body_text(response).await,
@@ -661,9 +674,7 @@ mod tests {
         let seen = Arc::new(std::sync::Mutex::new(None));
         let capturing = state(vec![(
             target("acme.example.com", "acme"),
-            Arc::new(CapturingReader {
-                seen: seen.clone(),
-            }) as Arc<dyn HomeMetricsRead>,
+            Arc::new(CapturingReader { seen: seen.clone() }) as Arc<dyn HomeMetricsRead>,
         )]);
         for (branch, property, expected_branch, expected_property) in [
             (Some(""), None, None, None),
@@ -692,6 +703,165 @@ mod tests {
                     property_id: expected_property.map(str::to_owned),
                 })
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn success_headers_are_exact_on_the_handler_response() {
+        let state = state(vec![(
+            target("acme.example.com", "acme"),
+            Arc::new(FakeReader(vec![metric("p1", "alpha")])) as Arc<dyn HomeMetricsRead>,
+        )]);
+        let response = call(state, "acme.example.com", "acme", Some("company-1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        for (name, expected) in [
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ] {
+            assert_eq!(
+                response
+                    .headers()
+                    .get(&name)
+                    .and_then(|value| value.to_str().ok()),
+                Some(expected),
+                "{name}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_or_empty_host_is_exact_404_and_duplicate_host_is_exact_422() {
+        let state = state(vec![(
+            target("acme.example.com", "acme"),
+            Arc::new(FakeReader(vec![])) as Arc<dyn HomeMetricsRead>,
+        )]);
+        for request in [
+            Request::builder()
+                .header(CONTEXT_COMPANY, "company-1")
+                .uri("/api/v1/holdings/acme/pms/home-metrics")
+                .body(Body::empty())
+                .expect("request"),
+            Request::builder()
+                .header(header::HOST, "")
+                .header(CONTEXT_COMPANY, "company-1")
+                .uri("/api/v1/holdings/acme/pms/home-metrics")
+                .body(Body::empty())
+                .expect("request"),
+        ] {
+            let response =
+                home_metrics(State(state.clone()), Path("acme".to_owned()), request).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert_eq!(
+                body_text(response).await,
+                r#"{"error":{"code":"NOT_FOUND","message":"Not found."}}"#
+            );
+        }
+        let duplicate = Request::builder()
+            .header(header::HOST, "acme.example.com")
+            .header(header::HOST, "acme.example.com")
+            .header(CONTEXT_COMPANY, "company-1")
+            .uri("/api/v1/holdings/acme/pms/home-metrics")
+            .body(Body::empty())
+            .expect("request");
+        let response = home_metrics(State(state), Path("acme".to_owned()), duplicate).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PMS_HOME_METRICS_REQUEST_INVALID","message":"Use one bounded hotel metrics read."}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn invalid_company_and_duplicate_scope_headers_are_exact_422() {
+        // The TS identifier guard rejects empty, >200-byte, control and
+        // `?`/`#`/`\` values; only the control case is pinned directly here
+        // because a control byte cannot be carried in a header value.
+        assert!(!valid_value(""));
+        assert!(!valid_value("bad\u{1}value"));
+        assert!(valid_value(&"x".repeat(200)));
+        assert!(!valid_value(&"x".repeat(201)));
+
+        let state = state(vec![(
+            target("acme.example.com", "acme"),
+            Arc::new(FakeReader(vec![])) as Arc<dyn HomeMetricsRead>,
+        )]);
+        for company in ["", "bad?value", "bad#value", "bad\\value"] {
+            let response = call(state.clone(), "acme.example.com", "acme", Some(company)).await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{company:?}"
+            );
+            assert_eq!(
+                body_text(response).await,
+                r#"{"error":{"code":"PMS_HOME_METRICS_REQUEST_INVALID","message":"Use one bounded hotel metrics read."}}"#
+            );
+        }
+        let oversize = "x".repeat(201);
+        let response = call(state.clone(), "acme.example.com", "acme", Some(&oversize)).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"error":{"code":"PMS_HOME_METRICS_REQUEST_INVALID","message":"Use one bounded hotel metrics read."}}"#
+        );
+
+        for name in [CONTEXT_BRANCH, CONTEXT_PROPERTY] {
+            let request = Request::builder()
+                .header(header::HOST, "acme.example.com")
+                .header(CONTEXT_COMPANY, "company-1")
+                .header(&name, "north")
+                .header(&name, "south")
+                .uri("/api/v1/holdings/acme/pms/home-metrics")
+                .body(Body::empty())
+                .expect("request");
+            let response =
+                home_metrics(State(state.clone()), Path("acme".to_owned()), request).await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{name}"
+            );
+            assert_eq!(
+                body_text(response).await,
+                r#"{"error":{"code":"PMS_HOME_METRICS_REQUEST_INVALID","message":"Use one bounded hotel metrics read."}}"#
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn reader_error_kinds_map_to_exact_status_and_body() {
+        for (kind, expected_status, code, message, body) in [
+            (
+                FailureKind::Unauthenticated,
+                StatusCode::UNAUTHORIZED,
+                "UNAUTHENTICATED",
+                "Sign in again.",
+                r#"{"error":{"code":"UNAUTHENTICATED","message":"Sign in again."}}"#,
+            ),
+            (
+                FailureKind::Forbidden,
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "Not allowed.",
+                r#"{"error":{"code":"FORBIDDEN","message":"Not allowed."}}"#,
+            ),
+            (
+                FailureKind::Conflict,
+                StatusCode::CONFLICT,
+                "CONFLICT",
+                "Already exists.",
+                r#"{"error":{"code":"CONFLICT","message":"Already exists."}}"#,
+            ),
+        ] {
+            let state = state(vec![(
+                target("acme.example.com", "acme"),
+                Arc::new(ErrorReader(BusinessError::new(kind, code, message)))
+                    as Arc<dyn HomeMetricsRead>,
+            )]);
+            let response = call(state, "acme.example.com", "acme", Some("company-1")).await;
+            assert_eq!(response.status(), expected_status, "{code}");
+            assert_eq!(body_text(response).await, body, "{code}");
         }
     }
 }
