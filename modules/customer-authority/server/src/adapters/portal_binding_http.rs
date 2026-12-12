@@ -106,6 +106,21 @@ fn unique<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, Bus
         .transpose()
 }
 
+fn content_type_json(headers: &HeaderMap) -> Result<(), BusinessError> {
+    if unique(headers, "content-type")?
+        .ok_or_else(invalid)?
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        != "application/json"
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn target<'a>(
     targets: &'a BTreeMap<(String, String), PortalBindingTarget>,
     headers: &'a HeaderMap,
@@ -189,6 +204,10 @@ fn valid_proof(value: &Value) -> bool {
             && object["kind"] == "customer-portal"
             && object["targetType"] == TARGET_TYPE
             && object["targetId"] == object["bindingId"]
+            && object["bindingId"].as_str().is_some_and(|binding| {
+                object["assignmentId"].as_str()
+                    == Some(format!("customer-portal:{binding}").as_str())
+            })
             && ["userId", "email", "holdingId", "companyId", "assignmentId", "bindingId", "linkId", "setId"]
                 .iter()
                 .all(|key| {
@@ -296,6 +315,9 @@ async fn scope_handler(
     Path((slug, binding_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    if let Err(error) = target(&state.targets, request.headers(), &slug) {
+        return err(error);
+    }
     let parsed = ensure_no_query(&request).and_then(|()| valid_id(&binding_id));
     let command = match parsed {
         Ok(binding_id) => PortalBindingCommand::BindingScope { binding_id },
@@ -312,6 +334,9 @@ async fn facts_handler(
     Path((slug, binding_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    if let Err(error) = target(&state.targets, request.headers(), &slug) {
+        return err(error);
+    }
     let parsed = external_selector(&request).and_then(|external| {
         valid_id(&binding_id).map(|binding_id| (binding_id, external))
     });
@@ -334,12 +359,13 @@ async fn proof_handler(
     request: Request,
 ) -> Response {
     let result = async {
-        ensure_no_query(&request)?;
         let headers = request.headers().clone();
         let (found, _) = target(&state.targets, &headers, &slug)?;
+        ensure_no_query(&request)?;
         if unique(&headers, "origin")? != Some(found.origin.as_str()) {
             return Err(forbidden());
         }
+        content_type_json(&headers)?;
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
             .map_err(|_| invalid())?;
@@ -403,6 +429,8 @@ mod tests {
 
     struct Probe {
         seen: Arc<Mutex<Vec<String>>>,
+        fail: bool,
+        bad_assignment: bool,
     }
 
     impl PortalBindingBackend for Probe {
@@ -423,6 +451,11 @@ mod tests {
                 }
             };
             self.seen.lock().unwrap().push(label);
+            if self.fail {
+                return Box::pin(async move {
+                    Err(crate::domain::portal_binding::link_not_found())
+                });
+            }
             let reply = match &request.command {
                 PortalBindingCommand::BindingScope { .. } => PortalBindingReply::Scope(Some(
                     PortalBindingScope {
@@ -447,7 +480,11 @@ mod tests {
                         email: "customer@example.invalid".into(),
                         holding_id: "holding-1".into(),
                         company_id: "company-1".into(),
-                        assignment_id: "customer-portal:binding-1".into(),
+                        assignment_id: if self.bad_assignment {
+                            "customer-portal:other".into()
+                        } else {
+                            "customer-portal:binding-1".into()
+                        },
                         binding_id: "binding-1".into(),
                         link_id: link_id.clone(),
                         set_id: "set-1".into(),
@@ -460,15 +497,23 @@ mod tests {
         }
     }
 
-    fn router() -> (Router, Arc<Mutex<Vec<String>>>) {
+    fn router_with(fail: bool, bad_assignment: bool) -> (Router, Arc<Mutex<Vec<String>>>) {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let target = PortalBindingTarget {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),
             origin: "https://acme.example.test".into(),
-            backend: Arc::new(Probe { seen: seen.clone() }),
+            backend: Arc::new(Probe {
+                seen: seen.clone(),
+                fail,
+                bad_assignment,
+            }),
         };
         (portal_binding_router(vec![target]).unwrap(), seen)
+    }
+
+    fn router() -> (Router, Arc<Mutex<Vec<String>>>) {
+        router_with(false, false)
     }
 
     #[test]
@@ -479,6 +524,8 @@ mod tests {
             origin: "https://acme.example.test".into(),
             backend: Arc::new(Probe {
                 seen: Arc::new(Mutex::new(Vec::new())),
+                fail: false,
+                bad_assignment: false,
             }) as Arc<dyn PortalBindingBackend>,
         };
         assert!(portal_binding_router(vec![make(), make()]).is_err());
@@ -488,8 +535,19 @@ mod tests {
     }
 
     async fn raw_request(method: &str, path: &str, body: Option<&str>, origin: bool) -> (u16, String) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let (router, _) = router();
+        raw_with(router, method, path, body, origin, "application/json").await
+    }
+
+    async fn raw_with(
+        router: Router,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+        origin: bool,
+        content_type: &str,
+    ) -> (u16, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -504,7 +562,7 @@ mod tests {
         }
         if let Some(body) = body {
             request.push_str(&format!(
-                "Content-Type: application/json\r\nContent-Length: {}\r\n",
+                "Content-Type: {content_type}\r\nContent-Length: {}\r\n",
                 body.len()
             ));
         }
@@ -542,9 +600,13 @@ mod tests {
         .await;
         assert_eq!(status, 200, "{text}");
         let value = body_of(&text);
-        assert_eq!(value["data"].as_object().unwrap().len(), 5);
-        assert_eq!(value["data"]["company_id"], "company-1");
+        assert_eq!(
+            value,
+            serde_json::json!({"data":{"id":"binding-1","company_id":"company-1","branch_id":null,"department_id":null,"version":3}})
+        );
         assert!(text.contains("cache-control: private, no-store"));
+        assert!(text.contains("referrer-policy: no-referrer"));
+        assert!(text.contains("x-content-type-options: nosniff"));
 
         let (status, text) = raw_request(
             "GET",
@@ -555,8 +617,10 @@ mod tests {
         .await;
         assert_eq!(status, 200, "{text}");
         let value = body_of(&text);
-        assert_eq!(value["data"].as_object().unwrap().len(), 4);
-        assert_eq!(value["data"]["branch_id"], "branch-1");
+        assert_eq!(
+            value,
+            serde_json::json!({"data":{"company_id":"company-1","branch_id":"branch-1","department_id":null,"version":3}})
+        );
 
         let (status, text) = raw_request(
             "GET",
@@ -566,6 +630,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"CUSTOMER_PORTAL_BINDING_INVALID","message":"Review the portal binding scope."}})
+        );
 
         let (status, text) = raw_request(
             "GET",
@@ -575,6 +643,23 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"CUSTOMER_PORTAL_BINDING_INVALID","message":"Review the portal binding scope."}})
+        );
+
+        let (status, text) = raw_request(
+            "GET",
+            "/api/v1/portals/nope/customer-access/binding/binding-1?x=1",
+            None,
+            false,
+        )
+        .await;
+        assert_eq!(status, 404, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"NOT_FOUND","message":"Not found."}})
+        );
     }
 
     #[tokio::test]
@@ -588,9 +673,10 @@ mod tests {
         .await;
         assert_eq!(status, 200, "{text}");
         let value = body_of(&text);
-        assert_eq!(value["data"].as_object().unwrap().len(), 11);
-        assert_eq!(value["data"]["targetType"], "customer_access_binding");
-        assert_eq!(value["data"]["linkId"], "link-1");
+        assert_eq!(
+            value,
+            serde_json::json!({"data":{"kind":"customer-portal","userId":"customer-1","email":"customer@example.invalid","holdingId":"holding-1","companyId":"company-1","assignmentId":"customer-portal:binding-1","bindingId":"binding-1","linkId":"link-1","setId":"set-1","targetType":"customer_access_binding","targetId":"binding-1"}})
+        );
 
         let (status, text) = raw_request(
             "POST",
@@ -600,6 +686,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"CUSTOMER_PORTAL_BINDING_INVALID","message":"Review the portal binding scope."}})
+        );
 
         let (status, text) = raw_request(
             "POST",
@@ -609,5 +699,57 @@ mod tests {
         )
         .await;
         assert_eq!(status, 403, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}})
+        );
+
+        let (router, _) = router();
+        let (status, text) = raw_with(
+            router,
+            "POST",
+            "/api/v1/portals/acme/customer-access/attachment-withdraw-proof",
+            Some(r#"{"linkId":"link-1"}"#),
+            true,
+            "text/plain",
+        )
+        .await;
+        assert_eq!(status, 422, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"CUSTOMER_PORTAL_BINDING_INVALID","message":"Review the portal binding scope."}})
+        );
+
+        let (router, _) = router_with(true, false);
+        let (status, text) = raw_with(
+            router,
+            "POST",
+            "/api/v1/portals/acme/customer-access/attachment-withdraw-proof",
+            Some(r#"{"linkId":"link-1"}"#),
+            true,
+            "application/json",
+        )
+        .await;
+        assert_eq!(status, 404, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"ATTACHMENT_LINK_NOT_FOUND","message":"File link not found."}})
+        );
+
+        let (router, _) = router_with(false, true);
+        let (status, text) = raw_with(
+            router,
+            "POST",
+            "/api/v1/portals/acme/customer-access/attachment-withdraw-proof",
+            Some(r#"{"linkId":"link-1"}"#),
+            true,
+            "application/json",
+        )
+        .await;
+        assert_eq!(status, 422, "{text}");
+        assert_eq!(
+            body_of(&text),
+            serde_json::json!({"error":{"code":"CUSTOMER_PORTAL_BINDING_INVALID","message":"Review the portal binding scope."}})
+        );
     }
 }
