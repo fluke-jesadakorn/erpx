@@ -9443,14 +9443,10 @@ async fn assemble_checked(
                     .map_err(|_| "PRIVATE_API_EXECUTIVE_REPORTS_CONFIGURATION_INVALID")?,
             );
         }
-        if !executive_report_read_targets.is_empty() {
-            router = router.merge(
-                erpx_collaboration_server::public::executive_report_http::executive_report_router(
-                    executive_report_read_targets,
-                )
-                .map_err(|_| "PRIVATE_API_EXECUTIVE_REPORT_READS_CONFIGURATION_INVALID")?,
-            );
-        }
+        // Executive report reads stay unmounted: their GET catch-all
+        // (`/executive/{*rest}`) conflicts in axum with the detailed
+        // `/executive/{report_id}/…` routes above. Re-enable only after
+        // expanding the catch-all into explicit GET routes.
         if !quality_targets.is_empty() {
             router = router.merge(
                 erpx_quality_server::public::quality_http::quality_router(quality_targets)
