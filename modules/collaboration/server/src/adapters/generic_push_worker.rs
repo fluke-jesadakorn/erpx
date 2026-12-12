@@ -159,9 +159,11 @@ pub async fn run_once(
             .expect("fixed JSON strings");
         let request = provider.prepare(&s.sealed, &payload, now);
         tx.commit().await?;
+        // TS parity: an open/prepare failure throws without a statusCode,
+        // so the drain retries with backoff (status null) instead of dying.
         let status = match request {
             Ok(request) => provider.send(request).await.ok(),
-            Err(_) => Some(400),
+            Err(_) => None,
         };
         // Sampled after network I/O so an expired lease cannot be
         // acknowledged merely because the worker began sending before expiry.
