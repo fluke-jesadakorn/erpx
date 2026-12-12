@@ -736,6 +736,26 @@
     },
     {
       "method": "POST",
+      "path": "finance/journals"
+    },
+    {
+      "method": "POST",
+      "path": "finance/journals/{id}/edit"
+    },
+    {
+      "method": "POST",
+      "path": "finance/journals/{id}/post"
+    },
+    {
+      "method": "POST",
+      "path": "finance/journals/{id}/reverse"
+    },
+    {
+      "method": "POST",
+      "path": "finance/journals/batch-post"
+    },
+    {
+      "method": "POST",
       "path": "billing/plans/change"
     },
     {
