@@ -321,6 +321,9 @@ async fn read_detail(
         if !valid_id(&id) {
             return Err(malformed());
         }
+        if unique_header(request.headers(), PERSONAL_HEADER)?.is_some() {
+            return Err(malformed());
+        }
         let headers = request.headers().clone();
         let _ = to_bytes(request.into_body(), 0)
             .await
@@ -339,5 +342,203 @@ async fn read_detail(
     match result {
         Ok(reply) => bounded(reply.value()),
         Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::serve;
+    use std::sync::Mutex;
+
+    struct Probe {
+        seen: Arc<Mutex<Vec<(bool, Option<String>)>>>,
+    }
+
+    impl BenefitsWorkspaceHttpBackend for Probe {
+        fn read<'a>(
+            &'a self,
+            request: BenefitsWorkspaceHttpReadRequest<'a>,
+        ) -> BenefitsWorkspaceHttpFuture<'a, BenefitsWorkspaceHttpResponse> {
+            Box::pin(async move {
+                self.seen.lock().unwrap().push((request.personal, None));
+                Ok(BenefitsWorkspaceHttpResponse {
+                    data: serde_json::json!({"plans": []}),
+                    context: serde_json::json!({"companyId": "company"}),
+                })
+            })
+        }
+
+        fn detail<'a>(
+            &'a self,
+            request: BenefitsDetailHttpRequest<'a>,
+        ) -> BenefitsWorkspaceHttpFuture<'a, BenefitsWorkspaceHttpResponse> {
+            Box::pin(async move {
+                self.seen
+                    .lock()
+                    .unwrap()
+                    .push((false, Some(request.id.to_owned())));
+                Ok(BenefitsWorkspaceHttpResponse {
+                    data: serde_json::json!({"election": {"id": request.id}}),
+                    context: serde_json::json!({"companyId": "company"}),
+                })
+            })
+        }
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (status, body, text)
+    }
+
+    fn get(path: &str, host: &str, extra: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n")
+    }
+
+    async fn spawn(probe: Arc<Probe>) -> std::net::SocketAddr {
+        let router = benefits_workspace_http_router(vec![BenefitsWorkspaceHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: probe,
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    const MALFORMED: &str = "{\"error\":{\"code\":\"BENEFITS_WORKSPACE_REQUEST_INVALID\",\"message\":\"Use one bounded Benefits workspace request.\"}}";
+
+    #[tokio::test]
+    async fn exact_body_success_and_error_bytes() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = spawn(Arc::new(Probe { seen: seen.clone() })).await;
+        let base = "/api/v1/holdings/acme/benefits";
+
+        let (status, body, raw) = http(addr, get(base, "acme.example.test", "")).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            "{\"context\":{\"companyId\":\"company\"},\"data\":{\"plans\":[]}}"
+        );
+        assert!(raw.contains("cache-control: private, no-store"));
+        assert!(raw.contains("referrer-policy: no-referrer"));
+        assert!(raw.contains("x-content-type-options: nosniff"));
+
+        let (status, body, _) = http(
+            addr,
+            get(&format!("{base}/election-owner"), "acme.example.test", ""),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body,
+            "{\"context\":{\"companyId\":\"company\"},\"data\":{\"election\":{\"id\":\"election-owner\"}}}"
+        );
+
+        // The retired-Next query form returns byte-identical detail bytes.
+        let (status, query_body, _) = http(
+            addr,
+            get(&format!("{base}?id=election-owner"), "acme.example.test", ""),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(query_body, body);
+
+        let (status, body, _) = http(addr, get(base, "other.example.test", "")).await;
+        assert_eq!(status, 404);
+        assert_eq!(
+            body,
+            "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}}"
+        );
+
+        let (status, body, _) = http(
+            addr,
+            get(&format!("{base}?view=mine"), "acme.example.test", ""),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, MALFORMED);
+        assert_eq!(seen.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn exact_body_path_detail_rejects_personal_like_query_detail() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let addr = spawn(Arc::new(Probe { seen: seen.clone() })).await;
+        let base = "/api/v1/holdings/acme/benefits";
+        let personal = "x-erpx-benefits-personal: 1\r\n";
+
+        let (status, body, _) = http(
+            addr,
+            get(&format!("{base}/election-owner"), "acme.example.test", personal),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, MALFORMED);
+
+        let (status, body, _) = http(
+            addr,
+            get(&format!("{base}?id=election-owner"), "acme.example.test", personal),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(body, MALFORMED);
+        assert!(seen.lock().unwrap().is_empty());
+
+        let (status, _, _) = http(addr, get(base, "acme.example.test", personal)).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [(true, None)],
+            "personal flag belongs to the workspace read only"
+        );
+    }
+
+    #[test]
+    fn exact_body_configuration_error() {
+        struct Never;
+        impl BenefitsWorkspaceHttpBackend for Never {
+            fn read<'a>(
+                &'a self,
+                _: BenefitsWorkspaceHttpReadRequest<'a>,
+            ) -> BenefitsWorkspaceHttpFuture<'a, BenefitsWorkspaceHttpResponse> {
+                Box::pin(async { Err(BusinessError::invalid("X", "x")) })
+            }
+            fn detail<'a>(
+                &'a self,
+                _: BenefitsDetailHttpRequest<'a>,
+            ) -> BenefitsWorkspaceHttpFuture<'a, BenefitsWorkspaceHttpResponse> {
+                Box::pin(async { Err(BusinessError::invalid("X", "x")) })
+            }
+        }
+        let backend = Arc::new(Never);
+        let target = || BenefitsWorkspaceHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: backend.clone(),
+        };
+        let error = benefits_workspace_http_router(vec![target(), target()])
+            .err()
+            .expect("duplicate target");
+        assert_eq!(error.code, "BENEFITS_WORKSPACE_CONFIGURATION_INVALID");
+        assert_eq!(error.message, "Use exact distinct registered Holding targets.");
     }
 }
