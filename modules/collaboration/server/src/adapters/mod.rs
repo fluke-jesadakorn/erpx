@@ -54,6 +54,8 @@ pub(crate) mod inbox_targets;
 
 pub(crate) mod inbox_calendar;
 
+pub(crate) mod calendar_http;
+
 pub(crate) mod inbox_crm;
 
 pub(crate) mod inbox_commerce;
@@ -147,3 +149,7 @@ pub(crate) mod push_session_actor;
 pub(crate) mod beta_http;
 
 pub(crate) mod beta_pg;
+
+pub(crate) mod daily_plan_http;
+
+pub(crate) mod daily_plan_pg;

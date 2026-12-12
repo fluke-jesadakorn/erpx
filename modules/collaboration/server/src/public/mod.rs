@@ -32,6 +32,8 @@ pub mod collaboration_work_http;
 
 pub mod inbox_http;
 
+pub mod calendar_http;
+
 pub mod inbox;
 
 pub mod operations_notification;
@@ -342,3 +344,5 @@ pub mod guided_intake_quota;
 pub mod inbox_post_http;
 
 pub mod beta_http;
+
+pub mod daily_plan_http;
