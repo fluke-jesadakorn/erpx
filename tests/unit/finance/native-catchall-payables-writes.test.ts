@@ -41,12 +41,16 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('finance catch-all payables writes cutover (row6)', () => {
   it('fails closed with no TypeScript fallback; the shadowed TS payables arms are deleted', () => {
-    expect(route()).toContain('const response=await nativeSupplierBillCreate(request.clone(),holdingSlug);');
-    expect(route()).toContain('const response=await nativeSupplierBillEdit(request.clone(),holdingSlug,parts[1]);');
-    expect(route()).toContain('const response=await nativeSupplierBillPost(request.clone(),holdingSlug,parts[1]);');
-    expect(route()).toContain('The native Finance supplier-bill create service is unavailable.');
-    expect(route()).toContain('The native Finance supplier-bill edit service is unavailable.');
-    expect(route()).toContain('The native Finance supplier-bill post service is unavailable.');
+    // N184 (P1-P4): the native supplier-bill create/edit/post/void arms are
+    // deleted from the catch-all route; the gateway pins own those routes.
+    expect(route()).not.toContain('const response=await nativeSupplierBillCreate(request.clone(),holdingSlug);');
+    expect(route()).not.toContain('const response=await nativeSupplierBillEdit(request.clone(),holdingSlug,parts[1]);');
+    expect(route()).not.toContain('const response=await nativeSupplierBillPost(request.clone(),holdingSlug,parts[1]);');
+    expect(route()).not.toContain('const response=await nativeSupplierBillVoid(request.clone(),holdingSlug,parts[1]);');
+    expect(route()).not.toContain('The native Finance supplier-bill create service is unavailable.');
+    expect(route()).not.toContain('The native Finance supplier-bill edit service is unavailable.');
+    expect(route()).not.toContain('The native Finance supplier-bill post service is unavailable.');
+    expect(route()).not.toContain('The native Finance supplier-bill void service is unavailable.');
     // Sixth row: the TS payables create/edit/post arms after the native
     // arms were unreachable — each early native arm returns or throws 503,
     // and the supplier-bill clients always return a Response. Deleting
@@ -62,7 +66,7 @@ describe('finance catch-all payables writes cutover (row6)', () => {
     expect(route()).not.toContain('exportPaymentFile(actor');
   });
 
-  it('pins the mounted Rust payables write routes, journal-read router and the absent gateway template', () => {
+  it('pins the mounted Rust payables write routes, journal-read router and the present gateway template', () => {
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/payables"');
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('post(create_supplier_bill::<C>)');
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/payables/{id}"');
@@ -71,7 +75,7 @@ describe('finance catch-all payables writes cutover (row6)', () => {
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('post(post_supplier_bill::<C>)');
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/payables/{id}/void"');
     expect(read('platform/composition/src/private_development_api.rs')).toContain('finance_journal_read_router(');
-    expect(read('scripts/local/native-api-paths.json')).not.toContain('finance/payables');
+    expect(read('scripts/local/native-api-paths.json')).toContain('finance/payables');
     // The write clients are declared Promise<Response> (never undefined),
     // unlike the sales-invoice edit/void clients.
     const client = read('modules/finance/ui/src/adapters/server/native-supplier-bill.ts');
@@ -87,6 +91,7 @@ describe('finance catch-all payables writes cutover (row6)', () => {
 
   it('always returns a Response for create/edit/post so no TS branch can execute', async () => {
     vi.unstubAllEnvs();
+    delete process.env[env];
     for (const reply of [
       await nativeSupplierBillCreate(request('/payables'), 'acme'),
       await nativeSupplierBillEdit(request(`/payables/${billId}`), 'acme', billId),

@@ -51,11 +51,11 @@ describe('finance catch-all payables detail cutover', () => {
     expect(route().match(/getInvoice\(actor/g) ?? []).toHaveLength(0);
   });
 
-  it('pins the mounted Rust route and the absent gateway template', () => {
+  it('pins the mounted Rust route and the present gateway template', () => {
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/finance/payables/{id}"');
     expect(read('platform/composition/src/finance_journal_detail_http.rs')).toContain('get(supplier_bill_detail::<C>)');
     expect(read('platform/composition/src/private_development_api.rs')).toContain('finance_journal_read_router(');
-    expect(read('scripts/local/native-api-paths.json')).not.toContain('finance/payables');
+    expect(read('scripts/local/native-api-paths.json')).toContain('finance/payables');
   });
 
   it('always returns a Response so no TS branch can execute', async () => {
@@ -66,6 +66,7 @@ describe('finance catch-all payables detail cutover', () => {
     expect(await bad.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
 
     vi.unstubAllEnvs();
+    delete process.env[env];
     const closed = await nativeSupplierBillDetail(request(), actor, 'acme', 'bill-1');
     expect(closed).toBeInstanceOf(Response);
     expect(closed.status).toBe(503);

@@ -88,6 +88,7 @@ describe('finance catch-all due-drafts POST cutover (OC347 step 1)', () => {
 
   it('always returns a Response for schedule/retry/cancel so no TS branch can execute', async () => {
     vi.unstubAllEnvs();
+    delete process.env[env];
     for (const reply of [
       await nativeDueDraftSchedule(scheduleRequest(), 'acme'),
       await nativeDueDraftDecide(decideRequest('retry'), 'acme', draftId, 'retry'),
