@@ -453,6 +453,123 @@ mod tests {
         assert_eq!(body, "");
     }
 
+    #[tokio::test]
+    async fn transport_boundaries_have_exact_bodies() {
+        let (port, server) = serve_probe().await;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let wrong_slug = http_raw(
+            addr,
+            "GET /api/v1/holdings/other/production/orders/order-1/events HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        let unknown_path = http_raw(
+            addr,
+            "GET /api/v1/holdings/acme/production/orders/order-1/unknown HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        let trailing_slash = http_raw(
+            addr,
+            "GET /api/v1/holdings/acme/production/orders/order-1/events/ HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        let missing_segment = http_raw(
+            addr,
+            "GET /api/v1/holdings/acme/production/orders//events HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        let query_string = http_raw(
+            addr,
+            "GET /api/v1/holdings/acme/production/orders/order-1/events?ignored=1 HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        let empty_history = http_raw(
+            addr,
+            request("order-empty", "acme.example.test"),
+        )
+        .await;
+        let control_order_id = http_raw(
+            addr,
+            "GET /api/v1/holdings/acme/production/orders/bad%00id/events HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        server.abort();
+        assert_eq!(wrong_slug.0, 404);
+        assert_eq!(wrong_slug.2, NOT_FOUND_BODY);
+        assert_eq!(unknown_path.0, 404);
+        assert_eq!(unknown_path.2, "");
+        assert_eq!(trailing_slash.0, 404);
+        assert_eq!(trailing_slash.2, "");
+        assert_eq!(missing_segment.0, 422);
+        assert_eq!(missing_segment.2, INVALID_BODY);
+        assert_eq!(query_string.0, 200);
+        assert_eq!(
+            query_string.2,
+            r#"{"data":[{"action":"issue","actor_id":"user-1","created_at":1700000000000,"details_json":"{}","id":"event-1","order_id":"order-1","reason":"issued materials","status":"in_progress","version":2}]}"#
+        );
+        assert_eq!(empty_history.0, 200);
+        assert_eq!(empty_history.2, r#"{"data":[]}"#);
+        assert_eq!(control_order_id.0, 422);
+        assert_eq!(control_order_id.2, INVALID_BODY);
+    }
+
+    #[tokio::test]
+    async fn head_request_serves_headers_without_body() {
+        let (port, server) = serve_probe().await;
+        let (status, head, body) = http_raw(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            "HEAD /api/v1/holdings/acme/production/orders/order-1/events HTTP/1.1\r\n\
+             Host: acme.example.test\r\nConnection: close\r\n\r\n"
+                .to_owned(),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        assert_eq!(body, "");
+        assert!(head.contains("cache-control: private, no-store"), "{head}");
+        assert!(head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+    }
+
+    #[test]
+    fn configuration_rejects_invalid_targets() {
+        let probe = Arc::new(Probe);
+        let long_slug = "a".repeat(129);
+        for target in [
+            OrderEventsTarget { host: String::new(), holding_slug: "acme".into() },
+            OrderEventsTarget { host: "acme.example.test".into(), holding_slug: String::new() },
+            OrderEventsTarget { host: "acme.example.test".into(), holding_slug: "Acme".into() },
+            OrderEventsTarget { host: "acme.example.test".into(), holding_slug: "acme!".into() },
+            OrderEventsTarget { host: "acme.example.test".into(), holding_slug: long_slug },
+        ] {
+            let error = router_with_reader(probe.clone(), vec![target]).unwrap_err();
+            assert_eq!(error.code, "MANUFACTURING_ORDER_EVENTS_CONFIG_INVALID");
+            assert_eq!(error.message, "Use exact distinct registered Holding targets.");
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+        }
+        for slug in ["a".repeat(128), "acme_1-x".to_owned()] {
+            assert!(router_with_reader(
+                probe.clone(),
+                vec![OrderEventsTarget {
+                    host: "acme.example.test".into(),
+                    holding_slug: slug,
+                }],
+            )
+            .is_ok());
+        }
+    }
+
     #[test]
     fn configuration_requires_exact_distinct_holdings() {
         let probe = Arc::new(Probe);
