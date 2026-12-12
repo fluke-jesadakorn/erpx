@@ -185,13 +185,44 @@ fn expected_payment(
         "withheld_minor": 0
     })
 }
+fn payment_result(
+    id: &str,
+    amount_minor: i64,
+    settlement_invoice_id: &str,
+) -> Result<Value, BusinessError> {
+    let amount = units_to_decimal(&amount_minor.into(), 2).map_err(|_| {
+        BusinessError::invalid("MONEY_OVERFLOW", "Money exceeds supported precision.")
+    })?;
+    let mut result = json!({
+        "id": id,
+        "amount": amount,
+        "outstanding": amount,
+        "status": "draft",
+        "version": 1
+    });
+    if !settlement_invoice_id.is_empty() {
+        result["settlementInvoiceId"] = json!(settlement_invoice_id);
+    }
+    Ok(result)
+}
+async fn invoice_unchanged(
+    c: &mut PgConnection,
+    actor: &FinanceActor,
+    invoice: &Option<Value>,
+    settlement_invoice_id: &str,
+) -> Result<bool, Error> {
+    match invoice {
+        None => Ok(true),
+        Some(image) => Ok(invoice_image(c, actor, settlement_invoice_id).await? == *image),
+    }
+}
 pub struct PreparedGenericPayment {
     actor: FinanceActor,
     id: String,
     input: GenericPaymentInput,
     amount: i64,
     at: i64,
-    invoice: Value,
+    invoice: Option<Value>,
     masters: (Value, Value),
     money: PreparedServiceReceiptMoney,
 }
@@ -203,20 +234,16 @@ impl PreparedGenericPayment {
         self.amount
     }
     pub fn result(&self) -> Result<Value, BusinessError> {
-        let amount = units_to_decimal(&self.amount.into(), 2).map_err(|_| {
-            BusinessError::invalid("MONEY_OVERFLOW", "Money exceeds supported precision.")
-        })?;
-        Ok(json!({
-            "id": self.id,
-            "amount": amount,
-            "outstanding": amount,
-            "status": "draft",
-            "version": 1,
-            "settlementInvoiceId": self.input.settlement_invoice_id
-        }))
+        payment_result(&self.id, self.amount, &self.input.settlement_invoice_id)
     }
     async fn require_before(&self, c: &mut PgConnection) -> Result<(), Error> {
-        if invoice_image(c, &self.actor, &self.input.settlement_invoice_id).await? != self.invoice
+        if !invoice_unchanged(
+            c,
+            &self.actor,
+            &self.invoice,
+            &self.input.settlement_invoice_id,
+        )
+        .await?
             || master_images(c, &self.actor, &self.input).await? != self.masters
             || payment_image(c, &self.actor, &self.id).await?.is_some()
         {
@@ -270,14 +297,20 @@ pub struct RetainedGenericPayment {
     actor: FinanceActor,
     id: String,
     input: GenericPaymentInput,
-    invoice: Value,
+    invoice: Option<Value>,
     masters: (Value, Value),
     money: RetainedServiceReceiptMoney,
     expected: Value,
 }
 impl RetainedGenericPayment {
     pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
-        if invoice_image(c, &self.actor, &self.input.settlement_invoice_id).await? != self.invoice
+        if !invoice_unchanged(
+            c,
+            &self.actor,
+            &self.invoice,
+            &self.input.settlement_invoice_id,
+        )
+        .await?
             || master_images(c, &self.actor, &self.input).await? != self.masters
             || self.money.require_current(c).await.is_err()
             || payment_image(c, &self.actor, &self.id).await?.as_ref() != Some(&self.expected)
@@ -287,17 +320,7 @@ impl RetainedGenericPayment {
         Ok(())
     }
     pub fn result(&self) -> Result<Value, BusinessError> {
-        let amount = units_to_decimal(&self.amount().into(), 2).map_err(|_| {
-            BusinessError::invalid("MONEY_OVERFLOW", "Money exceeds supported precision.")
-        })?;
-        Ok(json!({
-            "id": self.id,
-            "amount": amount,
-            "outstanding": amount,
-            "status": "draft",
-            "version": 1,
-            "settlementInvoiceId": self.input.settlement_invoice_id
-        }))
+        payment_result(&self.id, self.amount(), &self.input.settlement_invoice_id)
     }
     fn amount(&self) -> i64 {
         self.expected
@@ -334,14 +357,7 @@ fn validate_invoice(
     }
     Ok(())
 }
-pub async fn prepare_generic_payment(
-    c: &mut PgConnection,
-    actor: &FinanceActor,
-    id: &str,
-    input: &GenericPaymentInput,
-    clock: &impl Clock,
-) -> Result<PreparedGenericPayment, Error> {
-    serializable(c).await?;
+fn validate_setup(input: &GenericPaymentInput) -> Result<(), Error> {
     if !matches!(input.kind.as_str(), "payment" | "receipt") {
         return Err(invalid(
             "PAYMENT_KIND_UNAVAILABLE",
@@ -350,25 +366,44 @@ pub async fn prepare_generic_payment(
     }
     if input.party_id.is_empty()
         || input.bank_account.is_empty()
-        || input.settlement_invoice_id.is_empty()
         || input.payment_number.trim().is_empty()
     {
         return Err(invalid(
             "PAYMENT_SETUP_REQUIRED",
-            "Select the customer or supplier, bank ledger account and open invoice.",
+            if input.settlement_invoice_id.is_empty() {
+                "Select the customer or supplier and bank ledger account."
+            } else {
+                "Select the customer or supplier, bank ledger account and open invoice."
+            },
         ));
     }
+    Ok(())
+}
+pub async fn prepare_generic_payment(
+    c: &mut PgConnection,
+    actor: &FinanceActor,
+    id: &str,
+    input: &GenericPaymentInput,
+    clock: &impl Clock,
+) -> Result<PreparedGenericPayment, Error> {
+    serializable(c).await?;
+    validate_setup(input)?;
     let amount = service_receipt_amount(&input.amount)?;
     let mut input = input.clone();
     input.currency = input.currency.to_uppercase();
-    let invoice = invoice_image(c, actor, &input.settlement_invoice_id).await?;
-    validate_invoice(
-        &input.kind,
-        &invoice,
-        &input.party_id,
-        &input.currency,
-        amount,
-    )?;
+    let invoice = if input.settlement_invoice_id.is_empty() {
+        None
+    } else {
+        let image = invoice_image(c, actor, &input.settlement_invoice_id).await?;
+        validate_invoice(
+            &input.kind,
+            &image,
+            &input.party_id,
+            &input.currency,
+            amount,
+        )?;
+        Some(image)
+    };
     let masters = master_images(c, actor, &input).await?;
     let money = prepare_service_receipt_money(
         c,
@@ -396,4 +431,90 @@ pub async fn prepare_generic_payment(
     };
     plan.require_before(c).await?;
     Ok(plan)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn input(settlement: &str) -> GenericPaymentInput {
+        GenericPaymentInput {
+            kind: "payment".into(),
+            party_id: "supplier".into(),
+            payment_number: "PAY-1".into(),
+            payment_date: "2026-01-10".into(),
+            currency: "THB".into(),
+            amount: "10.00".into(),
+            bank_account: "bank".into(),
+            settlement_invoice_id: settlement.into(),
+        }
+    }
+    fn business(error: Error) -> BusinessError {
+        match error {
+            PgTransactionError::Business(e) => e,
+            PgTransactionError::Persistence(_) => panic!("expected business error"),
+        }
+    }
+    #[test]
+    fn unlinked_payment_passes_setup_validation() {
+        assert!(validate_setup(&input("")).is_ok());
+    }
+    #[test]
+    fn unlinked_missing_party_fails_setup_required() {
+        let mut value = input("");
+        value.party_id.clear();
+        let error = business(validate_setup(&value).unwrap_err());
+        assert_eq!(error.code, "PAYMENT_SETUP_REQUIRED");
+        assert_eq!(
+            error.message,
+            "Select the customer or supplier and bank ledger account."
+        );
+    }
+    #[test]
+    fn unlinked_missing_bank_and_blank_number_fail_setup_required() {
+        let mut no_bank = input("");
+        no_bank.bank_account.clear();
+        assert_eq!(
+            business(validate_setup(&no_bank).unwrap_err()).code,
+            "PAYMENT_SETUP_REQUIRED"
+        );
+        let mut blank = input("");
+        blank.payment_number = "  ".into();
+        assert_eq!(
+            business(validate_setup(&blank).unwrap_err()).code,
+            "PAYMENT_SETUP_REQUIRED"
+        );
+    }
+    #[test]
+    fn linked_missing_party_message_mentions_open_invoice() {
+        let mut value = input("bill-open");
+        value.party_id.clear();
+        let error = business(validate_setup(&value).unwrap_err());
+        assert_eq!(error.code, "PAYMENT_SETUP_REQUIRED");
+        assert_eq!(
+            error.message,
+            "Select the customer or supplier, bank ledger account and open invoice."
+        );
+    }
+    #[test]
+    fn refund_fails_kind_check_before_setup() {
+        let mut value = input("");
+        value.kind = "refund".into();
+        value.party_id.clear();
+        assert_eq!(
+            business(validate_setup(&value).unwrap_err()).code,
+            "PAYMENT_KIND_UNAVAILABLE"
+        );
+    }
+    #[test]
+    fn unlinked_result_omits_settlement_invoice_id() {
+        let result = payment_result("pay-1", 1000, "").unwrap();
+        assert_eq!(result["id"], "pay-1");
+        assert_eq!(result["status"], "draft");
+        assert_eq!(result["version"], 1);
+        assert!(result.get("settlementInvoiceId").is_none());
+    }
+    #[test]
+    fn linked_result_includes_settlement_invoice_id() {
+        let result = payment_result("pay-1", 1000, "bill-open").unwrap();
+        assert_eq!(result["settlementInvoiceId"], "bill-open");
+    }
 }

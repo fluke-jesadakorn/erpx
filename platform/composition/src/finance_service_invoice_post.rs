@@ -400,7 +400,15 @@ impl<C: Clock + Send + Sync> PgCommandAuthority for Authority<'_, C> {
             no_charge.require_terminal(c, &r.key).await?;
         }
         if let Some(invoice) = &self.receipt_invoice {
-            if self.generic_payment {
+            if self.generic_payment
+                && invoice.is_empty()
+                && self.receipt_action == Some(ReceiptAction::Create)
+            {
+                // Unlinked generic create has no settlement invoice to admit.
+                if d == CommandDisposition::Execute {
+                    self.generic_invoice_admitted = true;
+                }
+            } else if self.generic_payment {
                 let valid: bool = sqlx::query_scalar(
                     "SELECT EXISTS(SELECT 1 FROM finance_invoices i WHERE i.id=$1 AND i.company_id=$2                      AND i.kind IN ('payable','receivable') AND i.status IN ('posted','partially_paid')                      AND i.source_type IS DISTINCT FROM 'expense_claim')",
                 )
