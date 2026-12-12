@@ -96,6 +96,8 @@ pub mod attestation_r3;
 pub mod finance_root_r3;
 #[cfg(feature = "private-field-api")]
 pub mod media_r3;
+#[cfg(feature = "private-field-api")]
+pub mod account_r3;
 #[cfg(feature = "existing-business")]
 pub mod attachment_dispatcher_ports;
 #[cfg(feature = "existing-business")]

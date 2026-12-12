@@ -2398,6 +2398,72 @@ pub fn mount(
     // People & Payroll L02: leave summary + leave-request owner routes.
     router = crate::leave_r3::mount(router, config, pools)?;
 
+    // Files R3: sanitization attestation (authority-hardened per attestation-w25.md §6).
+    router = crate::attestation_r3::mount(router, config, pools)?;
+
+    // Files: media-publications GET/POST root (soft-disabled until OC326
+    // aggregate lands; fails closed unmounted, TS keeps serving).
+    router = crate::media_r3::mount_publications(router, config, pools)?;
+
+    // Account R3: Holding-host account preferences read+write (Control pool).
+    router = crate::account_r3::mount(router, config, pools)?;
+
+    // PMS night audit: day-close command (`night.start`/`night.resume`/
+    // `night.step`; the owner application keeps `night.step` worker-only).
+    // One target per Holding with an explicit Company, built like the
+    // sibling PMS subpath backends in `private_development_api`.
+    let mut night_audit_targets = Vec::new();
+    for (i, holding) in config.holdings.iter().enumerate() {
+        let Some(company) = config.holding_company(&holding.registration.holding_id) else {
+            continue;
+        };
+        let company = CompanyId::new(&company)
+            .map_err(|_| "PRIVATE_API_PMS_NIGHT_AUDIT_INVALID")?;
+        let authorizer = Arc::new(
+            HoldingWorkAuthorizer::new(
+                pools[0].clone(),
+                pools[i + 1].clone(),
+                holding.registration.holding_id.clone(),
+                (*config.account_policy()).clone(),
+                Arc::new(SystemAccountClock),
+                config.configured_holdings(),
+            )
+            .map_err(|_| "PRIVATE_API_PMS_NIGHT_AUDIT_INVALID")?,
+        );
+        let mut service = crate::pms::PmsService::new(
+            authorizer,
+            crate::pms::PmsConfiguration::new(
+                holding.registration.holding_id.clone(),
+                company,
+            ),
+            Arc::new(SystemAccountClock),
+        );
+        if let Some(booking_mail) =
+            crate::pms::PmsService::<SystemAccountClock>::booking_mail_config(format!(
+                "https://{}",
+                holding.host
+            ))
+        {
+            service = service.with_booking_mail_config(booking_mail);
+        }
+        night_audit_targets.push(erpx_pms_server::public::night_audit::PmsNightAuditHttpTarget {
+            host: holding.host.clone(),
+            holding_slug: holding.registration.slug.clone(),
+            origin: format!("https://{}", holding.host),
+            backend: Arc::new(crate::pms::PmsBackend::new(
+                config.account_policy(),
+                Arc::new(crate::finance_journal_detail_http::FinanceJournalReadScopeHeaders),
+                Arc::new(service.with_pool(pools[i + 1].clone())),
+            )),
+        });
+    }
+    if !night_audit_targets.is_empty() {
+        router = router.merge(
+            erpx_pms_server::public::night_audit::pms_night_audit_router(night_audit_targets)
+                .map_err(|_| "PRIVATE_API_PMS_NIGHT_AUDIT_INVALID")?,
+        );
+    }
+
     Ok(router)
 }
 

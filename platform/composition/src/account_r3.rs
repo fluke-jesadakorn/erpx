@@ -1,10 +1,11 @@
 //! Self-contained Account R3 composition slice for the native read routes.
 //!
-//! Only `GET /api/v1/account/preferences` is mounted here. The owner router
-//! (`native_r3_l15_preferences`) owns the exact bytes, headers and host/origin
-//! allow-list; this module only binds the composition-verified Account context
-//! user and the owner Control reader. The same `x-erpx-context-user` mapping is
-//! used by the private Account profile read that this route sits beside.
+//! `GET` and `PATCH /api/v1/account/preferences` are mounted here. The owner
+//! router (`native_r3_l15_preferences`) owns the exact bytes, headers and
+//! host/origin allow-list; this module only binds the composition-verified
+//! Account context user, the owner Control reader and the Control command
+//! backend. The same `x-erpx-context-user` mapping is used by the private
+//! Account profile read that this route sits beside.
 //!
 //! `POST /api/v1/account/quick-access/{area}` and
 //! `GET,POST /api/customer-portal/{holdingSlug}/quick-access` are deliberately
@@ -20,20 +21,26 @@
 use crate::private_development_api::DevelopmentApiConfiguration;
 use axum::Router;
 use erpx_identity_access_server::public::{
-    account_profile_read::{PgAccountProfileReader, valid_user_id},
+    SystemAccountClock,
+    account_profile_read::{
+        AccountProfileCommandInput, CommandActor, PgAccountProfileReader, PreferenceCommand,
+        save_account_profile, valid_user_id,
+    },
     native_r3_l15_preferences::{
-        PreferencesSession, PreferencesSessionFuture, PreferencesTarget,
-        native_l15_preferences_router,
+        PreferencesCommandFuture, PreferencesCommandPort, PreferencesSession,
+        PreferencesSessionFuture, PreferencesTarget, native_l15_preferences_router,
     },
 };
 use erpx_platform_runtime_server::public::{
     http_support::{HeaderMap, HeaderName},
-    postgres::DatabasePool,
+    postgres::{DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions},
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use std::{collections::BTreeSet, sync::Arc};
 
 const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+const CONTEXT_SESSION: HeaderName = HeaderName::from_static("x-erpx-context-session");
+const PREFERENCE_AUDIENCE: HeaderName = HeaderName::from_static("x-erpx-preference-audience");
 const PREFERENCES_ERROR: &str = "PRIVATE_API_ACCOUNT_R3_PREFERENCES_INVALID";
 
 fn sign_in() -> BusinessError {
@@ -63,6 +70,111 @@ impl PreferencesSession for ContextUserSession {
                 .and_then(|value| value.to_str().ok())
                 .filter(|value| valid_user_id(value))
                 .map(str::to_owned))
+        })
+    }
+}
+
+fn command_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "ACCOUNT_PROFILE_REQUEST_INVALID",
+        "Use one bounded account profile command.",
+    )
+}
+
+fn session_revoked() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "SESSION_REVOKED",
+        "Sign in again to edit your account.",
+    )
+}
+
+fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, BusinessError> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        return Err(command_invalid());
+    }
+    first
+        .map(|value| value.to_str().map_err(|_| command_invalid()))
+        .transpose()
+}
+
+/// Build the owner command actor from the gateway-injected headers, mirroring
+/// `command_actor` in the owner command router: exactly one bounded session
+/// id and at most one bounded audience.
+fn actor_from_headers(headers: &HeaderMap, user_id: &str) -> Result<CommandActor, BusinessError> {
+    let session_id = unique_header(headers, CONTEXT_SESSION)?
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .ok_or_else(session_revoked)?;
+    let audience = match unique_header(headers, PREFERENCE_AUDIENCE)? {
+        Some(value) if value.is_empty() || value.len() > 128 => return Err(command_invalid()),
+        Some(value) => Some(value.to_owned()),
+        None => None,
+    };
+    Ok(CommandActor {
+        user_id: user_id.to_owned(),
+        session_id: session_id.to_owned(),
+        audience,
+    })
+}
+
+/// Composition PATCH backend mirroring `AccountProfileCommandBackend` in
+/// `private_development_api`: one Control transaction per command, delegated
+/// whole to `save_account_profile`, with a persistence fault reported as the
+/// owner's `ACCOUNT_PREFERENCES_FAILED`.
+struct PreferencesBackend {
+    control: DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl PreferencesBackend {
+    fn new(control: DatabasePool) -> Self {
+        Self {
+            control,
+            clock: Arc::new(SystemAccountClock),
+        }
+    }
+}
+
+impl PreferencesCommandPort for PreferencesBackend {
+    fn save_preference<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        user_id: &'a str,
+        command: PreferenceCommand,
+    ) -> PreferencesCommandFuture<'a> {
+        let control = self.control.clone();
+        let clock = self.clock.clone();
+        Box::pin(async move {
+            let actor = actor_from_headers(headers, user_id)?;
+            let now = clock.now().get();
+            PgUnitOfWork::new(control)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let actor = actor.clone();
+                    let command = command.clone();
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        save_account_profile(
+                            &mut *connection,
+                            actor,
+                            AccountProfileCommandInput::Preference(command),
+                            now,
+                            move || clock.now().get(),
+                        )
+                        .await
+                        .map_err(PgTransactionError::Business)
+                    })
+                })
+                .await
+                .map_err(|error| match error {
+                    PgTransactionError::Business(error) => error,
+                    PgTransactionError::Persistence(_) => BusinessError::new(
+                        FailureKind::Unavailable,
+                        "ACCOUNT_PREFERENCES_FAILED",
+                        "Your account settings could not be saved.",
+                    ),
+                })
         })
     }
 }
@@ -107,6 +219,8 @@ fn pool_count_matches(count: usize, holdings: usize) -> bool {
 
 fn targets(config: &DevelopmentApiConfiguration, control: DatabasePool) -> Vec<PreferencesTarget> {
     let session: Arc<dyn PreferencesSession> = Arc::new(ContextUserSession);
+    let command: Arc<dyn PreferencesCommandPort> =
+        Arc::new(PreferencesBackend::new(control.clone()));
     specs(config)
         .into_iter()
         .map(|spec| PreferencesTarget {
@@ -114,13 +228,14 @@ fn targets(config: &DevelopmentApiConfiguration, control: DatabasePool) -> Vec<P
             origin: spec.origin,
             session: session.clone(),
             reader: Arc::new(PgAccountProfileReader::new(control.clone())),
+            command: command.clone(),
         })
         .collect()
 }
 
-/// Merge the mounted Account R3 read into the private API router. `pools[0]` is
-/// the Control pool that owns `user`/`account_preferences`; no Holding pool is
-/// used by this slice.
+/// Merge the mounted Account R3 preferences routes into the private API
+/// router. `pools[0]` is the Control pool that owns
+/// `user`/`account_preferences`; no Holding pool is used by this slice.
 pub fn mount(
     router: Router,
     config: &DevelopmentApiConfiguration,
@@ -163,7 +278,8 @@ pub fn mount(
 mod tests {
     use super::*;
     use erpx_identity_access_server::public::account_profile_read::{
-        AccountProfileFuture, AccountProfileReader, ProfileRecord,
+        AccountPreferences, AccountProfile, AccountProfileFuture, AccountProfileReader,
+        ProfileRecord,
     };
     use erpx_platform_runtime_server::public::http_support::{
         Body, Request, Response, StatusCode, body::to_bytes, header,
@@ -265,12 +381,34 @@ mod tests {
         }
     }
 
+    struct Command;
+
+    impl PreferencesCommandPort for Command {
+        fn save_preference<'a>(
+            &'a self,
+            _: &'a HeaderMap,
+            _: &'a str,
+            _: PreferenceCommand,
+        ) -> PreferencesCommandFuture<'a> {
+            Box::pin(std::future::ready(Ok(AccountProfile {
+                name: "Ada".into(),
+                email: "ada@example.test".into(),
+                preferences: AccountPreferences {
+                    language: "th".into(),
+                    appearance: "dark".into(),
+                    version: 8,
+                },
+            })))
+        }
+    }
+
     fn router() -> Router {
         native_l15_preferences_router(vec![PreferencesTarget {
             host: "acme.jesadakorn.com".into(),
             origin: "https://acme.jesadakorn.com".into(),
             session: Arc::new(ContextUserSession),
             reader: Arc::new(Reader),
+            command: Arc::new(Command),
         }])
         .unwrap()
     }
