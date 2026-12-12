@@ -1773,6 +1773,59 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_FINANCE_OWNER_WRITE_INVALID")?,
     );
 
+    // Finance: payments list read. One backend per registered Holding; the
+    // session, `finance.read`, the `finance.banking` purchase and the
+    // serializable downstream lock are rechecked inside the Holding unit.
+    {
+        let catalogue = Arc::new(
+            erpx_commercial_server::public::purchases::current_package_catalogue()
+                .map_err(|_| "PRIVATE_API_FINANCE_PAYMENTS_LIST_INVALID")?,
+        );
+        let purchase_mode =
+            crate::finance_journal_detail::finance_purchase_mode(config.environment())
+                .map_err(|_| "PRIVATE_API_FINANCE_PAYMENTS_LIST_INVALID")?;
+        let mut targets = Vec::new();
+        for (i, holding) in config.holdings.iter().enumerate() {
+            let authorizer = Arc::new(
+                HoldingWorkAuthorizer::new(
+                    pools[0].clone(),
+                    pools[i + 1].clone(),
+                    holding.registration.holding_id.clone(),
+                    (*config.account_policy()).clone(),
+                    Arc::new(SystemAccountClock),
+                    config.configured_holdings(),
+                )
+                .map_err(|_| "PRIVATE_API_FINANCE_PAYMENTS_LIST_INVALID")?,
+            );
+            targets.push(
+                erpx_finance_server::public::payments_list_http::FinancePaymentsListHttpTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: Arc::new(crate::finance_payments_list::FinancePaymentsListBackend {
+                        policy: config.account_policy(),
+                        scopes: Arc::new(
+                            crate::finance_journal_detail_http::FinanceJournalReadScopeHeaders,
+                        ),
+                        authorizer,
+                        holding: holding.registration.holding_id.clone(),
+                        catalogue: catalogue.clone(),
+                        clock: Arc::new(SystemAccountClock),
+                        purchase_mode,
+                    }),
+                },
+            );
+        }
+        if !targets.is_empty() {
+            router = router.merge(
+                erpx_finance_server::public::payments_list_http::finance_payments_list_http_router(
+                    targets,
+                )
+                .map_err(|_| "PRIVATE_API_FINANCE_PAYMENTS_LIST_INVALID")?,
+            );
+        }
+    }
+
     // Collaboration: browser native command envelope.
     router = router.merge(
         erpx_collaboration_server::public::native_command::collaboration_native_command_router(
@@ -2697,9 +2750,19 @@ pub fn mount(
     // Files R3: sanitization attestation (authority-hardened per attestation-w25.md §6).
     router = crate::attestation_r3::mount(router, config, pools)?;
 
-    // Files: media-publications GET/POST root (soft-disabled until OC326
-    // aggregate lands; fails closed unmounted, TS keeps serving).
+    // Files: media-publications GET/POST root (per-Holding publishers;
+    // fails closed unmounted when MinIO env is unavailable).
     router = crate::media_r3::mount_publications(router, config, pools)?;
+
+    // Files R3: media commands + profile-media byte read + assistant GET.
+    // Soft-skips only while no assistant backend is registered
+    // (`register_assistant_targets` not yet wired in `assistant.rs`);
+    // every other mount error still fails boot. TS keeps serving until then.
+    match crate::media_r3::mount(router.clone(), config, pools) {
+        Ok(mounted) => router = mounted,
+        Err("PRIVATE_API_MEDIA_R3_ASSISTANT_BACKEND_UNAVAILABLE") => {}
+        Err(error) => return Err(error),
+    }
 
     // Account R3: Holding-host account preferences read+write (Control pool).
     router = crate::account_r3::mount(router, config, pools)?;
