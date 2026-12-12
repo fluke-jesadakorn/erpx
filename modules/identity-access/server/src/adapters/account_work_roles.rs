@@ -9,7 +9,9 @@ use erpx_organization_server::public::{
     lock_hierarchy_sources, read_company_context, resolve_workspace,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{AssignmentId, BusinessError, FailureKind, RecordId, UserId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, FailureKind, RecordId, UserId,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, Row};
@@ -29,6 +31,120 @@ fn unavailable() -> Error {
         "Unable to read current account access.",
     )
     .into()
+}
+/// JavaScript safe-integer ceiling of the retained TS work-role transport
+/// (`Number.isSafeInteger`); larger JSON numbers cannot round-trip.
+const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+/// Retained TS transport `text()` bound: non-empty, at most 8192 UTF-8 bytes.
+const MAX_ASSIGNMENT_ID_BYTES: usize = 8192;
+fn parse_work_selection(
+    s: &Value,
+    user_id: &str,
+    session_id: &str,
+    company_id: &str,
+) -> Result<AccountWorkSelection, Error> {
+    if s["user_id"] != user_id || s["session_id"] != session_id || s["company_id"] != company_id {
+        return Err(changed());
+    }
+    let optional_string = |key: &str| -> Result<Option<String>, Error> {
+        if s[key].is_null() {
+            Ok(None)
+        } else {
+            s[key]
+                .as_str()
+                .filter(|v| !v.is_empty() && v.len() <= MAX_ASSIGNMENT_ID_BYTES)
+                .map(|v| Some(v.into()))
+                .ok_or_else(changed)
+        }
+    };
+    let optional_number = |key: &str| -> Result<Option<i64>, Error> {
+        if s[key].is_null() {
+            Ok(None)
+        } else {
+            s[key]
+                .as_i64()
+                .filter(|v| *v >= 1 && *v <= MAX_SAFE_INTEGER)
+                .map(Some)
+                .ok_or_else(changed)
+        }
+    };
+    Ok(AccountWorkSelection {
+        assignment_id: optional_string("assignment_id")?,
+        assignment_version: optional_number("assignment_version")?,
+        revision: s["revision"]
+            .as_i64()
+            .filter(|v| *v >= 0 && *v <= MAX_SAFE_INTEGER)
+            .ok_or_else(changed)?,
+        // The retained TS transport requires a safe integer of at least 1.
+        expires_at: s["expires_at"]
+            .as_i64()
+            .filter(|v| *v >= 1 && *v <= MAX_SAFE_INTEGER)
+            .ok_or_else(changed)?,
+    })
+}
+fn work_scope_kind(kind: &str) -> Result<WorkScopeKind, Error> {
+    match kind {
+        "holding" => Ok(WorkScopeKind::Holding),
+        "branch" => Ok(WorkScopeKind::Branch),
+        "department" => Ok(WorkScopeKind::Department),
+        _ => Err(unavailable()),
+    }
+}
+fn role_matches_assignment(role: &Role, assignment: &Assignment) -> bool {
+    role.id == assignment.role
+        && role.status == "active"
+        && (role.company_id == "*" || role.company_id == assignment.company_id)
+}
+fn role_usable_at_scope(role: &Role, scope_kind: &str) -> bool {
+    role.published_revision >= 1 && role.scopes.iter().any(|s| s == scope_kind)
+}
+fn choice_label(
+    role_name: &str,
+    company_name: &str,
+    branch_name: Option<&str>,
+    department_name: Option<&str>,
+) -> String {
+    let mut label = vec![role_name, company_name];
+    if let Some(branch) = branch_name {
+        label.push(branch);
+    }
+    if let Some(department) = department_name {
+        label.push(department);
+    }
+    label.join(" · ")
+}
+fn retained_selection(
+    selection: Option<&AccountWorkSelection>,
+    id: &AssignmentId,
+    version: i64,
+    revision: i64,
+    now: i64,
+) -> bool {
+    selection.is_some_and(|s| {
+        s.assignment_id.as_deref() == Some(id.as_str())
+            && s.assignment_version == Some(version)
+            && s.revision == revision
+            && s.expires_at > now
+    })
+}
+fn holding_workspace_choice(company_id: &str) -> AccountWorkspaceChoice {
+    AccountWorkspaceChoice {
+        kind: "holding",
+        id: company_id.into(),
+        label: "Holding".into(),
+        branch_slug: None,
+        department_slug: None,
+        inherited: false,
+    }
+}
+fn exact_choice(
+    choices: &[AccountWorkRoleChoice],
+    kind: WorkScopeKind,
+    node_id: &RecordId,
+) -> bool {
+    choices.iter().any(|g| {
+        g.assignment.scope_kind == kind && g.assignment.scope_node_id.as_ref() == Some(node_id)
+    })
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct HierarchyImage(
@@ -197,39 +313,12 @@ async fn capture(
     let selected = selection
         .as_ref()
         .map(|s| {
-            if s["user_id"] != r.user_id.as_str()
-                || s["session_id"] != r.session_id.as_str()
-                || s["company_id"] != r.company_id.as_str()
-            {
-                return Err(changed());
-            }
-            let optional_string = |key: &str| -> Result<Option<String>, Error> {
-                if s[key].is_null() {
-                    Ok(None)
-                } else {
-                    s[key].as_str().map(|s| Some(s.into())).ok_or_else(changed)
-                }
-            };
-            let optional_number = |key: &str| -> Result<Option<i64>, Error> {
-                if s[key].is_null() {
-                    Ok(None)
-                } else {
-                    s[key]
-                        .as_i64()
-                        .filter(|v| *v >= 1 && *v <= 9_007_199_254_740_991)
-                        .map(Some)
-                        .ok_or_else(changed)
-                }
-            };
-            Ok(AccountWorkSelection {
-                assignment_id: optional_string("assignment_id")?,
-                assignment_version: optional_number("assignment_version")?,
-                revision: s["revision"]
-                    .as_i64()
-                    .filter(|v| *v >= 0 && *v <= 9_007_199_254_740_991)
-                    .ok_or_else(changed)?,
-                expires_at: s["expires_at"].as_i64().ok_or_else(changed)?,
-            })
+            parse_work_selection(
+                s,
+                r.user_id.as_str(),
+                r.session_id.as_str(),
+                r.company_id.as_str(),
+            )
         })
         .transpose()?;
     let mut organization = PgOrganizationReader::new(r.holding_id.clone(), &mut *c);
@@ -277,11 +366,7 @@ async fn capture(
         }
         let matching = definitions
             .iter()
-            .filter(|role| {
-                role.id == a.role
-                    && role.status == "active"
-                    && (role.company_id == "*" || role.company_id == a.company_id)
-            })
+            .filter(|role| role_matches_assignment(role, &a))
             .collect::<Vec<_>>();
         if matching.len() > 1 {
             return Err(unavailable());
@@ -289,15 +374,10 @@ async fn capture(
         let Some(role) = matching.first() else {
             continue;
         };
-        if role.published_revision < 1 || !role.scopes.contains(&a.scope_kind) {
+        if !role_usable_at_scope(role, &a.scope_kind) {
             continue;
         }
-        let kind = match a.scope_kind.as_str() {
-            "holding" => WorkScopeKind::Holding,
-            "branch" => WorkScopeKind::Branch,
-            "department" => WorkScopeKind::Department,
-            _ => return Err(unavailable()),
-        };
+        let kind = work_scope_kind(&a.scope_kind)?;
         let context = match kind {
             WorkScopeKind::Holding => company.clone(),
             _ => {
@@ -323,7 +403,7 @@ async fn capture(
         organization_image.push(hierarchy(&context));
         if a.user_id != r.user_id.as_str()
             || a.company_id != r.company_id.as_str()
-            || !(1..=9_007_199_254_740_991).contains(&a.version)
+            || !(1..=MAX_SAFE_INTEGER).contains(&a.version)
         {
             return Err(unavailable());
         }
@@ -340,16 +420,14 @@ async fn capture(
             valid_until: a.valid_until,
             revoked: a.revoked_at.is_some(),
         };
-        let mut label = vec![role.name.clone(), company.company().display_name.clone()];
-        if let Some(branch) = context.branch() {
-            label.push(branch.display_name.clone());
-        }
-        if let Some(department) = context.department() {
-            label.push(department.display_name.clone());
-        }
         choices.push(AccountWorkRoleChoice {
             assignment,
-            label: label.join(" · "),
+            label: choice_label(
+                &role.name,
+                &company.company().display_name,
+                context.branch().map(|n| n.display_name.as_str()),
+                context.department().map(|n| n.display_name.as_str()),
+            ),
             branch_id: context.branch().map(|n| n.id.clone()),
             branch_slug: context.branch().map(|n| n.slug.clone()),
             department_slug: context.department().map(|n| n.slug.clone()),
@@ -427,14 +505,7 @@ impl CurrentAccountWorkRoles {
             .choices()
             .any(|g| g.assignment.scope_kind == WorkScopeKind::Holding)
         {
-            result.push(AccountWorkspaceChoice {
-                kind: "holding",
-                id: r.company_id.as_str().into(),
-                label: "Holding".into(),
-                branch_slug: None,
-                department_slug: None,
-                inherited: false,
-            });
+            result.push(holding_workspace_choice(r.company_id.as_str()));
         }
         for context in PgOrganizationReader::new(r.holding_id.clone(), c)
             .workspace_lineages(&r.company_id)
@@ -458,10 +529,7 @@ impl CurrentAccountWorkRoles {
             } else {
                 (WorkScopeKind::Branch, context.branch().ok_or_else(changed)?)
             };
-            let exact = self.choices().any(|g| {
-                g.assignment.scope_kind == kind
-                    && g.assignment.scope_node_id.as_ref() == Some(&node.id)
-            });
+            let exact = exact_choice(&self.captured.choices, kind, &node.id);
             result.push(AccountWorkspaceChoice {
                 kind: if kind == WorkScopeKind::Branch {
                     "branch"
@@ -557,9 +625,7 @@ impl CurrentAccountWorkRoles {
     ) -> Result<RetainedAccountWorkSelection, Error> {
         self.require_current(c, scope, now).await?;
         let request = scope.request();
-        if revision != self.selection().map_or(0, |s| s.revision)
-            || revision >= 9_007_199_254_740_991
-        {
+        if revision != self.selection().map_or(0, |s| s.revision) || revision >= MAX_SAFE_INTEGER {
             return Err(changed());
         }
         let choice = self
@@ -567,12 +633,7 @@ impl CurrentAccountWorkRoles {
             .find(|a| &a.assignment.id == id && a.assignment.version == version)
             .cloned()
             .ok_or_else(changed)?;
-        if self.selection().is_some_and(|s| {
-            s.assignment_id.as_deref() == Some(id.as_str())
-                && s.assignment_version == Some(version)
-                && s.revision == revision
-                && s.expires_at > now
-        }) {
+        if retained_selection(self.selection(), id, version, revision, now) {
             return Ok(RetainedAccountWorkSelection {
                 current: self,
                 choice,
@@ -651,4 +712,510 @@ pub async fn read_account_work_roles(
         captured: capture(allow_empty, c, scope, now).await?,
         allow_empty,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AccountWorkRoleChoice, AccountWorkSelection, Assignment, Captured, CurrentAccountWorkRoles,
+        Image, MAX_SAFE_INTEGER, RetainedAccountWorkSelection, Role, changed, choice_label,
+        exact_choice, holding_workspace_choice, parse_work_selection, retained_selection,
+        role_matches_assignment, role_usable_at_scope, unavailable, work_scope_kind,
+    };
+    use crate::domain::work_context::{WorkAssignmentFact, WorkScopeKind, WorkspaceLineageFact};
+    use erpx_platform_shared_server::public::{
+        AssignmentId, CompanyId, FailureKind, RecordId, UserId,
+    };
+    use serde_json::{Value, json};
+
+    fn code_of(error: &super::Error) -> (&'static str, FailureKind) {
+        let super::Error::Business(error) = error else {
+            panic!("expected business error");
+        };
+        (error.code, error.kind)
+    }
+    fn row(overrides: Value) -> Value {
+        let mut base = json!({
+            "user_id": "u-1",
+            "session_id": "s-1",
+            "company_id": "co-1",
+            "assignment_id": "a-1",
+            "assignment_version": 3,
+            "revision": 7,
+            "expires_at": 4_102_444_800_000i64,
+        });
+        base.as_object_mut()
+            .unwrap()
+            .extend(overrides.as_object().unwrap().clone());
+        base
+    }
+    fn parse(value: &Value) -> Result<AccountWorkSelection, super::Error> {
+        parse_work_selection(value, "u-1", "s-1", "co-1")
+    }
+    fn raw_assignment(role: &str, scope_kind: &str) -> Assignment {
+        Assignment {
+            id: "a-1".into(),
+            user_id: "u-1".into(),
+            company_id: "co-1".into(),
+            role: role.into(),
+            modules_json: "[]".into(),
+            scope_kind: scope_kind.into(),
+            scope_node_id: None,
+            version: 1,
+            valid_from: 0,
+            valid_until: 9_999,
+            revoked_at: None,
+        }
+    }
+    fn raw_role(
+        id: &str,
+        company_id: &str,
+        status: &str,
+        published_revision: i64,
+        scopes: &[&str],
+    ) -> Role {
+        Role {
+            id: id.into(),
+            company_id: company_id.into(),
+            name: "Employee".into(),
+            published_revision,
+            status: status.into(),
+            scopes: scopes.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+    fn fact(id: &str, kind: WorkScopeKind, node: Option<&str>) -> WorkAssignmentFact {
+        fact_in(id, kind, node, "co-1", 1)
+    }
+    fn fact_in(
+        id: &str,
+        kind: WorkScopeKind,
+        node: Option<&str>,
+        company_id: &str,
+        version: i64,
+    ) -> WorkAssignmentFact {
+        WorkAssignmentFact {
+            id: AssignmentId::new(id).unwrap(),
+            user_id: UserId::new("u-1").unwrap(),
+            company_id: CompanyId::new(company_id).unwrap(),
+            role: "employee".into(),
+            modules: vec![],
+            scope_kind: kind,
+            scope_node_id: node.map(|n| RecordId::new(n).unwrap()),
+            version,
+            valid_from: 0,
+            valid_until: 9_999,
+            revoked: false,
+        }
+    }
+    fn choice(assignment: WorkAssignmentFact) -> AccountWorkRoleChoice {
+        AccountWorkRoleChoice {
+            assignment,
+            label: "L".into(),
+            branch_id: None,
+            branch_slug: None,
+            department_slug: None,
+        }
+    }
+    fn workspace(
+        branch: Option<&str>,
+        branch_slug: Option<&str>,
+        department: Option<&str>,
+        department_slug: Option<&str>,
+    ) -> WorkspaceLineageFact {
+        WorkspaceLineageFact {
+            company_id: CompanyId::new("co-1").unwrap(),
+            branch_id: branch.map(|b| RecordId::new(b).unwrap()),
+            department_id: department.map(|d| RecordId::new(d).unwrap()),
+            branch_slug: branch_slug.map(str::to_string),
+            department_slug: department_slug.map(str::to_string),
+        }
+    }
+    fn current(
+        choices: Vec<AccountWorkRoleChoice>,
+        workspace: WorkspaceLineageFact,
+        selection: Option<AccountWorkSelection>,
+    ) -> CurrentAccountWorkRoles {
+        CurrentAccountWorkRoles {
+            unit: ("s-1".into(), 1, "u-1".into(), "co-1".into()),
+            captured: Captured {
+                image: Image {
+                    iam: json!([]),
+                    organization: vec![],
+                    selection: None,
+                },
+                choices,
+                workspace,
+                selection,
+                user_id: UserId::new("u-1").unwrap(),
+            },
+            allow_empty: true,
+        }
+    }
+    fn stored(
+        id: Option<&str>,
+        version: Option<i64>,
+        revision: i64,
+        expires_at: i64,
+    ) -> AccountWorkSelection {
+        AccountWorkSelection {
+            assignment_id: id.map(str::to_string),
+            assignment_version: version,
+            revision,
+            expires_at,
+        }
+    }
+
+    /// Retained TS transport codes selected-role failures as
+    /// 409 WORK_CONTEXT_CHANGED; unreadable snapshots stay unavailable.
+    #[test]
+    fn account_work_error_codes_match_retained_ts() {
+        let error = changed();
+        let (code, kind) = code_of(&error);
+        assert_eq!(code, "WORK_CONTEXT_CHANGED");
+        assert_eq!(kind, FailureKind::Conflict);
+        let super::Error::Business(error) = &error else {
+            panic!("expected business error");
+        };
+        assert_eq!(
+            error.message,
+            "Your access or work role changed. Review and choose again."
+        );
+        let error = unavailable();
+        let (code, kind) = code_of(&error);
+        assert_eq!(code, "ACCOUNT_ACCESS_UNAVAILABLE");
+        assert_eq!(kind, FailureKind::Unavailable);
+    }
+
+    #[test]
+    fn account_work_selection_parses_retained_ts_shape() {
+        let parsed = parse(&row(json!({}))).unwrap();
+        assert_eq!(parsed.assignment_id.as_deref(), Some("a-1"));
+        assert_eq!(parsed.assignment_version, Some(3));
+        assert_eq!(parsed.revision, 7);
+        assert_eq!(parsed.expires_at, 4_102_444_800_000);
+        let parsed = parse(&row(json!({
+            "assignment_id": null, "assignment_version": null, "revision": 0
+        })))
+        .unwrap();
+        assert_eq!(parsed.assignment_id, None);
+        assert_eq!(parsed.assignment_version, None);
+        assert_eq!(parsed.revision, 0);
+    }
+
+    #[test]
+    fn account_work_selection_rejects_identity_mismatch() {
+        for overrides in [
+            json!({"user_id": "u-2"}),
+            json!({"session_id": "s-2"}),
+            json!({"company_id": "co-2"}),
+        ] {
+            let error = parse(&row(overrides)).unwrap_err();
+            assert_eq!(
+                code_of(&error),
+                ("WORK_CONTEXT_CHANGED", FailureKind::Conflict)
+            );
+        }
+    }
+
+    /// TS `integer(v, min)` is `Number.isSafeInteger(v) && v >= min`: version
+    /// and expiry start at 1, revision at 0, all capped at MAX_SAFE_INTEGER.
+    /// Expiry was previously unbounded; 0 or negative now fails closed.
+    #[test]
+    fn account_work_selection_enforces_ts_integer_bounds() {
+        for overrides in [
+            json!({"assignment_version": 0}),
+            json!({"assignment_version": MAX_SAFE_INTEGER + 1}),
+            json!({"assignment_version": 1.5}),
+            json!({"revision": -1}),
+            json!({"revision": MAX_SAFE_INTEGER + 1}),
+            json!({"expires_at": 0}),
+            json!({"expires_at": -5}),
+            json!({"expires_at": MAX_SAFE_INTEGER + 1}),
+            json!({"expires_at": "soon"}),
+        ] {
+            let error = parse(&row(overrides)).unwrap_err();
+            assert_eq!(
+                code_of(&error),
+                ("WORK_CONTEXT_CHANGED", FailureKind::Conflict)
+            );
+        }
+        let parsed = parse(&row(json!({
+            "assignment_version": MAX_SAFE_INTEGER,
+            "revision": MAX_SAFE_INTEGER,
+            "expires_at": MAX_SAFE_INTEGER,
+        })))
+        .unwrap();
+        assert_eq!(parsed.expires_at, MAX_SAFE_INTEGER);
+        assert!(parse(&row(json!({"expires_at": 1}))).is_ok());
+    }
+
+    /// TS `text()` requires a non-empty string of at most 8192 UTF-8 bytes
+    /// (or null). Empty and oversized stored ids previously parsed through.
+    #[test]
+    fn account_work_selection_enforces_ts_text_bound() {
+        for overrides in [
+            json!({"assignment_id": ""}),
+            json!({"assignment_id": "a".repeat(8193)}),
+            json!({"assignment_id": "é".repeat(4097)}),
+            json!({"assignment_id": 42}),
+        ] {
+            let error = parse(&row(overrides)).unwrap_err();
+            assert_eq!(
+                code_of(&error),
+                ("WORK_CONTEXT_CHANGED", FailureKind::Conflict)
+            );
+        }
+        assert!(parse(&row(json!({"assignment_id": "a".repeat(8192)}))).is_ok());
+        assert!(parse(&row(json!({"assignment_id": "é".repeat(4096)}))).is_ok());
+        assert!(parse(&row(json!({"assignment_id": null}))).is_ok());
+    }
+
+    /// Wire selection keys are the camelCase fields validated by the
+    /// retained TS transport and mapped by its work-role-store adapter.
+    #[test]
+    fn account_work_selection_serializes_camel_case() {
+        let value = serde_json::to_value(stored(Some("a-1"), Some(3), 7, 100)).unwrap();
+        assert_eq!(
+            value,
+            json!({"assignmentId": "a-1", "assignmentVersion": 3, "revision": 7, "expiresAt": 100})
+        );
+        let value = serde_json::to_value(stored(None, None, 0, 100)).unwrap();
+        assert_eq!(
+            value,
+            json!({"assignmentId": null, "assignmentVersion": null, "revision": 0, "expiresAt": 100})
+        );
+    }
+
+    #[test]
+    fn account_work_scope_kind_matches_retained_strings() {
+        assert_eq!(work_scope_kind("holding").unwrap(), WorkScopeKind::Holding);
+        assert_eq!(work_scope_kind("branch").unwrap(), WorkScopeKind::Branch);
+        assert_eq!(
+            work_scope_kind("department").unwrap(),
+            WorkScopeKind::Department
+        );
+        for kind in ["Holding", "", "platform", "company"] {
+            let error = work_scope_kind(kind).unwrap_err();
+            assert_eq!(
+                code_of(&error),
+                ("ACCOUNT_ACCESS_UNAVAILABLE", FailureKind::Unavailable)
+            );
+        }
+    }
+
+    #[test]
+    fn account_work_role_matching_mirrors_published_role_rule() {
+        let assignment = raw_assignment("employee", "branch");
+        assert!(role_matches_assignment(
+            &raw_role("employee", "co-1", "active", 1, &["branch"]),
+            &assignment
+        ));
+        assert!(role_matches_assignment(
+            &raw_role("employee", "*", "active", 1, &["branch"]),
+            &assignment
+        ));
+        assert!(!role_matches_assignment(
+            &raw_role("employee", "co-2", "active", 1, &["branch"]),
+            &assignment
+        ));
+        assert!(!role_matches_assignment(
+            &raw_role("employee", "co-1", "draft", 1, &["branch"]),
+            &assignment
+        ));
+        assert!(!role_matches_assignment(
+            &raw_role("manager", "co-1", "active", 1, &["branch"]),
+            &assignment
+        ));
+    }
+
+    #[test]
+    fn account_work_role_usable_requires_published_revision_and_scope() {
+        assert!(role_usable_at_scope(
+            &raw_role("employee", "co-1", "active", 1, &["holding", "branch"]),
+            "branch"
+        ));
+        assert!(!role_usable_at_scope(
+            &raw_role("employee", "co-1", "active", 0, &["branch"]),
+            "branch"
+        ));
+        assert!(!role_usable_at_scope(
+            &raw_role("employee", "co-1", "active", 1, &["holding"]),
+            "branch"
+        ));
+        assert!(!role_usable_at_scope(
+            &raw_role("employee", "co-1", "active", 1, &[]),
+            "branch"
+        ));
+    }
+
+    #[test]
+    fn account_work_choice_label_joins_present_names() {
+        assert_eq!(
+            choice_label("Employee", "Acme", None, None),
+            "Employee · Acme"
+        );
+        assert_eq!(
+            choice_label("Employee", "Acme", Some("West"), None),
+            "Employee · Acme · West"
+        );
+        assert_eq!(
+            choice_label("Employee", "Acme", None, Some("Labs")),
+            "Employee · Acme · Labs"
+        );
+        assert_eq!(
+            choice_label("Employee", "Acme", Some("West"), Some("Labs")),
+            "Employee · Acme · West · Labs"
+        );
+    }
+
+    /// Mirrors retained TS `assignmentApplies`: holding applies everywhere,
+    /// branch applies at/below its node, department only at its node, and a
+    /// different Company never applies.
+    #[test]
+    fn account_work_eligible_matches_assignment_applies() {
+        let choices = vec![
+            choice(fact("a-hold", WorkScopeKind::Holding, None)),
+            choice(fact("a-br1", WorkScopeKind::Branch, Some("b-1"))),
+            choice(fact("a-br2", WorkScopeKind::Branch, Some("b-2"))),
+            choice(fact("a-dep1", WorkScopeKind::Department, Some("d-1"))),
+            choice(fact("a-none", WorkScopeKind::Branch, None)),
+            choice(fact_in("a-other", WorkScopeKind::Holding, None, "co-2", 1)),
+        ];
+        let eligible_ids = |workspace| {
+            current(choices.clone(), workspace, None)
+                .eligible()
+                .map(|c| c.assignment().id.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(eligible_ids(workspace(None, None, None, None)), ["a-hold"]);
+        assert_eq!(
+            eligible_ids(workspace(Some("b-1"), Some("west"), None, None)),
+            ["a-hold", "a-br1"]
+        );
+        assert_eq!(
+            eligible_ids(workspace(
+                Some("b-1"),
+                Some("west"),
+                Some("d-1"),
+                Some("labs")
+            )),
+            ["a-hold", "a-br1", "a-dep1"]
+        );
+        assert_eq!(
+            eligible_ids(workspace(
+                Some("b-2"),
+                Some("east"),
+                Some("d-9"),
+                Some("ops")
+            )),
+            ["a-hold", "a-br2"]
+        );
+    }
+
+    /// Retaining an unchanged selection requires the exact assignment,
+    /// version and revision plus an expiry still in the future.
+    #[test]
+    fn account_work_retained_selection_requires_unexpired_exact_match() {
+        let id = AssignmentId::new("a-1").unwrap();
+        let exact = stored(Some("a-1"), Some(3), 7, 200);
+        assert!(retained_selection(Some(&exact), &id, 3, 7, 199));
+        assert!(!retained_selection(Some(&exact), &id, 3, 7, 200));
+        assert!(!retained_selection(Some(&exact), &id, 3, 7, 201));
+        assert!(!retained_selection(None, &id, 3, 7, 100));
+        assert!(!retained_selection(
+            Some(&stored(None, None, 7, 200)),
+            &id,
+            3,
+            7,
+            100
+        ));
+        assert!(!retained_selection(
+            Some(&stored(Some("a-2"), Some(3), 7, 200)),
+            &id,
+            3,
+            7,
+            100
+        ));
+        assert!(!retained_selection(Some(&exact), &id, 4, 7, 100));
+        assert!(!retained_selection(Some(&exact), &id, 3, 8, 100));
+    }
+
+    #[test]
+    fn account_work_holding_choice_shape() {
+        let choice = holding_workspace_choice("co-1");
+        assert_eq!(choice.kind, "holding");
+        assert_eq!(choice.id, "co-1");
+        assert_eq!(choice.label, "Holding");
+        assert_eq!(choice.branch_slug, None);
+        assert_eq!(choice.department_slug, None);
+        assert!(!choice.inherited);
+        assert_eq!(
+            serde_json::to_value(&choice).unwrap(),
+            json!({
+                "kind": "holding", "id": "co-1", "label": "Holding",
+                "branchSlug": null, "departmentSlug": null, "inherited": false
+            })
+        );
+    }
+
+    #[test]
+    fn account_work_exact_choice_drives_inherited() {
+        let choices = vec![
+            choice(fact("a-hold", WorkScopeKind::Holding, None)),
+            choice(fact("a-br1", WorkScopeKind::Branch, Some("b-1"))),
+            choice(fact("a-dep1", WorkScopeKind::Department, Some("d-1"))),
+        ];
+        let node = RecordId::new("b-1").unwrap();
+        assert!(exact_choice(&choices, WorkScopeKind::Branch, &node));
+        assert!(!exact_choice(&choices, WorkScopeKind::Department, &node));
+        let node = RecordId::new("d-1").unwrap();
+        assert!(exact_choice(&choices, WorkScopeKind::Department, &node));
+        assert!(!exact_choice(&[], WorkScopeKind::Branch, &node));
+    }
+
+    #[test]
+    fn account_work_audit_authority_shape() {
+        let retained = RetainedAccountWorkSelection {
+            changed: true,
+            current: current(
+                vec![],
+                workspace(None, None, None, None),
+                Some(stored(Some("a-1"), Some(3), 7, 200)),
+            ),
+            choice: choice(fact_in(
+                "a-1",
+                WorkScopeKind::Branch,
+                Some("b-1"),
+                "co-1",
+                3,
+            )),
+        };
+        assert!(retained.changed());
+        assert_eq!(
+            retained.audit_authority(),
+            json!({
+                "role": "employee", "assignmentId": "a-1", "assignmentVersion": 3,
+                "companyId": "co-1", "scopeKind": "branch", "scopeNodeId": "b-1",
+                "revision": 7
+            })
+        );
+        let retained = RetainedAccountWorkSelection {
+            changed: false,
+            current: current(
+                vec![],
+                workspace(None, None, None, None),
+                Some(stored(Some("a-1"), Some(3), 7, 200)),
+            ),
+            choice: choice(fact_in("a-1", WorkScopeKind::Holding, None, "co-1", 3)),
+        };
+        assert!(!retained.changed());
+        assert_eq!(
+            retained.audit_authority(),
+            json!({
+                "role": "employee", "assignmentId": "a-1", "assignmentVersion": 3,
+                "companyId": "co-1", "scopeKind": "holding", "scopeNodeId": null,
+                "revision": 7
+            })
+        );
+    }
 }
