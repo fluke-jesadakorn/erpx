@@ -139,6 +139,10 @@ fn denied<T>(
 
 #[tokio::test]
 async fn goods_receipt_uses_functional_fx_and_is_source_bound() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping goods receipt journal: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -232,6 +236,10 @@ async fn goods_receipt_uses_functional_fx_and_is_source_bound() {
 
 #[tokio::test]
 async fn goods_delivery_posts_base_value_and_rejects_foreign_or_wrong_valuation() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping goods delivery journal: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -291,6 +299,10 @@ async fn goods_delivery_posts_base_value_and_rejects_foreign_or_wrong_valuation(
 
 #[tokio::test]
 async fn goods_journal_rejects_missing_rate_closed_period_and_foreign_chart() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping goods journal rejection checks: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         let mut tx = pool.raw().begin().await.unwrap();
@@ -346,6 +358,10 @@ async fn goods_journal_rejects_missing_rate_closed_period_and_foreign_chart() {
 
 #[tokio::test]
 async fn goods_journal_requires_the_caller_transaction() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping goods journal transaction requirement: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
     fixture::with_database(1, |pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
