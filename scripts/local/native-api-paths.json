@@ -683,10 +683,6 @@
       "path": "finance/statements"
     },
     {
-      "method": "GET",
-      "path": "finance/payments"
-    },
-    {
       "method": "POST",
       "path": "finance/payables"
     },
