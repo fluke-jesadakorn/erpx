@@ -600,6 +600,22 @@
     },
     {
       "method": "POST",
+      "path": "commerce/products"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/products/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/parties"
+    },
+    {
+      "method": "POST",
+      "path": "commerce/parties/{id}"
+    },
+    {
+      "method": "POST",
       "path": "billing/plans/revise"
     },
     {
