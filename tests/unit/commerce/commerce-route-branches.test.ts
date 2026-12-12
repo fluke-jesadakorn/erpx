@@ -27,7 +27,7 @@ const stillOwned = [
   // writes moved to the native posting-setup router (Slice B).
   // POST order writes. The orders save branch stays whole because the
   // purchase kind still dispatches to the TS saveOrder in the same branch.
-  'saveOrder', 'nativeCommerceOrderSave', 'changeOrderReservation',
+  'saveOrder', 'nativeCommerceOrderSave',
   'nativeCommerceOrderFulfill', 'nativeCommerceGoodsReceipt',
   'nativeCommerceSalesDelivery',
   // POST fulfilment, invoice, settlement and return writes (TS functions).
@@ -35,7 +35,7 @@ const stillOwned = [
   'decideCommerceReturn', 'completeCommerceReturn', 'saveMaster',
   // POST native delegates owned by other modules. The Next branch is their
   // only browser transport, so it stays until a gateway arm replaces it.
-  'nativeReorderCommand', "nativePricing(actor,'create'",
+  "nativePricing(actor,'create'",
   "nativePricing(actor,'update'", "nativePricing(actor,'decide'",
   'nativeQueueDeliveryNotification', 'nativeUpdateCustomerNotificationSettings',
   'nativeSalesNotificationReconcile', 'nativeRetryCustomerNotification',
@@ -58,6 +58,18 @@ describe('commerce catch-all route branch ownership', () => {
     // native handler, so the deleted Next branch stays deleted.
     expect(cutoverRoutes).toContain('"commerce-order-transition"');
     expect(cutoverRoutes).toContain('tail[1] === "transition"');
+  });
+
+  it('retires the order reservations branch, proven native-mounted and gated', () => {
+    expect(route).not.toContain('p[2]==="reservations"');
+    expect(route).not.toContain('changeOrderReservation');
+    expect(orderHttp).toContain('"/api/v1/holdings/{holding_slug}/commerce/orders/{order_id}/reservations"');
+    expect(orderHttp).toContain('post(reservation_handler)');
+    expect(gate).toMatch(/"commerce",\s+"orders",\s+order_id,\s+"reservations",/);
+    // The general cutover wiring tags POST .../orders/{id}/reservations for
+    // the native handler, so the deleted Next branch stays deleted.
+    expect(cutoverRoutes).toContain('"commerce-order-reservations"');
+    expect(cutoverRoutes).toContain('tail[1] === "reservations"');
   });
 
   it('retires the sales-service-products branches, proven native-mounted and gated', () => {
@@ -212,6 +224,7 @@ describe('commerce catch-all route branch ownership', () => {
       NODE_ENV: 'test' as const,
       ERPX_DEV_NATIVE_PATHS: [
         planned('POST', s => `/api/v1/holdings/${s}/commerce/orders/{orderId}/transition`),
+        planned('POST', s => `/api/v1/holdings/${s}/commerce/orders/{orderId}/reservations`),
         planned('POST', s => `/api/v1/holdings/${s}/commerce/orders`),
         planned('GET', s => `/api/v1/holdings/${s}/commerce/orders/{orderId}`),
         planned('GET', s => `/api/v1/holdings/${s}/commerce/sales-service-products`),
@@ -227,6 +240,9 @@ describe('commerce catch-all route branch ownership', () => {
       const base = `/api/v1/holdings/${holdingSlug}/commerce/orders/order-1`;
       expect(nativeApiPath(gateway, `${base}/transition`, hostname, 'POST'), hostname).toBe(true);
       expect(nativeApiPath(gateway, `${base}/transition`, hostname, 'GET'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `${base}/reservations`, hostname, 'POST'), hostname).toBe(true);
+      expect(nativeApiPath(gateway, `${base}/reservations`, hostname, 'GET'), hostname).toBe(false);
+      expect(nativeApiPath(gateway, `${base}/reservations`, 'unregistered.example.test', 'POST'), hostname).toBe(false);
       expect(nativeApiPath(gateway, `/api/v1/holdings/${holdingSlug}/commerce/orders`, hostname, 'POST'), hostname).toBe(true);
       expect(nativeApiPath(gateway, base, hostname, 'GET'), hostname).toBe(true);
       expect(nativeApiPath(gateway, `${base}/transition`, 'unregistered.example.test', 'POST'), hostname).toBe(false);
