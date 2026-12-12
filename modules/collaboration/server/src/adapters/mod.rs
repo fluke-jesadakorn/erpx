@@ -86,6 +86,8 @@ pub(crate) mod inbox_customer;
 
 pub(crate) mod inbox_workflow;
 
+pub(crate) mod handover_view;
+
 pub(crate) mod social_http;
 
 pub(crate) mod social_http_wire;
@@ -124,6 +126,7 @@ pub(crate) mod quality_notification;
 pub(crate) mod supplier_bill_match_notification;
 
 pub(crate) mod staff_facts;
+pub(crate) mod staff_http;
 pub(crate) mod support_notification;
 
 pub(crate) mod roster_position_notifications;
@@ -140,3 +143,7 @@ pub(crate) mod push_session_pg;
 pub(crate) mod push_session_http;
 pub(crate) mod push_session_backend;
 pub(crate) mod push_session_actor;
+
+pub(crate) mod beta_http;
+
+pub(crate) mod beta_pg;

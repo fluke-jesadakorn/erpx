@@ -61,6 +61,7 @@ pub mod quality_notification;
 pub mod supplier_bill_match_notification;
 
 pub mod staff_facts;
+pub mod staff_http;
 
 pub mod support_notification;
 
@@ -339,3 +340,5 @@ pub mod native_lane_15;
 pub mod native_lane_16;
 pub mod guided_intake_quota;
 pub mod inbox_post_http;
+
+pub mod beta_http;
