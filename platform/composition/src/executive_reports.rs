@@ -11,19 +11,24 @@
 //! plus per-widget metric reads on the same connection.
 
 use crate::business_http::BusinessScopeSlugs;
+use crate::executive_generation_worker::ExecutiveContextView;
 use crate::executive_report_commands::{
     CREATE_OPERATION, CreateFingerprint, CreateReportEffects, REVOKE_OPERATION, ReportCommandAuthority,
     RestoreCommandInput, RestoreReportEffects, RevokeFingerprint, RevokeShareEffects,
     SAVE_OPERATION, SHARE_OPERATION, ShareCommandInput, ShareFingerprint, SharePreviewInput,
     ShareReportEffects, TRANSFER_OPERATION, TransferFingerprint, TransferReportEffects,
     SaveCommandInput, SaveFingerprint, SaveReportEffects, active_share_recipient,
-    build_preview_context, current_authority_target, load_restore_input,
-    metric_supports_comparison, metric_unavailable_value, parse_create_input, parse_restore_input,
-    parse_revoke_input, parse_save_input, parse_share_input, parse_share_preview_input,
-    parse_transfer_input, query_metric_read, report_access_on_conn, require_author_current,
-    validate_share_candidate,
+    build_preview_context, current_authority_actor, current_authority_target, iam_roles_on_conn,
+    load_restore_input, metric_catalog_values, metric_supports_comparison,
+    metric_unavailable_value, parse_create_input, parse_restore_input, parse_revoke_input,
+    parse_save_input, parse_share_input, parse_share_preview_input, parse_transfer_input,
+    query_metric_read, report_access_on_conn, require_author_current, validate_share_candidate,
 };
-use erpx_collaboration_server::public::executive_report_http::{metric_key, missing, previous_period};
+use erpx_collaboration_server::public::executive_report_http::{
+    ExecutiveActor, ExecutiveReportBackend, ExecutiveReportFuture, ExecutiveReportHttpTarget,
+    ExecutiveReportPorts, IamRoleInfo, IamSnapshot, Filters, metric_key, missing,
+    pg_executive_report_backend, previous_period,
+};
 use erpx_identity_access_server::public::{
     AccountPolicy, RequestAudience,
     account_inbound_http::{
@@ -31,15 +36,17 @@ use erpx_identity_access_server::public::{
     },
     effective_authority::{
         HoldingWorkAuthorizer, HoldingWorkSourcePreparation, WorkAuthorizationRequest,
+        WorkPermissionRequirement,
     },
     selected_command_authority::require_selected_actor_current,
 };
+use erpx_platform_runtime_server::public::executive_connections::active_executive_engagement;
 use erpx_platform_runtime_server::public::{
     http_support::{
         HeaderMap, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode, header,
         post, to_bytes,
     },
-    postgres::PgTransactionError,
+    postgres::{DatabasePool, PgTransactionError},
 };
 use erpx_platform_shared_server::public::{
     BusinessError, Clock, CompanyId, FailureKind, HoldingId, IdentifierSource, RecordId,
@@ -1170,5 +1177,624 @@ async fn handle_restore<C: Clock + Send + Sync + 'static>(
     request: Request,
 ) -> Response {
     respond(action_request(&targets, &holding_slug, &report_id, "restore", request).await)
+}
+
+// ---------------------------------------------------------------------------
+// Native GET report reads: composition ports behind the collaboration
+// `executive_report_router` (OC710 Group A). Session resolution mirrors
+// `executive_reads::authorize` with a selected-assignment admission (the
+// calendar identity-port precedent): resource gates stay in the owner
+// service (`reportAccess`/`requireAuthor` semantics via these ports).
+// Metric reads bind the fail-closed `query_metric_read` seam until the
+// generation worker metric port is promoted; HTML documents and module
+// coverage have no Rust seam yet and fail closed (see REPORT.md).
+// ---------------------------------------------------------------------------
+
+fn author_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "EXECUTIVE_AUTHOR_REQUIRED",
+        "Executive authoring requires an active Level 1 or Level 2 engagement and a reviewed Executive access grant. Holding owners are also eligible.",
+    )
+}
+
+pub struct ExecutiveReportReadPorts {
+    host: String,
+    holding_slug: String,
+    holding: HoldingId,
+    company: CompanyId,
+    policy: Arc<AccountPolicy>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    authorizer: Arc<HoldingWorkAuthorizer>,
+    pool: DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl ExecutiveReportReadPorts {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        host: String,
+        holding_slug: String,
+        holding: HoldingId,
+        company: CompanyId,
+        policy: Arc<AccountPolicy>,
+        scopes: Arc<dyn BusinessScopeSlugs>,
+        authorizer: Arc<HoldingWorkAuthorizer>,
+        pool: DatabasePool,
+        clock: Arc<dyn Clock + Send + Sync>,
+    ) -> Self {
+        Self {
+            host,
+            holding_slug,
+            holding,
+            company,
+            policy,
+            scopes,
+            authorizer,
+            pool,
+            clock,
+        }
+    }
+
+    fn now(&self) -> i64 {
+        self.clock.now().get()
+    }
+
+    async fn connection(
+        &self,
+    ) -> Result<sqlx::pool::PoolConnection<sqlx::Postgres>, BusinessError> {
+        self.pool
+            .raw()
+            .acquire()
+            .await
+            .map_err(|_| unavailable())
+    }
+
+    fn view(actor: &ExecutiveActor) -> ExecutiveContextView {
+        ExecutiveContextView {
+            holding_id: actor.holding_id.clone(),
+            company_id: actor.company_id.clone(),
+            branch_id: actor.branch_id.clone(),
+            department_id: actor.department_id.clone(),
+            user_id: actor.user_id.clone(),
+            assignment_id: actor.assignment_id.clone(),
+            role: actor.role.clone(),
+            scope_kind: if actor.department_id.is_some() {
+                "department"
+            } else if actor.branch_id.is_some() {
+                "branch"
+            } else {
+                "holding"
+            },
+            role_revision: actor.role_revision().unwrap_or(0),
+            identity_version: actor.identity_version().unwrap_or(0),
+            // The plain snapshot carries no beta/modules facts; beta is
+            // `false` and modules empty, so module-gated metrics stay
+            // unavailable instead of being read without their gate.
+            beta: false,
+            permissions: actor.effective_permissions().to_vec(),
+            modules: Vec::new(),
+        }
+    }
+}
+
+impl ExecutiveReportPorts for ExecutiveReportReadPorts {
+    fn resolve_actor<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        host: &'a str,
+        holding_slug: &'a str,
+    ) -> ExecutiveReportFuture<'a, ExecutiveActor> {
+        Box::pin(async move {
+            if host != self.host || holding_slug != self.holding_slug {
+                return Err(missing_target());
+            }
+            let inbound = parse_inbound_account_request(&self.policy, headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(missing_target());
+            }
+            if unique_request_header(headers, "origin")?
+                .is_some_and(|value| value != inbound.expected_origin())
+            {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ORIGIN_FORBIDDEN",
+                    "Use the application origin.",
+                ));
+            }
+            let (branch, department) = self.scopes.slugs(headers)?;
+            let captured = CapturedHoldingMutation::capture(headers, branch, department);
+            let company = self.company.clone();
+            let expected_company = self.company.clone();
+            let holding = self.holding.clone();
+            let slug = self.holding_slug.clone();
+            self.authorizer
+                .execute_with_sources_deferred(
+                    host,
+                    inbound.into_proof(),
+                    move || captured.resolve_read(company),
+                    WorkAuthorizationRequest {
+                        permission: WorkPermissionRequirement::SelectedAssignment,
+                        module: None,
+                        destination: "executive/read".into(),
+                        api: true,
+                    },
+                    ReportSources,
+                    move |_connection, current| {
+                        let holding = holding.clone();
+                        let company = expected_company.clone();
+                        let slug = slug.clone();
+                        Box::pin(async move {
+                            if current.holding_id() != &holding
+                                || current.selection().workspace().company_id != company
+                            {
+                                return Err(missing_target().into());
+                            }
+                            let selected = current.selection();
+                            let workspace = selected.workspace();
+                            let assignment = selected.assignment();
+                            let permissions =
+                                current.command_iam_metadata().permissions.clone();
+                            Ok(ExecutiveActor {
+                                company_id: workspace.company_id.as_str().to_owned(),
+                                user_id: current.user_id().as_str().to_owned(),
+                                assignment_id: assignment.id.as_str().to_owned(),
+                                branch_id: workspace
+                                    .branch_id
+                                    .as_ref()
+                                    .map(|value| value.as_str().to_owned()),
+                                department_id: workspace
+                                    .department_id
+                                    .as_ref()
+                                    .map(|value| value.as_str().to_owned()),
+                                holding_id: holding.as_str().to_owned(),
+                                holding_slug: slug.clone(),
+                                holding_name: slug,
+                                role: assignment.role.clone(),
+                                permissions: permissions.clone(),
+                                iam: Some(IamSnapshot {
+                                    permissions,
+                                    role_revision: Some(selected.role_revision()),
+                                    identity_version: Some(
+                                        current.command_iam_metadata().identity_version,
+                                    ),
+                                }),
+                            })
+                        })
+                    },
+                )
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn current_authority<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+    ) -> ExecutiveReportFuture<'a, ()> {
+        Box::pin(async move {
+            let mut connection = self.connection().await?;
+            current_authority_actor(
+                &mut connection,
+                &actor.assignment_id,
+                &actor.company_id,
+                &actor.user_id,
+                &actor.role,
+                actor.branch_id.as_deref(),
+                actor.department_id.as_deref(),
+                None,
+                actor.role_revision(),
+                actor.identity_version(),
+                None,
+                None,
+                None,
+                self.now(),
+            )
+            .await
+            .map_err(business)
+        })
+    }
+
+    fn can_author<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+    ) -> ExecutiveReportFuture<'a, bool> {
+        Box::pin(async move {
+            Ok(self.has_permission(actor, "executive.access")
+                && self.has_permission(actor, "executive.report.create")
+                && self.executive_eligible(actor).await?)
+        })
+    }
+
+    fn require_author<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+        permission: &'a str,
+    ) -> ExecutiveReportFuture<'a, ()> {
+        Box::pin(async move {
+            self.current_authority(actor).await?;
+            if !self.can_author(actor).await?
+                || !self.has_permission(actor, permission)
+            {
+                return Err(author_required());
+            }
+            Ok(())
+        })
+    }
+
+    fn executive_eligible<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+    ) -> ExecutiveReportFuture<'a, bool> {
+        Box::pin(async move {
+            if actor.role == "holding_owner"
+                && self.has_permission(actor, "company.owner")
+            {
+                return Ok(true);
+            }
+            let mut connection = self.connection().await?;
+            active_executive_engagement(
+                &mut connection,
+                &actor.company_id,
+                &actor.user_id,
+            )
+            .await
+            .map_err(business)
+        })
+    }
+
+    fn has_permission(&self, actor: &ExecutiveActor, permission: &str) -> bool {
+        actor.effective_permissions().iter().any(|value| value == permission)
+    }
+
+    fn metric_catalog<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+    ) -> ExecutiveReportFuture<'a, Vec<Value>> {
+        Box::pin(async move {
+            let view = Self::view(actor);
+            let mut connection = self.connection().await?;
+            metric_catalog_values(&mut connection, &view)
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn query_metric<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+        metric: &'a str,
+        filters: &'a Filters,
+        breakdown: Option<&'a str>,
+    ) -> ExecutiveReportFuture<'a, Value> {
+        Box::pin(async move {
+            let view = Self::view(actor);
+            let mut connection = self.connection().await?;
+            query_metric_read(
+                &mut connection,
+                &view,
+                metric,
+                filters,
+                breakdown.unwrap_or("default"),
+            )
+            .await
+            .map_err(business)
+        })
+    }
+
+    fn metric_supports_comparison(&self, metric: &str) -> bool {
+        crate::executive_report_commands::metric_supports_comparison(metric)
+    }
+
+    fn metric_unavailable(
+        &self,
+        metric: &str,
+        reason: &str,
+        status: &str,
+        currency: &str,
+        now: i64,
+    ) -> Value {
+        crate::executive_report_commands::metric_unavailable_value(
+            metric, reason, status, currency, now,
+        )
+    }
+
+    fn html_widget_document(&self, _widget: &Value, _data: &Value, _accent: &str) -> Value {
+        // Fail closed: the TS sanitizer/theme/chart rendering has no Rust
+        // seam yet, so no document is minted (never an unsanitized one).
+        Value::String(String::new())
+    }
+
+    fn iam_roles<'a>(
+        &'a self,
+        company_id: &'a str,
+        roles: &'a [String],
+    ) -> ExecutiveReportFuture<'a, BTreeMap<String, IamRoleInfo>> {
+        Box::pin(async move {
+            let mut connection = self.connection().await?;
+            let roles = iam_roles_on_conn(&mut connection, company_id, roles)
+                .await
+                .map_err(business)?;
+            Ok(roles
+                .into_iter()
+                .map(|(id, role)| {
+                    (
+                        id,
+                        IamRoleInfo {
+                            name: role.name,
+                            scopes: role.scopes,
+                            permissions: role.permissions,
+                        },
+                    )
+                })
+                .collect())
+        })
+    }
+
+    fn executive_coverage(&self) -> Value {
+        // Fail closed: the TS 32-module coverage plan has no Rust port
+        // yet; the library payload carries an empty coverage list.
+        json!([])
+    }
+
+    fn executive_ai_context<'a>(
+        &'a self,
+        actor: &'a ExecutiveActor,
+        filters: &'a Filters,
+    ) -> ExecutiveReportFuture<'a, Value> {
+        Box::pin(async move {
+            let view = Self::view(actor);
+            let mut connection = self.connection().await?;
+            let catalog = metric_catalog_values(&mut connection, &view)
+                .await
+                .map_err(business)?;
+            let mut kept_catalog = Vec::new();
+            let mut snapshots = Vec::new();
+            let mut unavailable_metrics = Vec::new();
+            for entry in catalog {
+                if entry.get("available") != Some(&Value::Bool(true)) {
+                    continue;
+                }
+                let Some(metric) = entry.get("id").and_then(Value::as_str) else {
+                    continue;
+                };
+                match query_metric_read(
+                    &mut connection,
+                    &view,
+                    metric,
+                    filters,
+                    "default",
+                )
+                .await
+                {
+                    Ok(data) => {
+                        snapshots.push(json!({
+                            "metric": metric,
+                            "breakdown": "default",
+                            "data": data,
+                        }));
+                        kept_catalog.push(entry);
+                    }
+                    Err(_error) => unavailable_metrics.push(json!(metric)),
+                }
+            }
+            let organization = if self.has_permission(actor, "people.read") {
+                json!({
+                    "available": false,
+                    "reason": "The organization source could not be read.",
+                })
+            } else {
+                json!({
+                    "available": false,
+                    "reason": "The selected role cannot read organization and people data.",
+                })
+            };
+            Ok(json!({
+                "scope": {
+                    "companyId": actor.company_id,
+                    "branchId": actor.branch_id,
+                    "departmentId": actor.department_id,
+                    "role": actor.role,
+                    "roleRevision": actor.role_revision(),
+                },
+                "filters": serde_json::to_value(filters).map_err(|_| unavailable())?,
+                "catalog": kept_catalog,
+                "modules": view.modules,
+                "organization": organization,
+                "snapshots": snapshots,
+                "unavailableMetrics": unavailable_metrics,
+                "capturedAt": self.now(),
+                "coverage": "Authorized metric adapters available in the selected company and work scope. Module descriptions are structural context. Never infer missing payroll, profit, occupancy, forecasts or another company's data.",
+            }))
+        })
+    }
+}
+
+/// One registered Holding target for the collaboration GET report router,
+/// built beside the POST `executive_report_targets` push.
+#[allow(clippy::too_many_arguments)]
+pub fn executive_report_read_target(
+    host: String,
+    holding_slug: String,
+    holding: HoldingId,
+    company: CompanyId,
+    policy: Arc<AccountPolicy>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    authorizer: Arc<HoldingWorkAuthorizer>,
+    pool: DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+) -> ExecutiveReportHttpTarget {
+    let ports: Arc<dyn ExecutiveReportPorts> = Arc::new(ExecutiveReportReadPorts::new(
+        host.clone(),
+        holding_slug.clone(),
+        holding,
+        company,
+        policy,
+        scopes,
+        authorizer,
+        pool.clone(),
+        clock,
+    ));
+    ExecutiveReportHttpTarget {
+        origin: format!("https://{host}"),
+        host,
+        holding_slug,
+        backend: Arc::new(pg_executive_report_backend(pool, ports)),
+    }
+}
+
+#[cfg(test)]
+mod read_tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::routing::get;
+    use std::net::SocketAddr;
+
+    struct StubBackend;
+
+    fn missing() -> ExecutiveReportFuture<'static, Value> {
+        Box::pin(async { Err(missing_target()) })
+    }
+
+    impl ExecutiveReportBackend for StubBackend {
+        fn library<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        fn view<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        fn data<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+            _filters: Option<Filters>,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        fn context<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        fn jobs<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        #[allow(clippy::too_many_arguments)]
+        fn recipients<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+            _q: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        fn preview_contexts<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+            _recipient_id: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+        fn transfer_candidates<'a>(
+            &'a self,
+            _headers: &'a HeaderMap,
+            _host: &'a str,
+            _slug: &'a str,
+            _id: &'a str,
+        ) -> ExecutiveReportFuture<'a, Value> {
+            missing()
+        }
+    }
+
+    async fn sibling_ok() -> &'static str {
+        "ok"
+    }
+
+    fn read_router() -> Router {
+        erpx_collaboration_server::public::executive_report_http::executive_report_router(
+            vec![ExecutiveReportHttpTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: Arc::new(StubBackend),
+            }],
+        )
+        .expect("read router")
+    }
+
+    /// The GET catch-all must merge with the mounted sibling executive
+    /// routes (ezze reads, generation jobs) without an axum routing
+    /// panic, in either merge order.
+    #[test]
+    fn read_catch_all_merges_with_sibling_executive_routes() {
+        let siblings = Router::new()
+            .route(
+                "/api/v1/holdings/{holding_slug}/executive/ezze-demo/access",
+                get(sibling_ok),
+            )
+            .route(
+                "/api/v1/holdings/{holding_slug}/executive/ezze-demo/metrics",
+                get(sibling_ok),
+            )
+            .route(
+                "/api/v1/holdings/{holding_slug}/executive/{report_id}/jobs",
+                get(sibling_ok),
+            );
+        let _merged = read_router().merge(siblings);
+        let siblings = Router::new().route(
+            "/api/v1/holdings/{holding_slug}/executive/ezze-demo/access",
+            get(sibling_ok),
+        );
+        let _merged = siblings.merge(read_router());
+    }
+
+    #[tokio::test]
+    async fn evidence_prefix_stays_404_on_mounted_read_router() {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr: SocketAddr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, read_router()).await;
+        });
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream
+            .write_all(
+                b"GET /api/v1/holdings/acme/executive/evidence HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.starts_with("HTTP/1.1 404"), "{text}");
+    }
 }
 

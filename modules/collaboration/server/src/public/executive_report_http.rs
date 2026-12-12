@@ -8,7 +8,7 @@ pub const CONTRACT_VERSION: &str = "collaboration.executive-report-reads.http.v1
 pub use crate::adapters::executive_report_http::{
     ExecutiveActor, ExecutiveReportBackend, ExecutiveReportFuture, ExecutiveReportHttpState,
     ExecutiveReportHttpTarget, ExecutiveReportPorts, ExecutiveReportRepository,
-    ExecutiveReportService, IamRoleInfo, ReportAccess, executive_report_router,
+    ExecutiveReportService, IamRoleInfo, IamSnapshot, ReportAccess, executive_report_router,
 };
 pub use crate::adapters::executive_report_pg::{
     PgExecutiveReportBackend, PgExecutiveReportRepository, pg_executive_report_backend,

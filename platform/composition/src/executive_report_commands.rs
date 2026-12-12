@@ -1098,6 +1098,60 @@ pub async fn require_author_target(
     Ok(())
 }
 
+/// TS `currentAuthority` for a plain actor snapshot (the collaboration
+/// read ports): the same `pc_executive_current_authority` witness
+/// `current_authority_target` binds, with each optional fact passed
+/// through as `NULL` when the snapshot does not carry it (publisher
+/// snapshots carry no session, exactly as TS strips `authority`).
+#[allow(clippy::too_many_arguments)]
+pub async fn current_authority_actor(
+    connection: &mut PgConnection,
+    assignment_id: &str,
+    company: &str,
+    user_id: &str,
+    role: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    assignment_version: Option<i64>,
+    role_revision: Option<i64>,
+    identity_version: Option<i64>,
+    emergency_until: Option<i64>,
+    session_id: Option<&str>,
+    session_revision: Option<i64>,
+    now: i64,
+) -> Result<(), Error> {
+    let found = sqlx::query(SQL_CURRENT_AUTHORITY)
+        .bind(assignment_id)
+        .bind(company)
+        .bind(user_id)
+        .bind(role)
+        .bind(branch_id)
+        .bind(department_id)
+        .bind(now)
+        .bind(now)
+        .bind(assignment_version)
+        .bind(assignment_version)
+        .bind(now)
+        .bind(now)
+        .bind(role_revision)
+        .bind(role_revision)
+        .bind(identity_version)
+        .bind(identity_version)
+        .bind(emergency_until)
+        .bind(emergency_until)
+        .bind(now)
+        .bind(session_id)
+        .bind(session_id)
+        .bind(session_revision)
+        .bind(now)
+        .fetch_optional(&mut *connection)
+        .await?;
+    if found.is_none() {
+        return Err(access_changed().into());
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug)]
 pub struct CandidateContext {
     pub id: String,
@@ -1530,6 +1584,42 @@ pub async fn catalog_available_ids(
         }
     }
     Ok(available)
+}
+
+/// TS `metricCatalogFor` entry values over [`SPECS`] (the worker
+/// `MetricInfo` label/date-basis fields stay with that module-private
+/// port): availability from [`catalog_available_ids`], breakdowns and
+/// comparison support from the domain tables above.
+pub async fn metric_catalog_values(
+    connection: &mut PgConnection,
+    view: &ExecutiveContextView,
+) -> Result<Vec<Value>, Error> {
+    let available = catalog_available_ids(connection, view).await?;
+    let production = std::env::var("NODE_ENV").as_deref() == Ok("production");
+    Ok(SPECS
+        .iter()
+        .map(|spec| {
+            let is_available = available.contains(spec.id);
+            let reason = if is_available {
+                Value::Null
+            } else if spec.acceptance_pending && production {
+                json!("The adapter is implemented, but source reconciliation and business acceptance are pending.")
+            } else {
+                json!("The selected work role or scope does not allow this metric.")
+            };
+            json!({
+                "id": spec.id,
+                "available": is_available,
+                "reason": reason,
+                "acceptancePending": spec.acceptance_pending,
+                "unit": spec.unit,
+                "description": spec.description,
+                "formula": spec.formula,
+                "breakdowns": metric_breakdowns(spec.id),
+                "supportsComparison": metric_supports_comparison(spec.id),
+            })
+        })
+        .collect())
 }
 
 /// TS domain `metricUnavailable` payload.
