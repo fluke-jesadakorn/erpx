@@ -5,6 +5,7 @@ use crate::{
     application::work_context::inspect_current_work_selection,
     domain::{effective_authority::*, work_context::WorkContextRequest},
 };
+use crate::domain::permission_catalog::PermissionEdition;
 use erpx_manage_erpx_server::public::{
     BetaPolicyReadPort, PgBetaPolicyReader, lock_beta_policy_sources,
 };
@@ -75,6 +76,20 @@ pub(crate) async fn current_authority_facts(
     request: &WorkContextRequest,
     now: i64,
 ) -> Result<EffectiveAuthorityFacts, PgTransactionError<BusinessError>> {
+    current_authority_facts_in_edition(
+        connection,
+        request,
+        now,
+        PermissionEdition::Community,
+    )
+    .await
+}
+pub(crate) async fn current_authority_facts_in_edition(
+    connection: &mut PgConnection,
+    request: &WorkContextRequest,
+    now: i64,
+    deployment_edition: PermissionEdition,
+) -> Result<EffectiveAuthorityFacts, PgTransactionError<BusinessError>> {
     let selection = inspect_current_work_selection(
         &mut PgWorkContextReader::new(request.holding_id.clone(), &mut *connection),
         &SnapshotClock(now),
@@ -102,6 +117,7 @@ pub(crate) async fn current_authority_facts(
         selection,
         iam,
         beta: beta.enabled,
+        edition: deployment_edition,
     })
 }
 /// Current IAM facts only, with no selected Work context or business actor.
@@ -241,4 +257,69 @@ pub(crate) async fn current_iam_authority_facts(
         hr,
         emergency_until,
     })
+}
+#[cfg(test)]
+mod tests {
+    use crate::domain::permission_catalog::{
+        PermissionAvailability, PermissionCatalog, PermissionEdition, PermissionMetadata,
+        PermissionNamespace,
+    };
+    use std::collections::BTreeSet;
+
+    fn meta(id: &str, edition: PermissionEdition) -> PermissionMetadata {
+        PermissionMetadata {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            module: "test".to_owned(),
+            roles: vec!["a".to_owned()],
+            conditions: Vec::new(),
+            risk: "normal".to_owned(),
+            availability: PermissionAvailability::Live,
+            namespace: PermissionNamespace::Customer,
+            permitted_scopes: None,
+            identity_based: false,
+            edition,
+        }
+    }
+
+    #[test]
+    fn default_community_edition_denies_enterprise_permission() {
+        let catalog = PermissionCatalog::new(vec![
+            meta("community.read", PermissionEdition::Community),
+            meta("enterprise.read", PermissionEdition::Enterprise),
+        ])
+        .unwrap();
+        let granted = BTreeSet::from([
+            "community.read".to_owned(),
+            "enterprise.read".to_owned(),
+        ]);
+        assert!(PermissionEdition::Community.is_community());
+        assert!(catalog.allows_current_permissions_in_edition(
+            "community.read",
+            "holding",
+            true,
+            &granted,
+            PermissionEdition::Community,
+        ));
+        assert!(!catalog.allows_current_permissions_in_edition(
+            "enterprise.read",
+            "holding",
+            true,
+            &granted,
+            PermissionEdition::Community,
+        ));
+        assert!(!catalog.allows_current_permissions(
+            "enterprise.read",
+            "holding",
+            true,
+            &granted,
+        ));
+        assert!(catalog.allows_current_permissions_in_edition(
+            "enterprise.read",
+            "holding",
+            true,
+            &granted,
+            PermissionEdition::Enterprise,
+        ));
+    }
 }

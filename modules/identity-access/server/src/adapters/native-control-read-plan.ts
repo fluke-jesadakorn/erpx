@@ -454,6 +454,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   ['pc_guard_social_assignment_head']: [],
   ['pc_guard_pms_source_readable_head']: [],
   ['pc_guard_org_channel_assignment']: [],
+  ['pc_guard_revoked_session_probe']: [],
   ['pc_guard_revoked_session_probe_head']: [],
   ['pc_tail_r34_member_version_cast']: [],
   ['pc_tail_r34_member_version_plain']: [],
@@ -865,6 +866,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   ['pc_guard_social_assignment_head']: 'b8b18ae14a3b947bae0ec80c3c39da0b87028bba1fe3de07c486184c804c3c82',
   ['pc_guard_pms_source_readable_head']: 'febc240950866036438c1f164c1beccc27bc9b11e8d83d6bbb7b6e6cccd80504',
   ['pc_guard_org_channel_assignment']: 'f1da01fbb8f498b19ba40377749356800d634d4f5e547d5ab56c6a0bb103a1cf',
+  ['pc_guard_revoked_session_probe']: 'e4083e0f3d6b104864e6fdfc952ed6843f8dc4b36fa3d549a6830431a1c8ad13',
   ['pc_guard_revoked_session_probe_head']: '28a446806026b84650042118aadc915fbf0989d3fed4fe59060d3ee1b9ec3914',
   ['pc_tail_r34_member_version_cast']: '5190c1793ffaed8fd14c979781ee7d3cef883fcd05f4e3d10cad5f5acda0c558',
   ['pc_tail_r34_member_version_plain']: 'f2ad98ba42f861a1fbde3cd0aa1a03414013eaed46561e5e836b5e9d43d5e1b3',
@@ -1054,20 +1056,36 @@ export function planIdentityGuard(
   step: string,
   kind: string,
   values: readonly unknown[],
+  actor?: Readonly<{ userId?: string; assignmentId?: string }>,
 ): SqlStatement {
+  let context: { holdingId?: string; companyId?: string; userId?: string; assignmentId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
   const bound = [...values];
   const planStatement = async (): Promise<SqlStatement> => {
     const plan = await planIdentityControlRead(kind, bound);
-    const guard = assertionPlan(database, key, step, plan)
-      .withContext({ db: database, companyId, key, now: Date.now() });
-    return nativeStatement(database, await planNativeWorkflowWrite(guard));
+    const db = context?.db ?? database;
+    const guard = assertionPlan(db, context?.key ?? key, step, plan)
+      .withContext({
+        ...context,
+        db,
+        companyId: context?.companyId ?? companyId,
+        userId: context?.userId ?? actor?.userId,
+        assignmentId: context?.assignmentId ?? actor?.assignmentId,
+        key: context?.key ?? key,
+        now: context?.now ?? Date.now(),
+      });
+    return nativeStatement(db, await planNativeWorkflowWrite(guard));
   };
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => planStatement().then(statement => statement.run());
-  const statement: SqlStatement & { planStatement: typeof planStatement } = {
+  const descriptor = {
+    __nativeWrite: true as const,
+    __nativeGuard: true as const,
+    kind,
+    values: bound,
     bind(...extra: unknown[]) {
       bound.push(...extra);
-      return statement;
+      return descriptor;
     },
+    withContext(next: { holdingId?: string; companyId?: string; userId?: string; assignmentId?: string; db?: SqlDatabase; key?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
     planStatement,
     async run<T = Record<string, unknown>>() {
       return (await execute()) as SqlResult<T>;
@@ -1083,7 +1101,7 @@ export function planIdentityGuard(
       return [] as T[];
     },
   };
-  return statement;
+  return descriptor as unknown as SqlStatement;
 }
 
 /** Plan one registered lock/read lazily and hand the caller a normal statement
@@ -1099,8 +1117,9 @@ export function planIdentityAssertion(
   step: string,
   kind: string,
   values: readonly unknown[],
+  actor?: Readonly<{ userId?: string; assignmentId?: string }>,
 ): SqlStatement {
-  let context: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
+  let context: { holdingId?: string; companyId?: string; userId?: string; assignmentId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
   const bound = [...values];
   const planStatement = async (): Promise<SqlStatement> => {
     const plan = await planIdentityControlRead(kind, bound);
@@ -1109,6 +1128,8 @@ export function planIdentityAssertion(
       ...context,
       db,
       companyId: context?.companyId ?? '',
+      userId: context?.userId ?? actor?.userId,
+      assignmentId: context?.assignmentId ?? actor?.assignmentId,
       key: context?.key ?? key,
       now: context?.now ?? Date.now(),
     });
@@ -1117,20 +1138,23 @@ export function planIdentityAssertion(
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const plan = await planIdentityControlRead(kind, bound);
     const guard = assertionPlan(context?.db ?? database, context?.key ?? key, step, plan);
-    if (!context) return guard.run();
+    if (!context && !actor) return guard.run();
     return guard.withContext({
       ...context,
-      db: context.db ?? database,
-      key: context.key ?? key,
-      now: context.now ?? Date.now(),
+      db: context?.db ?? database,
+      userId: context?.userId ?? actor?.userId,
+      assignmentId: context?.assignmentId ?? actor?.assignmentId,
+      key: context?.key ?? key,
+      now: context?.now ?? Date.now(),
     }).run();
   };
   const descriptor = {
     __nativeWrite: true as const,
+    __nativeGuard: true as const,
     kind,
     values: bound,
     bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
-    withContext(next: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
+    withContext(next: { holdingId?: string; companyId?: string; userId?: string; assignmentId?: string; db?: SqlDatabase; key?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
     planStatement,
     run() { return execute(); },
     async first() { await execute(); return null; },

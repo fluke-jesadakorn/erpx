@@ -1,9 +1,6 @@
-//! Owner-local read-plan registry for identity_access statements retired from
-//! TypeScript. A closed discriminator resolves to a byte-pinned statement; the
-//! TS caller executes the reply on its own already-open Control or Holding
-//! transaction, so the caller's lease/snapshot semantics are preserved and no
-//! SQL literal remains in the TypeScript owner. No SQL is accepted from the
-//! wire and no business authority is minted here.
+use crate::adapters::control_read_plan_execute::{
+    ControlReadExecutePort, ControlReadExecuteRequest,
+};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, header, routing::post,
@@ -265,6 +262,7 @@ pub const PC_GUARD_MESSAGING_ACTIVE_ACCOUNT_HEAD: &str = "pc_guard_messaging_act
 pub const PC_GUARD_SOCIAL_ASSIGNMENT_HEAD: &str = "pc_guard_social_assignment_head";
 pub const PC_GUARD_PMS_SOURCE_READABLE_HEAD: &str = "pc_guard_pms_source_readable_head";
 pub const PC_GUARD_ORG_CHANNEL_ASSIGNMENT: &str = "pc_guard_org_channel_assignment";
+pub const PC_GUARD_REVOKED_SESSION_PROBE: &str = "pc_guard_revoked_session_probe";
 pub const PC_GUARD_REVOKED_SESSION_PROBE_HEAD: &str = "pc_guard_revoked_session_probe_head";
 pub const PC_TAIL_R34_MEMBER_VERSION_CAST: &str = "pc_tail_r34_member_version_cast";
 pub const PC_TAIL_R34_MEMBER_VERSION_PLAIN: &str = "pc_tail_r34_member_version_plain";
@@ -1684,6 +1682,8 @@ pub const SQL_GUARD_PMS_SOURCE_READABLE_HEAD: &str =
     "EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=";
 pub const SQL_GUARD_ORG_CHANNEL_ASSIGNMENT: &str =
     "EXISTS(SELECT 1 FROM assignments oa WHERE oa.company_id=op.company_id AND oa.user_id=op.user_id AND oa.revoked_at IS NULL AND oa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND oa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
+pub const SQL_GUARD_REVOKED_SESSION_PROBE: &str =
+    "SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?";
 pub const SQL_GUARD_REVOKED_SESSION_PROBE_HEAD: &str =
     "SELECT 1 FROM iam_revoked_sessions WHERE session_id=";
 pub const SQL_TAIL_R34_MEMBER_VERSION_CAST: &str =
@@ -2068,6 +2068,27 @@ pub const SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = r#"SELECT 1 FROM(SELECT
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+
+pub fn plan_ref(kind: &str, values: &[Value]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+    let canonical = format!("{kind}\n{}", serde_json::to_string(values).unwrap_or_default());
+    let mut out = String::with_capacity(64);
+    for byte in Sha256::digest(canonical.as_bytes()) {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+fn valid_actor(value: &str) -> bool {
+    RecordId::new(value).is_ok()
+        && !value.is_empty()
+        && value.chars().count() <= 200
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'@'))
+}
 
 /// A planned Control read. `sql` is a byte-pinned owner constant; `values` is
 /// the positional payload in the statement's bind order.
@@ -2097,13 +2118,45 @@ enum Bind {
 fn valid_text(value: &Value) -> bool {
     value
         .as_str()
-        .is_some_and(|text| !text.is_empty() && text.len() <= 512)
+        .is_some_and(|text| !text.is_empty() && text.chars().count() <= 512)
 }
 
 fn valid_json(value: &Value) -> bool {
     value
         .as_str()
-        .is_some_and(|text| !text.is_empty() && text.len() <= 4_096)
+        .is_some_and(|text| !text.is_empty() && text.chars().count() <= 4_096)
+}
+
+fn with_executed(mut data: Value, executed: Value) -> Result<Value, BusinessError> {
+    let Value::Object(values) = executed else {
+        return Err(crate::adapters::control_read_plan_execute::unavailable());
+    };
+    if values
+        .keys()
+        .any(|key| !matches!(key.as_str(), "rows" | "affected"))
+    {
+        return Err(crate::adapters::control_read_plan_execute::unavailable());
+    }
+    if let Some(rows) = values.get("rows") {
+        let valid = rows.as_array().is_some_and(|items| {
+            items.len() <= crate::adapters::control_read_plan_execute::MAX_ROWS
+                && items.iter().all(Value::is_object)
+        });
+        if !valid {
+            return Err(crate::adapters::control_read_plan_execute::unavailable());
+        }
+    }
+    if let Some(affected) = values.get("affected") {
+        if !affected.is_number() {
+            return Err(crate::adapters::control_read_plan_execute::unavailable());
+        }
+    }
+    if let Value::Object(object) = &mut data {
+        if let Some(inner) = object.get_mut("data").and_then(Value::as_object_mut) {
+            inner.extend(values);
+        }
+    }
+    Ok(data)
 }
 
 fn valid_value(bind: Bind, value: &Value) -> bool {
@@ -2732,6 +2785,7 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_GUARD_SOCIAL_ASSIGNMENT_HEAD => (SQL_GUARD_SOCIAL_ASSIGNMENT_HEAD, &[]),
         PC_GUARD_PMS_SOURCE_READABLE_HEAD => (SQL_GUARD_PMS_SOURCE_READABLE_HEAD, &[]),
         PC_GUARD_ORG_CHANNEL_ASSIGNMENT => (SQL_GUARD_ORG_CHANNEL_ASSIGNMENT, &[]),
+        PC_GUARD_REVOKED_SESSION_PROBE => (SQL_GUARD_REVOKED_SESSION_PROBE, &[]),
         PC_GUARD_REVOKED_SESSION_PROBE_HEAD => (SQL_GUARD_REVOKED_SESSION_PROBE_HEAD, &[]),
         PC_TAIL_R34_MEMBER_VERSION_CAST => (SQL_TAIL_R34_MEMBER_VERSION_CAST, &[]),
         PC_TAIL_R34_MEMBER_VERSION_PLAIN => (SQL_TAIL_R34_MEMBER_VERSION_PLAIN, &[]),
@@ -3417,6 +3471,7 @@ pub struct ControlReadTarget {
 
 struct StateData {
     targets: BTreeMap<(String, String), ControlReadTarget>,
+    executor: Option<Arc<dyn ControlReadExecutePort>>,
 }
 
 fn unique(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, BusinessError> {
@@ -3439,7 +3494,7 @@ fn valid_origin(value: &str) -> bool {
                 .bytes()
                 .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
             && port.is_none_or(|port| {
-                (1..=5).contains(&port.len())
+                (1..=5).contains(&port.chars().count())
                     && port.bytes().all(|byte| byte.is_ascii_digit())
                     && port.parse::<u16>().is_ok_and(|value| value > 0)
             })
@@ -3448,7 +3503,7 @@ fn valid_origin(value: &str) -> bool {
 
 fn valid_slug(value: &str) -> bool {
     !value.is_empty()
-        && value.len() <= 128
+        && value.chars().count() <= 128
         && value
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
@@ -3462,7 +3517,7 @@ fn decode(body: &[u8]) -> Result<(String, Vec<Value>), BusinessError> {
         values: Vec<Value>,
     }
     let wire: Wire = serde_json::from_slice(body).map_err(|_| invalid())?;
-    if wire.kind.is_empty() || wire.kind.len() > 160 || wire.values.len() > 64 {
+    if wire.kind.is_empty() || wire.kind.chars().count() > 160 || wire.values.len() > 64 {
         return Err(invalid());
     }
     Ok((wire.kind, wire.values))
@@ -3481,14 +3536,27 @@ async fn read_plan(
         let target = state
             .targets
             .get(&(host.to_owned(), slug.clone()))
-            .ok_or_else(invalid)?;
-        if unique(&headers, ORIGIN_HEADER)?.is_some_and(|value| value != target.origin) {
-            return Err(BusinessError::new(
-                FailureKind::Forbidden,
-                "ORIGIN_FORBIDDEN",
-                "Use the application origin.",
-            ));
+            .ok_or_else(invalid)?
+            .clone();
+        match unique(&headers, ORIGIN_HEADER)? {
+            Some(value) if value == target.origin => {}
+            _ => {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ORIGIN_FORBIDDEN",
+                    "Use the application origin.",
+                ));
+            }
         }
+        let actor = unique(&headers, CONTEXT_USER)?
+            .filter(|value| valid_actor(value))
+            .ok_or_else(|| {
+                BusinessError::new(
+                    FailureKind::Unauthenticated,
+                    "SIGN_IN_REQUIRED",
+                    "Sign in to read this plan.",
+                )
+            })?;
         if request.uri().query().is_some() {
             return Err(invalid());
         }
@@ -3496,8 +3564,24 @@ async fn read_plan(
             .await
             .map_err(|_| invalid())?;
         let (kind, values) = decode(&body)?;
-        let planned = plan(&kind, &values)?;
-        Ok(json!({"data":{"sql":planned.sql,"values":planned.values}}))
+        let _planned = plan(&kind, &values)?;
+        let mut data = json!({"data":{"kind":kind,"planRef":plan_ref(&kind,&values)}});
+        if let Some(executor) = &state.executor {
+            if let Some(executed) = executor
+                .execute_read(ControlReadExecuteRequest {
+                    host: &target.host,
+                    holding_slug: &target.holding_slug,
+                    headers: &headers,
+                    actor,
+                    kind: &kind,
+                    values: &values,
+                })
+                .await?
+            {
+                data = with_executed(data, executed)?;
+            }
+        }
+        Ok(data)
     }
     .await;
     match result {
@@ -3517,11 +3601,15 @@ async fn read_plan(
     }
 }
 
-/// Composition-owned mount point. Targets are exact `(host, holding_slug)`
-/// pairs with a matching application origin; duplicates and malformed targets
-/// fail closed before any route is built.
 pub fn router_for_holdings(
     targets: Vec<ControlReadTarget>,
+) -> Result<Router, BusinessError> {
+    router_for_holdings_with_executor(targets, None)
+}
+
+pub fn router_for_holdings_with_executor(
+    targets: Vec<ControlReadTarget>,
+    executor: Option<Arc<dyn ControlReadExecutePort>>,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -3546,12 +3634,19 @@ pub fn router_for_holdings(
             "/api/v1/holdings/{holding_slug}/identity-access/control-read-plan",
             post(read_plan),
         )
-        .with_state(Arc::new(StateData { targets: configured })))
+        .with_state(Arc::new(StateData {
+            targets: configured,
+            executor,
+        })))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::control_read_plan_execute::{
+        ControlReadExecuteFuture, ControlReadExecutePort, ControlReadExecuteRequest,
+        MAX_ROWS as EXEC_MAX_ROWS,
+    };
     use erpx_platform_runtime_server::public::http_support::serve;
     use std::net::SocketAddr;
 
@@ -4411,6 +4506,14 @@ mod tests {
     }
 
     #[test]
+    fn revocation_fragment_preserves_the_session_company_user_order() {
+        let fragment = plan(PC_GUARD_REVOKED_SESSION_PROBE, &[]).unwrap();
+        assert_eq!(fragment.sql, SQL_REVOKED_SESSION_QUERY.replace("$1", "?").replace("$2", "?").replace("$3", "?"));
+        assert_eq!(sha256(fragment.sql), "e4083e0f3d6b104864e6fdfc952ed6843f8dc4b36fa3d549a6830431a1c8ad13");
+        assert!(plan(PC_GUARD_REVOKED_SESSION_PROBE, &[Value::from("session")]).is_err());
+    }
+
+    #[test]
     fn next_read_family_seven_pins_tail_probe_statements() {
         let cases: [(&str, &str, &str, usize, Vec<Value>); 7] = [
             (PC_TAIL_R34_MEMBER_VERSION_CAST, SQL_TAIL_R34_MEMBER_VERSION_CAST, "5190c1793ffaed8fd14c979781ee7d3cef883fcd05f4e3d10cad5f5acda0c558", 76, vec![]),
@@ -5225,11 +5328,10 @@ mod tests {
     }
 
     fn post(path: &str, host: &str, origin: Option<&str>, body: &str) -> String {
-        let origin = origin
-            .map(|value| format!("Origin: {value}\r\n"))
-            .unwrap_or_default();
+        let origin_value = origin.unwrap_or("https://acme.example.test");
+        let origin = format!("Origin: {origin_value}\r\n");
         format!(
-            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{origin}x-erpx-context-user: user-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         )
     }
@@ -5267,8 +5369,13 @@ mod tests {
         )
         .await;
         assert_eq!(status, 200);
-        assert_eq!(reply["data"]["sql"], SQL_CONTEXT_RECEIPT);
-        assert_eq!(reply["data"]["values"], json!(["key-1"]));
+        assert!(reply["data"]["sql"].is_null(), "{reply}");
+        assert!(reply["data"]["values"].is_null(), "{reply}");
+        assert_eq!(
+            reply["data"]["planRef"],
+            plan_ref(PC_CONTEXT_RECEIPT, &[Value::from("key-1")])
+        );
+        assert_eq!(reply["data"]["kind"], PC_CONTEXT_RECEIPT);
 
         let (status, reply) = http(
             addr,
@@ -5299,6 +5406,292 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(reply["error"]["code"], "IDENTITY_CONTROL_READ_PLAN_INVALID");
+
+        let no_origin = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-user: user-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let (status, reply) = http(addr, no_origin).await;
+        assert_eq!(status, 422);
+        assert_eq!(reply["error"]["code"], "ORIGIN_FORBIDDEN");
+
+        let no_actor = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let (status, reply) = http(addr, no_actor).await;
+        assert_eq!(status, 422);
+        assert_eq!(reply["error"]["code"], "SIGN_IN_REQUIRED");
+        assert!(reply["data"].is_null());
+    }
+
+    #[test]
+    fn plan_ref_is_stable_and_value_bound() {
+        let first = plan_ref(PC_CONTEXT_RECEIPT, &[Value::from("key-1")]);
+        assert_eq!(first, plan_ref(PC_CONTEXT_RECEIPT, &[Value::from("key-1")]));
+        assert_ne!(first, plan_ref(PC_CONTEXT_RECEIPT, &[Value::from("key-2")]));
+        assert_ne!(first, plan_ref(PC_MFA_ENABLED, &[Value::from("key-1")]));
+        assert_eq!(first.len(), 64);
+    }
+
+    struct ProbeExecutor {
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+        outcome: Value,
+        deny: bool,
+        skip: bool,
+    }
+
+    impl ControlReadExecutePort for ProbeExecutor {
+        fn execute_read<'a>(
+            &'a self,
+            request: ControlReadExecuteRequest<'a>,
+        ) -> ControlReadExecuteFuture<'a> {
+            let seen = self.seen.clone();
+            let outcome = self.outcome.clone();
+            let deny = self.deny;
+            let skip = self.skip;
+            Box::pin(async move {
+                let proof = request
+                    .headers
+                    .get("x-test-proof")
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                seen.lock().unwrap().push(format!(
+                    "{}|{}|{}|{}|{}|{}",
+                    request.host,
+                    request.holding_slug,
+                    request.kind,
+                    serde_json::to_string(request.values).unwrap(),
+                    proof,
+                    request.actor
+                ));
+                if deny {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "PLAN_DENIED",
+                        "Denied.",
+                    ));
+                }
+                if skip {
+                    return Ok(None);
+                }
+                Ok(Some(outcome))
+            })
+        }
+    }
+
+    fn post_proof(path: &str, host: &str, body: &str, proof: &str) -> String {
+        let proof_header = if proof.is_empty() {
+            String::new()
+        } else {
+            format!("x-test-proof: {proof}\r\n")
+        };
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: https://acme.example.test\r\nx-erpx-context-user: user-1\r\n{proof_header}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    async fn executed_addr(executor: Arc<dyn ControlReadExecutePort>) -> SocketAddr {
+        let router =
+            router_for_holdings_with_executor(vec![target("acme.example.test")], Some(executor))
+                .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    fn probe(outcome: Value, deny: bool, skip: bool) -> (Arc<ProbeExecutor>, Arc<std::sync::Mutex<Vec<String>>>) {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        (
+            Arc::new(ProbeExecutor {
+                seen: seen.clone(),
+                outcome,
+                deny,
+                skip,
+            }),
+            seen,
+        )
+    }
+
+    #[tokio::test]
+    async fn executed_read_returns_rows_with_full_payload() {
+        let (executor, seen) = probe(json!({"rows": [{"company_id": "c1"}]}), false, false);
+        let addr = executed_addr(executor).await;
+        let body = json!({"kind": PC_CONTEXT_RECEIPT, "values": ["key-1"]}).to_string();
+        let path = "/api/v1/holdings/acme/identity-access/control-read-plan";
+        let (status, reply) = http(
+            addr,
+            post_proof(path, "acme.example.test", &body, "proof-1"),
+        )
+        .await;
+        assert_eq!(status, 200, "{reply}");
+        assert!(reply["data"]["sql"].is_null(), "{reply}");
+        assert!(reply["data"]["values"].is_null(), "{reply}");
+        assert_eq!(reply["data"]["rows"][0]["company_id"], "c1");
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            ["acme.example.test|acme|pc_context_receipt|[\"key-1\"]|proof-1|user-1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn executed_guard_and_write_return_outcomes() {
+        let (executor, seen) = probe(json!({"rows": [{"allowed": true}]}), false, false);
+        let addr = executed_addr(executor).await;
+        let path = "/api/v1/holdings/acme/identity-access/control-read-plan";
+        let body = json!({"kind": PC_APPROVAL_DECISION_ROLE, "values": ["a1", "c1"]}).to_string();
+        let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 200, "{reply}");
+        assert_eq!(reply["data"]["rows"][0]["allowed"], true);
+        assert!(reply["data"]["sql"].is_null(), "{reply}");
+        assert!(reply["data"]["values"].is_null(), "{reply}");
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        let (executor, seen) = probe(json!({"affected": 1}), false, false);
+        let addr = executed_addr(executor).await;
+        let body =
+            json!({"kind": PC_ATTACHMENT_REVIEW_VERSION_STEP, "values": ["a1", 3]}).to_string();
+        let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 200, "{reply}");
+        assert_eq!(reply["data"]["affected"], 1);
+        assert!(reply["data"]["values"].is_null(), "{reply}");
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn caller_unit_outcome_keeps_plan_only_payload() {
+        let (executor, seen) = probe(json!({"rows": [{"id": "x"}]}), false, true);
+        let addr = executed_addr(executor).await;
+        let path = "/api/v1/holdings/acme/identity-access/control-read-plan";
+        let body = json!({"kind": PC_LOCK_IAM_PERMISSIONS_SHARE, "values": []}).to_string();
+        let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 200, "{reply}");
+        assert!(reply["data"]["sql"].is_null(), "{reply}");
+        assert!(reply["data"]["values"].is_null(), "{reply}");
+        assert_eq!(
+            reply["data"]["planRef"],
+            plan_ref(PC_LOCK_IAM_PERMISSIONS_SHARE, &[])
+        );
+        assert!(reply["data"]["rows"].is_null());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn authorization_and_invalid_kinds_never_execute() {
+        let (executor, seen) = probe(json!({"rows": [{"id": "x"}]}), false, false);
+        let addr = executed_addr(executor).await;
+        let path = "/api/v1/holdings/acme/identity-access/control-read-plan";
+        let body = json!({"kind": PC_CONTEXT_RECEIPT, "values": ["key-1"]}).to_string();
+        let (status, _) = http(addr, post(path, "other.example.test", None, &body)).await;
+        assert_eq!(status, 422);
+        let (status, reply) = http(
+            addr,
+            post(
+                path,
+                "acme.example.test",
+                Some("https://other.example.test"),
+                &body,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422, "{reply}");
+        assert_eq!(reply["error"]["code"], "ORIGIN_FORBIDDEN");
+        let bad = json!({"kind": "arbitrary_sql", "values": ["x"]}).to_string();
+        let (status, _) = http(addr, post(path, "acme.example.test", None, &bad)).await;
+        assert_eq!(status, 422);
+        let wrong = json!({"kind": PC_CONTEXT_RECEIPT, "values": ["a", "b"]}).to_string();
+        let (status, _) = http(addr, post(path, "acme.example.test", None, &wrong)).await;
+        assert_eq!(status, 422);
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn executor_denial_and_invalid_rows_fail_closed() {
+        let path = "/api/v1/holdings/acme/identity-access/control-read-plan";
+        let body = json!({"kind": PC_CONTEXT_RECEIPT, "values": ["key-1"]}).to_string();
+        let (executor, seen) = probe(json!({"rows": []}), true, false);
+        let addr = executed_addr(executor).await;
+        let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 422, "{reply}");
+        assert_eq!(reply["error"]["code"], "PLAN_DENIED");
+        assert!(reply["data"].is_null());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        let (executor, _) = probe(json!({"rows": [1, 2]}), false, false);
+        let addr = executed_addr(executor).await;
+        let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 422, "{reply}");
+        assert_eq!(reply["error"]["code"], "IDENTITY_CONTROL_READ_EXECUTE_UNAVAILABLE");
+        let oversized = Value::Array(vec![json!({"id": 1}); EXEC_MAX_ROWS + 1]);
+        let (executor, _) = probe(json!({"rows": oversized}), false, false);
+        let addr = executed_addr(executor).await;
+        let (status, _) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 422);
+        let (executor, _) = probe(json!({"affected": "x"}), false, false);
+        let addr = executed_addr(executor).await;
+        let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+        assert_eq!(status, 422, "{reply}");
+        assert_eq!(reply["error"]["code"], "IDENTITY_CONTROL_READ_EXECUTE_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn executor_cannot_overwrite_plan_payload() {
+        let path = "/api/v1/holdings/acme/identity-access/control-read-plan";
+        let body = json!({"kind": PC_CONTEXT_RECEIPT, "values": ["key-1"]}).to_string();
+        for outcome in [
+            json!({"sql": "SELECT 1"}),
+            json!({"values": ["other"]}),
+            json!({"rows": [{"id": 1}], "extra": true}),
+        ] {
+            let (executor, _) = probe(outcome.clone(), false, false);
+            let addr = executed_addr(executor).await;
+            let (status, reply) = http(addr, post(path, "acme.example.test", None, &body)).await;
+            assert_eq!(status, 422, "{outcome} -> {reply}");
+            assert_eq!(reply["error"]["code"], "IDENTITY_CONTROL_READ_EXECUTE_UNAVAILABLE");
+            assert!(reply["data"].is_null());
+        }
+    }
+
+    #[test]
+    fn text_bounds_count_unicode_scalars() {
+        assert!(plan(PC_CONTEXT_RECEIPT, &[json!("\u{00e9}".repeat(512))]).is_ok());
+        assert!(plan(PC_CONTEXT_RECEIPT, &[json!("\u{1f600}".repeat(512))]).is_ok());
+        assert!(plan(PC_CONTEXT_RECEIPT, &[json!("\u{00e9}".repeat(513))]).is_err());
+        assert!(
+            plan(
+                PC_FINANCE_SETUP_INDEPENDENT,
+                &[
+                    json!("\u{00e9}".repeat(4_096)),
+                    json!("{}"),
+                    json!("company-1"),
+                ],
+            )
+            .is_ok()
+        );
+        assert!(
+            plan(
+                PC_FINANCE_SETUP_INDEPENDENT,
+                &[
+                    json!("\u{00e9}".repeat(4_097)),
+                    json!("{}"),
+                    json!("company-1"),
+                ],
+            )
+            .is_err()
+        );
+        let kind_ok = json!({"kind": "\u{00e9}".repeat(160), "values": []}).to_string();
+        assert!(decode(kind_ok.as_bytes()).is_ok());
+        let kind_bad = json!({"kind": "\u{00e9}".repeat(161), "values": []}).to_string();
+        assert!(decode(kind_bad.as_bytes()).is_err());
+        assert!(valid_slug(&"a".repeat(128)));
+        assert!(!valid_slug(&"a".repeat(129)));
+        assert!(!valid_slug(&"\u{00e9}".repeat(128)));
+        assert!(valid_origin("https://acme.example.test:8443"));
+        assert!(!valid_origin("https://acme.example.test:\u{00e9}1234"));
+        assert!(!valid_origin("https://acme.example.test:123456"));
     }
 
     fn workforce_scope_values(authority: bool, hr: bool) -> Vec<Value> {

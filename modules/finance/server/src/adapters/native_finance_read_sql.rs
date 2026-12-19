@@ -14921,7 +14921,6 @@ const READ_FINANCE_RD_DOCUMENT_NOTIFICATION_POS_PAYMENT_SOURCE: NativeReadStatem
 /// document-purchases, calendar-purchases, group-purchase-sources and the
 /// initial-stock journal sources. Each kind is planned by the Finance
 /// consumer and spliced byte-identically (retained-source style).
-
 /// Root relation fragment: byte-identical to the retired TypeScript roots render; planned zero-bind for the Finance consumer to splice into its owner-existence predicate.
 pub const FINANCE_RD_DOCUMENT_BOOK_ROOTS_D: &str = "finance_rd_document_book_roots_d";
 const SQL_FINANCE_RD_DOCUMENT_BOOK_ROOTS_D: &str = r#"SELECT d.id,d.company_id UNION SELECT book.primary_journal_id,d.company_id FROM finance_book_postings book WHERE book.secondary_journal_id=d.id AND book.company_id=d.company_id"#;
@@ -15158,7 +15157,6 @@ const READ_FINANCE_RD_SALES_COMPLETION_RECEIPT_FRAGMENT_D: NativeReadStatement =
 /// document/initial heads and the workspace-search purchase probe formerly
 /// rendered as TypeScript literals in financeNotificationReadScope.
 /// Planned zero-bind (current: 6 binds) and spliced byte-identically.
-
 /// Current-assignment fragment for the notification scope: assignment head inlined over the scope-bind relation; 6 binds in textual order (assignmentId, userId, role, companyId, branchId, departmentId).
 pub const FINANCE_RD_DOCUMENT_NOTIFICATION_CURRENT: &str =
     "finance_rd_document_notification_current";
@@ -21258,7 +21256,7 @@ fn legal_setup_join_capability_fragments(fragments: &[String]) -> Result<String,
     }
     for fragment in fragments {
         if fragment.is_empty()
-            || fragment.len() > 512 * 1024
+            || fragment.chars().count() > 512 * 1024
             || fragment.contains(';')
             || fragment.contains("--")
             || fragment.contains("/*")
@@ -21295,7 +21293,7 @@ pub fn assembled_fragment_read(kind: &str, fragments: &[String]) -> Option<Resul
 }
 
 fn legal_setup_lower_hex(s: &str, len: usize) -> bool {
-    s.len() == len
+    s.chars().count() == len
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
@@ -21328,7 +21326,7 @@ fn legal_setup_release_stamp(version: &str) -> bool {
 }
 
 fn legal_setup_scheduled_bans_ok(fragment: &str) -> bool {
-    if fragment.is_empty() || fragment.len() > 32768 {
+    if fragment.is_empty() || fragment.chars().count() > 32768 {
         return false;
     }
     const FENCE: &str = "/*erpx-native-engineering-fence*/";
@@ -23592,7 +23590,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 1158);
+        assert_eq!(READS.len(), 1159);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
